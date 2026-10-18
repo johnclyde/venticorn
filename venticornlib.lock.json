@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/johnclyde/venticornlib",
-  "revision": "015af799b0addef4d4c17312e1d1814c131e2df1",
+  "revision": "99288420371df6cfad907cf55b7e979304a9abbb",
   "library_path": ".",
   "bundled_directory": "vscode/extension/acornlib",
   "files": {
