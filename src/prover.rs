@@ -408,6 +408,35 @@ impl Prover {
         self.passive_set.len()
     }
 
+    /// Print a completed proof using the same scoped clauses and premises as the editor.
+    pub fn print_proof_in_scope(&self, project: &Project, bindings: &BindingMap) -> Option<Proof> {
+        let proof = self.get_proof()?;
+        println!(
+            "Activated {} steps, including {} non-factual steps.",
+            self.num_activated(),
+            self.nonfactual_activations
+        );
+        println!("Proof uses {} steps.", proof.all_steps.len());
+        for (id, step) in &proof.all_steps {
+            let info = self.to_proof_step_info(project, bindings, id.active_id(), step);
+            let display = |c: &ClauseInfo| match c.id {
+                Some(id) => format!("clause {id}: {}", c.text.as_deref().unwrap_or("false")),
+                None => c.text.as_deref().unwrap_or("false").to_owned(),
+            };
+            println!(
+                "{} (depth {}): {}",
+                info.rule,
+                info.depth,
+                display(&info.clause)
+            );
+            for (role, premise) in &info.premises {
+                println!("  using {role}: {}", display(premise));
+            }
+        }
+        Some(proof)
+    }
+
+    /// Print the internal clauses when no project or lexical scope is available.
     pub fn get_and_print_proof(&self) -> Option<Proof> {
         let proof = match self.get_proof() {
             Some(proof) => proof,
@@ -1030,10 +1059,11 @@ mod inspiration_tests {
         }
         prover.set_goal(&node.goal_context().unwrap());
         assert_eq!(prover.verification_search(), Outcome::Success);
+        let bindings = node.bindings_for_codegen();
         let code = prover
-            .get_condensed_proof()
+            .print_proof_in_scope(&project, &bindings)
             .unwrap()
-            .to_code(&env.bindings)
+            .to_code(&bindings)
             .unwrap();
         println!("concrete rewrite emitted {} proof lines", code.len());
         for (body, expected) in [
