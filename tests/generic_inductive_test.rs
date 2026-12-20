@@ -350,3 +350,37 @@ fn membership_in_the_tail_implies_membership_in_the_whole_list() {
         report.events
     );
 }
+
+#[test]
+fn quantified_list_constraints_keep_their_generic_field_and_witness_scopes() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    env.add(CONTAINS);
+    env.add(
+        r#"
+        structure Finset<T> {
+            contains: T -> Bool
+        } constraint {
+            exists(superset: List<T>) {
+                forall(x: T) {
+                    contains(x) implies superset.contains(x)
+                }
+            }
+        }
+    "#,
+    );
+    let equation = env
+        .nodes
+        .iter()
+        .find(|node| node.source_name().as_deref() == Some("Finset.constraint"))
+        .unwrap()
+        .proposition()
+        .unwrap();
+    equation.value.validate().unwrap();
+    assert_eq!(equation.params, env.bindings.get_params("Finset.new"));
+    assert!(!equation.value.has_arbitrary());
+    assert_eq!(env.iter_goals().count(), 1);
+    let goal = env.iter_goals().next().unwrap().goal_context().unwrap();
+    goal.goal.value().validate().unwrap();
+    assert!(!goal.goal.has_generic());
+}
