@@ -91,6 +91,15 @@ pub struct GlobalName {
 }
 
 impl GlobalName {
+    /// A constructor can only take its arguments from the family that owns it.
+    pub fn is_attribute_of(&self, class: &Class) -> bool {
+        self.module_id == class.module_id
+            && self
+                .local_name
+                .as_attribute()
+                .is_some_and(|(owner, _)| owner == class.name)
+    }
+
     /// Match both parts of a typeclass identity before borrowing its member.
     pub fn as_typeclass_attribute(&self, class: &Typeclass) -> Option<&str> {
         let (owner, member) = self.local_name.as_attribute()?;

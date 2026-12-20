@@ -143,3 +143,24 @@ fn same_named_families_cannot_share_match_coverage_across_modules() {
     let wrong = venticorn::expression::Expression::expect_value("right.Choice.first");
     assert!(scope.evaluate_pattern(&project, &ty, &wrong).is_err());
 }
+
+const ANY: &str = r#"
+define any(bs: List<Bool>) -> Bool {
+    match bs {
+        List.nil { false }
+        List.cons(b, tail) { b or any(tail) }
+    }
+}
+"#;
+
+#[test]
+fn test_env_match_on_implicit_parametrized_inductive() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    env.add(ANY);
+    env.get_definition("any").unwrap().validate().unwrap();
+    env.expect_type("any", "List<Bool> -> Bool");
+    env.bad("define loop(bs: List<Bool>) -> Bool { match bs { List.nil { false } List.cons(b, tail) { loop(bs) } } }");
+    env.bad("define shadow(bs: List<Bool>) -> Bool { match bs { List.nil { false } List.cons(b, bs) { b } } }");
+    env.bad("define missing(bs: List<Bool>) -> Bool { match bs { List.cons(b, tail) { b } } }");
+}
