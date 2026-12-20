@@ -276,6 +276,18 @@ impl Environment {
         self.bindings.get_definition_named(name)
     }
 
+    /// Return the proof scope of a named theorem declared in this environment.
+    /// Axioms and citations have no proof block. An empty block still has bindings.
+    pub fn get_bindings(&self, theorem_name: &str) -> Option<&BindingMap> {
+        self.nodes.iter().find_map(|node| {
+            let (name, _) = node.as_theorem()?;
+            if name != theorem_name {
+                return None;
+            }
+            Some(&node.get_block()?.env.bindings)
+        })
+    }
+
     pub fn get_theorem_claim(&self, name: &str) -> Option<AcornValue> {
         self.nodes.iter().find_map(|node| {
             let (theorem_name, value) = node.as_theorem()?;
@@ -2913,6 +2925,27 @@ impl Environment {
         let def1 = self.bindings.get_definition(name1).unwrap();
         let def2 = self.bindings.get_definition(name2).unwrap();
         assert_ne!(def1, def2);
+    }
+}
+
+#[cfg(test)]
+mod theorem_scope_tests {
+    use super::*;
+
+    #[test]
+    fn lookup_does_not_require_a_child_node_or_a_generated_definition() {
+        let mut env = Environment::new_test();
+        env.add("theorem goal<T> { true }");
+        // Model an empty proof block without the synthesized theorem identity.
+        env.nodes
+            .last_mut()
+            .unwrap()
+            .block_mut()
+            .unwrap()
+            .env
+            .nodes
+            .clear();
+        assert!(env.get_bindings("goal").unwrap().has_type_name("T"));
     }
 }
 

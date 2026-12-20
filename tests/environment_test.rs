@@ -1411,4 +1411,48 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         assert_eq!(env.iter_goals().count(), 1);
         assert!(!env.bindings.name_in_use("F"));
     }
+
+    #[test]
+    fn theorem_bindings_resolve_the_local_parameter_without_a_proof_statement() {
+        use venticorn::acorn_type::AcornType;
+        let mut env = Environment::new_test();
+        env.add("typeclass T: Pointed {\n point: T\n}\naxiom known { true }\ntheorem goal<F: Pointed> { true }\ntheorem later<G: Pointed> { true }");
+        assert!(env.get_bindings("missing").is_none());
+        assert!(env.get_bindings("known").is_none());
+        assert!(!env.bindings.name_in_use("F"));
+        let scope = env.get_bindings("goal").unwrap();
+        let Some(AcornType::Arbitrary(param)) = scope.get_type_for_name("F") else {
+            panic!("the theorem parameter must be fixed inside its block");
+        };
+        assert_eq!(
+            param.typeclass.as_ref(),
+            env.bindings.get_typeclass_for_name("Pointed")
+        );
+        assert!(!scope.name_in_use("later"));
+        assert!(!env.get_bindings("later").unwrap().name_in_use("F"));
+    }
+
+    #[test]
+    fn bounded_member_expression_round_trips_in_the_proof_scope() {
+        use venticorn::expression::Expression;
+        let mut env = Environment::new_test();
+        env.add(
+            "typeclass T: Group {\n inverse: T -> T\n bar: T\n}\ntheorem goal<F: Group> { true }",
+        );
+        let scope = env.get_bindings("goal").unwrap();
+        let project = Project::new_mock();
+        let input = "F.bar.inverse";
+        let value = scope
+            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .unwrap();
+        let code = scope.value_to_code(&value).unwrap();
+        assert_eq!(
+            scope
+                .evaluate_value(&project, &Expression::expect_value(&code), None)
+                .unwrap(),
+            value
+        );
+        // The generated form names the class and makes the undeducible argument explicit.
+        assert_eq!(code, "Group.inverse(Group.bar<F>)");
+    }
 }
