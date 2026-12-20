@@ -258,7 +258,6 @@ fn pending_generic_values_are_rejected_before_declaration_admission() {
     env.add("define identity<T>(value: T) -> T { value }");
     for source in [
         "theorem bad { identity = identity }",
-        "define bad<T>(value: T) -> (T -> T) { identity }",
         "define bad<T>(value: T) -> Bool { identity = identity }",
     ] {
         let node_count = env.nodes.len();
@@ -274,6 +273,14 @@ fn pending_generic_values_are_rejected_before_declaration_admission() {
         assert!(!env.bindings.has_type_name("T"));
         assert_eq!(env.nodes.len(), node_count);
     }
+    // A complete signature now determines the missing formal.
+    env.add("define inferred<T>(value: T) -> (T -> T) { identity }");
+    env.add("define explicit<T>(value: T) -> (T -> T) { identity<T> }");
+    assert_eq!(
+        env.get_definition("inferred").unwrap(),
+        env.get_definition("explicit").unwrap()
+    );
+    env.bad("define bad<T>(value: T) -> (T -> Bool) { identity }");
     env.add("let good: Bool = identity(true)");
 }
 
