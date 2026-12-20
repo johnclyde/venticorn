@@ -1709,42 +1709,32 @@ impl BindingMap {
         value: &AcornValue,
         source: &dyn ErrorSource,
     ) -> compilation::Result<(usize, usize)> {
-        let info = match value.constant_name() {
-            Some(name) => {
-                let module = name.module_id;
-                let bindings = if module == self.module {
-                    &self
-                } else {
-                    project
-                        .get_bindings(module)
-                        .ok_or_else(|| source.error("constructor module is unavailable"))?
-                };
-                if !bindings.canonical_name_matches(name) {
-                    return Err(source.error("constructor metadata is unavailable"));
-                }
-                bindings
-                    .stored_info(&name.local_name)
-                    .filter(|info| info.canonical)
-                    .ok_or_else(|| source.error("constructor metadata is unavailable"))?
+        let name = value
+            .constant_name()
+            .ok_or_else(|| source.error("invalid pattern"))?;
+        let owner = self
+            .bindings_for_module(project, name.module_id)
+            .ok_or_else(|| source.error("constructor module is unavailable"))?;
+        let info = owner
+            .stored_info(&name.local_name)
+            .filter(|info| info.canonical && owner.canonical_name_matches(name))
+            .ok_or_else(|| source.error("constructor metadata is unavailable"))?;
+        let (family, index, total) = info
+            .constructor
+            .as_ref()
+            .ok_or_else(|| source.error("expected a constructor"))?;
+        // The caller checks the full specialized result (including all actuals).
+        // Coverage needs the canonical family and ordinal, not a second inference pass.
+        match (family, expected_type) {
+            (AcornType::Data(declared, _), AcornType::Data(expected, _))
+                if declared == expected =>
+            {
+                Ok((*index, *total))
             }
-            _ => return Err(source.error("invalid pattern")),
-        };
-        match &info.constructor {
-            Some((constructor_type, i, total)) => {
-                let mut mapping = HashMap::new();
-                if !constructor_type.match_instance_in_scope(
-                    expected_type,
-                    &mut mapping,
-                    &self.proof_scope,
-                ) {
-                    return Err(source.error(&format!(
-                        "expected type {}, but got {}",
-                        expected_type, constructor_type
-                    )));
-                }
-                Ok((*i, *total))
-            }
-            None => Err(source.error("expected a constructor")),
+            _ => Err(source.error(&format!(
+                "expected type {}, but got {}",
+                expected_type, family
+            ))),
         }
     }
 
