@@ -53,7 +53,7 @@ fn boolean_codegen_preserves_grouping_and_negation() {
         "b and (c or d)",
         "b or (c and d)",
         "(b or c) and d",
-        "b -> (c -> d)",
+        "b implies (c implies d)",
         "(b and c) = d",
     ] {
         // Left-associative Boolean operations do not need redundant left parentheses.
@@ -64,6 +64,7 @@ fn boolean_codegen_preserves_grouping_and_negation() {
         };
         roundtrip(&env, code, canonical);
     }
+    roundtrip(&env, "b -> (c -> d)", "b implies (c implies d)");
 }
 #[test]
 fn generated_boolean_goals_retain_their_proof_outcome() {
