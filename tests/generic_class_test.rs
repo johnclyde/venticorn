@@ -284,3 +284,20 @@ fn recursive_generic_methods_preserve_phantom_actuals_in_declaration_order() {
         assert!(constant.instance_type.has_type_variable("U"));
     }
 }
+
+#[test]
+fn member_syntax_checks_the_receiver_even_when_the_result_type_matches() {
+    let mut env = Environment::new_test();
+    env.add(
+        "inductive List<T> {\n nil\n cons(T, List<T>)\n}\n\
+              type Nat: axiom\nlet n: Nat = axiom\nlet range: Nat -> List<Nat> = axiom\n\
+              class List<T> {\n let range: Nat -> List<Nat> = range\n}\n\
+              let xs: List<Bool> = List.nil",
+    );
+    let before = env.nodes.len();
+    let bad =
+        venticorn::statement::Statement::parse_str("let result: List<Nat> = xs.range").unwrap();
+    assert!(env.add_statement(&mut Project::new_mock(), &bad).is_err());
+    assert_eq!(env.nodes.len(), before);
+    env.add("let result: List<Nat> = List<Bool>.range(n)");
+}
