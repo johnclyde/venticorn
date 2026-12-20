@@ -383,3 +383,26 @@ fn an_unapplied_generic_theorem_is_not_a_boolean_claim() {
     }
     env.add("theorem goal { self_equal<Bool>(true) }");
 }
+
+#[test]
+fn an_explicit_specialization_checks_the_expected_function_signature() {
+    use venticorn::acorn_type::AcornType;
+    use venticorn::expression::Expression;
+    let mut env = Environment::new_test();
+    env.add("define identity<T>(x: T) -> T { x }");
+    let project = Project::new_mock();
+    let expr = Expression::expect_value("identity<Bool>");
+    let expected = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+    let value = env
+        .bindings
+        .evaluate_value(&project, &expr, Some(&expected))
+        .unwrap();
+    assert_eq!(value.get_type(), expected);
+    let wrong = AcornType::functional(vec![AcornType::Bool], expected);
+    let error = env
+        .bindings
+        .evaluate_value(&project, &expr, Some(&wrong))
+        .unwrap_err();
+    assert_eq!(error.range(), expr.range());
+    assert!(error.message().contains("expected type"), "{error}");
+}
