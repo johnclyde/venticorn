@@ -76,7 +76,7 @@ fn import_completion_lists_canonical_generic_families_and_excludes_aliases() {
     let project = Project::new_mock();
     let labels = env
         .bindings
-        .get_completions(&project, "", true)
+        .get_completions("", true, &project)
         .unwrap()
         .into_iter()
         .map(|item| item.label)

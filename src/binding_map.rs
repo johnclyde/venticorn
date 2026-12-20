@@ -1437,9 +1437,9 @@ impl BindingMap {
     /// Complete an identifier or name chain. Import completion exposes only canonical exports.
     pub fn get_completions(
         &self,
-        project: &Project,
         prefix: &str,
         importing: bool,
+        project: &Project,
     ) -> Option<Vec<CompletionItem>> {
         self.get_completions_visible(project, prefix, importing, &|_| true)
     }
@@ -1516,7 +1516,7 @@ impl BindingMap {
                 ),
                 NamedEntity::Module(module) => project
                     .get_bindings(module)?
-                    .get_completions(project, partial, true),
+                    .get_completions(partial, true, project),
                 NamedEntity::Type(data_type) => {
                     self.get_member_completions(project, &data_type, partial, None, visible)
                 }
