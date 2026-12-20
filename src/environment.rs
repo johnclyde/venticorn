@@ -427,6 +427,16 @@ impl Environment {
                 name
             )));
         }
+        if !ls.type_params.is_empty() {
+            if self.depth > 0 || constant_name.is_qualified() {
+                return Err(ls
+                    .name_token
+                    .error("parametrized constants may only be defined at the top level"));
+            }
+            return Err(ls
+                .name_token
+                .error("generic constant evaluation is not supported"));
+        }
         let acorn_type = self.bindings.evaluate_type(project, &ls.type_expr)?;
         if constant_name.is_qualified()
             && TokenType::from_magic_method_name(&ls.name).is_some()
