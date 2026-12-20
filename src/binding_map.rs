@@ -73,7 +73,7 @@ impl Stack {
 #[derive(Clone)]
 pub struct BindingMap {
     /// The module all these names are in.
-    module: ModuleId,
+    module_id: ModuleId,
     /// Tiny declaration positions avoid storing a complete binding map on every node.
     position: usize,
     name_positions: HashMap<String, usize>,
@@ -215,7 +215,7 @@ impl BindingMap {
     pub fn new(module: ModuleId) -> Self {
         assert!(module >= FIRST_NORMAL);
         let mut answer = BindingMap {
-            module,
+            module_id: module,
             position: 0,
             name_positions: HashMap::new(),
             instance_member_positions: HashMap::new(),
@@ -267,13 +267,13 @@ impl BindingMap {
             if let Some(class) = self
                 .get_type_for_typename(owner)
                 .and_then(PotentialType::base_class)
-                .filter(|class| class.module_id != self.module && class.name == *owner)
+                .filter(|class| class.module_id != self.module_id && class.name == *owner)
                 .cloned()
             {
                 self.extensions.entry(class).or_default().insert(
                     member.clone(),
                     Extension {
-                        owner: self.module,
+                        owner: self.module_id,
                         position: self.position,
                         via: spelling.to_owned(),
                     },
@@ -414,7 +414,7 @@ impl BindingMap {
                     PotentialValue::Resolved(v) => v.simple_constant_name(),
                 };
                 if let Some(canonical) = canonical {
-                    if canonical.module_id != result.module {
+                    if canonical.module_id != result.module_id {
                         result
                             .canonical_to_alias
                             .entry(canonical.clone())
@@ -543,7 +543,7 @@ impl BindingMap {
             return PotentialType::Resolved(self.add_data_type(name));
         }
         let potential = PotentialType::Unresolved(UnresolvedType {
-            class: Class::new(self.module, name.into()),
+            class: Class::new(self.module_id, name.into()),
             params,
         });
         self.insert_type_name(name.to_string(), potential.clone());
@@ -562,7 +562,7 @@ impl BindingMap {
     /// Adds a new data type to the binding map.
     /// Panics if the name is already bound.
     pub fn add_data_type(&mut self, name: &str) -> AcornType {
-        let data_type = AcornType::Data(Class::new(self.module, name.to_string()), vec![]);
+        let data_type = AcornType::Data(Class::new(self.module_id, name.to_string()), vec![]);
         self.insert_type_name(name.to_string(), PotentialType::Resolved(data_type.clone()));
         data_type
     }
@@ -680,7 +680,7 @@ impl BindingMap {
     }
 
     pub(crate) fn add_typeclass_info(&mut self, class: Typeclass, info: TypeclassInfo) {
-        assert_eq!(class.module_id, self.module);
+        assert_eq!(class.module_id, self.module_id);
         assert_eq!(info.instance_param.typeclass.as_ref(), Some(&class));
         assert!(self.typeclass_definitions.insert(class, info).is_none());
     }
@@ -709,7 +709,7 @@ impl BindingMap {
         target: &AcornType,
     ) -> Option<BTreeMap<String, AcornType>> {
         let info = self.get_typeclass_info(class)?;
-        if class.module_id != self.module
+        if class.module_id != self.module_id
             || self.get_typeclass_for_name(&class.name) != Some(class)
             || info.instance_param.typeclass.as_ref() != Some(class)
         {
@@ -738,7 +738,7 @@ impl BindingMap {
         let info = owner
             .get_typeclass_info(class)
             .ok_or_else(|| source.error("invalid typeclass member metadata"))?;
-        if owner.module != class.module_id
+        if owner.module_id != class.module_id
             || owner.get_typeclass_for_name(&class.name) != Some(class)
             || info.instance_param.typeclass.as_ref() != Some(class)
         {
@@ -815,14 +815,14 @@ impl BindingMap {
                 class.clone()
             }
             // Low-level declaration records can precede the local type binding.
-            _ => Class::new(self.module, target.to_owned()),
+            _ => Class::new(self.module_id, target.to_owned()),
         }
     }
 
     pub(crate) fn add_instance_scope(&mut self, target: &str, class: Typeclass, scope: String) {
         let data = self.instance_target(target);
         self.proof_scope
-            .record_implementation(data, &class, self.module);
+            .record_implementation(data, &class, self.module_id);
         assert!(!self.instance_scope_in_use(&scope));
         assert!(self
             .instance_scopes
@@ -889,7 +889,7 @@ impl BindingMap {
                 self.instance_scope(target, class)?;
                 let info = self.stored_info(name)?;
                 let value = &info.value;
-                let expected = GlobalName::new(self.module, name.clone());
+                let expected = GlobalName::new(self.module_id, name.clone());
                 let declared = info.canonical && Self::value_name(value) == Some(&expected);
                 let checked_alias = info.checked_instance_alias;
                 return (declared || checked_alias).then(|| value.clone());
@@ -898,7 +898,7 @@ impl BindingMap {
         }
         let info = self.stored_info(name)?;
         if info.canonical
-            && Self::value_name(&info.value) != Some(&GlobalName::new(self.module, name.clone()))
+            && Self::value_name(&info.value) != Some(&GlobalName::new(self.module_id, name.clone()))
         {
             return None;
         }
@@ -907,7 +907,7 @@ impl BindingMap {
 
     /// Transitional raw indexes may only return metadata for the exact typed identity.
     pub(crate) fn canonical_name_matches(&self, name: &GlobalName) -> bool {
-        name.module_id == self.module
+        name.module_id == self.module_id
             && self
                 .stored_info(&name.local_name)
                 .is_some_and(|info| info.canonical && Self::value_name(&info.value) == Some(name))
@@ -996,7 +996,7 @@ impl BindingMap {
     /// Read definition metadata only for this exact canonical declaration identity.
     /// Prepared instance definitions do not require published membership here.
     pub fn get_definition_named(&self, name: &LocalName) -> Option<&AcornValue> {
-        if !self.canonical_name_matches(&GlobalName::new(self.module, name.clone())) {
+        if !self.canonical_name_matches(&GlobalName::new(self.module_id, name.clone())) {
             return None;
         }
         self.stored_info(name)?.definition.as_ref()
@@ -1015,7 +1015,7 @@ impl BindingMap {
         &self,
         name: &LocalName,
     ) -> Option<(&AcornValue, &[TypeParam])> {
-        if !self.canonical_name_matches(&GlobalName::new(self.module, name.clone())) {
+        if !self.canonical_name_matches(&GlobalName::new(self.module_id, name.clone())) {
             return None;
         }
         let info = self.stored_info(name)?;
@@ -1121,7 +1121,7 @@ impl BindingMap {
             );
         }
         self.record_constant_name(&local_name, name);
-        let global_name = GlobalName::new(self.module, local_name.clone());
+        let global_name = GlobalName::new(self.module_id, local_name.clone());
         let value = if params.is_empty() {
             PotentialValue::Resolved(AcornValue::constant_named(
                 global_name,
@@ -1178,7 +1178,7 @@ impl BindingMap {
             panic!("cannot alias name {} because it is already bound", name);
         }
         self.record_constant_name(local_name, &name);
-        if canonical_name.module_id != self.module {
+        if canonical_name.module_id != self.module_id {
             // Prefer this alias locally to using the qualified, canonical name
             self.canonical_to_alias
                 .entry(canonical_name.clone())
@@ -1210,7 +1210,7 @@ impl BindingMap {
         assert!(matches!(local_name, LocalName::Instance(..)));
         assert_ne!(
             canonical_name,
-            GlobalName::new(self.module, local_name.clone())
+            GlobalName::new(self.module_id, local_name.clone())
         );
         self.add_alias_named(local_name, canonical_name, value);
         self.update_stored_info(local_name, |info| info.checked_instance_alias = true);
@@ -1240,7 +1240,7 @@ impl BindingMap {
     }
 
     pub fn is_theorem_named(&self, name: &LocalName) -> bool {
-        self.canonical_name_matches(&GlobalName::new(self.module, name.clone()))
+        self.canonical_name_matches(&GlobalName::new(self.module_id, name.clone()))
             && self.stored_info(name).is_some_and(|info| info.theorem)
     }
 
@@ -1354,7 +1354,7 @@ impl BindingMap {
                 if !owner.is_constant(&name) {
                     continue;
                 }
-                self.remember_instance_member((owner.module, name), class);
+                self.remember_instance_member((owner.module_id, name), class);
             }
         }
     }
@@ -1458,7 +1458,7 @@ impl BindingMap {
             return Some(items);
         };
         for member in keys_with_prefix(members, prefix) {
-            if module == self.module && !visible(&format!("{}.{}", type_name, member)) {
+            if module == self.module_id && !visible(&format!("{}.{}", type_name, member)) {
                 continue;
             }
             if self.accepts_receiver(project, member, instance) {
@@ -1502,7 +1502,7 @@ impl BindingMap {
                             name: type_name,
                         },
                         _,
-                    ))) if *module == self.module => Some(format!("{}.{}", type_name, name)),
+                    ))) if *module == self.module_id => Some(format!("{}.{}", type_name, name)),
                     Some(NamedEntity::Value(value)) => match value.get_type() {
                         AcornType::Data(
                             Class {
@@ -1510,7 +1510,7 @@ impl BindingMap {
                                 name: type_name,
                             },
                             _,
-                        ) if module == self.module => Some(format!("{}.{}", type_name, name)),
+                        ) if module == self.module_id => Some(format!("{}.{}", type_name, name)),
                         _ => None,
                     },
                     _ => None,
@@ -1598,9 +1598,9 @@ impl BindingMap {
                             name: canonical,
                         },
                         _,
-                    ))) => *module == self.module && canonical == name,
+                    ))) => *module == self.module_id && canonical == name,
                     Some(PotentialType::Unresolved(t)) => {
-                        t.class.module_id == self.module && &t.class.name == name
+                        t.class.module_id == self.module_id && &t.class.name == name
                     }
                     _ => false,
                 };
@@ -1978,7 +1978,7 @@ impl BindingMap {
         module: ModuleId,
         project: &'a Project,
     ) -> Option<&'a BindingMap> {
-        if module == self.module {
+        if module == self.module_id {
             Some(self)
         } else {
             project.get_bindings(module)
@@ -2007,7 +2007,7 @@ impl BindingMap {
         project: &Project,
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
-        if class.module_id != self.module
+        if class.module_id != self.module_id
             && self.evaluate_type_attribute(class, name, project).is_some()
         {
             return Err(source.error(&format!(
@@ -3147,7 +3147,7 @@ impl BindingMap {
                 self.evaluate_value_with_stack(&mut stack, value_expr, Some(&value_type), project)?;
             if let Some(name) = function_name {
                 let mut checker = TerminationChecker::new_named(
-                    GlobalName::new(self.module, name.clone()),
+                    GlobalName::new(self.module_id, name.clone()),
                     arg_types.len(),
                 );
                 if !checker.check(&value) {
@@ -3180,7 +3180,7 @@ impl BindingMap {
         match value {
             AcornValue::Variable(_, _) | AcornValue::Bool(_) => {}
             AcornValue::Constant(c) => {
-                if c.name.module_id == self.module && !self.canonical_name_matches(&c.name) {
+                if c.name.module_id == self.module_id && !self.canonical_name_matches(&c.name) {
                     if !c.params.is_empty() {
                         return Err(format!(
                             "cannot export scoped generic constant '{}' from this block",
@@ -3246,7 +3246,7 @@ impl BindingMap {
         });
 
         let value = proposition.value.replace_constants(0, &|c, depth| {
-            let bindings = if self.module == c.name.module_id {
+            let bindings = if self.module_id == c.name.module_id {
                 self
             } else {
                 &project
@@ -3317,7 +3317,7 @@ impl BindingMap {
             if let Some(alias) = self.generic_type_aliases.get(&family) {
                 return self.parametrize_type_expr(Expression::generate_identifier(alias), actuals);
             }
-            let head = if *module == self.module && self.has_type_name(type_name) {
+            let head = if *module == self.module_id && self.has_type_name(type_name) {
                 Some(Expression::generate_identifier(type_name))
             } else {
                 self.module_to_name.get(module).map(|module_name| {
@@ -3377,7 +3377,7 @@ impl BindingMap {
         if module == crate::module::SKOLEM {
             return Err(CodeGenError::skolem(&spelling));
         }
-        if module == self.module && self.hidden_codegen_names.contains(&spelling) {
+        if module == self.module_id && self.hidden_codegen_names.contains(&spelling) {
             return Err(CodeGenError::UnhandledValue(
                 "name is declared after the selected goal".into(),
             ));
@@ -3398,7 +3398,7 @@ impl BindingMap {
         }
         let parts: Vec<&str> = match &name.local_name {
             LocalName::Instance(class, member, target) => {
-                let registered = if module == self.module {
+                let registered = if module == self.module_id {
                     self.instance_scope(target, class).is_some_and(|scope| {
                         self.get_constant_value(scope).is_none()
                             && spelling == format!("{}.{}", scope, member)
@@ -3438,7 +3438,7 @@ impl BindingMap {
                 ));
             }
         }
-        if module == self.module {
+        if module == self.module_id {
             return Ok(Expression::generate_identifier_chain(&parts));
         }
         if let Some(alias) = self.canonical_to_alias.get(name) {
@@ -3537,7 +3537,7 @@ impl BindingMap {
         if let Some(&prefix) = self.imported_inference_prefixes.get(&constant.name) {
             return constant.params.len() == 1 && supplied >= prefix;
         }
-        let (params, signature) = if constant.name.module_id == self.module {
+        let (params, signature) = if constant.name.module_id == self.module_id {
             if !self.canonical_name_matches(&constant.name) {
                 return false;
             }
@@ -4810,7 +4810,7 @@ mod typed_storage_tests {
             );
         }
         for name in bindings.instance_info.keys() {
-            assert_eq!(name.class.module_id, bindings.module);
+            assert_eq!(name.class.module_id, bindings.module_id);
             let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
             assert_eq!(
                 bindings.constant_spellings.get(&local.to_string()),
