@@ -29,7 +29,11 @@ impl Body {
 pub struct LetStatement {
     pub name: String,
     pub name_token: Token,
+    /// Parameters scoped over both the annotation and the value.
+    pub type_params: Vec<TypeParamExpr>,
+    /// The declared type of the constant.
     pub type_expr: Expression,
+    /// The defining expression or the axiom keyword.
     pub value: Expression,
 }
 
@@ -447,12 +451,16 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
             });
         }
     }
+    let type_params = TypeParamExpr::parse_list(tokens)?;
     tokens.expect_type(TokenType::Colon)?;
     let (type_expr, middle_token) = Expression::parse_type(
         tokens,
         Terminator::Or(TokenType::Equals, TokenType::Satisfy),
     )?;
     if middle_token.token_type == TokenType::Satisfy {
+        if let Some(param) = type_params.first() {
+            return Err(param.error("witness declarations cannot have type parameters"));
+        }
         return complete_variable_satisfy(
             keyword,
             tokens,
@@ -464,6 +472,7 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
     let ls = LetStatement {
         name,
         name_token,
+        type_params,
         type_expr,
         value,
     };
@@ -999,7 +1008,9 @@ impl Statement {
         write!(f, "{}", indentation)?;
         match &self.statement {
             StatementInfo::Let(ls) => {
-                write!(f, "let {}: {} = {}", ls.name, ls.type_expr, ls.value)
+                write!(f, "let {}", ls.name)?;
+                write_type_params(f, &ls.type_params)?;
+                write!(f, ": {} = {}", ls.type_expr, ls.value)
             }
 
             StatementInfo::Define(ds) => {
@@ -1938,5 +1949,16 @@ mod tests {
         } by {
             1 > 0
         }"});
+    }
+
+    #[test]
+    fn test_parsing_parametrized_let_statements() {
+        ok("let foo<T>: T = bar<T>");
+        ok("let foo<T: Thing>: T = bar<T>");
+        ok("let same<T: Thing, U>: Bool = true");
+        fail_with(
+            "let x<T>: T satisfy { true }",
+            "witness declarations cannot have type parameters",
+        );
     }
 }
