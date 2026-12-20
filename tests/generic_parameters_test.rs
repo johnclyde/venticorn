@@ -111,3 +111,26 @@ fn type_parameter_lists_are_separate_from_value_argument_lists() {
         assert!(Statement::parse_str(source).is_err(), "{source}");
     }
 }
+
+#[test]
+fn generic_function_cannot_export_a_fixed_type_hidden_in_its_body() {
+    let mut env = Environment::new_test();
+    let statement = Statement::parse_str(
+        "theorem outer<A>(a: A) { true } by {\n define inner<T>(x: T) -> Bool { a = a }\n}",
+    )
+    .unwrap();
+    let error = env
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("cannot capture outer arbitrary types"),
+        "{error}"
+    );
+    assert!(env.nodes.is_empty());
+    for name in ["outer", "inner", "A", "T"] {
+        assert!(!env.bindings.name_in_use(name));
+    }
+    env.add("theorem outer<A>(a: A) { true } by {\n define inner<T>(x: T) -> Bool { x = x }\n inner<A>(a)\n}");
+}
