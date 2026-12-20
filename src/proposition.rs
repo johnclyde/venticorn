@@ -96,6 +96,32 @@ impl Proposition {
         }
     }
 
+    /// Explicit declarations can include proof-only formals. An occurrence may
+    /// omit a bound enforced by its declaration, but cannot invent a new one.
+    pub fn validate_params(&self) -> Result<(), String> {
+        if self.params.is_empty() {
+            // Older propositions infer their formals from occurrences.
+            return Ok(());
+        }
+        for (index, p) in self.params.iter().enumerate() {
+            if self.params[..index].iter().any(|q| q.name == p.name) {
+                return Err(format!("duplicate proposition parameter {}", p.name));
+            }
+        }
+        let valid = |p: &TypeParam| {
+            self.params
+                .iter()
+                .any(|q| p.name == q.name && (p.typeclass.is_none() || p.typeclass == q.typeclass))
+        };
+        if !self.value.all_type_variables(&valid)
+            || matches!(&self.source.source_type, SourceType::ConstantDefinition(value, _)
+                 if !value.all_type_variables(&valid))
+        {
+            return Err("undeclared type variable or conflicting proposition bound".into());
+        }
+        Ok(())
+    }
+
     /// Unresolved declaration or definition metadata cannot enter a fixed proof path.
     pub fn has_generic(&self) -> bool {
         !self.params.is_empty()
@@ -390,6 +416,37 @@ mod explicit_parameters_tests {
         assert_eq!(left.params, right.params);
         assert_eq!(left.source, right.source);
         assert_eq!(left.truthiness(), right.truthiness());
+    }
+
+    #[test]
+    fn explicit_declarations_check_variable_names_and_qualified_bounds() {
+        let (formal, ..) = setup();
+        let flag = |param| {
+            AcornValue::constant(
+                7,
+                "flag".into(),
+                vec![AcornType::Variable(param)],
+                AcornType::Bool,
+            )
+        };
+        let source = Source {
+            source_type: SourceType::ConstantDefinition(flag(formal.clone()), "flag".into()),
+            ..Source::mock()
+        };
+        let mut prop = Proposition::generic(
+            flag(TypeParam::unconstrained("T")),
+            vec![formal.clone(), TypeParam::unconstrained("Unused")],
+            source,
+        );
+        prop.validate_params().unwrap();
+        prop.params[0].typeclass.as_mut().unwrap().module_id += 1;
+        assert!(prop.validate_params().is_err());
+        prop.params[0] = formal.clone();
+        prop.value = flag(TypeParam::unconstrained("Missing"));
+        assert!(prop.validate_params().is_err());
+        prop.value = flag(formal.clone());
+        prop.params.push(formal);
+        assert!(prop.validate_params().is_err());
     }
 
     #[test]
