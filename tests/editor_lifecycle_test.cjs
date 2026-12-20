@@ -64,9 +64,9 @@ function loadExtension({ failInitialization = false, serverPath = "/server", pla
       },
       onDidChangeTextEditorSelection: () => disposable(),
       showInformationMessage: (message) => { state.notifications.push(message); return Promise.resolve(); },
-      showErrorMessage: (message) => {
+      showErrorMessage: (message, ...actions) => {
         state.notifications.push(message);
-        return Promise.resolve();
+        return Promise.resolve(actions.find(label => label === "View Logs"));
       },
     },
     workspace: {
@@ -89,6 +89,8 @@ function loadExtension({ failInitialization = false, serverPath = "/server", pla
       state.serverOptions = _serverOptions;
       this.options = options;
       this.running = false;
+      this.outputChannel = { show: preserveFocus => state.logViews.push(preserveFocus) };
+      state.logViews = [];
       state.client = this;
     }
     async start() {
@@ -191,7 +193,12 @@ test("a stopped initialized client receives no document requests or restart", as
   assert.equal(state.starts, 1);
   const closed = state.client.options.errorHandler.closed();
   assert.equal(closed.action, 1);
-  assert.equal(closed.handled, false);
+  assert.equal(closed.handled, true);
+  state.client.options.errorHandler.closed();
+  await Promise.resolve();
+  assert.deepEqual(state.logViews, [true]);
+  assert.deepEqual(state.notifications, ["The Venticorn language server stopped unexpectedly."]);
+  state.notifications.length = 0;
   const error = state.client.options.errorHandler.error(new Error("transport"));
   assert.equal(error.action, 2);
   assert.equal(error.handled, false);
@@ -204,6 +211,9 @@ test("deactivation stops a running client and disposes an unopened assistant", a
   await extension.activate(extension.context);
   await extension.deactivate();
   assert.equal(extension.state.stops, 1);
+  assert.equal(extension.state.client.options.errorHandler.closed().handled, true);
+  assert.deepEqual(extension.state.notifications, []);
+  assert.deepEqual(extension.state.logViews, []);
   for (const subscription of extension.context.subscriptions) subscription.dispose();
 });
 
