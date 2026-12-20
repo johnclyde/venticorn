@@ -1427,6 +1427,7 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         scope.expect_good_code("f + f");
         // No value arguments determine the type of this constant.
         scope.expect_good_code("qux<F>");
+        scope.expect_good_code("qux<F> and qux<F>");
     }
 
     #[test]
