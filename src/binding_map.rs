@@ -913,8 +913,8 @@ impl BindingMap {
     /// genuine probes may continue to use the Option-returning lookups.
     pub fn checked_constant_value(
         &self,
-        source: &dyn ErrorSource,
         name: &LocalName,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<PotentialValue> {
         self.get_constant_value_named(name).ok_or_else(|| {
             let kind = if name.is_qualified() {
@@ -1339,19 +1339,12 @@ impl BindingMap {
     }
 
     /// Whether this value is calling a theorem on some arguments.
-    pub fn is_citation(&self, project: &Project, claim: &AcornValue) -> bool {
+    pub fn is_citation(&self, claim: &AcornValue, project: &Project) -> bool {
         let Some(name) = claim.named_function_name() else {
             return false;
         };
-        let bindings = if name.module_id == self.module {
-            self
-        } else {
-            let Some(bindings) = project.get_bindings(name.module_id) else {
-                return false;
-            };
-            bindings
-        };
-        bindings.is_theorem_named(&name.local_name)
+        self.bindings_for_module(name.module_id, project)
+            .is_some_and(|bindings| bindings.is_theorem_named(&name.local_name))
     }
 
     /// Only data receivers have extensions. Interface members belong to their typeclass.
@@ -2231,8 +2224,8 @@ impl BindingMap {
                             Ok(NamedEntity::Value(AcornValue::Variable(*i, t.clone())))
                         } else {
                             Ok(NamedEntity::new(self.checked_constant_value(
-                                name_token,
                                 &LocalName::unqualified(name),
+                                name_token,
                             )?))
                         }
                     }

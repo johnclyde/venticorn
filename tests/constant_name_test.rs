@@ -142,7 +142,7 @@ fn checked_lookup_reports_absence_at_the_requesting_token() {
         ),
     ] {
         assert!(bindings.get_constant_value_named(&name).is_none());
-        let error = bindings.checked_constant_value(&token, &name).unwrap_err();
+        let error = bindings.checked_constant_value(&name, &token).unwrap_err();
         assert_eq!(error.range(), token.range());
         let kind = if name.is_qualified() {
             "attribute"
