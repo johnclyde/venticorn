@@ -386,3 +386,26 @@ fn earlier_lemma_cannot_borrow_future_membership_to_prove_its_instance() {
         }
     }
 }
+
+#[test]
+fn instance_law_checks_the_assigned_generic_function_without_a_seed_fact() {
+    let source = r#"
+        typeclass F: Foo {
+            op: (F, F) -> Bool
+            self_true(x: F) { x.op(x) }
+        }
+        define equals<T>(x: T, y: T) -> Bool { x = y }
+        inductive Color {
+            red
+            blue
+        }
+        instance Color: Foo {
+            let op: (Color, Color) -> Bool = equals
+        } by {
+        }
+    "#;
+    assert_eq!(outcomes(source, true), [Outcome::Success]);
+    assert_eq!(outcomes(source, false), [Outcome::Success]);
+    let invalid = source.replace("{ x = y }", "{ x != y }");
+    assert_rejected_goal(&invalid);
+}
