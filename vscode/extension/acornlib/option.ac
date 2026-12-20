@@ -1,0 +1,5 @@
+// Modified for Venticorn to terminate the final line.
+inductive Option<T> {
+    none
+    some(T)
+}

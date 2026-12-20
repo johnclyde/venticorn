@@ -18,6 +18,8 @@ VENTICORN_LIBRARY="$PWD/vscode/extension/acornlib" cargo run --release --locked 
 
 Use `--library <path>` with the pin checker to compare a separate Venticornlib checkout at the pinned revision. Keep the core files byte-for-byte identical when updating the other modules. Resolve every failed goal or warning before packaging.
 
+The companion module `nat_addition.ac` proves the single-digit sums separately so that `nat.ac` stays identical to the pinned core.
+
 ## Release versions
 
 The server and extension share one `major.minor.patch` version, recorded in the root `VERSION` file. Check that `VERSION`, the Rust and extension manifests, and their lockfiles agree, or update them together, using the dependency-free Python tool:
