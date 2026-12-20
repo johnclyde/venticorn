@@ -28,3 +28,21 @@ fn rejected_inductive_declarations_leave_no_types_members_or_laws() {
     env.add("inductive List {\n nil\n}");
     assert!(env.bindings.name_in_use("List.nil"));
 }
+
+const LIST: &str = "inductive List<T> {\n nil\n cons(T, List<T>)\n}\n";
+
+#[test]
+fn test_env_inductive_parameters() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    for name in ["List.nil", "List.cons", "List.induction"] {
+        let params = env.bindings.get_params(name);
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].name, "T");
+    }
+    env.add("let one_true: List<Bool> = List.cons(true, List.nil<Bool>)");
+    env.expect_type("one_true", "List<Bool>");
+    env.bindings
+        .expect_good_code("List.cons(true, List.nil<Bool>)");
+    env.bad("let wrong: List<Bool> = List.cons(false, List.nil<List<Bool>>)");
+}
