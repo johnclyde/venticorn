@@ -68,3 +68,17 @@ fn partial_definition_substitution_preserves_role_and_unresolved_actuals() {
     assert!(!complete.value.is_generic());
     assert_eq!(complete.truthiness(), Truthiness::Hypothetical);
 }
+
+#[test]
+#[should_panic(expected = "invalid claim in the 'broken' theorem (module 7, line 9)")]
+fn invalid_internal_claim_reports_its_declaration_and_source_line() {
+    let mut range = Range::default();
+    range.start.line = 8;
+    let source = venticorn::source::Source::theorem(false, 7, range, 0, Some("broken".into()));
+    let value = AcornValue::Variable(0, venticorn::acorn_type::AcornType::Bool);
+    let env = venticorn::environment::Environment::new_test();
+    env.bindings.expand_theorems(
+        &venticorn::project::Project::new_mock(),
+        Proposition::new(value, source),
+    );
+}
