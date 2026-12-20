@@ -1,4 +1,4 @@
-// Modified for Venticorn: omit the inactive example after the subgroup definition.
+// Modified for Venticorn to normalize whitespace.
 typeclass G: Group {
     // The identity
     e: G
@@ -105,4 +105,10 @@ structure Subgroup<G: Group> {
     contains: G -> Bool
 } constraint {
     subgroup_constraint(contains)
+}
+
+let identity_subgroup<G: Group>: Subgroup<G> = Subgroup.new(is_identity<G>)
+
+theorem identity_subgroup_only_has_identity<G: Group>(g: G) {
+    identity_subgroup<G>.contains(g) implies g = G.e
 }
