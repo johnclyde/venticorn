@@ -91,3 +91,33 @@ fn structure_constraint_equations_keep_full_formals_and_real_existence_goal() {
         venticorn::acorn_value::AcornValue::Exists(..)
     ));
 }
+
+#[test]
+fn nested_witnesses_do_not_capture_an_unused_structure_field() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        structure Box<T> {
+            item: T
+        }
+        structure Outer<T> {
+            unused: T
+        } constraint {
+            exists(box: Box<T>, x: T) {
+                box.item = x
+            }
+        }
+    "#,
+    );
+    let equation = env
+        .nodes
+        .iter()
+        .find(|node| node.source_name().as_deref() == Some("Outer.constraint"))
+        .unwrap()
+        .proposition()
+        .unwrap();
+    equation.value.validate().unwrap();
+    assert_eq!(equation.params, env.bindings.get_params("Outer.new"));
+    assert!(!equation.value.has_arbitrary());
+    assert!(!equation.value.to_string().contains("Outer.unused"));
+}
