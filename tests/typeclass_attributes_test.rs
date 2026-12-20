@@ -157,10 +157,68 @@ fn class_names_are_distinct_entities_with_qualified_member_completion() {
         "typeclass M: Magma {\n mul: (M, M) -> M\n}",
     );
     direct.mock("/mock/main.ac", "from dependency import Magma");
+    let id = direct.expect_ok("main");
+    let owner = direct.expect_ok("dependency");
+    let bindings = direct.get_bindings(id).unwrap();
+    let class = bindings.get_typeclass_for_name("Magma").unwrap();
+    assert_eq!(class.module_id, owner);
+    assert!(bindings.get_typeclass_info(class).is_none());
     assert!(direct
-        .errors()
-        .iter()
-        .any(|(_, e)| e.message().contains("cannot import typeclasses indirectly")));
+        .get_bindings(owner)
+        .unwrap()
+        .get_typeclass_info(class)
+        .is_some());
+    let error = bindings
+        .evaluate_value(
+            &direct,
+            &Expression::expect_value("Magma.mul(true, true)"),
+            None,
+        )
+        .unwrap_err();
+    assert!(error.message().contains("expected type"), "{error}");
+}
+
+#[test]
+fn reexported_classes_keep_their_owner_and_reject_collisions() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/left.ac", "typeclass T: Label {\n flag: Bool\n}");
+    project.mock("/mock/right.ac", "typeclass T: Label {\n other: Bool\n}");
+    project.mock("/mock/middle.ac", "from left import Label");
+    project.mock("/mock/main.ac", "from middle import Label\nimport right\ninductive Item {\n only\n}\ninstance Item: Label {\n let flag: Bool = true\n}");
+    let id = project.expect_ok("main");
+    let owner = project.expect_ok("left");
+    let bindings = project.get_bindings(id).unwrap();
+    assert_eq!(
+        bindings.get_typeclass_for_name("Label").unwrap().module_id,
+        owner
+    );
+    assert!(bindings
+        .evaluate_value(
+            &project,
+            &Expression::expect_value("Label.flag<Item>"),
+            None
+        )
+        .is_ok());
+    assert!(bindings
+        .evaluate_value(
+            &project,
+            &Expression::expect_value("right.Label.other<Item>"),
+            None
+        )
+        .is_err());
+    for conflict in ["from left import Label", "type Label: axiom"] {
+        let mut collision = Project::new_mock();
+        collision.mock("/mock/left.ac", "typeclass T: Label {\n flag: Bool\n}");
+        collision.mock("/mock/right.ac", "typeclass T: Label {\n other: Bool\n}");
+        collision.mock(
+            "/mock/main.ac",
+            &format!("{conflict}\nfrom right import Label"),
+        );
+        assert!(collision
+            .errors()
+            .iter()
+            .any(|(_, e)| e.message().contains("Label is already in use")));
+    }
 }
 
 #[test]
@@ -242,4 +300,21 @@ fn static_bounded_attributes_keep_phantom_actuals_and_canonical_owner() {
     }
     let mut unbounded = Environment::new_test();
     unbounded.bad("define bad<T>(value: T) -> Bool { T.flag }");
+}
+
+#[test]
+fn a_failed_named_import_rolls_back_the_module_and_earlier_class_aliases() {
+    use venticorn::statement::Statement;
+    let mut project = Project::new_mock();
+    project.mock("/mock/source.ac", "typeclass T: Label {\n flag: Bool\n}");
+    let mut env = Environment::new_test();
+    let before = env.bindings.proof_scope().clone();
+    let bad = Statement::parse_str("from source import Label, Missing").unwrap();
+    assert!(env.add_statement(&mut project, &bad).is_err());
+    assert!(!env.bindings.name_in_use("source"));
+    assert!(!env.bindings.name_in_use("Label"));
+    assert_eq!(env.bindings.proof_scope(), &before);
+    let valid = Statement::parse_str("from source import Label").unwrap();
+    env.add_statement(&mut project, &valid).unwrap();
+    assert!(env.bindings.get_typeclass_for_name("Label").is_some());
 }

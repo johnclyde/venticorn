@@ -2312,8 +2312,10 @@ impl BindingMap {
                 Err(name_token.error("cannot import instance namespaces indirectly"))
             }
             NamedEntity::Module(_) => Err(name_token.error("cannot import modules indirectly")),
-            NamedEntity::Typeclass(_) => {
-                Err(name_token.error("cannot import typeclasses indirectly"))
+            NamedEntity::Typeclass(class) => {
+                // Import only the name. The defining module still owns the class and its laws.
+                self.add_typeclass(name_token.text(), class);
+                Ok(())
             }
         }
     }
