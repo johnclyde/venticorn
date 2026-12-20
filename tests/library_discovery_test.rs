@@ -205,3 +205,16 @@ fn explicit_project_roots_and_discovery_starts_must_be_directories() {
     assert!(venticorn::project::Project::from_library_root(file).is_err());
     assert!(venticorn::project::Project::from_library_root(directory.0.join("missing")).is_err());
 }
+
+#[test]
+fn missing_library_search_directory_reports_the_path_and_io_error() {
+    let directory = TestDirectory::new();
+    let missing = directory.0.join("missing-start");
+    let cause = missing.canonicalize().unwrap_err();
+    let error = venticorn::project::Project::find_local_library(&missing).unwrap_err();
+    assert!(
+        error.to_string().contains(&missing.display().to_string()),
+        "{error}"
+    );
+    assert!(error.to_string().contains(&cause.to_string()), "{error}");
+}
