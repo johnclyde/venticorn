@@ -4,22 +4,23 @@ use crate::compilation::{self, ErrorSource};
 use crate::names::GlobalName;
 use crate::proof_scope::ProofScope;
 
-// A generic declaration whose type arguments have not been inferred yet.
+/// A declaration awaiting a complete set of type arguments.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnresolvedConstant {
     pub(crate) name: GlobalName,
-    // Complete formal parameters remain in declaration order, including phantom bounds.
+    /// Complete formal parameters remain in declaration order, including phantom bounds.
     pub(crate) params: Vec<TypeParam>,
     pub(crate) generic_type: AcornType,
 }
 
 impl UnresolvedConstant {
-    // Keep every declared formal as a variable, including bounds and phantom parameters.
+    /// Keep every declared formal as a variable, including bounds and phantom parameters.
     pub fn to_generic_value(self) -> AcornValue {
         let params = self.params.into_iter().map(AcornType::Variable).collect();
         AcornValue::constant_named(self.name, params, self.generic_type)
     }
 
+    /// Check arity and the captured proof scope before substituting any argument.
     pub(crate) fn resolve(
         &self,
         source: &dyn ErrorSource,

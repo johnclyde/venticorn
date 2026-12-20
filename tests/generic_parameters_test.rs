@@ -134,3 +134,13 @@ fn generic_function_cannot_export_a_fixed_type_hidden_in_its_body() {
     }
     env.add("theorem outer<A>(a: A) { true } by {\n define inner<T>(x: T) -> Bool { x = x }\n inner<A>(a)\n}");
 }
+
+#[test]
+fn partial_call_inference_matches_the_remaining_signature() {
+    let mut env = Environment::new_test();
+    env.add("type Item: axiom\ndefine first<T, U>(left: T, right: U) -> T { left }");
+    env.add("let select: Item -> Bool = first(true)");
+    env.expect_type("select", "Item -> Bool");
+    env.bad("let bad: Item -> Item = first(true)");
+    env.bad("theorem bad { first(true) = first(false) }");
+}
