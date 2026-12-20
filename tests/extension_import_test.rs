@@ -222,3 +222,69 @@ fn remote_instance_names_replay_through_a_bridge_without_importing_the_owner() {
         p.errors()
     );
 }
+
+#[test]
+fn conflicting_instance_diamonds_rollback_without_losing_the_first_member() {
+    use venticorn::environment::Environment;
+    use venticorn::statement::Statement;
+    for (first, second) in [("left", "right"), ("right", "left")] {
+        let mut p = Project::new_mock();
+        p.mock("/mock/base.ac", "inductive Item {\n red\n blue\n}");
+        p.mock("/mock/pointed.ac", POINTED);
+        p.mock("/mock/left.ac", &RELATION.replace("Item.item", "Item.red"));
+        p.mock(
+            "/mock/right.ac",
+            &RELATION.replace("Item.item", "Item.blue"),
+        );
+        p.expect_ok(first);
+        p.expect_ok(second);
+        let mut env = Environment::new(90);
+        let read_member = |env: &Environment, p: &Project| {
+            env.bindings
+                .evaluate_value(&Expression::expect_value("Item.Pointed.origin"), None, p)
+                .unwrap()
+        };
+        env.add_statement(
+            &mut p,
+            &Statement::parse_str(&format!("from {first} import Item, Pointed")).unwrap(),
+        )
+        .unwrap();
+        let before = read_member(&env, &p);
+        let scope = env.bindings.proof_scope().clone();
+        let error = env
+            .add_statement(
+                &mut p,
+                &Statement::parse_str(&format!("import {second}")).unwrap(),
+            )
+            .unwrap_err();
+        assert!(
+            error.message().contains("instance Item: Pointed"),
+            "{error}"
+        );
+        assert!(!env.bindings.is_module(second));
+        assert_eq!(env.bindings.proof_scope(), &scope);
+        assert_eq!(read_member(&env, &p), before);
+        let duplicate =
+            Statement::parse_str("instance Item: Pointed {\n let origin: Item = Item.red\n}")
+                .unwrap();
+        let err = env.add_statement(&mut p, &duplicate).unwrap_err();
+        assert!(err.message().contains("already defined"), "{err}");
+        assert_eq!(env.bindings.proof_scope(), &scope);
+        assert_eq!(read_member(&env, &p), before);
+    }
+}
+
+#[test]
+fn a_shared_instance_owner_can_arrive_through_two_imports() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/pointed.ac", POINTED);
+    p.mock("/mock/relation.ac", RELATION);
+    p.mock("/mock/left.ac", "import relation");
+    p.mock("/mock/right.ac", "import relation");
+    p.mock(
+        "/mock/main.ac",
+        "from base import Item\nimport left\nimport right\nlet value: Item = Item.Pointed.origin",
+    );
+    roundtrip(&mut p, "main", "Item.Pointed.origin");
+}
