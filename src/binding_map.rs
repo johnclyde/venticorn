@@ -2343,40 +2343,11 @@ impl BindingMap {
         expected_type: Option<&AcornType>,
     ) -> compilation::Result<AcornValue> {
         match potential {
-            PotentialValue::Resolved(function) => {
-                self.apply_resolved(source, function, args, expected_type)
-            }
+            PotentialValue::Resolved(function) => function.check_apply(args, expected_type, source),
             PotentialValue::Unresolved(unresolved) => {
                 self.resolve_with_inference(source, unresolved, args, &[], expected_type)
             }
         }
-    }
-
-    fn apply_resolved(
-        &self,
-        source: &dyn ErrorSource,
-        function: AcornValue,
-        args: Vec<AcornValue>,
-        expected_type: Option<&AcornType>,
-    ) -> compilation::Result<AcornValue> {
-        if !args.is_empty() {
-            let AcornType::Function(ft) = function.get_type() else {
-                return Err(source.error("expected a function"));
-            };
-            if args.len() > ft.arg_types.len() {
-                return Err(source.error(&format!(
-                    "expected <= {} arguments, but got {}",
-                    ft.arg_types.len(),
-                    args.len()
-                )));
-            }
-            for (arg, expected) in args.iter().zip(&ft.arg_types) {
-                arg.check_type(source, Some(expected))?;
-            }
-        }
-        let value = AcornValue::apply(function, args);
-        value.check_type(source, expected_type)?;
-        Ok(value)
     }
 
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
@@ -2446,7 +2417,7 @@ impl BindingMap {
             })
             .collect::<compilation::Result<Vec<_>>>()?;
         let instance = unresolved.resolve(source, actuals, &self.proof_scope)?;
-        self.apply_resolved(source, instance, args, expected_type)
+        instance.check_apply(args, expected_type, source)
     }
 
     fn infer_and_apply(

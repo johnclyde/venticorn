@@ -400,7 +400,35 @@ impl AcornValue {
         }
     }
 
+    /// Check supplied arguments and the result type, allowing partial application.
+    pub fn check_apply(
+        self,
+        args: Vec<AcornValue>,
+        expected_type: Option<&AcornType>,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<AcornValue> {
+        if !args.is_empty() {
+            let AcornType::Function(ft) = self.get_type() else {
+                return Err(source.error("expected a function"));
+            };
+            if args.len() > ft.arg_types.len() {
+                return Err(source.error(&format!(
+                    "expected <= {} arguments, but got {}",
+                    ft.arg_types.len(),
+                    args.len()
+                )));
+            }
+            for (arg, expected) in args.iter().zip(&ft.arg_types) {
+                arg.check_type(source, Some(expected))?;
+            }
+        }
+        let value = AcornValue::apply(self, args);
+        value.check_type(source, expected_type)?;
+        Ok(value)
+    }
+
     /// Construct an application if we have arguments, but omit it otherwise.
+    /// Use check_apply at an input boundary. This constructor assumes well-typed arguments.
     pub fn apply(function: AcornValue, args: Vec<AcornValue>) -> AcornValue {
         if args.is_empty() {
             function
