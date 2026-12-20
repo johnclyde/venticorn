@@ -1,0 +1,20 @@
+// Modified for Venticorn to keep digit sums separate from the pinned natural numbers.
+from nat import Nat
+
+numerals Nat
+
+theorem one_plus_two {
+    1 + 2 = 3
+}
+
+theorem one_plus_three {
+    1 + 3 = 4
+}
+
+theorem one_plus_four {
+    1 + 4 = 5
+}
+
+theorem one_plus_five {
+    1 + 5 = 6
+}
