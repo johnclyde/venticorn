@@ -1354,7 +1354,7 @@ impl BindingMap {
         bindings.is_theorem_named(&name.local_name)
     }
 
-    /// Members are looked up through the type's canonical defining module.
+    /// Only data receivers have extensions. Interface members belong to their typeclass.
     fn get_member_completions(
         &self,
         project: &Project,
@@ -1363,21 +1363,57 @@ impl BindingMap {
         instance: Option<&AcornValue>,
         visible: &dyn Fn(&str) -> bool,
     ) -> Option<Vec<CompletionItem>> {
-        let (module, type_name) = match data_type {
-            AcornType::Data(
-                Class {
-                    module_id: module,
-                    name,
-                },
-                _,
-            ) => (*module, name),
-            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                let class = param.typeclass.as_ref()?;
-                (class.module_id, &class.name)
-            }
-            _ => return None,
+        let AcornType::Data(class, _) = data_type else {
+            let tc = data_type.as_typeclass_representative()?;
+            return self.get_named_member_completions(
+                project,
+                tc.module_id,
+                &tc.name,
+                prefix,
+                instance,
+                visible,
+            );
         };
-        self.get_named_member_completions(project, module, type_name, prefix, instance, visible)
+        let mut items = self.get_named_member_completions(
+            project,
+            class.module_id,
+            &class.name,
+            prefix,
+            instance,
+            visible,
+        )?;
+        if let Some(extensions) = self.extensions.get(class) {
+            for member in keys_with_prefix(extensions, prefix) {
+                if visible(&extensions[member].via)
+                    && self.accepts_receiver(project, member, instance)
+                {
+                    items.push(Self::field_completion(member));
+                }
+            }
+            items.sort_by(|a, b| a.label.cmp(&b.label));
+        }
+        Some(items)
+    }
+
+    fn accepts_receiver(
+        &self,
+        project: &Project,
+        name: &str,
+        instance: Option<&AcornValue>,
+    ) -> bool {
+        instance.map_or(true, |value| {
+            let token = TokenType::Identifier.new_token(name);
+            self.evaluate_instance_attribute(&token, project, value.clone(), name)
+                .is_ok()
+        })
+    }
+
+    fn field_completion(member: &str) -> CompletionItem {
+        CompletionItem {
+            label: member.to_owned(),
+            kind: Some(CompletionItemKind::FIELD),
+            ..Default::default()
+        }
     }
 
     fn get_named_member_completions(
@@ -1402,20 +1438,9 @@ impl BindingMap {
             if module == self.module && !visible(&format!("{}.{}", type_name, member)) {
                 continue;
             }
-            if let Some(instance) = instance {
-                let token = TokenType::Identifier.new_token(member);
-                if self
-                    .evaluate_instance_attribute(&token, project, instance.clone(), member)
-                    .is_err()
-                {
-                    continue;
-                }
+            if self.accepts_receiver(project, member, instance) {
+                items.push(Self::field_completion(member));
             }
-            items.push(CompletionItem {
-                label: member.to_string(),
-                kind: Some(CompletionItemKind::FIELD),
-                ..Default::default()
-            });
         }
         Some(items)
     }
