@@ -759,7 +759,7 @@ impl Project {
             // Retain one complete hint per theorem, not one clone per nested goal.
             for node in &env.nodes {
                 if node.num_goals() > 0 {
-                    self.retain_theorem_premises(target, node.block_name().as_deref(), builder);
+                    self.retain_theorem_premises(target, Some(&node.block_name()), builder);
                 }
             }
             for goal in &goals {
@@ -788,12 +788,9 @@ impl Project {
                     Some(keep_going) => keep_going,
                     None => {
                         let guided = if context.hints_enabled && node.node().num_goals() > 0 {
-                            node.top_block_name()
-                                .and_then(|name| {
-                                    builder
-                                        .previous_cache()
-                                        .theorem_premises(target, name.as_ref())
-                                })
+                            builder
+                                .previous_cache()
+                                .theorem_premises(target, &node.top_block_name())
                                 .and_then(|premises| self.make_guided_prover(env, &node, premises))
                         } else {
                             None
@@ -851,7 +848,7 @@ impl Project {
             return None;
         }
         if !goals.is_empty() {
-            self.retain_theorem_premises(context.target, node.top_block_name().as_deref(), builder);
+            self.retain_theorem_premises(context.target, Some(&node.top_block_name()), builder);
         }
         for goal in goals {
             if builder.stop_if_requested(&self.build_stopped) {
@@ -926,7 +923,7 @@ impl Project {
                 });
             context.goal_index += 1;
             let theorem = if context.hints_enabled {
-                node.top_block_name()
+                Some(node.top_block_name())
             } else {
                 None
             };
@@ -971,7 +968,7 @@ impl Project {
         if !context.hints_enabled {
             return None;
         }
-        let name = node.top_block_name()?;
+        let name = node.top_block_name();
         let premises = builder
             .previous_cache()
             .theorem_premises(context.target, name.as_ref())?;
