@@ -3518,6 +3518,17 @@ impl BindingMap {
                 Ok(Expression::Singleton(token))
             }
             AcornValue::Constant(c) => {
+                if let [receiver] = c.params.as_slice() {
+                    if let Some(class) = receiver.as_typeclass_representative() {
+                        if let Some(member) = c.name.as_typeclass_attribute(class) {
+                            return Ok(Expression::generate_binary(
+                                self.type_to_expr(receiver)?,
+                                TokenType::Dot,
+                                Expression::generate_identifier(member),
+                            ));
+                        }
+                    }
+                }
                 let name = self.name_to_expr(&c.name)?;
                 if c.params.is_empty() {
                     return Ok(name);

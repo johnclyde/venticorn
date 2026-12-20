@@ -1420,6 +1420,7 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         assert_eq!(env.iter_goals().count(), 1);
         assert!(!env.bindings.name_in_use("F"));
         let scope = env.get_bindings("goal").unwrap();
+        scope.expect_good_code("F.bar");
         scope.expect_good_code("f.inverse");
         scope.expect_good_code("f + f");
         // No value arguments determine the type of this constant.
@@ -1466,6 +1467,6 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
                 .unwrap(),
             value
         );
-        assert_eq!(code, "Group.bar<F>.inverse");
+        assert_eq!(code, "F.bar.inverse");
     }
 }
