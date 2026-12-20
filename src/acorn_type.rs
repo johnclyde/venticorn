@@ -284,16 +284,22 @@ impl AcornType {
     }
 
     /// Whether this type contains the named generic variable.
-    pub fn has_type_variable(&self, name: &str) -> bool {
+
+    /// Visit substitutable parameters, including nested function and family arguments.
+    pub fn all_type_variables(&self, check: &impl Fn(&TypeParam) -> bool) -> bool {
         match self {
-            AcornType::Variable(param) => param.name == name,
-            AcornType::Data(_, actuals) => actuals.iter().any(|t| t.has_type_variable(name)),
-            AcornType::Function(function) => {
-                function.arg_types.iter().any(|t| t.has_type_variable(name))
-                    || function.return_type.has_type_variable(name)
+            Self::Variable(param) => check(param),
+            Self::Data(_, actuals) => actuals.iter().all(|ty| ty.all_type_variables(check)),
+            Self::Function(f) => {
+                f.arg_types.iter().all(|ty| ty.all_type_variables(check))
+                    && f.return_type.all_type_variables(check)
             }
-            _ => false,
+            Self::Empty | Self::Bool | Self::Arbitrary(_) => true,
         }
+    }
+
+    pub fn has_type_variable(&self, name: &str) -> bool {
+        !self.all_type_variables(&|param| param.name != name)
     }
 
     /// Whether this type refers to the other type.
