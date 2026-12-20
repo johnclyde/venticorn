@@ -75,3 +75,42 @@ fn generic_constants_require_module_scope() {
         assert!(!env.bindings.name_in_use("T"));
     }
 }
+
+#[test]
+fn test_proving_with_parametrized_constant() {
+    use venticorn::prover::Outcome;
+    let text = concat!(
+        r#"
+            typeclass P: PointedSet {
+                point: P
+            }
+"#,
+        "        ",
+        r#"
+            let get_point1<P: PointedSet>: P = P.point
+            let get_point2<P: PointedSet>: P = P.point
+"#,
+        "        ",
+        r#"
+            theorem goal<P: PointedSet> {
+                get_point1<P> = get_point2<P>
+            }
+        "#
+    );
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", text);
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    let goals = env.iter_goals().collect::<Vec<_>>();
+    assert_eq!(goals.len(), 1);
+    let node = &goals[0];
+    let goal = node.goal_context().unwrap();
+    goal.goal.value().validate().unwrap();
+    let mut shallow = project.prover_for_node(node, false);
+    shallow.set_goal(&goal);
+    assert_eq!(shallow.quick_shallow_search(), Outcome::Success);
+    let mut ordinary = project.prover_for_node(node, false);
+    ordinary.set_goal(&goal);
+    assert_eq!(ordinary.quick_search(), Outcome::Success);
+    assert!(ordinary.get_proof().is_some());
+}
