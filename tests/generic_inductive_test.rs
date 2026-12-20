@@ -413,3 +413,39 @@ fn a_function_valued_class_constant_builds_a_singleton() {
     );
     assert_eq!(result.num_success, 1);
 }
+
+#[test]
+fn match_arms_can_return_conditionals_with_non_boolean_results() {
+    let remove = r#"
+        class List<T> {
+            define remove_all(self, item: T) -> List<T> {
+                match self {
+                    List.nil { List.nil<T> }
+                    List.cons(head, tail) {
+                        if head = item {
+                            tail.remove_all(item)
+                        } else {
+                            List.cons(head, tail.remove_all(item))
+                        }
+                    }
+                }
+            }
+        }
+        theorem nil_remove_all<T>(item: T) {
+            List.nil<T>.remove_all(item) = List.nil<T>
+        }
+        theorem remove_repeated<T>(item: T) {
+            List.cons(item, List.cons(item, List.nil<T>)).remove_all(item) = List.nil<T>
+        }
+    "#;
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", &format!("{LIST}{remove}"));
+    let report = project.sync_build_report();
+    assert_eq!(
+        report.status,
+        venticorn::builder::BuildStatus::Good,
+        "{:?}",
+        report.events
+    );
+    assert_eq!(report.num_success, 2);
+}
