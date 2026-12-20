@@ -1,4 +1,6 @@
-// Modified for Venticorn to split the induction step by head equality.
+// Modified for Venticorn to make both membership induction steps explicit.
+from nat import Nat
+
 inductive List<T> {
     nil
     cons(T, List<T>)
@@ -17,6 +19,7 @@ class List<T> {
         }
     }
 
+    // Whether this list contains a particular item.
     define contains(self, item: T) -> Bool {
         match self {
             List.nil {
@@ -35,6 +38,10 @@ class List<T> {
 
 theorem add_nil<T>(list: List<T>) {
     list + List.nil<T> = list
+}
+
+theorem nil_add<T>(list: List<T>) {
+    List.nil<T> + list = list
 }
 
 theorem add_contains_left<T>(left: List<T>, right: List<T>, item: T) {
@@ -56,6 +63,56 @@ theorem add_contains_left<T>(left: List<T>, right: List<T>, item: T) {
                     (List.cons(head, tail) + right).contains(item)
                 }
             }
+            f(List.cons(head, tail))
+        }
+    }
+}
+
+theorem add_contains_right<T>(left: List<T>, right: List<T>, item: T) {
+    right.contains(item) implies (left + right).contains(item)
+} by {
+    define f(x: List<T>) -> Bool {
+        (x + right).contains(item)
+    }
+    f(List.nil)
+    forall(head: T, tail: List<T>) {
+        if f(tail) {
+            List.cons(head, tail) + right = List.cons(head, tail + right)
+            (tail + right).contains(item)
+            List.cons(head, tail + right).contains(item)
+            f(List.cons(head, tail))
+        }
+    }
+}
+
+class List<T> {
+    define contains_every(self) -> Bool {
+        forall(x: T) {
+            self.contains(x)
+        }
+    }
+
+    define length(self) -> Nat {
+        match self {
+            List.nil {
+                Nat.0
+            }
+            List.cons(_, tail) {
+                tail.length.suc
+            }
+        }
+    }
+}
+
+theorem add_length<T>(left: List<T>, right: List<T>) {
+    left.length + right.length = (left + right).length
+} by {
+    define f(x: List<T>) -> Bool {
+        x.length + right.length = (x + right).length
+    }
+    f(List.nil)
+    forall(head: T, tail: List<T>) {
+        if f(tail) {
             f(List.cons(head, tail))
         }
     }
