@@ -11,6 +11,7 @@ use crate::acorn_value::AcornValue;
 use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
 use crate::clause::Clause;
+use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
 use crate::goal::{Goal, GoalContext};
@@ -814,13 +815,20 @@ impl Prover {
         }
     }
 
-    // Attempts to convert this clause to code, but shows the clause form if that's all we can.
+    /// Generate source for a clause without falling back to diagnostic text.
+    /// The clause must come from this prover so its internal names can be resolved.
+    pub fn try_clause_to_code(
+        &self,
+        bindings: &BindingMap,
+        clause: &Clause,
+    ) -> Result<String, CodeGenError> {
+        bindings.value_to_code(&self.normalizer.denormalize(clause))
+    }
+
+    // Diagnostic views can still display a clause that has no source representation.
     fn clause_to_code(&self, bindings: &BindingMap, clause: &Clause) -> String {
-        let denormalized = self.normalizer.denormalize(clause);
-        if let Ok(code) = bindings.value_to_code(&denormalized) {
-            return code;
-        }
-        self.display(clause).to_string()
+        self.try_clause_to_code(bindings, clause)
+            .unwrap_or_else(|_| self.display(clause).to_string())
     }
 
     // Convert a clause to a jsonable form
@@ -944,6 +952,33 @@ impl Prover {
 mod inspiration_tests {
     use super::*;
     use crate::builder::BuildStatus;
+
+    #[test]
+    fn strict_clause_rendering_preserves_the_missing_import_error() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/hidden.ac", "let flag: Bool = axiom");
+        project.mock("/mock/main.ac", "theorem goal { true }");
+        let hidden = project.expect_ok("hidden");
+        let main = project.expect_ok("main");
+        let owner = &project.get_env_by_id(hidden).unwrap().bindings;
+        let unrelated = &project.get_env_by_id(main).unwrap().bindings;
+        let flag = owner
+            .get_constant_value("flag")
+            .unwrap()
+            .resolved()
+            .unwrap();
+        let mut prover = Prover::new(&project, false);
+        let clauses = prover.normalizer.normalize(&flag, false).expect_clauses();
+        assert_eq!(clauses.len(), 1);
+        let clause = &clauses[0];
+        assert_eq!(prover.try_clause_to_code(owner, clause).unwrap(), "flag");
+        assert!(matches!(prover.try_clause_to_code(unrelated, clause),
+            Err(CodeGenError::UnimportedModule(id, _)) if id == hidden));
+        assert!(prover
+            .to_clause_info(unrelated, None, clause)
+            .text
+            .is_some());
+    }
 
     #[test]
     fn graph_contradiction_specializes_depth_zero_inspirations() {
