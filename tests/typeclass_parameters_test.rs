@@ -126,7 +126,7 @@ fn bounded_function_declarations_preserve_qualified_class_identity() {
 }
 
 #[test]
-fn invalid_bounds_and_erased_theorem_formals_reject_without_publication() {
+fn invalid_bounds_and_erased_axiom_formals_reject_without_publication() {
     use venticorn::environment::Environment;
     use venticorn::project::Project;
     let mut env = Environment::new_test();
@@ -141,7 +141,7 @@ fn invalid_bounds_and_erased_theorem_formals_reject_without_publication() {
             "must occur in the exported proposition",
         ),
         (
-            "theorem bad<T: Magma> { true }",
+            "axiom bad<T: Magma> { true }",
             "must occur in the exported proposition",
         ),
         (

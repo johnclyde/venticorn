@@ -744,6 +744,18 @@ impl Environment {
         }
 
         let already_proven = ts.axiomatic || is_citation;
+        // A checked theorem may use a parameter only inside its proof. Its
+        // proposition retains that formal and cannot become a ground fact
+        // without a checked substitution. Never drop a bound through expansion,
+        // or admit an unused bound on a declaration that skips the proof.
+        let required_bounds: Vec<_> = ts
+            .type_params
+            .iter()
+            .filter(|param| {
+                param.typeclass.is_some()
+                    && (already_proven || external_claim.has_type_variable(param.name.text()))
+            })
+            .collect();
 
         let block = if already_proven {
             None
@@ -777,13 +789,12 @@ impl Environment {
                 None => Node::structural(project, &staged, proposition),
             }
         };
-        for param in &ts.type_params {
-            if param.typeclass.is_some()
-                && !node
-                    .proposition()
-                    .expect("newly constructed theorem or condition has a proposition")
-                    .value
-                    .has_type_variable(param.name.text())
+        for param in required_bounds {
+            if !node
+                .proposition()
+                .expect("a newly constructed theorem has a proposition")
+                .value
+                .has_type_variable(param.name.text())
             {
                 return Err(
                     param.error("bounded theorem parameter must occur in the exported proposition")
