@@ -381,3 +381,17 @@ test("clearing an empty cache after failed startup performs no restart or reques
   assert.equal(extension.state.requests, requests);
   assert.match(extension.state.notifications.at(-1), /Removed 0.*SERVER_PATH is preserved/);
 });
+
+test("the grammar distinguishes instance declarations from longer identifiers", () => {
+  const grammar = require("../vscode/extension/syntaxes/acorn.tmLanguage.json");
+  const classify = (word) => grammar.patterns.find(pattern =>
+    pattern.match && new RegExp(pattern.match).test(word)
+  )?.name;
+  for (const keyword of ["instance", "typeclass", "constraint", "satisfy"]) {
+    assert.equal(classify(keyword), "keyword.declaration");
+    assert.notEqual(classify(keyword + "_name"), "keyword.declaration");
+  }
+  for (const keyword of ["if", "implies", "function"]) {
+    assert.equal(classify(keyword), "keyword.control");
+  }
+});
