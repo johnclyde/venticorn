@@ -332,3 +332,26 @@ fn imported_same_named_classes_keep_distinct_canonical_law_metadata() {
         );
     }
 }
+
+#[test]
+fn imported_semigroup_checks_the_law_against_a_local_method() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/semigroup.ac", "typeclass S: Semigroup {\n mul: (S, S) -> S\n associative(x: S, y: S, z: S) { (x * y) * z = x * (y * z) }\n}");
+    project.mock(
+        "/mock/main.ac",
+        "from semigroup import Semigroup\n\
+         inductive Unit {\n unit\n}\n\
+         class Unit {\n define mul(self, other: Unit) -> Unit { Unit.unit }\n}\n\
+         instance Unit: Semigroup {\n let mul: (Unit, Unit) -> Unit = Unit.mul\n}",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    assert_eq!(env.iter_goals().count(), 1);
+    let mut checked = 0;
+    project.for_each_prover_slow(env, &mut |mut prover, _| {
+        assert_eq!(prover.quick_verification_search(), Outcome::Success);
+        checked += 1;
+        true
+    });
+    assert_eq!(checked, 1);
+}

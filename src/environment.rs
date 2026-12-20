@@ -2039,15 +2039,14 @@ impl Environment {
                 .typeclass
                 .error("instance namespace conflicts with a different typeclass"));
         }
-        let class_bindings = if class.module_id == self.module_id {
-            &self.bindings
-        } else {
-            project.get_bindings(class.module_id).ok_or_else(|| {
+        let class_bindings = self
+            .bindings
+            .bindings_for_module(project, class.module_id)
+            .ok_or_else(|| {
                 instance
                     .typeclass
                     .error("could not load bindings for typeclass module")
-            })?
-        };
+            })?;
         let info = class_bindings
             .get_typeclass_info(&class)
             .cloned()
@@ -2102,15 +2101,14 @@ impl Environment {
                 }
                 _ => unreachable!(),
             }
-            let owner = if class.module_id == self.module_id {
-                &self.bindings
-            } else {
-                project.get_bindings(class.module_id).ok_or_else(|| {
+            let owner = self
+                .bindings
+                .bindings_for_module(project, class.module_id)
+                .ok_or_else(|| {
                     instance
                         .typeclass
                         .error("could not load bindings for typeclass module")
-                })?
-            };
+                })?;
             let pair = self.bindings.check_instance_attribute(
                 member_token,
                 owner,
