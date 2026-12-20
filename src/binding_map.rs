@@ -7,7 +7,7 @@ use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass, U
 use crate::acorn_value::{AcornValue, BinaryOp, ConstantInstance};
 use crate::atom::AtomId;
 use crate::code_gen_error::CodeGenError;
-use crate::compilation::{self, Error, ErrorSource};
+use crate::compilation::{self, ErrorSource};
 use crate::expression::{Declaration, Expression, Terminator, TypeParamExpr};
 use crate::module::{ModuleId, FIRST_NORMAL};
 use crate::named_entity::NamedEntity;
@@ -1709,7 +1709,7 @@ impl BindingMap {
         value: &AcornValue,
         source: &dyn ErrorSource,
     ) -> compilation::Result<(usize, usize)> {
-        let info = match value.simple_constant_name() {
+        let info = match value.constant_name() {
             Some(name) => {
                 let module = name.module_id;
                 let bindings = if module == self.module {
@@ -1731,7 +1731,17 @@ impl BindingMap {
         };
         match &info.constructor {
             Some((constructor_type, i, total)) => {
-                constructor_type.check_eq(source, Some(expected_type))?;
+                let mut mapping = HashMap::new();
+                if !constructor_type.match_instance_in_scope(
+                    expected_type,
+                    &mut mapping,
+                    &self.proof_scope,
+                ) {
+                    return Err(source.error(&format!(
+                        "expected type {}, but got {}",
+                        expected_type, constructor_type
+                    )));
+                }
                 Ok((*i, *total))
             }
             None => Err(source.error("expected a constructor")),
@@ -1754,8 +1764,15 @@ impl BindingMap {
         let (fn_exp, args) = match pattern {
             Expression::Apply(function, args) => (function, args),
             _ => {
-                // This could be a no-argument constructor.
-                let constructor = self.evaluate_value(project, pattern, None)?;
+                // A nullary constructor has no value arguments to guide inference.
+                let potential =
+                    self.evaluate_potential_value(&mut Stack::new(), project, pattern, None)?;
+                let constructor = match (&potential, expected_type) {
+                    (PotentialValue::Unresolved(_), AcornType::Data(_, params)) => {
+                        potential.resolve_constant(pattern, params.clone(), &self.proof_scope)?
+                    }
+                    _ => potential.value(pattern)?,
+                };
                 let (i, total) =
                     self.expect_constructor(project, expected_type, &constructor, pattern)?;
                 let pattern_type = constructor.get_type();
@@ -2772,7 +2789,7 @@ impl BindingMap {
                 let mut indices = vec![];
                 let mut all_cases = false;
                 for (pattern_exp, result_exp) in case_exps {
-                    let (_, args, i, total) =
+                    let (constructor, args, i, total) =
                         self.evaluate_pattern(project, &scrutinee_type, pattern_exp)?;
                     // Check every outer-scope conflict before binding any case locals.
                     for (name, _) in &args {
@@ -2788,26 +2805,26 @@ impl BindingMap {
                     if total == indices.len() {
                         all_cases = true;
                     }
+                    // Build the pattern from the checked constructor and freshly
+                    // bound variables. Re-evaluating the syntax loses inferred types.
+                    let mut variables = Vec::with_capacity(args.len());
                     for (name, arg_type) in &args {
-                        stack.insert(name.clone(), arg_type.clone());
+                        let index = stack.insert(name.clone(), arg_type.clone());
+                        variables.push(AcornValue::Variable(index, arg_type.clone()));
                     }
-                    let evaluated = (|| {
-                        let pattern =
-                            self.evaluate_value_with_stack(stack, project, pattern_exp, None)?;
-                        let result = self.evaluate_value_with_stack(
-                            stack,
-                            project,
-                            result_exp,
-                            result_type.as_ref(),
-                        )?;
-                        Ok::<_, Error>((pattern, result))
-                    })();
+                    let pattern = AcornValue::apply(constructor, variables);
+                    let result = self.evaluate_value_with_stack(
+                        stack,
+                        project,
+                        result_exp,
+                        result_type.as_ref(),
+                    );
                     let mut arg_types = Vec::with_capacity(args.len());
                     for (name, arg_type) in args {
                         stack.remove(&name);
                         arg_types.push(arg_type);
                     }
-                    let (pattern, result) = evaluated?;
+                    let result = result?;
                     if result_type.is_none() {
                         result_type = Some(result.get_type());
                     }
