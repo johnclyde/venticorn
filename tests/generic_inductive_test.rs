@@ -384,3 +384,32 @@ fn quantified_list_constraints_keep_their_generic_field_and_witness_scopes() {
     goal.goal.value().validate().unwrap();
     assert!(!goal.goal.has_generic());
 }
+
+#[test]
+fn a_function_valued_class_constant_builds_a_singleton() {
+    let mut project = Project::new_mock();
+    let member = r#"
+        class List<T> {
+            let singleton: T -> List<T> = function(x: T) {
+                List.cons(x, List.nil<T>)
+            }
+        }
+        theorem goal<T>(x: T) {
+            List<T>.singleton(x) = List.cons(x, List.nil<T>)
+        }
+    "#;
+    project.mock("/mock/main.ac", &format!("{LIST}{member}"));
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let value = env.get_definition("List.singleton").unwrap();
+    assert!(value.is_generic() && !value.has_arbitrary());
+    assert_eq!(env.iter_goals().count(), 1);
+    let result = project.sync_build_report();
+    assert_eq!(
+        result.status,
+        venticorn::builder::BuildStatus::Good,
+        "{:?}",
+        result.events
+    );
+    assert_eq!(result.num_success, 1);
+}
