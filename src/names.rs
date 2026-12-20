@@ -75,6 +75,7 @@ impl LocalName {
         !matches!(self, Self::Unqualified(_))
     }
 
+    /// Borrow a simple owner and member. An instance has a separate class identity.
     pub fn as_attribute(&self) -> Option<(&str, &str)> {
         match self {
             Self::Attribute(class, attr) => Some((class, attr)),

@@ -21,10 +21,8 @@ use crate::source::Source;
 use crate::statement::Body;
 use crate::token::Token;
 
-// Proofs are structured into blocks.
-// The environment specific to this block can have a bunch of propositions that need to be
-// proved, along with helper statements to express those propositions, but they are not
-// visible to the outside world.
+/// A proof scope with its own declarations and obligations. The enclosing
+/// environment sees the exported claim, while local helpers stay in the block.
 pub struct Block {
     // Advice identity does not require an exported Boolean fact.
     advisory_name: Option<String>,
@@ -106,6 +104,7 @@ impl Block {
         self
     }
 
+    /// Membership evidence available before the first statement in this block.
     pub fn entry_scope(&self) -> &crate::proof_scope::ProofScope {
         &self.proof_scope
     }
