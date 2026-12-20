@@ -482,9 +482,7 @@ impl Environment {
                 ls.name_token
                     .error("numeric literals must be class members")
             })?;
-            if acorn_type
-                != AcornType::Data(Class::new(self.module_id, class_name.to_string()), vec![])
-            {
+            if self.bindings.get_type_for_name(class_name) != Some(&acorn_type) {
                 return Err(ls
                     .type_expr
                     .error("numeric class variables must be the class type"));
@@ -1606,9 +1604,6 @@ impl Environment {
         let canonical = potential
             .base_class()
             .ok_or_else(|| name_token.error("we can only bind members to data types"))?;
-        if canonical.module_id != self.module_id {
-            return Err(name_token.error("we can only bind members to types in the current module"));
-        }
         if canonical.name != name_token.text() {
             return Err(name_token.error("we cannot bind members to type aliases"));
         }
@@ -1660,9 +1655,14 @@ impl Environment {
             actuals.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
         let class_type = potential.resolve(actuals, &cs.name_token)?;
+        let AcornType::Data(family, _) = &class_type else {
+            return Err(cs.name_token.error("expected a data type"));
+        };
         for substatement in &cs.body.statements {
             match &substatement.statement {
                 StatementInfo::Let(ls) => {
+                    self.bindings
+                        .check_extension(family, &ls.name, project, &ls.name_token)?;
                     self.add_let_statement(
                         project,
                         DefinedName::attribute(&cs.name, &ls.name),
@@ -1672,6 +1672,8 @@ impl Environment {
                     )?;
                 }
                 StatementInfo::Define(ds) => {
+                    self.bindings
+                        .check_extension(family, &ds.name, project, &ds.name_token)?;
                     self.add_define_statement(
                         project,
                         DefinedName::attribute(&cs.name, &ds.name),
@@ -1996,6 +1998,14 @@ impl Environment {
                     .error(&format!("undefined type name '{}'", name))
             })?;
         self.check_canonical_classname(&instance.type_name, &potential)?;
+        if potential
+            .base_class()
+            .is_some_and(|class| class.module_id != self.module_id)
+        {
+            return Err(instance
+                .type_name
+                .error("we can only bind members to types in the current module"));
+        }
         let target = match potential {
             PotentialType::Resolved(AcornType::Data(
                 Class {
@@ -2278,8 +2288,8 @@ impl Environment {
                 | StatementInfo::Inductive(_)
                 | StatementInfo::Class(_)
                 | StatementInfo::Instance(_)
-        ) && !matches!(&statement.statement, StatementInfo::Import(import) if !import.names.is_empty())
-        {
+                | StatementInfo::Import(_)
+        ) {
             return self.add_statement_inner(project, statement);
         }
         // Declaration admission is transactional; failures cannot leak temporary parameters,
@@ -2455,6 +2465,8 @@ impl Environment {
             ));
         };
         self.bindings.import_module(local_name, module_id);
+        self.bindings
+            .import_extensions(owner, local_name, statement)?;
         self.bindings.import_typeclass_signatures(owner);
         self.bindings.import_instance_members(owner);
         self.definition_ranges

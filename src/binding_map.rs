@@ -81,6 +81,9 @@ pub struct BindingMap {
     numerals_history: Vec<(usize, Class)>,
     hidden_codegen_names: HashSet<String>,
 
+    /// Only extensions live here. Native methods and constructors stay in the
+    /// defining module. Positions keep later imports out of generated proofs.
+    extensions: BTreeMap<Class, BTreeMap<String, Extension>>,
     /// Maps the name of a type to the type object.
     typename_to_type: BTreeMap<String, PotentialType>,
 
@@ -140,6 +143,13 @@ pub struct BindingMap {
 
     /// The default data type to use for numeric literals.
     numerals: Option<Class>,
+}
+
+#[derive(Clone)]
+struct Extension {
+    owner: ModuleId,
+    position: usize,
+    via: String,
 }
 
 /// A condition retains a generic, expanded proposition for instance obligations,
@@ -211,6 +221,7 @@ impl BindingMap {
             instance_member_positions: HashMap::new(),
             numerals_history: vec![],
             hidden_codegen_names: HashSet::new(),
+            extensions: BTreeMap::new(),
             typename_to_type: BTreeMap::new(),
             type_to_typename: HashMap::new(),
             generic_type_aliases: HashMap::new(),
@@ -252,6 +263,23 @@ impl BindingMap {
         self.constant_spellings
             .insert(spelling.to_owned(), name.clone());
         self.record_name(spelling);
+        if let LocalName::Attribute(owner, member) = name {
+            if let Some(class) = self
+                .get_type_for_typename(owner)
+                .and_then(PotentialType::base_class)
+                .filter(|class| class.module_id != self.module && class.name == *owner)
+                .cloned()
+            {
+                self.extensions.entry(class).or_default().insert(
+                    member.clone(),
+                    Extension {
+                        owner: self.module,
+                        position: self.position,
+                        via: spelling.to_owned(),
+                    },
+                );
+            }
+        }
         if !spelling.contains('.') {
             self.unqualified_names.insert(spelling.to_owned(), ());
         }
@@ -316,6 +344,10 @@ impl BindingMap {
             self.instance_member_positions
                 .get(key)
                 .is_some_and(|p| *p <= position)
+        });
+        result.extensions.retain(|_, members| {
+            members.retain(|_, entry| entry.position <= position);
+            !members.is_empty()
         });
         result.type_to_typename.clear();
         result.generic_type_aliases.clear();
@@ -1223,6 +1255,39 @@ impl BindingMap {
         self.proof_scope.import(module);
     }
 
+    /// Called inside transactional import admission. Seeing the same
+    /// declaration through two import paths is harmless.
+    pub(crate) fn import_extensions(
+        &mut self,
+        owner: &BindingMap,
+        via: &str,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<()> {
+        for (class, members) in &owner.extensions {
+            let local = self.extensions.entry(class.clone()).or_default();
+            for (name, imported) in members {
+                if let Some(existing) = local.get(name) {
+                    if existing.owner != imported.owner {
+                        return Err(source.error(&format!(
+                            "conflicting definitions of {}.{} in two modules",
+                            class.name, name
+                        )));
+                    }
+                    continue;
+                }
+                local.insert(
+                    name.clone(),
+                    Extension {
+                        owner: imported.owner,
+                        position: self.position,
+                        via: via.to_owned(),
+                    },
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn import_typeclass_signatures(&mut self, owner: &BindingMap) {
         for (class, info) in &owner.typeclass_definitions {
             for (member, signature) in &info.attributes {
@@ -1883,13 +1948,36 @@ impl BindingMap {
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
+    pub(crate) fn check_extension(
+        &self,
+        class: &Class,
+        name: &str,
+        project: &Project,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<()> {
+        if class.module_id != self.module
+            && self.evaluate_type_attribute(class, name, project).is_some()
+        {
+            return Err(source.error(&format!(
+                "attribute {}.{} already defined",
+                class.name, name
+            )));
+        }
+        Ok(())
+    }
+
     fn evaluate_type_attribute(
         &self,
         class: &Class,
         member: &str,
         project: &Project,
     ) -> Option<PotentialValue> {
-        self.bindings_for_module(project, class.module_id)?
+        let owner = self
+            .extensions
+            .get(class)
+            .and_then(|members| members.get(member))
+            .map_or(class.module_id, |extension| extension.owner);
+        self.bindings_for_module(project, owner)?
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
@@ -3237,6 +3325,22 @@ impl BindingMap {
             return Err(CodeGenError::UnhandledValue(
                 "name is declared after the selected goal".into(),
             ));
+        }
+        if let LocalName::Attribute(receiver, member) = &name.local_name {
+            if let Some(class) = self
+                .get_type_for_typename(receiver)
+                .and_then(PotentialType::base_class)
+            {
+                if class.name == *receiver
+                    && self
+                        .extensions
+                        .get(class)
+                        .and_then(|members| members.get(member))
+                        .is_some_and(|ext| ext.owner == module)
+                {
+                    return Ok(Expression::generate_identifier_chain(&[receiver, member]));
+                }
+            }
         }
         let parts: Vec<&str> = match &name.local_name {
             LocalName::Instance(class, member, target) => {
