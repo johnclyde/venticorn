@@ -1603,21 +1603,13 @@ impl Environment {
         name_token: &Token,
         potential: &PotentialType,
     ) -> compilation::Result<()> {
-        let canonical = match potential {
-            PotentialType::Resolved(AcornType::Data(
-                Class {
-                    module_id: module,
-                    name,
-                },
-                _,
-            )) => (*module, name),
-            PotentialType::Unresolved(t) => (t.class.module_id, &t.class.name),
-            _ => return Err(name_token.error("we can only bind members to data types")),
-        };
-        if canonical.0 != self.module_id {
+        let canonical = potential
+            .base_class()
+            .ok_or_else(|| name_token.error("we can only bind members to data types"))?;
+        if canonical.module_id != self.module_id {
             return Err(name_token.error("we can only bind members to types in the current module"));
         }
-        if canonical.1 != name_token.text() {
+        if canonical.name != name_token.text() {
             return Err(name_token.error("we cannot bind members to type aliases"));
         }
         Ok(())

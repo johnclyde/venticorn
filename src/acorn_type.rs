@@ -33,6 +33,15 @@ pub enum PotentialType {
 }
 
 impl PotentialType {
+    /// The defining module and family name survive specialization and aliases.
+    pub fn base_class(&self) -> Option<&Class> {
+        match self {
+            Self::Resolved(AcornType::Data(class, _)) => Some(class),
+            Self::Unresolved(family) => Some(&family.class),
+            _ => None,
+        }
+    }
+
     /// Resolve a family in the default proof scope.
     pub fn resolve(
         self,
