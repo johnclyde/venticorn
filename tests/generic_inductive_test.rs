@@ -116,3 +116,14 @@ fn nullary_match_patterns_use_the_scrutinee_type() {
     env.bad("define wrong(c: Choice<Bool>) -> Bool { match c { Other.first { true } Choice.second { false } } }");
     env.bad("define duplicate(c: Choice<Bool>) -> Bool { match c { Choice.first { true } Choice.first { false } } }");
 }
+
+#[test]
+fn inferred_constants_honor_the_complete_expected_type() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    env.add("let single: List<Bool> = List.cons(true, List.nil<Bool>)");
+    env.add("let cons: (Bool, List<Bool>) -> List<Bool> = List.cons");
+    env.expect_type("cons", "(Bool, List<Bool>) -> List<Bool>");
+    env.bad("let bad: (Bool, List<Bool>) -> List<List<Bool>> = List.cons");
+    env.bad("theorem ambiguous { List.nil = List.nil }");
+}

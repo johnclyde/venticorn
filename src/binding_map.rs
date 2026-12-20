@@ -2494,9 +2494,14 @@ impl BindingMap {
         expression: &Expression,
         expected_type: Option<&AcornType>,
     ) -> compilation::Result<AcornValue> {
-        let value = self
-            .evaluate_potential_value(stack, project, expression, expected_type)?
-            .value(expression)?;
+        let potential = self.evaluate_potential_value(stack, project, expression, expected_type)?;
+        let value = match (potential, expected_type) {
+            // A standalone function has no supplied arguments. Match its entire signature.
+            (PotentialValue::Unresolved(decl), Some(target)) => {
+                return self.resolve_with_inference(expression, decl, vec![], &[], Some(target));
+            }
+            (other, _) => other.value(expression)?,
+        };
         value.check_type(expression, expected_type)?;
         Ok(value)
     }

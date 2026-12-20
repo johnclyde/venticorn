@@ -71,11 +71,18 @@ fn explicit_arguments_preserve_order_partial_application_and_unused_parameters()
 fn explicit_arguments_reject_wrong_counts_types_and_pending_values() {
     let mut env = Environment::new_test();
     env.add(DEFINITIONS);
+    env.add("let inferred: Item = witness");
+    env.add("let explicit: Item = witness<Item>");
+    assert_eq!(
+        env.get_definition("inferred").unwrap(),
+        env.get_definition("explicit").unwrap()
+    );
+    env.bindings.expect_good_code("witness<Item>");
     for statement in [
         "let bad: Bool = identity<Bool, Bool>(true)",
         "let bad: Bool = identity<Bool><Bool>(true)",
         "let bad: Bool = phantom(true)",
-        "let bad: Item = witness",
+        "theorem bad { witness = witness }",
         "let bad: Item = first<Item, Bool>(true, true)",
         "let bad: Bool = first<Item, Bool>(Item.one)",
         "let bad: Bool = identity<Bool>",
