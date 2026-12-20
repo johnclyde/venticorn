@@ -1102,6 +1102,8 @@ impl Environment {
         // constraint(Pair.first(p), Pair.second(p))
         // This is the "constraint equation".
         if let Some(unbound_constraint) = &unbound_constraint {
+            // Reserve slot zero for the object before substituting its projections.
+            // Quantifiers inside the constraint must stay above that object.
             let bound_constraint =
                 unbound_constraint
                     .clone()

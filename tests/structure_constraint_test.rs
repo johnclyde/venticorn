@@ -198,3 +198,13 @@ fn constraint_and_body_lines_select_the_correct_scoped_goals() {
         env.check_lines();
     }
 }
+
+#[test]
+fn existential_constraint_distinguishes_the_object_from_the_witness() {
+    use venticorn::prover::Outcome;
+    let source = "type Bar: axiom\nlet bar: Bar = axiom\nstructure Foo {\n field: Bar\n} constraint { exists(x: Bar) { field = x } }\ntheorem goal(foo: Foo) { exists(x: Bar) { foo.field = x } }";
+    assert_eq!(
+        proof_outcomes(source),
+        vec![Outcome::Success, Outcome::Success]
+    );
+}
