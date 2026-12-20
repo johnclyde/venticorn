@@ -427,12 +427,34 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
         Some(())
     }
     fn proof_scope(&mut self, scope: &ProofScope) -> Option<()> {
-        self.text("venticorn:proof-scope:v1");
+        self.text("venticorn:proof-scope:v2");
         self.tag(0);
         self.memberships(&scope.memberships)?;
         self.tag(1);
         self.memberships(&scope.denied_memberships)?;
         self.tag(2);
+        let owners = scope
+            .implementations
+            .iter()
+            .map(|(key, owner)| {
+                Some((
+                    self.module_key(key.data.module_id)?,
+                    key.data.name.as_str(),
+                    self.module_key(key.class.module_id)?,
+                    key.class.name.as_str(),
+                    self.module_key(*owner)?,
+                ))
+            })
+            .collect::<Option<BTreeSet<_>>>()?;
+        self.number(owners.len() as u64);
+        for (data, name, interface, class, owner) in owners {
+            self.module_key_value(data);
+            self.text(name);
+            self.module_key_value(interface);
+            self.text(class);
+            self.module_key_value(owner);
+        }
+        self.tag(3);
         // Import aliases and load order do not change which modules are visible.
         let imports = scope
             .imports
@@ -758,6 +780,7 @@ mod tests {
             .unwrap();
         let mut goal = env.iter_goals().next().unwrap().goal_context().unwrap();
         goal.proof_scope = ProofScope {
+            implementations: Default::default(),
             memberships: Arc::new(BTreeSet::from([
                 MembershipKey {
                     data: crate::acorn_type::Class::new(first, "One".into()),
@@ -784,6 +807,25 @@ mod tests {
             imports: Arc::new(vec![first, second]),
         };
         goal
+    }
+
+    #[test]
+    fn implementation_module_participates_in_cache_identity() {
+        let make = |id| {
+            let mut goal = scope_goal(10, 20);
+            let key = goal.proof_scope.memberships.first().unwrap().clone();
+            goal.proof_scope
+                .record_implementation(key.data, &key.class, id);
+            goal
+        };
+        let resolve = |id| match id {
+            10 | 20 | 30 => Some(ModuleRef::Name(format!("mod{id}"))),
+            _ => None,
+        };
+        let local = goal_policy(&[make(10)], &resolve).unwrap();
+        let remote = goal_policy(&[make(30)], &resolve).unwrap();
+        assert_ne!(local, remote);
+        assert!(goal_policy(&[make(99)], &resolve).is_none());
     }
 
     #[test]

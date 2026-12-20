@@ -1,5 +1,5 @@
 //! Immutable lexical authority for proof search and verification reuse.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::acorn_type::{Class, Typeclass};
@@ -13,6 +13,8 @@ pub struct MembershipKey {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProofScope {
+    /// The module declaring the implementation, independent of the data owner.
+    pub(crate) implementations: Arc<BTreeMap<MembershipKey, ModuleId>>,
     pub(crate) memberships: Arc<BTreeSet<MembershipKey>>,
     pub(crate) denied_memberships: Arc<BTreeSet<MembershipKey>>,
     pub(crate) imports: Arc<Vec<ModuleId>>,
@@ -37,10 +39,29 @@ impl ProofScope {
     }
 
     pub(crate) fn record_instance(&mut self, module: ModuleId, name: &str, class: &Typeclass) {
-        Arc::make_mut(&mut self.memberships).insert(MembershipKey {
-            data: Class::new(module, name.to_string()),
+        self.record_implementation(Class::new(module, name.to_owned()), class, module);
+    }
+
+    pub(crate) fn record_implementation(
+        &mut self,
+        data: Class,
+        class: &Typeclass,
+        owner: ModuleId,
+    ) {
+        let key = MembershipKey {
+            data,
             class: class.clone(),
-        });
+        };
+        Arc::make_mut(&mut self.memberships).insert(key.clone());
+        Arc::make_mut(&mut self.implementations).insert(key, owner);
+    }
+
+    pub(crate) fn implementation(&self, data: &Class, class: &Typeclass) -> Option<ModuleId> {
+        let key = MembershipKey {
+            data: data.clone(),
+            class: class.clone(),
+        };
+        self.implementations.get(&key).copied()
     }
 
     pub(crate) fn deny_instance(&mut self, module: ModuleId, name: &str, class: &Typeclass) {
@@ -57,6 +78,12 @@ impl ProofScope {
     }
 
     pub(crate) fn include_memberships(&mut self, imported: &ProofScope) {
+        if !imported.implementations.is_empty() {
+            let owners = Arc::make_mut(&mut self.implementations);
+            for (key, owner) in imported.implementations.iter() {
+                owners.entry(key.clone()).or_insert(*owner);
+            }
+        }
         if !imported.memberships.is_subset(&self.memberships) {
             Arc::make_mut(&mut self.memberships).extend(imported.memberships.iter().cloned());
         }
