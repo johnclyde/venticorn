@@ -144,6 +144,8 @@ pub struct StructureStatement {
 
 /// Inductive statements define a new type by defining a set of constructors.
 pub struct InductiveStatement {
+    /// Ordered parameters and bounds shared by the constructors and their laws.
+    pub type_params: Vec<TypeParamExpr>,
     pub name: String,
     pub name_token: Token,
 
@@ -668,6 +670,7 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
 /// Parses an inductive statement where the "inductive" keyword has already been found.
 fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let type_token = tokens.expect_type_name()?;
+    let type_params = TypeParamExpr::parse_list(tokens)?;
     tokens.expect_type(TokenType::LeftBrace)?;
     let mut constructors = vec![];
     loop {
@@ -688,6 +691,7 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     first_token: keyword,
                     last_token: tokens.next().unwrap(),
                     statement: StatementInfo::Inductive(InductiveStatement {
+                        type_params,
                         name: type_token.to_string(),
                         name_token: type_token,
                         constructors,
@@ -1122,7 +1126,9 @@ impl Statement {
 
             StatementInfo::Inductive(is) => {
                 let new_indentation = add_indent(indentation);
-                write!(f, "inductive {} {{\n", is.name)?;
+                write!(f, "inductive {}", is.name)?;
+                write_type_params(f, &is.type_params)?;
+                writeln!(f, " {{")?;
                 for (name, type_expr) in &is.constructors {
                     match type_expr {
                         Some(te) => write!(f, "{}{}{}\n", new_indentation, name, te)?,
@@ -1751,6 +1757,21 @@ mod tests {
             zero
             suc(Nat)
         }"});
+    }
+
+    #[test]
+    fn test_parsing_parametrized_inductive_statement() {
+        ok(indoc! {"
+        inductive List<T> {
+            nil
+            cons(T, List<T>)
+        }"});
+        ok(indoc! {"
+        inductive Choice<T: Marked, U> {
+            left(T)
+            right(U)
+        }"});
+        fail("inductive List<T { nil }");
     }
 
     #[test]

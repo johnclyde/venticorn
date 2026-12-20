@@ -1226,6 +1226,11 @@ impl Environment {
         statement: &Statement,
         is: &crate::statement::InductiveStatement,
     ) -> compilation::Result<()> {
+        if let Some(param) = is.type_params.first() {
+            return Err(param
+                .name
+                .error("inductive type parameters are not yet supported"));
+        }
         self.bindings
             .check_typename_available(statement, &is.name)?;
         self.add_other_lines(statement);
