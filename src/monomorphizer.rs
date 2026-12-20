@@ -255,6 +255,15 @@ impl Monomorphizer {
             }
         }
 
+        // A constant can mention only part of a fact, or encode several
+        // formals in a single nested actual. Count bindings, not arguments.
+        let formals = &self.prop_info[prop_id].proposition.params;
+        if formals
+            .iter()
+            .any(|formal| !prop_params.contains_key(&formal.name))
+        {
+            return;
+        }
         let prop_params = PropParams::new(prop_params);
 
         if self.prop_info[prop_id]

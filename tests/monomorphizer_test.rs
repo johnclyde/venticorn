@@ -342,3 +342,27 @@ fn variable_visits_include_bounds_inside_phantom_function_results() {
     assert!(!flag.all_type_variables(&|p| p.typeclass.is_none()));
     assert!(AcornType::Arbitrary(parameter).all_type_variables(&|_| false));
 }
+
+#[test]
+fn a_single_nested_argument_can_complete_a_two_parameter_demand() {
+    use venticorn::acorn_type::TypeParam;
+    use venticorn::proposition::Proposition;
+    let pair = |a, b| AcornType::Data(Class::new(10, "Pair".into()), vec![a, b]);
+    let fact = Proposition::generic(
+        AcornValue::new_and(
+            claim("left", vec![variable("T")]),
+            claim("both", vec![pair(variable("T"), variable("U"))]),
+        ),
+        vec![TypeParam::unconstrained("T"), TypeParam::unconstrained("U")],
+        Source::mock(),
+    );
+    let mut mono = Monomorphizer::new();
+    mono.add_fact(Fact::Proposition(fact));
+    mono.add_monomorphs(&predicate("left", vec![AcornType::Bool]));
+    assert!(mono.take_monomorphic().is_empty());
+    let complete = predicate("both", vec![pair(AcornType::Bool, AcornType::Bool)]);
+    mono.add_monomorphs(&complete);
+    assert_eq!(mono.take_monomorphic().len(), 1);
+    mono.add_monomorphs(&complete);
+    assert!(mono.take_monomorphic().is_empty());
+}
