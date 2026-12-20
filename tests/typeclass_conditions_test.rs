@@ -272,11 +272,14 @@ fn imported_same_named_classes_keep_distinct_canonical_law_metadata() {
     for module in ["left", "right"] {
         project.mock(&format!("/mock/{module}.ac"), SINGLETON);
     }
-    project.mock(
-        "/mock/main.ac",
-        "import left\nimport right\ninductive State {\n clean\n}",
-    );
-    let id = project.expect_ok("main");
+    for owner in ["left", "right"] {
+        // Instance aliases require a genuine module-level declaration at depth zero.
+        let consumer = format!("consumer{owner}");
+        project.mock(
+            &format!("/mock/{consumer}.ac"),
+            &format!("import left\nimport right\ninductive State {{\n clean\n}}\ninstance State: {owner}.Singleton {{\n let value: State = State.clean\n}}"),
+        );
+    }
     let classes: Vec<_> = ["left", "right"]
         .into_iter()
         .map(|module| {
@@ -296,16 +299,18 @@ fn imported_same_named_classes_keep_distinct_canonical_law_metadata() {
     assert_ne!(classes[0], classes[1]);
     // Each fresh consumer lowers only its declared owner's conditions.
     for (owner, class) in ["left", "right"].into_iter().zip(&classes) {
-        let mut env = project.get_env_by_id(id).unwrap().child(0, false);
-        env.top_level = true;
-        env.add_statement(
-            &mut project,
-            &Statement::parse_str(&format!(
-                "instance State: {owner}.Singleton {{\n let value: State = State.clean\n}}"
-            ))
-            .unwrap(),
-        )
-        .unwrap();
+        let consumer = format!("consumer{owner}");
+        let id = project.expect_ok(&consumer);
+        let env = project.get_env_by_id(id).unwrap();
+        assert_eq!(env.depth, 0);
+        for other in &classes {
+            assert_eq!(
+                env.bindings
+                    .proof_scope()
+                    .has_membership(id, "State", other),
+                other == class
+            );
+        }
         assert_eq!(env.iter_goals().count(), 1);
         let block = env.iter_goals().next().unwrap().current().block().unwrap();
         assert!(!block.entry_scope().has_membership(id, "State", class));

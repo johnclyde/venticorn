@@ -1477,7 +1477,10 @@ impl Environment {
         Ok(())
     }
 
-    fn typeclass_scope(&self, ts: &TypeclassStatement) -> compilation::Result<BindingMap> {
+    fn typeclass_scope(
+        &self,
+        ts: &TypeclassStatement,
+    ) -> compilation::Result<(BindingMap, TypeParam)> {
         for name in [&ts.instance_name, &ts.typeclass_name] {
             self.bindings.check_typename_available(name, name.text())?;
         }
@@ -1492,22 +1495,22 @@ impl Environment {
             name: ts.typeclass_name.text().to_string(),
         };
         scope.add_typeclass(ts.typeclass_name.text(), class.clone());
-        scope.add_arbitrary_type_param(TypeParam {
+        let param = TypeParam {
             name: ts.instance_name.text().to_string(),
             typeclass: Some(class),
-        });
-        Ok(scope)
+        };
+        scope.add_arbitrary_type_param(param.clone());
+        Ok((scope, param))
     }
 
     fn prepare_typeclass(
         &self,
         project: &Project,
         ts: &TypeclassStatement,
-    ) -> compilation::Result<(BindingMap, Vec<(LocalName, AcornType)>)> {
-        let scope = self.typeclass_scope(ts)?;
+    ) -> compilation::Result<(BindingMap, TypeParam, Vec<(LocalName, AcornType)>)> {
+        let (scope, param) = self.typeclass_scope(ts)?;
         let mut names = HashSet::new();
         let mut members = vec![];
-        let params = vec![ts.instance_name.text().to_string()];
         for (name, expression) in &ts.constants {
             let constant_name = LocalName::attribute(ts.typeclass_name.text(), name.text());
             if !names.insert(constant_name.clone()) {
@@ -1516,7 +1519,7 @@ impl Environment {
             scope.check_local_name_available(name, &constant_name)?;
             let member_type = scope
                 .evaluate_type(project, expression)?
-                .parametrize(self.module_id, &params);
+                .genericize(std::slice::from_ref(&param));
             if member_type.has_arbitrary() {
                 return Err(
                     expression.error("typeclass member cannot capture an outer arbitrary type")
@@ -1524,7 +1527,7 @@ impl Environment {
             }
             members.push((constant_name, member_type));
         }
-        Ok((scope, members))
+        Ok((scope, param, members))
     }
 
     /// Validate ownership before any class or instance member is introduced.
@@ -1642,19 +1645,14 @@ impl Environment {
                 .first_token
                 .error("typeclass declarations are only supported at the top level"));
         }
-        let (scope, members) = self.prepare_typeclass(project, ts)?;
+        let (scope, param, members) = self.prepare_typeclass(project, ts)?;
         let mut staged = self.child(statement.first_line(), true);
         // This transaction stays in the caller's lexical scope. Actual proof
         // blocks still create child environments with top_level set to false.
         staged.top_level = self.top_level;
         staged.depth = self.depth;
         staged.bindings = scope;
-        let param = match staged.bindings.get_type_for_name(ts.instance_name.text()) {
-            Some(AcornType::Arbitrary(param)) => param.clone(),
-            _ => unreachable!("the staged instance type must exist"),
-        };
         let params = vec![param.clone()];
-        let param_names = vec![param.name.clone()];
         let mut info = TypeclassInfo {
             instance_param: param,
             attributes: ts
@@ -1700,10 +1698,9 @@ impl Environment {
                     .claim
                     .error("typeclass conditions must have values")
             })?;
-            let claim = AcornValue::forall(arg_types.clone(), unbound_claim.clone())
-                .parametrize(self.module_id, &param_names);
-            let definition = AcornValue::lambda(arg_types, unbound_claim)
-                .parametrize(self.module_id, &param_names);
+            let claim =
+                AcornValue::forall(arg_types.clone(), unbound_claim.clone()).genericize(&params);
+            let definition = AcornValue::lambda(arg_types, unbound_claim).genericize(&params);
             if claim.has_arbitrary() || definition.has_arbitrary() {
                 return Err(condition
                     .claim
@@ -1744,7 +1741,7 @@ impl Environment {
                 .proposition()
                 .expect("newly constructed theorem or condition has a proposition")
                 .value
-                .has_type_variable(&param_names[0])
+                .has_type_variable(&info.instance_param.name)
             {
                 return Err(condition
                     .name
