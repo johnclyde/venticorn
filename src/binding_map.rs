@@ -2358,7 +2358,7 @@ impl BindingMap {
                 self.apply_resolved(source, function, args, expected_type)
             }
             PotentialValue::Unresolved(unresolved) => {
-                self.resolve_function(source, unresolved, args, &[], expected_type)
+                self.resolve_with_inference(source, unresolved, args, &[], expected_type)
             }
         }
     }
@@ -2391,7 +2391,7 @@ impl BindingMap {
     }
 
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
-    fn resolve_function(
+    fn resolve_with_inference(
         &self,
         source: &dyn ErrorSource,
         unresolved: UnresolvedConstant,
@@ -2399,29 +2399,52 @@ impl BindingMap {
         arg_sources: &[&Expression],
         expected_type: Option<&AcornType>,
     ) -> compilation::Result<AcornValue> {
-        let function_type = match &unresolved.generic_type {
-            AcornType::Function(ft) => ft,
-            _ => return Err(source.error("expected a function")),
-        };
-        if args.len() > function_type.arg_types.len() {
-            return Err(source.error(&format!(
-                "expected <= {} arguments, but got {}",
-                function_type.arg_types.len(),
-                args.len()
-            )));
-        }
         if unresolved.generic_type.has_arbitrary() {
             return Err(source.error("generic function cannot capture arbitrary types"));
         }
         let mut mapping = HashMap::new();
-        for (i, (arg, expected)) in args.iter().zip(&function_type.arg_types).enumerate() {
-            if !expected.match_instance_in_scope(&arg.get_type(), &mut mapping, &self.proof_scope) {
-                let arg_source: &dyn ErrorSource = arg_sources.get(i).map_or(source, |expr| *expr);
-                return Err(arg_source.error(&format!(
-                    "expected type {}, but got {}",
-                    expected,
-                    arg.get_type()
+        if !args.is_empty() {
+            let AcornType::Function(ft) = &unresolved.generic_type else {
+                return Err(source.error("expected a function"));
+            };
+            if args.len() > ft.arg_types.len() {
+                return Err(source.error(&format!(
+                    "expected <= {} arguments, but got {}",
+                    ft.arg_types.len(),
+                    args.len()
                 )));
+            }
+            for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
+                if !expected.match_instance_in_scope(
+                    &arg.get_type(),
+                    &mut mapping,
+                    &self.proof_scope,
+                ) {
+                    let arg_source: &dyn ErrorSource =
+                        arg_sources.get(i).map_or(source, |expr| *expr);
+                    return Err(arg_source.error(&format!(
+                        "expected type {}, but got {}",
+                        expected,
+                        arg.get_type()
+                    )));
+                }
+            }
+        }
+        // Infer missing formals from the remaining signature of a partial call.
+        // Fully inferred calls still receive the normal result type check below.
+        if let Some(target) = expected_type.filter(|_| mapping.len() < unresolved.params.len()) {
+            let applied;
+            let remaining = match &unresolved.generic_type {
+                AcornType::Function(ft) if !args.is_empty() => {
+                    applied = ft.applied_type(args.len());
+                    &applied
+                }
+                ty => ty,
+            };
+            if !remaining.match_instance_in_scope(target, &mut mapping, &self.proof_scope) {
+                return Err(
+                    source.error(&format!("expected type {}, but got {}", target, remaining))
+                );
             }
         }
         let actuals = unresolved
@@ -2460,7 +2483,7 @@ impl BindingMap {
             .iter()
             .map(|expr| self.evaluate_value_with_stack(stack, project, expr, None))
             .collect::<compilation::Result<Vec<_>>>()?;
-        self.resolve_function(source, unresolved, args, &arg_exprs, expected_type)
+        self.resolve_with_inference(source, unresolved, args, &arg_exprs, expected_type)
     }
 
     /// Evaluate a completed value; unresolved declarations cannot enter nested proof expressions.

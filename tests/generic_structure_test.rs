@@ -49,7 +49,10 @@ fn generic_structure_declarations_reuse_names_without_leaking_scope() {
     env.bad("let bad: Pair<Bool, Item> = pair");
     env.add("type BoolPair: Pair<Bool, Bool>");
     env.bad("let bad: Pair<Item, Bool> = BoolPair.new(item, true)");
-    env.bad("let bad: Tagged<Item, Bool> = Tagged.new(item)");
+    env.add("let inferred: Tagged<Item, Bool> = Tagged.new(item)");
+    assert_eq!(env.get_definition("inferred"), env.get_definition("tag"));
+    env.bad("let bad: Tagged<Bool, Item> = Tagged.new(item)");
+    env.bad("theorem bad { Tagged.new(item) = Tagged.new(item) }");
     env.bad("numerals Pair<Bool, Bool>");
 }
 
