@@ -164,3 +164,33 @@ fn test_env_match_on_implicit_parametrized_inductive() {
     env.bad("define shadow(bs: List<Bool>) -> Bool { match bs { List.nil { false } List.cons(b, bs) { b } } }");
     env.bad("define missing(bs: List<Bool>) -> Bool { match bs { List.cons(b, tail) { b } } }");
 }
+
+#[test]
+fn test_env_match_on_explicit_parametrized_inductive() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    let explicit = ANY
+        .replace("List.nil", "List.nil<Bool>")
+        .replace("List.cons", "List.cons<Bool>");
+    env.add(&explicit);
+    let mut inferred = Environment::new_test();
+    inferred.add(LIST);
+    inferred.add(ANY);
+    assert_eq!(
+        env.get_definition("any").unwrap(),
+        inferred.get_definition("any").unwrap()
+    );
+    for member in ["nil", "cons"] {
+        let mismatch = explicit.replace(
+            &format!("List.{member}<Bool>"),
+            &format!("List.{member}<List<Bool>>"),
+        );
+        let mut bad = Environment::new_test();
+        bad.add(LIST);
+        let statement = Statement::parse_str(&mismatch).unwrap();
+        assert!(bad
+            .add_statement(&mut Project::new_mock(), &statement)
+            .is_err());
+        assert!(!bad.bindings.name_in_use("any"));
+    }
+}

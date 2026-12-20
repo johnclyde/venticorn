@@ -1752,7 +1752,9 @@ impl BindingMap {
         pattern: &Expression,
     ) -> compilation::Result<(AcornValue, Vec<(String, AcornType)>, usize, usize)> {
         let (fn_exp, args) = match pattern {
-            Expression::Apply(function, args) => (function.as_ref(), Some(args.as_ref())),
+            Expression::Apply(function, args) if !args.is_type_argument_list() => {
+                (function.as_ref(), Some(args.as_ref()))
+            }
             _ => (pattern, None),
         };
         let potential = self.evaluate_potential_value(&mut Stack::new(), project, fn_exp, None)?;
@@ -2664,9 +2666,9 @@ impl BindingMap {
                 let function =
                     self.evaluate_potential_value(stack, project, function_expr, None)?;
                 let arg_exprs = match args_expr.as_ref() {
-                    Expression::Grouping(delimiter, arguments, _) => {
+                    Expression::Grouping(_, arguments, _) => {
                         let arguments = arguments.flatten_comma_separated_list();
-                        if delimiter.token_type == TokenType::LessThan {
+                        if args_expr.is_type_argument_list() {
                             let PotentialValue::Unresolved(unresolved) = function else {
                                 return Err(args_expr.error("unexpected type argument list"));
                             };

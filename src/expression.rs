@@ -31,7 +31,8 @@ pub enum Expression {
     // An infix binary operator, with the left and right expressions.
     Binary(Box<Expression>, Token, Box<Expression>),
 
-    // Apply a value argument list or an explicit type argument list.
+    /// A head followed by either value arguments or explicit type arguments.
+    /// The delimiter distinguishes a call from a specialization.
     Apply(Box<Expression>, Box<Expression>),
 
     // A grouping delimited by parentheses or angle brackets.
@@ -421,6 +422,11 @@ impl Expression {
     // Generates a comma-separated grouping in parentheses.
     pub fn generate_grouping(exprs: Vec<Expression>) -> Expression {
         Self::generate_delimited(exprs, TokenType::LeftParen, TokenType::RightParen)
+    }
+
+    /// Angle brackets specialize a head without supplying value arguments.
+    pub fn is_type_argument_list(&self) -> bool {
+        matches!(self, Expression::Grouping(left, _, _) if left.token_type == TokenType::LessThan)
     }
 
     // Generates a complete ordered type-argument list.
