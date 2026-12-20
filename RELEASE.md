@@ -92,6 +92,24 @@ Every release pairs a language server and an extension at the same version, even
 
 Publish and verify the server assets before publishing the extension that requests that version. Use a release tag of `v` followed by `VERSION`; server assets are named `venticornserver-vVERSION-linux-x64`, `venticornserver-vVERSION-win32-x64.exe`, and `venticornserver-vVERSION-darwin-arm64`, replacing `VERSION` with its actual value. An extension-only release could otherwise request a server artifact that does not exist. Local build and version commands never create tags, releases, or marketplace uploads.
 
+## Plan or explicitly publish a release tag
+
+Inspect the synchronized version, clean `main` checkout, configured Venticorn remote and absent local tag without contacting the network or changing Git:
+
+```sh
+python3 python/tag.py
+```
+
+The plan requires local `origin/main` to match the current commit. Use `--remote NAME` for a different configured remote; its single push URL must identify `johnclyde/venticorn`. The tool does not fetch, push a branch or infer a historical upstream branch.
+
+After the revision and version have been reviewed and merged, explicitly create and publish its lightweight tag by supplying the full reviewed commit SHA:
+
+```sh
+python3 python/tag.py --publish --expected-head FULL_REVIEWED_COMMIT_SHA
+```
+
+This opt-in command contacts the configured push destination, requires remote `main` to match that exact commit and the tag to be absent, checks local state again, then creates `vVERSION` locally and pushes only that tag without force. It explicitly disables tag signing and automatic publication of related tags, regardless of local Git configuration. It creates no GitHub release or assets. If pushing fails, the local tag remains and the error reports it for inspection; the tool does not delete or overwrite tags. A local plan does not establish current remote state or publish anything.
+
 ## Prepare release artifacts locally
 
 Build all three server targets and the local VSIX with `package.sh` first. The upload helper checks the complete set before doing anything, and uses the exact versioned asset names expected by the extension:
