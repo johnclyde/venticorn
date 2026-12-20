@@ -397,7 +397,7 @@ impl Environment {
         &mut self,
         project: &Project,
         defined_name: DefinedName,
-        class_params: &[String],
+        class_params: &[TypeParam],
         ls: &LetStatement,
         range: Range,
     ) -> compilation::Result<()> {
@@ -487,8 +487,8 @@ impl Environment {
             )
         };
         if !class_params.is_empty() {
-            let constant_type = acorn_type.parametrize(self.module_id, class_params);
-            let definition = value.map(|v| v.parametrize(self.module_id, class_params));
+            let constant_type = acorn_type.genericize(class_params);
+            let definition = value.map(|v| v.genericize(class_params));
             if constant_type.has_arbitrary()
                 || definition.as_ref().is_some_and(AcornValue::has_arbitrary)
             {
@@ -499,7 +499,7 @@ impl Environment {
             self.define_constant(
                 project,
                 constant_name,
-                self.scoped_type_params(class_params),
+                class_params.to_vec(),
                 constant_type,
                 definition,
                 range,
@@ -537,7 +537,7 @@ impl Environment {
         project: &Project,
         defined_name: DefinedName,
         self_type: Option<&AcornType>,
-        class_params: &[String],
+        class_params: &[TypeParam],
         ds: &DefineStatement,
         range: Range,
     ) -> compilation::Result<()> {
@@ -614,18 +614,19 @@ impl Environment {
         } else {
             // Only the class's declared fixed types become generic. Outer proof types
             // must remain fixed and are rejected if this declaration would capture them.
-            constant_type = constant_type.parametrize(self.module_id, class_params);
+            constant_type = constant_type.genericize(class_params);
             definition = definition.map(|value| {
                 value
-                    .parametrize(self.module_id, class_params)
+                    .genericize(class_params)
                     .replace_constants(0, &|constant, _| {
                         if constant.name == GlobalName::new(self.module_id, constant_name.clone())
                             && constant.params.is_empty()
                         {
                             Some(AcornValue::constant_named(
                                 GlobalName::new(self.module_id, constant_name.clone()),
-                                self.scoped_type_params(class_params)
-                                    .into_iter()
+                                class_params
+                                    .iter()
+                                    .cloned()
                                     .map(AcornType::Variable)
                                     .collect(),
                                 constant.instance_type.clone(),
@@ -642,7 +643,7 @@ impl Environment {
                     .name_token
                     .error("generic member cannot capture arbitrary types"));
             }
-            self.scoped_type_params(class_params)
+            class_params.to_vec()
         };
         self.define_constant(
             project,
@@ -934,10 +935,8 @@ impl Environment {
                 .name
                 .error("type parameter already defined in this scope"));
         }
-        let mut param_names = Vec::with_capacity(formals.len());
         let mut arbitrary_params = Vec::with_capacity(formals.len());
         for param in &formals {
-            param_names.push(param.name.clone());
             arbitrary_params.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
 
@@ -963,10 +962,10 @@ impl Environment {
             member_fn_names.push(member_fn_name);
         }
 
-        if !param_names.is_empty()
+        if !formals.is_empty()
             && field_types
                 .iter()
-                .any(|t| t.parametrize(self.module_id, &param_names).has_arbitrary())
+                .any(|t| t.genericize(&formals).has_arbitrary())
         {
             return Err(ss
                 .name_token
@@ -1015,10 +1014,9 @@ impl Environment {
         }
 
         // The member functions take the type itself to a particular member.
-        let formals = self.scoped_type_params(&param_names);
         let struct_type = self
             .bindings
-            .add_type_family(&ss.name, formals)
+            .add_type_family(&ss.name, formals.clone())
             .resolve(arbitrary_params.clone(), &ss.name_token)?;
         self.definition_ranges
             .insert(LocalName::unqualified(&ss.name), statement.range());
@@ -1028,8 +1026,8 @@ impl Environment {
                 AcornType::functional(vec![struct_type.clone()], field_type.clone());
             let member = self.bindings.add_constant_value(
                 member_fn_name,
-                self.scoped_type_params(&param_names),
-                member_fn_type.parametrize(self.module_id, &param_names),
+                formals.clone(),
+                member_fn_type.genericize(&formals),
                 None,
                 None,
             );
@@ -1041,13 +1039,13 @@ impl Environment {
         let new_fn_type = AcornType::functional(field_types.clone(), struct_type.clone());
         let constructor = self.bindings.add_constant_value(
             new_fn_name,
-            self.scoped_type_params(&param_names),
-            new_fn_type.parametrize(self.module_id, &param_names),
+            formals.clone(),
+            new_fn_type.genericize(&formals),
             None,
             // Invalid inputs can map to the same constrained object. They cannot
             // provide the unique constructor arguments required by match patterns.
             if unbound_constraint.is_none() {
-                Some((struct_type.parametrize(self.module_id, &param_names), 0, 1))
+                Some((struct_type.genericize(&formals), 0, 1))
             } else {
                 None
             },
@@ -1094,8 +1092,8 @@ impl Environment {
                 project,
                 self,
                 Proposition::generic(
-                    constraint_claim.parametrize(self.module_id, &param_names),
-                    self.scoped_type_params(&param_names),
+                    constraint_claim.genericize(&formals),
+                    formals.clone(),
                     Source::type_definition(
                         self.module_id,
                         range,
@@ -1118,15 +1116,15 @@ impl Environment {
         )?;
         let new_eq =
             AcornValue::Binary(BinaryOp::Equals, Box::new(recreated), Box::new(object_var));
-        let new_claim = AcornValue::ForAll(vec![struct_type], Box::new(new_eq))
-            .parametrize(self.module_id, &param_names);
+        let new_claim =
+            AcornValue::ForAll(vec![struct_type], Box::new(new_eq)).genericize(&formals);
 
         self.push_node(Node::structural(
             project,
             self,
             Proposition::generic(
                 new_claim,
-                self.scoped_type_params(&param_names),
+                formals.clone(),
                 Source::type_definition(
                     self.module_id,
                     range,
@@ -1180,8 +1178,8 @@ impl Environment {
                 project,
                 self,
                 Proposition::generic(
-                    member_claim.parametrize(self.module_id, &param_names),
-                    self.scoped_type_params(&param_names),
+                    member_claim.genericize(&formals),
+                    formals.clone(),
                     Source::type_definition(
                         self.module_id,
                         range,
@@ -1193,8 +1191,8 @@ impl Environment {
             ));
         }
 
-        for name in &param_names {
-            self.bindings.remove_data_type(name);
+        for formal in &formals {
+            self.bindings.remove_data_type(&formal.name);
         }
         Ok(())
     }
@@ -1529,16 +1527,6 @@ impl Environment {
         Ok((scope, members))
     }
 
-    fn scoped_type_params(&self, names: &[String]) -> Vec<TypeParam> {
-        names
-            .iter()
-            .map(|name| match self.bindings.get_type_for_name(name) {
-                Some(AcornType::Variable(param) | AcornType::Arbitrary(param)) => param.clone(),
-                _ => panic!("missing scoped type parameter {}", name),
-            })
-            .collect()
-    }
-
     /// Validate ownership before any class or instance member is introduced.
     fn check_canonical_classname(
         &self,
@@ -1593,12 +1581,11 @@ impl Environment {
                 cs.type_params.len()
             )));
         }
-        let params = self
+        let mut params = self
             .bindings
             .evaluate_type_params(project, &cs.type_params)?;
-        let mut param_names = Vec::with_capacity(params.len());
         let mut actuals = Vec::with_capacity(params.len());
-        for ((param, expression), formal) in params.iter().zip(&cs.type_params).zip(declared) {
+        for ((param, expression), formal) in params.iter_mut().zip(&cs.type_params).zip(declared) {
             if let Some(bound) = &expression.typeclass {
                 if param.typeclass != formal.typeclass {
                     return Err(
@@ -1606,11 +1593,9 @@ impl Environment {
                     );
                 }
             }
-            actuals.push(self.bindings.add_arbitrary_type_param(TypeParam {
-                name: param.name.clone(),
-                typeclass: formal.typeclass.clone(),
-            }));
-            param_names.push(param.name.clone());
+            // A renamed class parameter inherits its bound even when the body omits it.
+            param.typeclass = formal.typeclass.clone();
+            actuals.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
         let class_type = potential.resolve(actuals, &cs.name_token)?;
         for substatement in &cs.body.statements {
@@ -1619,7 +1604,7 @@ impl Environment {
                     self.add_let_statement(
                         project,
                         DefinedName::attribute(&cs.name, &ls.name),
-                        &param_names,
+                        &params,
                         ls,
                         substatement.range(),
                     )?;
@@ -1629,7 +1614,7 @@ impl Environment {
                         project,
                         DefinedName::attribute(&cs.name, &ds.name),
                         Some(&class_type),
-                        &param_names,
+                        &params,
                         ds,
                         substatement.range(),
                     )?;
@@ -1640,8 +1625,8 @@ impl Environment {
                 }
             }
         }
-        for name in param_names {
-            self.bindings.remove_data_type(&name);
+        for param in params {
+            self.bindings.remove_data_type(&param.name);
         }
         Ok(())
     }
