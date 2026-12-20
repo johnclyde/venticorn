@@ -132,7 +132,7 @@ impl ConstantInstance {
                 if self.params.as_slice() != std::slice::from_ref(receiver) {
                     return None;
                 }
-                (class.module_id, &class.name)
+                return self.name.as_typeclass_attribute(class);
             }
             _ => return None,
         };
