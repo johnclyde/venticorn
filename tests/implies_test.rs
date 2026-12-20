@@ -26,13 +26,13 @@ fn implies_matches_arrow_precedence_associativity_and_codegen() {
     env.add("let a: Bool = axiom\nlet b: Bool = axiom\nlet c: Bool = axiom");
     let project = Project::new_mock();
     for (input, canonical) in [
-        ("a implies b", "a -> b"),
-        ("not a implies b", "not a -> b"),
-        ("a implies b and c", "a -> b and c"),
-        ("a or b implies c", "a or b -> c"),
-        ("a implies b implies c", "a -> b -> c"),
-        ("a implies (b implies c)", "a -> (b -> c)"),
-        ("a -> (b implies c)", "a -> (b -> c)"),
+        ("a -> b", "a implies b"),
+        ("not a -> b", "not a implies b"),
+        ("a -> b and c", "a implies b and c"),
+        ("a or b -> c", "a or b implies c"),
+        ("a -> b -> c", "a implies b implies c"),
+        ("a -> (b -> c)", "a implies (b implies c)"),
+        ("a -> (b implies c)", "a implies (b implies c)"),
     ] {
         let value = env
             .bindings
@@ -44,6 +44,11 @@ fn implies_matches_arrow_precedence_associativity_and_codegen() {
             .unwrap();
         assert_eq!(value, expected, "{input}");
         let generated = env.bindings.value_to_code(&value).unwrap();
+        assert_eq!(
+            env.bindings.value_to_code(&expected).unwrap(),
+            canonical,
+            "{canonical}"
+        );
         assert_eq!(generated, canonical, "{input}");
         let recovered = env
             .bindings
