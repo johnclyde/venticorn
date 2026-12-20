@@ -94,7 +94,6 @@ pub struct BindingMap {
     name_to_typeclass: BTreeMap<String, Typeclass>,
     /// Definitions owned by this module; imported aliases do not create new owners.
     typeclass_definitions: HashMap<Typeclass, TypeclassInfo>,
-    typeclass_to_name: HashMap<Typeclass, String>,
 
     /// Successfully admitted concrete implementations, keyed by canonical local data
     /// name and canonical class. This records declarations, not bound membership.
@@ -217,7 +216,6 @@ impl BindingMap {
             generic_type_aliases: HashMap::new(),
             name_to_typeclass: BTreeMap::new(),
             typeclass_definitions: HashMap::new(),
-            typeclass_to_name: HashMap::new(),
             instance_scopes: HashMap::new(),
             proof_scope: ProofScope::default(),
             imported_instance_members: HashMap::new(),
@@ -321,7 +319,6 @@ impl BindingMap {
         });
         result.type_to_typename.clear();
         result.generic_type_aliases.clear();
-        result.typeclass_to_name.clear();
         result.canonical_to_alias.clear();
         result.module_to_name.clear();
         let mut names = result
@@ -373,10 +370,6 @@ impl BindingMap {
                 result
                     .canonical_to_alias
                     .entry(Self::typeclass_key(class))
-                    .or_insert_with(|| name.clone());
-                result
-                    .typeclass_to_name
-                    .entry(class.clone())
                     .or_insert_with(|| name.clone());
             }
             if let Some(info) = result
@@ -649,9 +642,6 @@ impl BindingMap {
         self.canonical_to_alias
             .entry(Self::typeclass_key(&typeclass))
             .or_insert_with(|| name.to_string());
-        self.typeclass_to_name
-            .entry(typeclass)
-            .or_insert_with(|| name.to_string());
     }
 
     pub(crate) fn add_typeclass_info(&mut self, class: Typeclass, info: TypeclassInfo) {
@@ -669,7 +659,10 @@ impl BindingMap {
     }
 
     pub fn get_name_for_typeclass(&self, typeclass: &Typeclass) -> Option<&str> {
-        self.typeclass_to_name.get(typeclass).map(String::as_str)
+        self.canonical_to_alias
+            .get(&Self::typeclass_key(typeclass))
+            .map(String::as_str)
+            .filter(|name| self.get_typeclass_for_name(name) == Some(typeclass))
     }
 
     /// Specialize the defining module's explicit class metadata for preparation.
@@ -3930,7 +3923,6 @@ mod name_insertion_tests {
         let positions = bindings.name_positions.clone();
         let position = bindings.position;
         let class_names = bindings.name_to_typeclass.clone();
-        let class_reverse = bindings.typeclass_to_name.clone();
         let modules = bindings.name_to_module.clone();
         let module_reverse = bindings.module_to_name.clone();
         let scope = bindings.proof_scope.clone();
@@ -3965,7 +3957,6 @@ mod name_insertion_tests {
         assert_eq!(bindings.unqualified_names, unqualified);
         assert_eq!(bindings.position, position);
         assert_eq!(bindings.name_to_typeclass, class_names);
-        assert_eq!(bindings.typeclass_to_name, class_reverse);
         assert_eq!(bindings.name_to_module, modules);
         assert_eq!(bindings.module_to_name, module_reverse);
         assert_eq!(bindings.proof_scope, scope);
