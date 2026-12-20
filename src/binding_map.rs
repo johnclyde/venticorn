@@ -3213,6 +3213,9 @@ impl BindingMap {
     fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, CodeGenError> {
         let module = name.module_id;
         let spelling = name.local_name.to_string();
+        if module == crate::module::SKOLEM {
+            return Err(CodeGenError::skolem(&spelling));
+        }
         if module == self.module && self.hidden_codegen_names.contains(&spelling) {
             return Err(CodeGenError::UnhandledValue(
                 "name is declared after the selected goal".into(),

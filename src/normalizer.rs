@@ -657,7 +657,7 @@ impl Normalizer {
     }
 
     /// Converts backwards, from a clause to a value.
-    /// This will panic on a skolem.
+    /// Skolem witnesses retain their reserved module for diagnostic rendering.
     pub fn denormalize(&self, clause: &Clause) -> AcornValue {
         if clause.is_impossible() {
             return AcornValue::Bool(false);

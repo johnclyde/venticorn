@@ -984,6 +984,38 @@ mod inspiration_tests {
     use crate::builder::BuildStatus;
 
     #[test]
+    fn skolem_witnesses_are_diagnostic_only_even_with_a_matching_user_name() {
+        use crate::expression::Expression;
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            "type Item: axiom\nlet p: Item -> Bool = axiom\nlet s0: Item = axiom",
+        );
+        let main = project.expect_ok("main");
+        let bindings = &project.get_env_by_id(main).unwrap().bindings;
+        let existential = bindings
+            .evaluate_value(
+                &project,
+                &Expression::expect_value("exists(x: Item) { p(x) }"),
+                None,
+            )
+            .unwrap();
+        let mut prover = Prover::new(&project, false);
+        let clauses = prover
+            .normalizer
+            .normalize(&existential, false)
+            .expect_clauses();
+        assert_eq!(clauses.len(), 1);
+        assert!(matches!(prover.try_clause_to_code(bindings, &clauses[0]),
+            Err(CodeGenError::Skolem(name)) if name == "s0"));
+        assert!(prover
+            .to_clause_info(bindings, None, &clauses[0])
+            .text
+            .is_some());
+        bindings.expect_good_code("p(s0)");
+    }
+
+    #[test]
     fn strict_clause_rendering_preserves_the_missing_import_error() {
         let mut project = Project::new_mock();
         project.mock("/mock/hidden.ac", "let flag: Bool = axiom");
