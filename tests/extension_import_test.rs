@@ -45,3 +45,29 @@ fn a_reexport_exposes_original_and_extended_members() {
         roundtrip(&mut p, "main", expr);
     }
 }
+
+#[test]
+fn conflicts_with_native_and_extended_members_rollback_whole_class_blocks() {
+    use venticorn::environment::Environment;
+    use venticorn::statement::Statement;
+    for member in [
+        "let flag: Bool = false",
+        "define same(self) -> Item { self }",
+        "let extra: Bool = false",
+        "define again(self) -> Item { self }",
+    ] {
+        let mut p = Project::new_mock();
+        p.mock("/mock/base.ac", BASE);
+        p.mock("/mock/extended.ac", EXTENDED);
+        let mut env = Environment::new(90);
+        let mut admit =
+            |text: &str| env.add_statement(&mut p, &Statement::parse_str(text).unwrap());
+        admit("from extended import Item").unwrap();
+        let error = admit(&format!(
+            "class Item {{\n let fresh: Bool = true\n {member}\n}}"
+        ))
+        .unwrap_err();
+        assert!(error.message().contains("already defined"), "{error}");
+        admit("class Item {\n let fresh: Bool = false\n}").unwrap();
+    }
+}
