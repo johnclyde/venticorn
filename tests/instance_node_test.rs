@@ -26,6 +26,7 @@ fn every_instance_has_a_node_without_changing_real_obligations() {
             .collect::<Vec<_>>();
         assert_eq!(instances.len(), 1);
         let node = instances[0];
+        assert!(node.to_string().ends_with("instance Unit: Marked"));
         assert_eq!(node.is_structural(), structural);
         assert_eq!(node.get_block().is_none(), structural);
         assert!(node.proposition().is_none());

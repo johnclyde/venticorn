@@ -179,6 +179,16 @@ pub enum Fact {
     Instance(Class, Typeclass, Source),
 }
 
+impl std::fmt::Display for Fact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Fact::Proposition(prop) => write!(f, "{prop}"),
+            Fact::Definition(definition) => write!(f, "definition {}", definition.proposition()),
+            Fact::Instance(data, class, _) => write!(f, "instance {}: {}", data.name, class.name),
+        }
+    }
+}
+
 impl Fact {
     /// Construct a fresh proposition with the source's default lexical role.
     /// Existing propositions should retain their metadata through Fact::new.

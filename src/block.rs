@@ -445,6 +445,17 @@ enum NodeKind {
     Block(Block, Option<Fact>),
 }
 
+impl fmt::Display for Node {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.kind {
+            NodeKind::Structural(fact) => write!(f, "structural: {fact}"),
+            NodeKind::Claim(prop) => write!(f, "claim: {prop}"),
+            NodeKind::Block(_, Some(fact)) => write!(f, "block: {fact}"),
+            NodeKind::Block(_, None) => f.write_str("block without an exported fact"),
+        }
+    }
+}
+
 impl Node {
     // The declaration's stored fact, preserving its source and effective role.
     pub fn get_fact(&self) -> Option<Fact> {

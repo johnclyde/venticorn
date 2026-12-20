@@ -15,6 +15,7 @@ fn unsolved_outer_fact_is_absent_but_body_and_solve_goals_remain() {
     let module = project.expect_ok("main");
     let env = project.get_env_by_id(module).unwrap();
     let node = env.nodes.last().unwrap();
+    assert_eq!(node.to_string(), "block without an exported fact");
     assert!(node.proposition().is_none());
     assert!(node.get_fact().is_none());
     assert!(node.has_goal());

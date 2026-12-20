@@ -19,6 +19,9 @@ fn parsed_definitions_keep_their_complete_declaration_view_and_proof_behavior() 
             continue;
         };
         let proposition = definition.proposition();
+        assert!(node
+            .to_string()
+            .ends_with(&format!("definition {proposition}")));
         let SourceType::ConstantDefinition(value, name) = &proposition.source.source_type else {
             panic!("definition source")
         };
