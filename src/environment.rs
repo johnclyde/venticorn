@@ -1075,14 +1075,11 @@ impl Environment {
         );
         // The declaration fixes every actual here, including phantom parameters
         // that a constructor's ordinary field arguments cannot infer.
-        let new_fn = match constructor {
-            PotentialValue::Resolved(value) => value,
-            PotentialValue::Unresolved(declaration) => declaration.resolve(
-                &ss.name_token,
-                arbitrary_params,
-                self.bindings.proof_scope(),
-            )?,
-        };
+        let new_fn = constructor.resolve_constant(
+            &ss.name_token,
+            arbitrary_params,
+            self.bindings.proof_scope(),
+        )?;
 
         // Each object of this new type has certain properties.
         let object_var = AcornValue::Variable(0, struct_type.clone());
@@ -1309,12 +1306,11 @@ impl Environment {
                 None,
                 Some((generic_type.clone(), i, total)),
             );
-            let value = match constructor {
-                PotentialValue::Resolved(value) => value,
-                PotentialValue::Unresolved(decl) => {
-                    decl.resolve(&is.name_token, actuals.clone(), self.bindings.proof_scope())?
-                }
-            };
+            let value = constructor.resolve_constant(
+                &is.name_token,
+                actuals.clone(),
+                self.bindings.proof_scope(),
+            )?;
             constructor_fns.push(value);
         }
 
