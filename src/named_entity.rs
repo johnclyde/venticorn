@@ -49,7 +49,7 @@ impl NamedEntity {
                 unresolved.name.local_name
             ))),
             NamedEntity::Value(value) => {
-                value.check_type(source, expected_type)?;
+                value.check_type(expected_type, source)?;
                 Ok(value)
             }
             NamedEntity::Type(_) | NamedEntity::UnresolvedType(_) => {
