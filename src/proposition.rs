@@ -244,14 +244,15 @@ impl Proposition {
         proposition.with_truthiness(Truthiness::Counterfactual)
     }
 
-    /// Just changes the value while keeping the other stuff intact
+    /// Change the claim without losing its formals, provenance or lexical role.
     pub fn with_value(&self, value: AcornValue) -> Proposition {
-        Self {
-            value,
-            params: self.params.clone(),
-            source: self.source.clone(),
-            contextual_truthiness: self.contextual_truthiness,
-        }
+        self.rebuild(value, self.params.clone(), self.source.clone())
+    }
+
+    fn rebuild(&self, value: AcornValue, params: Vec<TypeParam>, source: Source) -> Self {
+        let mut result = Self::generic(value, params, source);
+        result.contextual_truthiness = self.contextual_truthiness;
+        result
     }
 
     /// Theorems and axioms can have names
@@ -310,9 +311,7 @@ impl Proposition {
         {
             return Err("substitution violates proposition type bounds".into());
         }
-        let mut result = self.instantiate_values(substitutions);
-        result.params = remaining;
-        Ok(result)
+        Ok(self.instantiate_values(substitutions, remaining))
     }
 
     /// Compatibility substitution has no concrete membership authority. For explicit
@@ -321,14 +320,18 @@ impl Proposition {
     /// Legacy propositions without explicit descriptors preserve their prior behavior.
     pub fn instantiate(&self, substitutions: &[(String, AcornType)]) -> Self {
         if self.params.is_empty() {
-            self.instantiate_values(substitutions)
+            self.instantiate_values(substitutions, vec![])
         } else {
             self.try_instantiate(substitutions, &ProofScope::default())
                 .unwrap_or_else(|_| self.clone())
         }
     }
 
-    fn instantiate_values(&self, substitutions: &[(String, AcornType)]) -> Self {
+    fn instantiate_values(
+        &self,
+        substitutions: &[(String, AcornType)],
+        remaining: Vec<TypeParam>,
+    ) -> Self {
         let value = self.value.instantiate(substitutions);
         let source = match &self.source.source_type {
             SourceType::ConstantDefinition(value, name) => Source {
@@ -340,12 +343,7 @@ impl Proposition {
             },
             _ => self.source.clone(),
         };
-        Self {
-            value,
-            params: self.params.clone(),
-            source,
-            contextual_truthiness: self.contextual_truthiness,
-        }
+        self.rebuild(value, remaining, source)
     }
 }
 #[cfg(test)]
