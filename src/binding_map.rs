@@ -3529,19 +3529,8 @@ impl BindingMap {
                         }
                     }
                 }
-                let name = self.name_to_expr(&c.name)?;
-                if c.params.is_empty() {
-                    return Ok(name);
-                }
-                let args = c
-                    .params
-                    .iter()
-                    .map(|t| self.type_to_expr(t))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(Expression::Apply(
-                    Box::new(name),
-                    Box::new(Expression::generate_type_arguments(args)),
-                ))
+                // Only an application with enough typed arguments can omit these.
+                self.parametrize_type_expr(self.name_to_expr(&c.name)?, &c.params)
             }
             AcornValue::IfThenElse(condition, if_value, else_value) => {
                 let condition = self.value_to_expr(condition, var_names, next_x, next_k)?;
