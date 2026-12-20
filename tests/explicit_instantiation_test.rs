@@ -301,12 +301,12 @@ fn explicit_instance_codegen_roundtrips_functions_members_and_phantom_types() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap_or_else(|e| panic!("{input} rendered as {code}: {e}"));
         assert_eq!(value, replay, "{input} rendered as {code}");
     }
@@ -395,13 +395,13 @@ fn an_explicit_specialization_checks_the_expected_function_signature() {
     let expected = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
     let value = env
         .bindings
-        .evaluate_value(&project, &expr, Some(&expected))
+        .evaluate_value(&expr, Some(&expected), &project)
         .unwrap();
     assert_eq!(value.get_type(), expected);
     let wrong = AcornType::functional(vec![AcornType::Bool], expected);
     let error = env
         .bindings
-        .evaluate_value(&project, &expr, Some(&wrong))
+        .evaluate_value(&expr, Some(&wrong), &project)
         .unwrap_err();
     assert_eq!(error.range(), expr.range());
     assert!(error.message().contains("expected type"), "{error}");

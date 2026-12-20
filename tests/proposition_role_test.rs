@@ -78,7 +78,7 @@ fn invalid_internal_claim_reports_its_declaration_and_source_line() {
     let value = AcornValue::Variable(0, venticorn::acorn_type::AcornType::Bool);
     let env = venticorn::environment::Environment::new_test();
     env.bindings.expand_theorems(
-        &venticorn::project::Project::new_mock(),
         Proposition::new(value, source),
+        &venticorn::project::Project::new_mock(),
     );
 }

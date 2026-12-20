@@ -52,7 +52,7 @@ fn generic_numeral_readers_return_a_located_error() {
     let expression = Expression::expect_value("00");
     let error = env
         .bindings
-        .evaluate_value(&Project::new_mock(), &expression, None)
+        .evaluate_value(&expression, None, &Project::new_mock())
         .unwrap_err();
     assert_eq!(
         error.message(),

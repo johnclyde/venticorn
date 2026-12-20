@@ -1836,7 +1836,7 @@ impl BindingMap {
             }
             _ => (pattern, None),
         };
-        let potential = self.evaluate_potential_value(&mut Stack::new(), project, fn_exp, None)?;
+        let potential = self.evaluate_potential_value(&mut Stack::new(), fn_exp, None, project)?;
         let constructor = match (&potential, expected_type) {
             (PotentialValue::Unresolved(decl), AcornType::Data(class, actuals))
                 if decl.name.is_attribute_of(class) =>
@@ -2000,12 +2000,12 @@ impl BindingMap {
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
     pub fn evaluate_value(
         &self,
-        project: &Project,
         expression: &Expression,
         expected_type: Option<&AcornType>,
+        project: &Project,
     ) -> compilation::Result<AcornValue> {
         let value =
-            self.evaluate_value_with_stack(&mut Stack::new(), project, expression, expected_type)?;
+            self.evaluate_value_with_stack(&mut Stack::new(), expression, expected_type, project)?;
         value.check_type(expected_type, expression)?;
         value
             .validate()
@@ -2322,7 +2322,7 @@ impl BindingMap {
         }
 
         // All remaining expressions must be values.
-        let value = self.evaluate_value_with_stack(stack, project, expression, None)?;
+        let value = self.evaluate_value_with_stack(stack, expression, None, project)?;
         Ok(NamedEntity::Value(value))
     }
 
@@ -2339,8 +2339,8 @@ impl BindingMap {
         name: &str,
         expected_type: Option<&AcornType>,
     ) -> compilation::Result<AcornValue> {
-        let left_value = self.evaluate_value_with_stack(stack, project, left, None)?;
-        let right_value = self.evaluate_value_with_stack(stack, project, right, None)?;
+        let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
+        let right_value = self.evaluate_value_with_stack(stack, right, None, project)?;
 
         // Get the partial application to the left
         let partial = self.evaluate_instance_attribute(expression, project, left_value, name)?;
@@ -2549,7 +2549,7 @@ impl BindingMap {
         }
         let args = arg_exprs
             .iter()
-            .map(|expr| self.evaluate_value_with_stack(stack, project, expr, None))
+            .map(|expr| self.evaluate_value_with_stack(stack, expr, None, project))
             .collect::<compilation::Result<Vec<_>>>()?;
         self.resolve_with_inference(source, unresolved, args, &arg_exprs, expected_type)
     }
@@ -2558,11 +2558,11 @@ impl BindingMap {
     pub fn evaluate_value_with_stack(
         &self,
         stack: &mut Stack,
-        project: &Project,
         expression: &Expression,
         expected_type: Option<&AcornType>,
+        project: &Project,
     ) -> compilation::Result<AcornValue> {
-        let potential = self.evaluate_potential_value(stack, project, expression, expected_type)?;
+        let potential = self.evaluate_potential_value(stack, expression, expected_type, project)?;
         let value = match (potential, expected_type) {
             // A standalone function has no supplied arguments. Match its entire signature.
             (PotentialValue::Unresolved(decl), Some(target)) => {
@@ -2579,9 +2579,9 @@ impl BindingMap {
     fn evaluate_potential_value(
         &self,
         stack: &mut Stack,
-        project: &Project,
         expression: &Expression,
         expected_type: Option<&AcornType>,
+        project: &Project,
     ) -> compilation::Result<PotentialValue> {
         let value = match expression {
             Expression::Singleton(token) => match token.token_type {
@@ -2609,9 +2609,9 @@ impl BindingMap {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         expr,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     Ok(AcornValue::Not(Box::new(value)))
                 }
@@ -2620,7 +2620,7 @@ impl BindingMap {
                     let name = operator.to_prefix_magic_method_name().ok_or_else(|| {
                         token.error("unexpected unary operator in value expression")
                     })?;
-                    let operand = self.evaluate_value_with_stack(stack, project, expr, None)?;
+                    let operand = self.evaluate_value_with_stack(stack, expr, None, project)?;
                     let value = self.evaluate_instance_attribute(token, project, operand, name)?;
                     value.check_type(expected_type, token)?;
                     Ok(value)
@@ -2633,15 +2633,15 @@ impl BindingMap {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         left,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         right,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
 
                     Ok(AcornValue::Binary(
@@ -2652,12 +2652,12 @@ impl BindingMap {
                 }
                 TokenType::Equals => {
                     AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(stack, project, left, None)?;
+                    let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         right,
                         Some(&left_value.get_type()),
+                        project,
                     )?;
                     Ok(AcornValue::Binary(
                         BinaryOp::Equals,
@@ -2667,12 +2667,12 @@ impl BindingMap {
                 }
                 TokenType::NotEquals => {
                     AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(stack, project, left, None)?;
+                    let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         right,
                         Some(&left_value.get_type()),
+                        project,
                     )?;
                     Ok(AcornValue::Binary(
                         BinaryOp::NotEquals,
@@ -2684,15 +2684,15 @@ impl BindingMap {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         left,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         right,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     Ok(AcornValue::Binary(
                         BinaryOp::And,
@@ -2704,15 +2704,15 @@ impl BindingMap {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         left,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         right,
                         Some(&AcornType::Bool),
+                        project,
                     )?;
                     Ok(AcornValue::Binary(
                         BinaryOp::Or,
@@ -2743,7 +2743,7 @@ impl BindingMap {
             },
             Expression::Apply(function_expr, args_expr) => {
                 let function =
-                    self.evaluate_potential_value(stack, project, function_expr, None)?;
+                    self.evaluate_potential_value(stack, function_expr, None, project)?;
                 let arg_exprs = match args_expr.as_ref() {
                     Expression::Grouping(_, arguments, _) => {
                         let arguments = arguments.flatten_comma_separated_list();
@@ -2808,7 +2808,7 @@ impl BindingMap {
                 for (i, arg_expr) in arg_exprs.iter().enumerate() {
                     let arg_type = &function_type.arg_types[i];
                     let arg =
-                        self.evaluate_value_with_stack(stack, project, arg_expr, Some(arg_type))?;
+                        self.evaluate_value_with_stack(stack, arg_expr, Some(arg_type), project)?;
                     // Some expression forms do not use the expectation while evaluating.
                     // Enforce the argument type at the application boundary as well.
                     arg.check_type(Some(arg_type), *arg_expr)?;
@@ -2822,7 +2822,7 @@ impl BindingMap {
                 Ok(AcornValue::apply(function, args))
             }
             Expression::Grouping(_, e, _) => {
-                return self.evaluate_potential_value(stack, project, e, expected_type);
+                return self.evaluate_potential_value(stack, e, expected_type, project);
             }
             Expression::Binder(token, args, body, _) => {
                 if args.len() < 1 {
@@ -2834,7 +2834,7 @@ impl BindingMap {
                     TokenType::Exists => Some(&AcornType::Bool),
                     _ => None,
                 };
-                let ret_val = match self.evaluate_value_with_stack(stack, project, body, body_type)
+                let ret_val = match self.evaluate_value_with_stack(stack, body, body_type, project)
                 {
                     Ok(value) => match token.token_type {
                         TokenType::ForAll => Ok(AcornValue::ForAll(arg_types, Box::new(value))),
@@ -2858,17 +2858,17 @@ impl BindingMap {
             Expression::IfThenElse(_, cond_exp, if_exp, else_exp, _) => {
                 let cond = self.evaluate_value_with_stack(
                     stack,
-                    project,
                     cond_exp,
                     Some(&AcornType::Bool),
+                    project,
                 )?;
                 let if_value =
-                    self.evaluate_value_with_stack(stack, project, if_exp, expected_type)?;
+                    self.evaluate_value_with_stack(stack, if_exp, expected_type, project)?;
                 let else_value = self.evaluate_value_with_stack(
                     stack,
-                    project,
                     else_exp,
                     Some(&if_value.get_type()),
+                    project,
                 )?;
                 Ok(AcornValue::IfThenElse(
                     Box::new(cond),
@@ -2878,7 +2878,7 @@ impl BindingMap {
             }
             Expression::Match(_, scrutinee_exp, case_exps, _) => {
                 let scrutinee =
-                    self.evaluate_value_with_stack(stack, project, scrutinee_exp, None)?;
+                    self.evaluate_value_with_stack(stack, scrutinee_exp, None, project)?;
                 let scrutinee_type = scrutinee.get_type();
                 let mut cases = vec![];
                 let mut result_type = expected_type.cloned();
@@ -2911,9 +2911,9 @@ impl BindingMap {
                     let pattern = AcornValue::apply(constructor, variables);
                     let result = self.evaluate_value_with_stack(
                         stack,
-                        project,
                         result_exp,
                         result_type.as_ref(),
+                        project,
                     );
                     let mut arg_types = Vec::with_capacity(args.len());
                     for (name, arg_type) in args {
@@ -3104,7 +3104,7 @@ impl BindingMap {
             None
         } else {
             let value =
-                self.evaluate_value_with_stack(&mut stack, project, value_expr, Some(&value_type))?;
+                self.evaluate_value_with_stack(&mut stack, value_expr, Some(&value_type), project)?;
             if let Some(name) = function_name {
                 let mut checker = TerminationChecker::new_named(
                     GlobalName::new(self.module, name.clone()),
@@ -3192,7 +3192,7 @@ impl BindingMap {
     }
 
     /// Expand theorem references while preserving source and contextual role.
-    pub fn expand_theorems(&self, project: &Project, proposition: Proposition) -> Proposition {
+    pub fn expand_theorems(&self, proposition: Proposition, project: &Project) -> Proposition {
         // Make sure we aren't adding an invalid claim.
         proposition.value.validate().unwrap_or_else(|error| {
             let source = &proposition.source;
@@ -3752,7 +3752,7 @@ impl BindingMap {
         let project = Project::new_mock();
         let expression = Expression::expect_value(input_code);
         let value = self
-            .evaluate_value(&project, &expression, None)
+            .evaluate_value(&expression, None, &project)
             .expect("evaluate_value failed");
         let output_code = self.value_to_code(&value).expect("value_to_code failed");
         assert_eq!(input_code, output_code);
@@ -3825,7 +3825,7 @@ mod tests {
                 Expression::expect_value(&format!("match pair {{ Pair.pair({args}) {{ true }} }}"));
             assert!(
                 env.bindings
-                    .evaluate_value_with_stack(&mut stack, &Project::new_mock(), &expression, None)
+                    .evaluate_value_with_stack(&mut stack, &expression, None, &Project::new_mock())
                     .is_err(),
                 "{args}"
             );
@@ -3838,7 +3838,7 @@ mod tests {
         );
         let value = env
             .bindings
-            .evaluate_value_with_stack(&mut stack, &Project::new_mock(), &expression, None)
+            .evaluate_value_with_stack(&mut stack, &expression, None, &Project::new_mock())
             .unwrap();
         assert_eq!(value.get_type(), AcornType::Bool);
         assert_eq!(stack.names(), vec!["outer"]);
@@ -3856,7 +3856,7 @@ mod tests {
         let expression = Expression::expect_value("match value { Foo.bar(local) { unknown } }");
         let error = env
             .bindings
-            .evaluate_value_with_stack(&mut stack, &Project::new_mock(), &expression, None)
+            .evaluate_value_with_stack(&mut stack, &expression, None, &Project::new_mock())
             .unwrap_err();
         assert!(error.to_string().contains("unknown"));
         assert_eq!(stack.names(), vec!["value"]);
@@ -3876,7 +3876,7 @@ mod tests {
         );
         let error = env
             .bindings
-            .evaluate_value_with_stack(&mut stack, &Project::new_mock(), &expression, None)
+            .evaluate_value_with_stack(&mut stack, &expression, None, &Project::new_mock())
             .unwrap_err();
         assert!(error
             .to_string()
@@ -3962,7 +3962,7 @@ mod tests {
             "match Foo.end { Foo.end { outer } Foo.pair(left, right) { left } }",
         );
         env.bindings
-            .evaluate_value_with_stack(&mut stack, &Project::new_mock(), &expression, None)
+            .evaluate_value_with_stack(&mut stack, &expression, None, &Project::new_mock())
             .unwrap();
         assert_eq!(stack.names(), vec!["outer"]);
     }

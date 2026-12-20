@@ -10,13 +10,13 @@ fn roundtrip(project: &mut Project, module: &str, input: &str, expected: &str) {
     let env = project.get_env_by_id(id).unwrap();
     let value = env
         .bindings
-        .evaluate_value(project, &Expression::expect_value(input), None)
+        .evaluate_value(&Expression::expect_value(input), None, project)
         .unwrap();
     let code = env.bindings.value_to_code(&value).unwrap();
     assert_eq!(code, expected);
     let recovered = env
         .bindings
-        .evaluate_value(project, &Expression::expect_value(&code), None)
+        .evaluate_value(&Expression::expect_value(&code), None, project)
         .unwrap();
     assert_eq!(value, recovered);
 }
@@ -66,9 +66,9 @@ fn transitive_types_without_an_accessible_name_fail_cleanly() {
     let value = hidden_env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("forall(x: Secret) { true }"),
             None,
+            &project,
         )
         .unwrap();
     let error = project

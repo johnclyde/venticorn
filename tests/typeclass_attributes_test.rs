@@ -28,9 +28,9 @@ fn instance_lookup_uses_the_parameter_name_and_canonical_class() {
             .bindings
             .evaluate_value_with_stack(
                 &mut stack,
-                &Project::new_mock(),
                 &Expression::expect_value("value.mul"),
                 None,
+                &Project::new_mock(),
             )
             .unwrap_err();
         assert_eq!(error.message(), "unqualified type T has no attributes");
@@ -51,9 +51,9 @@ fn instance_lookup_uses_the_parameter_name_and_canonical_class() {
             .bindings
             .evaluate_value_with_stack(
                 &mut stack,
-                &Project::new_mock(),
                 &Expression::expect_value("value.absent"),
                 None,
+                &Project::new_mock(),
             )
             .unwrap_err();
         assert_eq!(error.message(), "unknown attribute 'Magma.absent'");
@@ -61,9 +61,9 @@ fn instance_lookup_uses_the_parameter_name_and_canonical_class() {
             .bindings
             .evaluate_value_with_stack(
                 &mut stack,
-                &Project::new_mock(),
                 &Expression::expect_value("value.mul"),
                 None,
+                &Project::new_mock(),
             )
             .unwrap();
         assert!(member.get_type().is_functional());
@@ -83,9 +83,9 @@ fn instance_lookup_uses_the_parameter_name_and_canonical_class() {
         .bindings
         .evaluate_value_with_stack(
             &mut stack,
-            &Project::new_mock(),
             &Expression::expect_value("value.mul"),
             None,
+            &Project::new_mock(),
         )
         .unwrap_err();
     assert_eq!(
@@ -128,7 +128,7 @@ fn class_names_are_distinct_entities_with_qualified_member_completion() {
     for input in ["Local", "left.Magma"] {
         let error = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap_err();
         assert!(
             error
@@ -144,7 +144,7 @@ fn class_names_are_distinct_entities_with_qualified_member_completion() {
     ] {
         let error = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap_err();
         assert!(
             error.message().contains("class bound") || error.message().contains("expected type"),
@@ -170,9 +170,9 @@ fn class_names_are_distinct_entities_with_qualified_member_completion() {
         .is_some());
     let error = bindings
         .evaluate_value(
-            &direct,
             &Expression::expect_value("Magma.mul(true, true)"),
             None,
+            &direct,
         )
         .unwrap_err();
     assert!(error.message().contains("expected type"), "{error}");
@@ -194,16 +194,16 @@ fn reexported_classes_keep_their_owner_and_reject_collisions() {
     );
     assert!(bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Label.flag<Item>"),
-            None
+            None,
+            &project
         )
         .is_ok());
     assert!(bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("right.Label.other<Item>"),
-            None
+            None,
+            &project
         )
         .is_err());
     for conflict in ["from left import Label", "type Label: axiom"] {
@@ -273,7 +273,7 @@ fn static_bounded_attributes_keep_phantom_actuals_and_canonical_owner() {
     let node = env.get_node_by_name("goal");
     let scope = &node.current().block().unwrap().env.bindings;
     let value = scope
-        .evaluate_value(&project, &Expression::expect_value("F.flag"), None)
+        .evaluate_value(&Expression::expect_value("F.flag"), None, &project)
         .unwrap();
     let AcornValue::Constant(c) = &value else {
         panic!()
@@ -298,23 +298,23 @@ fn static_bounded_attributes_keep_phantom_actuals_and_canonical_owner() {
     assert_eq!(
         scope
             .evaluate_value(
-                &project,
                 &Expression::expect_value("left.Flagged.flag<F>"),
-                None
+                None,
+                &project
             )
             .unwrap(),
         value
     );
     assert_eq!(
         scope
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap(),
         value
     );
     for bad in ["F.missing", "F.flag<Bool>", "right.Flagged.flag<F>"] {
         assert!(
             scope
-                .evaluate_value(&project, &Expression::expect_value(bad), None)
+                .evaluate_value(&Expression::expect_value(bad), None, &project)
                 .is_err(),
             "{bad}"
         );

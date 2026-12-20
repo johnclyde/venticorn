@@ -8,7 +8,7 @@ fn roundtrip(project: &mut Project, module: &str, source: &str) {
     let bindings = &project.get_env_by_id(id).unwrap().bindings;
     let eval = |s: &str| {
         bindings
-            .evaluate_value(project, &Expression::expect_value(s), None)
+            .evaluate_value(&Expression::expect_value(s), None, project)
             .unwrap()
     };
     let original = eval(source);
@@ -85,7 +85,7 @@ fn importing_a_shared_extension_twice_keeps_one_owner_and_no_spelling_leaks() {
     let id = p.expect_ok("main");
     let b = &p.get_env_by_id(id).unwrap().bindings;
     assert!(b
-        .evaluate_value(&p, &Expression::expect_value("other.Item.item.again"), None)
+        .evaluate_value(&Expression::expect_value("other.Item.item.again"), None, &p)
         .is_err());
 }
 
@@ -135,7 +135,7 @@ fn diamond_conflicts_report_the_member_and_leave_no_partial_import() {
         .unwrap();
         let eval = |env: &Environment, p: &Project, input: &str| {
             env.bindings
-                .evaluate_value(p, &Expression::expect_value(input), None)
+                .evaluate_value(&Expression::expect_value(input), None, p)
         };
         let before = eval(&env, &p, "Item.shared").unwrap();
         let error = env

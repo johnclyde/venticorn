@@ -93,9 +93,9 @@ fn zero_argument_condition_callables_preserve_phantom_actuals_and_class_ownershi
     let value = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("F.enabled"),
             Some(&AcornType::Bool),
+            &project,
         )
         .unwrap();
     let AcornValue::Constant(constant) = &value else {
@@ -116,14 +116,14 @@ fn zero_argument_condition_callables_preserve_phantom_actuals_and_class_ownershi
     let code = env.bindings.value_to_code(&value).unwrap();
     assert_eq!(
         env.bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap(),
         value
     );
     for expression in ["left.Flagged.enabled<Bool>", "left.Flagged.enabled<G>"] {
         let error = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(expression), None)
+            .evaluate_value(&Expression::expect_value(expression), None, &project)
             .unwrap_err();
         assert!(error.message().contains("class bound"), "{error}");
     }

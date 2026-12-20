@@ -287,13 +287,13 @@ fn selected_codegen_scope_preserves_reexport_only_instance_spelling() {
     let node = env.get_node_by_name("goal");
     let bindings = node.bindings_for_codegen();
     let value = bindings
-        .evaluate_value(&p, &Expression::expect_value("State.Marked.flag"), None)
+        .evaluate_value(&Expression::expect_value("State.Marked.flag"), None, &p)
         .unwrap();
     let code = bindings.value_to_code(&value).unwrap();
     assert_eq!(code, "State.Marked.flag");
     assert_eq!(
         bindings
-            .evaluate_value(&p, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &p)
             .unwrap(),
         value
     );

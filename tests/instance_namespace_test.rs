@@ -27,13 +27,13 @@ fn canonical_namespaces_roundtrip_without_cross_module_collisions() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         assert_eq!(code, expected);
         assert_eq!(
             env.bindings
-                .evaluate_value(&project, &Expression::expect_value(&code), None)
+                .evaluate_value(&Expression::expect_value(&code), None, &project)
                 .unwrap(),
             value
         );
@@ -48,7 +48,7 @@ fn canonical_namespaces_roundtrip_without_cross_module_collisions() {
     ] {
         assert!(
             env.bindings
-                .evaluate_value(&project, &Expression::expect_value(input), None)
+                .evaluate_value(&Expression::expect_value(input), None, &project)
                 .is_err(),
             "{input}"
         );
@@ -165,13 +165,13 @@ fn reexported_type_alias_retains_its_canonical_instance_namespace() {
     let input = "State.Marked.flag";
     let value = env
         .bindings
-        .evaluate_value(&project, &Expression::expect_value(input), None)
+        .evaluate_value(&Expression::expect_value(input), None, &project)
         .unwrap();
     let code = env.bindings.value_to_code(&value).unwrap();
     assert_eq!(code, input);
     assert_eq!(
         env.bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap(),
         value
     );

@@ -32,13 +32,13 @@ fn generic_class_methods_keep_ordered_class_parameters_and_return_types() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         value.validate().unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{input} rendered as {code}");
     }
@@ -87,17 +87,17 @@ fn generic_class_axiom_methods_keep_phantom_actuals() {
     let first = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Marker<Bool, Bool>.flag"),
             None,
+            &project,
         )
         .unwrap();
     let second = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Marker<Bool, Bool -> Bool>.flag"),
             None,
+            &project,
         )
         .unwrap();
     assert_ne!(first, second);
@@ -107,7 +107,7 @@ fn generic_class_axiom_methods_keep_phantom_actuals() {
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay);
     }
@@ -187,17 +187,17 @@ fn generic_member_constants_generalize_their_types_values_and_phantom_parameters
     let first = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Pair<Bool, Bool>.flag"),
             None,
+            &project,
         )
         .unwrap();
     let second = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Pair<Bool, Bool -> Bool>.flag"),
             None,
+            &project,
         )
         .unwrap();
     assert_ne!(first, second);
@@ -206,7 +206,7 @@ fn generic_member_constants_generalize_their_types_values_and_phantom_parameters
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay);
     }

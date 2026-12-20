@@ -493,7 +493,7 @@ impl Environment {
         } else {
             Some(
                 self.bindings
-                    .evaluate_value(project, &ls.value, Some(&acorn_type))?,
+                    .evaluate_value(&ls.value, Some(&acorn_type), project)?,
             )
         };
         if !class_params.is_empty() {
@@ -1003,9 +1003,9 @@ impl Environment {
             }
             let unbound = self.bindings.evaluate_value_with_stack(
                 &mut stack,
-                project,
                 &constraint,
                 Some(&AcornType::Bool),
+                project,
             )?;
             let inhabited = AcornValue::Exists(field_types.clone(), Box::new(unbound.clone()));
             let params = BlockParams::Constraint(inhabited, constraint.range());
@@ -1854,9 +1854,9 @@ impl Environment {
                 .bind_args(&mut stack, project, &vss.declarations, None)?;
         let general_claim_value = self.bindings.evaluate_value_with_stack(
             &mut stack,
-            project,
             &vss.condition,
             Some(&AcornType::Bool),
+            project,
         )?;
         let general_claim = AcornValue::Exists(quant_types.clone(), Box::new(general_claim_value));
         let index = self.push_node(Node::claim(
@@ -1886,7 +1886,7 @@ impl Environment {
         // We can then assume the specific existence claim with the named constants
         let specific_claim =
             self.bindings
-                .evaluate_value(project, &vss.condition, Some(&AcornType::Bool))?;
+                .evaluate_value(&vss.condition, Some(&AcornType::Bool), project)?;
         let mut condition = Proposition::monomorphic(
             specific_claim,
             Source::anonymous(self.module_id, statement.range(), self.depth),
@@ -2318,7 +2318,7 @@ impl Environment {
     ) -> compilation::Result<()> {
         let claim = self
             .bindings
-            .evaluate_value(project, &ps.claim, Some(&AcornType::Bool))?;
+            .evaluate_value(&ps.claim, Some(&AcornType::Bool), project)?;
         let citation = self.bindings.is_citation(&claim, project);
         let proposition = Proposition::monomorphic(
             claim,
@@ -2411,7 +2411,7 @@ impl Environment {
     ) -> compilation::Result<()> {
         let condition =
             self.bindings
-                .evaluate_value(project, &is.condition, Some(&AcornType::Bool))?;
+                .evaluate_value(&is.condition, Some(&AcornType::Bool), project)?;
         let range = is.condition.range();
         let if_claim = self.add_conditional(
             project,
@@ -2509,7 +2509,7 @@ impl Environment {
         statement: &Statement,
         ss: &crate::statement::SolveStatement,
     ) -> compilation::Result<()> {
-        let target = self.bindings.evaluate_value(project, &ss.target, None)?;
+        let target = self.bindings.evaluate_value(&ss.target, None, project)?;
         let solve_range = Range {
             start: statement.first_token.start_pos(),
             end: ss.target.last_token().end_pos(),
@@ -2573,7 +2573,7 @@ impl Environment {
         statement: &Statement,
         ms: &crate::statement::MatchStatement,
     ) -> compilation::Result<()> {
-        let scrutinee = self.bindings.evaluate_value(project, &ms.scrutinee, None)?;
+        let scrutinee = self.bindings.evaluate_value(&ms.scrutinee, None, project)?;
         let scrutinee_type = scrutinee.get_type();
         let mut cases = vec![];
         let mut indices = vec![];

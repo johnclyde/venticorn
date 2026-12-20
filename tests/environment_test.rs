@@ -1486,12 +1486,12 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         let project = Project::new_mock();
         let input = "F.bar.inverse";
         let value = scope
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = scope.value_to_code(&value).unwrap();
         assert_eq!(
             scope
-                .evaluate_value(&project, &Expression::expect_value(&code), None)
+                .evaluate_value(&Expression::expect_value(&code), None, &project)
                 .unwrap(),
             value
         );

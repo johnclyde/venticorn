@@ -25,7 +25,7 @@ fn operator_aliases_preserve_the_checked_function_identity() {
     );
     let evaluate = |text| {
         env.bindings
-            .evaluate_value(&Project::new_mock(), &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &Project::new_mock())
             .unwrap()
     };
     assert_eq!(
