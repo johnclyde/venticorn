@@ -214,7 +214,7 @@ fn instance_preparation_rolls_back_members_facts_and_declaration_identity() {
 }
 
 #[test]
-fn instance_targets_are_local_canonical_nongeneric_types() {
+fn instance_targets_are_canonical_nongeneric_types() {
     use venticorn::project::Project;
     use venticorn::statement::Statement;
     for (target, expected) in [
@@ -222,7 +222,7 @@ fn instance_targets_are_local_canonical_nongeneric_types() {
         ("Alias", "we cannot bind members to type aliases"),
         (
             "Box",
-            "instance target must be a canonical nongeneric data type in this module",
+            "instance target must be a canonical nongeneric data type",
         ),
     ] {
         let mut env = Environment::new_test();
@@ -247,7 +247,7 @@ fn instance_targets_are_local_canonical_nongeneric_types() {
     );
     assert!(project.errors().iter().any(|(_, error)| error
         .message()
-        .contains("we can only bind members to types in the current module")));
+        .contains("instance is missing required member 'flag'")));
     let mut parent = Environment::new_test();
     parent.add("typeclass T: Empty {\n flag: Bool\n}\ninductive State {\n clean\n}");
     let mut child = parent.child(0, false);
