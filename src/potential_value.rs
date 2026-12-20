@@ -5,7 +5,7 @@ use crate::module::ModuleId;
 use crate::names::{GlobalName, LocalName};
 use crate::unresolved_constant::UnresolvedConstant;
 
-// A named declaration may still need type arguments before it becomes a proof value.
+/// A named declaration may still need type arguments before it becomes a proof value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PotentialValue {
     Unresolved(UnresolvedConstant),
@@ -64,7 +64,7 @@ impl PotentialValue {
         }
     }
 
-    // Pending declarations expose their generic signature only to inference.
+    /// Pending declarations expose their generic signature only to inference.
     pub fn get_type(&self) -> AcornType {
         match self {
             PotentialValue::Unresolved(unresolved) => unresolved.generic_type.clone(),
@@ -72,7 +72,7 @@ impl PotentialValue {
         }
     }
 
-    // Complete declaration-order formals, including parameters absent from the signature.
+    /// Complete declaration-order formals, including parameters absent from the signature.
     pub fn unresolved_params(&self) -> &[TypeParam] {
         match self {
             Self::Unresolved(value) => &value.params,
@@ -80,7 +80,7 @@ impl PotentialValue {
         }
     }
 
-    // Resolve the declaration generically without inferring formals from its signature.
+    /// Resolve the declaration generically without inferring formals from its signature.
     pub fn to_generic_value(self) -> AcornValue {
         match self {
             Self::Unresolved(value) => value.to_generic_value(),

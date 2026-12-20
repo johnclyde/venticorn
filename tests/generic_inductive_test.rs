@@ -106,3 +106,13 @@ fn induction_retains_the_declared_bound_in_both_forms() {
         .try_instantiate(&[("T".into(), AcornType::Bool)], env.bindings.proof_scope())
         .is_err());
 }
+
+#[test]
+fn nullary_match_patterns_use_the_scrutinee_type() {
+    let mut env = Environment::new_test();
+    env.add("inductive Choice<T> {\n first\n second\n}");
+    env.add("define first(c: Choice<Bool>) -> Bool { match c { Choice.first { true } Choice.second { false } } }");
+    env.add("inductive Other<T> {\n first\n second\n}");
+    env.bad("define wrong(c: Choice<Bool>) -> Bool { match c { Other.first { true } Choice.second { false } } }");
+    env.bad("define duplicate(c: Choice<Bool>) -> Bool { match c { Choice.first { true } Choice.first { false } } }");
+}
