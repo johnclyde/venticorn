@@ -167,3 +167,31 @@ fn disk_result_promotion_preserves_memory_and_persisted_hints() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn detached_files_keep_local_and_imported_premises_distinct() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/support.ac",
+        "let seed: Bool = axiom\naxiom known { seed }",
+    );
+    let path = "/outside/standalone.ac";
+    project.mock(path, "import support\nlet flag: Bool = axiom\naxiom known { support.seed implies flag }\ntheorem goal { flag }");
+    let file = ModuleRef::File(PathBuf::from(path));
+    let advice = hints(&project, &file);
+    assert_eq!(
+        advice["goal"],
+        BTreeMap::from([
+            (file.clone(), BTreeSet::from(["known".into()])),
+            (named("support"), BTreeSet::from(["known".into()])),
+        ])
+    );
+    project.check_hashes = false;
+    let mut warm = project.builder(|_| {});
+    project.build(&mut warm);
+    assert_eq!(warm.status, BuildStatus::Good);
+    assert_eq!(
+        (warm.num_success, warm.hinted_successes, warm.num_cached),
+        (1, 1, 0)
+    );
+}
