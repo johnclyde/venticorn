@@ -268,6 +268,19 @@ fn recursive_list_method_generalizes_the_head_and_tail_of_each_match() {
     let method = env.get_definition("List.contains").unwrap();
     assert!(method.is_generic());
     assert!(!method.has_arbitrary());
+    let mut calls = Vec::new();
+    method.find_constants(
+        &|c| c.name.module_id == env.module_id && c.name.local_name.to_string() == "List.contains",
+        &mut calls,
+    );
+    assert_eq!(calls.len(), 1);
+    let params = env.bindings.get_params("List.contains");
+    assert_eq!(
+        calls[0].params,
+        [venticorn::acorn_type::AcornType::Variable(
+            params[0].clone()
+        )]
+    );
     env.add("let bits: List<Bool> = List.cons(true, List.nil<Bool>)");
     env.add("let rows: List<List<Bool>> = List.cons(bits, List.nil<List<Bool>>)");
     env.add("let found_bit: Bool = bits.contains(true)");

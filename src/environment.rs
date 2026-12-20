@@ -627,15 +627,16 @@ impl Environment {
             // Only the class's declared fixed types become generic. Outer proof types
             // must remain fixed and are rejected if this declaration would capture them.
             constant_type = constant_type.genericize(class_params);
+            // Only the recursive reference needs the enclosing class arguments.
+            // Inferring them from the signature would lose phantom parameters.
+            let recursive_name = GlobalName::new(self.module_id, constant_name.clone());
             definition = definition.map(|value| {
                 value
                     .genericize(class_params)
                     .replace_constants(0, &|constant, _| {
-                        if constant.name == GlobalName::new(self.module_id, constant_name.clone())
-                            && constant.params.is_empty()
-                        {
+                        if constant.name == recursive_name && constant.params.is_empty() {
                             Some(AcornValue::constant_named(
-                                GlobalName::new(self.module_id, constant_name.clone()),
+                                constant.name.clone(),
                                 class_params
                                     .iter()
                                     .cloned()
