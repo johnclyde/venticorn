@@ -582,6 +582,29 @@ impl AcornType {
         }
     }
 
+    /// Make only the selected complete arbitrary descriptors generic.
+    /// A same-spelled parameter with another canonical bound remains fixed.
+    pub fn genericize(&self, params: &[TypeParam]) -> AcornType {
+        match self {
+            AcornType::Arbitrary(param) if params.contains(param) => {
+                AcornType::Variable(param.clone())
+            }
+            AcornType::Data(class, actuals) => AcornType::Data(
+                class.clone(),
+                actuals.iter().map(|t| t.genericize(params)).collect(),
+            ),
+            AcornType::Function(ftype) => AcornType::functional(
+                ftype
+                    .arg_types
+                    .iter()
+                    .map(|t| t.genericize(params))
+                    .collect(),
+                ftype.return_type.genericize(params),
+            ),
+            _ => self.clone(),
+        }
+    }
+
     // Converts arbitrary types back to generic parameters.
     pub fn to_generic(&self) -> AcornType {
         match self {

@@ -3,7 +3,7 @@ use crate::acorn_type::Class;
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::acorn_type::{AcornType, Typeclass};
+use crate::acorn_type::{AcornType, TypeParam, Typeclass};
 use crate::atom::AtomId;
 use crate::compilation::{self, ErrorSource};
 use crate::module::ModuleId;
@@ -147,6 +147,15 @@ impl ConstantInstance {
 
     pub fn has_generic(&self) -> bool {
         self.is_generic()
+    }
+
+    /// Selectively convert actual arguments and the effective type without changing identity.
+    pub fn genericize(&self, params: &[TypeParam]) -> Self {
+        Self {
+            name: self.name.clone(),
+            params: self.params.iter().map(|t| t.genericize(params)).collect(),
+            instance_type: self.instance_type.genericize(params),
+        }
     }
 
     pub fn to_generic(&self) -> Self {
@@ -2012,6 +2021,58 @@ impl AcornValue {
                     instance_type: c.instance_type.to_arbitrary(),
                 })
             }
+            AcornValue::Bool(_) => self.clone(),
+        }
+    }
+
+    /// Convert selected complete descriptors in every annotation, including match binders.
+    pub fn genericize(&self, params: &[TypeParam]) -> AcornValue {
+        match self {
+            AcornValue::Variable(i, var_type) => {
+                AcornValue::Variable(*i, var_type.genericize(params))
+            }
+            AcornValue::Application(app) => AcornValue::Application(FunctionApplication {
+                function: Box::new(app.function.genericize(params)),
+                args: app.args.iter().map(|x| x.genericize(params)).collect(),
+            }),
+            AcornValue::Lambda(args, value) => AcornValue::Lambda(
+                args.iter().map(|x| x.genericize(params)).collect(),
+                Box::new(value.genericize(params)),
+            ),
+            AcornValue::ForAll(args, value) => AcornValue::ForAll(
+                args.iter().map(|x| x.genericize(params)).collect(),
+                Box::new(value.genericize(params)),
+            ),
+            AcornValue::Exists(args, value) => AcornValue::Exists(
+                args.iter().map(|x| x.genericize(params)).collect(),
+                Box::new(value.genericize(params)),
+            ),
+            AcornValue::Binary(op, left, right) => AcornValue::Binary(
+                *op,
+                Box::new(left.genericize(params)),
+                Box::new(right.genericize(params)),
+            ),
+            AcornValue::IfThenElse(cond, if_value, else_value) => AcornValue::IfThenElse(
+                Box::new(cond.genericize(params)),
+                Box::new(if_value.genericize(params)),
+                Box::new(else_value.genericize(params)),
+            ),
+            AcornValue::Match(scrutinee, cases) => {
+                let new_scrutinee = scrutinee.genericize(params);
+                let new_cases = cases
+                    .iter()
+                    .map(|(new_vars, pattern, result)| {
+                        (
+                            new_vars.iter().map(|t| t.genericize(params)).collect(),
+                            pattern.genericize(params),
+                            result.genericize(params),
+                        )
+                    })
+                    .collect();
+                AcornValue::Match(Box::new(new_scrutinee), new_cases)
+            }
+            AcornValue::Not(x) => AcornValue::Not(Box::new(x.genericize(params))),
+            AcornValue::Constant(c) => AcornValue::Constant(c.genericize(params)),
             AcornValue::Bool(_) => self.clone(),
         }
     }
