@@ -279,3 +279,35 @@ fn invalid_parameter_lists_leave_no_partial_scope_bindings() {
     env.add("define identity<T: Magma, U>(x: T, unused: U) -> T { x }");
     env.add("class Pair<A, B> { define first_value(self) -> A { self.first } }");
 }
+
+#[test]
+fn unknown_bounds_report_the_bad_name_and_leave_the_scope_usable() {
+    use venticorn::environment::Environment;
+    use venticorn::project::Project;
+    let mut env = Environment::new_test();
+    env.add("inductive List<T> {\n nil\n cons(T, List<T>)\n}");
+    let before = env.nodes.len();
+    for text in [
+        "theorem goal<F: Missing> { true }",
+        "class List<F: Missing> {\n let flag: Bool = true\n}",
+    ] {
+        let statement = Statement::parse_str(text).unwrap();
+        let error = env
+            .add_statement(&mut Project::new_mock(), &statement)
+            .unwrap_err();
+        assert_eq!(error.message(), "unknown identifier 'Missing'");
+        let range = error.range();
+        assert_eq!(range.start.line, 0);
+        assert_eq!(range.end.line, 0);
+        assert_eq!(
+            &text[range.start.character as usize..range.end.character as usize],
+            "Missing"
+        );
+        assert_eq!(env.nodes.len(), before);
+        for name in ["F", "goal", "List.flag"] {
+            assert!(!env.bindings.name_in_use(name), "{name} leaked from {text}");
+        }
+    }
+    env.add("class List<F> {\n let flag: Bool = true\n}");
+    env.add("theorem goal { List<Bool>.flag }");
+}
