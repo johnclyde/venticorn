@@ -79,22 +79,22 @@ enum NormalizedGoal {
     Solve(Term),
 }
 
-// The outcome of a prover operation.
-// "Success" means we proved it.
-// "Exhausted" means we tried every possibility and couldn't prove it.
-// "Inconsistent" means that we found a contradiction just in our initial assumptions.
-// "Interrupted" means that the prover was explicitly stopped.
-// "Timeout" means that we hit a nondeterministic timing limit.
-// "Constrained" means that we hit some deterministic limit.
-// "Error" means that we found a problem in the code that needs to be fixed by the user.
+/// Result of one search. Only success establishes the requested goal.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Outcome {
+    /// The prover established the goal under the current assumptions.
     Success,
+    /// No further eligible clauses remain in this search.
     Exhausted,
+    /// The assumptions alone produced an unexpected contradiction.
     Inconsistent,
+    /// An external stop request ended the search.
     Interrupted,
+    /// The elapsed time budget expired.
     Timeout,
+    /// A deterministic search limit was reached.
     Constrained,
+    /// Normalization or proof construction failed with a diagnostic.
     Error(String),
 }
 
@@ -826,6 +826,7 @@ impl Prover {
         }
     }
 
+    /// Format an internal clause for diagnostics without requiring source-level names.
     fn display<'a>(&'a self, clause: &'a Clause) -> DisplayClause<'a> {
         DisplayClause {
             clause,
@@ -860,9 +861,8 @@ impl Prover {
             .unwrap_or_else(|_| self.display(clause).to_string())
     }
 
-    // Convert a clause to a jsonable form
-    // We only take active ids, because the others have no external meaning.
-    // If we are given a binding map, use it to make a nicer-looking display.
+    /// Only activated clauses have stable public IDs. A contradiction has no
+    /// expression text. Other clauses retain a diagnostic fallback.
     pub fn to_clause_info(
         &self,
         bindings: &BindingMap,
@@ -914,6 +914,7 @@ impl Prover {
         }
     }
 
+    /// Render steps and premises using the names visible at the selected goal.
     pub fn to_proof_info(
         &self,
         project: &Project,
