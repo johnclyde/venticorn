@@ -433,9 +433,28 @@ impl Environment {
                     .name_token
                     .error("parametrized constants may only be defined at the top level"));
             }
-            return Err(ls
-                .name_token
-                .error("generic constant evaluation is not supported"));
+            if ls
+                .type_params
+                .iter()
+                .any(|param| param.name.text() == ls.name)
+            {
+                return Err(ls
+                    .name_token
+                    .error("constant name conflicts with a type parameter"));
+            }
+            // A constant cannot refer to itself. Evaluate without a recursive function binding.
+            let (params, _, _, value, ty) = self.bindings.evaluate_scoped_value_named(
+                project,
+                &ls.type_params,
+                &[],
+                Some(&ls.type_expr),
+                &ls.value,
+                None,
+                None,
+            )?;
+            // Even a simple alias may have parameters that appear only in the declaration.
+            self.define_constant(project, constant_name, params, ty, value, range);
+            return Ok(());
         }
         let acorn_type = self.bindings.evaluate_type(project, &ls.type_expr)?;
         if constant_name.is_qualified()
