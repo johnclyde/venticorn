@@ -327,3 +327,26 @@ fn recursive_membership_distinguishes_a_singleton_from_the_empty_list() {
         }
     }
 }
+
+#[test]
+fn membership_in_the_tail_implies_membership_in_the_whole_list() {
+    let mut project = Project::new_mock();
+    let claim = r#"
+        theorem tail_contains_imp_contains<T>(head: T, tail: List<T>, item: T) {
+            tail.contains(item) implies List.cons(head, tail).contains(item)
+        }
+    "#;
+    project.mock("/mock/main.ac", &format!("{LIST}{CONTAINS}{claim}"));
+    let module = project.expect_ok("main");
+    assert_eq!(
+        project.get_env_by_id(module).unwrap().iter_goals().count(),
+        1
+    );
+    let report = project.sync_build_report();
+    assert_eq!(
+        report.status,
+        venticorn::builder::BuildStatus::Good,
+        "{:?}",
+        report.events
+    );
+}
