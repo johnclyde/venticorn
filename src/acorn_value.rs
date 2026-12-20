@@ -123,6 +123,23 @@ impl fmt::Display for ConstantInstance {
 }
 
 impl ConstantInstance {
+    /// Return the member only when its declaring module and receiver agree.
+    pub fn as_attribute(&self, receiver: &AcornType) -> Option<&str> {
+        let (module, name) = match receiver {
+            AcornType::Data(class, _) => (class.module_id, &class.name),
+            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
+                let class = param.typeclass.as_ref()?;
+                if self.params.as_slice() != std::slice::from_ref(receiver) {
+                    return None;
+                }
+                (class.module_id, &class.name)
+            }
+            _ => return None,
+        };
+        let (owner, member) = self.name.local_name.as_attribute()?;
+        (module == self.name.module_id && owner == name).then_some(member)
+    }
+
     /// Substitute types from the surrounding scope. The declaration's formal names
     /// belong to a separate namespace from the actual arguments of a polymorphic instance.
     pub fn instantiate(&self, substitutions: &[(String, AcornType)]) -> Self {
@@ -2127,22 +2144,12 @@ impl AcornValue {
         answer.unwrap()
     }
 
-    /// Return the member only when its declaring module and receiver agree.
+    /// Borrow a constant's member name for receiver-style syntax.
     pub fn as_attribute(&self, receiver: &AcornType) -> Option<&str> {
-        let Self::Constant(c) = self else { return None };
-        let (module, name) = match receiver {
-            AcornType::Data(class, _) => (class.module_id, &class.name),
-            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                let class = param.typeclass.as_ref()?;
-                if c.params.as_slice() != std::slice::from_ref(receiver) {
-                    return None;
-                }
-                (class.module_id, &class.name)
-            }
-            _ => return None,
-        };
-        let (owner, member) = c.name.local_name.as_attribute()?;
-        (module == c.name.module_id && owner == name).then_some(member)
+        match self {
+            Self::Constant(c) => c.as_attribute(receiver),
+            _ => None,
+        }
     }
 
     /// Compatibility lookup for members of concrete data types.
