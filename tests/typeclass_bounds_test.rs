@@ -213,7 +213,7 @@ fn erased_theorem_bounds_and_undemanded_phantom_axioms_cannot_prove_false() {
         "axiom bad<T: Magma> { false }",
         "axiom bad<T: Magma> { always<T> }",
         "theorem bad<T: Magma> { always<T> }",
-        "theorem bad<T: Magma> { true } by { forall(x: T) { x = x } }",
+        "axiom bad<T: Magma> { true }",
     ] {
         let nodes = env.nodes.len();
         let error = env
@@ -235,6 +235,14 @@ fn erased_theorem_bounds_and_undemanded_phantom_axioms_cannot_prove_false() {
     }
     let source = format!("{CLASSES}define phantom<T: Magma> -> Bool {{ false }}\naxiom hypothetical<T: Magma> {{ phantom<T> }}\ntheorem goal {{ false }}");
     assert_eq!(prove(&source), Outcome::Exhausted);
+    env.add("theorem bad<T: Magma> { true } by { forall(x: T) { x = x } }");
+    let prop = env.nodes.last().unwrap().proposition().unwrap();
+    assert!(prop.as_monomorphic().is_none());
+    assert_eq!(prop.params, env.bindings.get_params("bad"));
+    assert_eq!(
+        prop.params[0].typeclass.as_ref(),
+        env.bindings.get_typeclass_for_name("Magma")
+    );
 }
 
 #[test]
@@ -263,4 +271,52 @@ fn bounded_witness_proof_emits_nonempty_code_and_replays_with_false_control() {
         Outcome::Success
     );
     reject_false(&format!("{source} by {{ exists(x: T) {{ x != x }} }}"));
+}
+
+#[test]
+fn unused_theorem_bounds_require_a_proof_and_cannot_escape_as_ground_facts() {
+    use venticorn::monomorphizer::Monomorphizer;
+    let mut env = Environment::new_test();
+    env.add(CLASSES);
+    env.add("theorem bad<T: Magma> { true }");
+    let node = env.nodes.last().unwrap();
+    let prop = node.proposition().unwrap();
+    assert!(node.get_block().is_some());
+    assert_eq!(env.iter_goals().count(), 1);
+    assert_eq!(prop.params.len(), 1);
+    assert_eq!(
+        prop.params[0].typeclass.as_ref(),
+        env.bindings.get_typeclass_for_name("Magma")
+    );
+    assert!(prop
+        .try_instantiate(&[("T".into(), AcornType::Bool)], env.bindings.proof_scope())
+        .is_err());
+    assert!(prop.as_monomorphic().is_none());
+    let mut mono = Monomorphizer::new();
+    mono.add_fact(node.get_fact().unwrap());
+    assert!(mono.take_propositions().is_empty());
+    let invalid = Statement::parse_str("theorem use_bad { bad<Bool> }").unwrap();
+    let error = env
+        .add_statement(&mut Project::new_mock(), &invalid)
+        .unwrap_err();
+    assert!(error.message().contains("class bound"), "{error}");
+    assert!(!env.bindings.name_in_use("use_bad"));
+    assert_eq!(env.iter_goals().count(), 1);
+
+    // Even a literal false claim must be proved, and cannot solve a later goal.
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        &format!("{CLASSES}theorem impossible<T: Magma> {{ false }}\ntheorem later {{ false }}"),
+    );
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    assert_eq!(env.iter_goals().count(), 2);
+    for node in env.iter_goals() {
+        let mut prover = project.prover_for_node(&node, false);
+        prover.set_goal(&node.goal_context().unwrap());
+        let mut ordinary = prover.clone();
+        assert_eq!(ordinary.quick_search(), Outcome::Exhausted);
+        assert_eq!(prover.quick_shallow_search(), Outcome::Exhausted);
+    }
 }

@@ -130,7 +130,7 @@ fn zero_argument_condition_callables_preserve_phantom_actuals_and_class_ownershi
 }
 
 #[test]
-fn callable_conditions_are_atomic_and_do_not_weaken_erased_theorem_rejection() {
+fn callable_conditions_are_atomic_and_reject_erased_assumptions() {
     let mut env = Environment::new_test();
     env.add("theorem always<T> { true }");
     let before = env.nodes.len();
@@ -163,7 +163,7 @@ fn callable_conditions_are_atomic_and_do_not_weaken_erased_theorem_rejection() {
     for source in [
         "axiom bad<T: Singleton> { false }",
         "axiom bad<T: Singleton> { always<T> }",
-        "theorem bad<T: Singleton> { true } by { forall(x: T) { x = x } }",
+        "theorem bad<T: Singleton> { always<T> }",
     ] {
         let before = env.nodes.len();
         let error = env
@@ -181,6 +181,14 @@ fn callable_conditions_are_atomic_and_do_not_weaken_erased_theorem_rejection() {
         assert_eq!(env.nodes.len(), before);
         assert!(!env.bindings.name_in_use("bad"));
     }
+    env.add("theorem bad<T: Singleton> { true } by { forall(x: T) { x = x } }");
+    let prop = env.nodes.last().unwrap().proposition().unwrap();
+    assert!(prop.as_monomorphic().is_none());
+    assert_eq!(prop.params, env.bindings.get_params("bad"));
+    assert_eq!(
+        prop.params[0].typeclass.as_ref(),
+        env.bindings.get_typeclass_for_name("Singleton")
+    );
 }
 
 #[test]
