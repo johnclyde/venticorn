@@ -54,9 +54,12 @@ async fn main() -> ExitCode {
         match outcome {
             Outcome::Success => {
                 println!("Success!");
-                prover.get_and_print_proof();
-                let proof = prover.get_proof().unwrap();
-                match proof.to_code(&node.bindings_for_codegen()) {
+                let bindings = node.bindings_for_codegen();
+                let Some(proof) = prover.print_proof_in_scope(&project, &bindings) else {
+                    eprintln!("search succeeded but no proof could be extracted");
+                    return ExitCode::FAILURE;
+                };
+                match proof.to_code(&bindings) {
                     Ok(code) => {
                         println!("\ngenerated code:\n");
                         for line in &code {
@@ -70,7 +73,7 @@ async fn main() -> ExitCode {
             }
             Outcome::Inconsistent => {
                 println!("Found inconsistency!");
-                prover.get_and_print_proof();
+                prover.print_proof_in_scope(&project, &node.bindings_for_codegen());
             }
             Outcome::Exhausted => {
                 println!("All possibilities have been exhausted.");
