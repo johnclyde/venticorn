@@ -71,3 +71,20 @@ fn conflicts_with_native_and_extended_members_rollback_whole_class_blocks() {
         admit("class Item {\n let fresh: Bool = false\n}").unwrap();
     }
 }
+
+#[test]
+fn importing_a_shared_extension_twice_keeps_one_owner_and_no_spelling_leaks() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/other.ac", BASE);
+    p.mock("/mock/extended.ac", EXTENDED);
+    p.mock("/mock/left.ac", "import extended");
+    p.mock("/mock/right.ac", "import extended");
+    p.mock("/mock/main.ac", "from base import Item\nimport other\nimport left\nimport right\nlet it: Item = Item.item.again");
+    roundtrip(&mut p, "main", "Item.again");
+    let id = p.expect_ok("main");
+    let b = &p.get_env_by_id(id).unwrap().bindings;
+    assert!(b
+        .evaluate_value(&p, &Expression::expect_value("other.Item.item.again"), None)
+        .is_err());
+}

@@ -1948,6 +1948,10 @@ impl BindingMap {
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
+    fn extension(&self, class: &Class, member: &str) -> Option<&Extension> {
+        self.extensions.get(class)?.get(member)
+    }
+
     pub(crate) fn check_extension(
         &self,
         class: &Class,
@@ -1973,9 +1977,7 @@ impl BindingMap {
         project: &Project,
     ) -> Option<PotentialValue> {
         let owner = self
-            .extensions
-            .get(class)
-            .and_then(|members| members.get(member))
+            .extension(class, member)
             .map_or(class.module_id, |extension| extension.owner);
         self.bindings_for_module(project, owner)?
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
@@ -3333,9 +3335,7 @@ impl BindingMap {
             {
                 if class.name == *receiver
                     && self
-                        .extensions
-                        .get(class)
-                        .and_then(|members| members.get(member))
+                        .extension(class, member)
                         .is_some_and(|ext| ext.owner == module)
                 {
                     return Ok(Expression::generate_identifier_chain(&[receiver, member]));
