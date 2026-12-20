@@ -1,0 +1,33 @@
+use venticorn::expression::Expression;
+use venticorn::project::Project;
+
+const BASE: &str = "inductive Item {\n item\n}\nclass Item {\n let flag: Bool = true\n define same(self) -> Item { self }\n}";
+
+fn roundtrip(project: &mut Project, module: &str, source: &str) {
+    let id = project.expect_ok(module);
+    let bindings = &project.get_env_by_id(id).unwrap().bindings;
+    let eval = |s: &str| {
+        bindings
+            .evaluate_value(project, &Expression::expect_value(s), None)
+            .unwrap()
+    };
+    let original = eval(source);
+    original.validate().unwrap();
+    let code = bindings.value_to_code(&original).unwrap();
+    assert_eq!(eval(&code), original, "{source} rendered as {code}");
+}
+
+#[test]
+fn indirect_imports_keep_both_kinds_of_original_member() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/bridge.ac", "from base import Item");
+    p.mock(
+        "/mock/main.ac",
+        "from bridge import Item\nlet yes: Bool = Item.flag\nlet it: Item = Item.item.same",
+    );
+    p.mock("/mock/qualified.ac", "import bridge\nlet yes: Bool = bridge.Item.flag\nlet it: bridge.Item = bridge.Item.item.same");
+    p.expect_ok("qualified");
+    roundtrip(&mut p, "main", "Item.flag");
+    roundtrip(&mut p, "main", "Item.item.same");
+}
