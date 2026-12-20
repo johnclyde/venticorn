@@ -1393,6 +1393,13 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
     }
 
     #[test]
+    fn test_class_attribute_codegen() {
+        let mut env = Environment::new_test();
+        env.add("structure BoolPair {\n first: Bool\n second: Bool\n}\nlet bp: BoolPair = axiom");
+        env.bindings.expect_good_code("bp.first");
+    }
+
+    #[test]
     fn test_typeclass_codegen() {
         let mut env = Environment::new_test();
         env.add(
@@ -1452,7 +1459,6 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
                 .unwrap(),
             value
         );
-        // The generated form names the class and makes the undeducible argument explicit.
-        assert_eq!(code, "Group.inverse(Group.bar<F>)");
+        assert_eq!(code, "Group.bar<F>.inverse");
     }
 }

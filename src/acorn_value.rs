@@ -2127,29 +2127,30 @@ impl AcornValue {
         answer.unwrap()
     }
 
-    /// If this value is a member function or member variable of the given type, return its name.
-    pub fn is_member(&self, class: &AcornType) -> Option<String> {
-        match &self {
-            AcornValue::Constant(c) => {
-                if let (
-                    AcornType::Data(
-                        Class {
-                            module_id: module,
-                            name,
-                        },
-                        _,
-                    ),
-                    LocalName::Attribute(owner, member),
-                ) = (class, &c.name.local_name)
-                {
-                    if *module == c.name.module_id && name == owner {
-                        return Some(member.clone());
-                    }
+    /// Return the member only when its declaring module and receiver agree.
+    pub fn as_attribute(&self, receiver: &AcornType) -> Option<&str> {
+        let Self::Constant(c) = self else { return None };
+        let (module, name) = match receiver {
+            AcornType::Data(class, _) => (class.module_id, &class.name),
+            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
+                let class = param.typeclass.as_ref()?;
+                if c.params.as_slice() != std::slice::from_ref(receiver) {
+                    return None;
                 }
-                None
+                (class.module_id, &class.name)
             }
-            _ => None,
+            _ => return None,
+        };
+        let (owner, member) = c.name.local_name.as_attribute()?;
+        (module == c.name.module_id && owner == name).then_some(member)
+    }
+
+    /// Compatibility lookup for members of concrete data types.
+    pub fn is_member(&self, class: &AcornType) -> Option<String> {
+        if !matches!(class, AcornType::Data(..)) {
+            return None;
         }
+        self.as_attribute(class).map(str::to_owned)
     }
 
     /// Borrow the complete canonical identity of a constant, including its class owner.
