@@ -1289,25 +1289,38 @@ impl Environment {
             return Err(statement.error("inductive type must have a base case"));
         }
 
-        if !formals.is_empty() {
-            return Err(is
-                .name_token
-                .error("generic inductive constructors are not yet supported"));
-        }
-        // Define the constructors.
-        let mut constructor_fns = vec![];
+        // Export polymorphic signatures, but construct the laws at the fixed
+        // parameters of this declaration, including any phantom arguments.
+        let generic_type = inductive_type.genericize(&formals);
+        let mut constructor_fns = Vec::with_capacity(constructors.len());
         let total = constructors.len();
         for (i, (constructor_name, type_list)) in constructors.iter().enumerate() {
-            let constructor_type = AcornType::functional(type_list.clone(), inductive_type.clone());
+            let signature = AcornType::functional(type_list.clone(), inductive_type.clone())
+                .genericize(&formals);
+            if !formals.is_empty() && signature.has_arbitrary() {
+                return Err(is
+                    .name_token
+                    .error("generic constructor captures a fixed outer type"));
+            }
             let constructor = self.bindings.add_constant_value(
                 constructor_name,
-                vec![],
-                constructor_type,
+                formals.clone(),
+                signature,
                 None,
-                Some((inductive_type.clone(), i, total)),
+                Some((generic_type.clone(), i, total)),
             );
-            constructor_fns.push(constructor.value(&is.name_token)?);
+            let value = match constructor {
+                PotentialValue::Resolved(value) => value,
+                PotentialValue::Unresolved(decl) => {
+                    decl.resolve(&is.name_token, actuals.clone(), self.bindings.proof_scope())?
+                }
+            };
+            constructor_fns.push(value);
         }
+
+        let law = |claim: AcornValue, source| {
+            Proposition::generic(claim.genericize(&formals), formals.clone(), source)
+        };
 
         // The "no confusion" property. Different constructors give different results.
         for i in 0..constructors.len() {
@@ -1337,7 +1350,7 @@ impl Environment {
                 self.push_node(Node::structural(
                     project,
                     self,
-                    Proposition::new(
+                    law(
                         claim,
                         Source::type_definition(
                             self.module_id,
@@ -1374,7 +1387,7 @@ impl Environment {
         self.push_node(Node::structural(
             project,
             self,
-            Proposition::new(
+            law(
                 claim,
                 Source::type_definition(
                     self.module_id,
@@ -1426,7 +1439,7 @@ impl Environment {
             self.push_node(Node::structural(
                 project,
                 self,
-                Proposition::new(
+                law(
                     claim,
                     Source::type_definition(
                         self.module_id,
@@ -1498,10 +1511,11 @@ impl Environment {
 
         // The lambda form is the functional form, which we bind in the environment.
         let name = format!("{}.induction", is.name);
-        let lambda_claim = AcornValue::lambda(vec![hyp_type.clone()], unbound_claim.clone());
+        let lambda_claim =
+            AcornValue::lambda(vec![hyp_type.clone()], unbound_claim.clone()).genericize(&formals);
         self.bindings.add_constant_named(
             LocalName::attribute(&is.name, "induction"),
-            vec![],
+            formals.clone(),
             lambda_claim.get_type(),
             Some(lambda_claim),
             None,
@@ -1514,7 +1528,7 @@ impl Environment {
         self.push_node(Node::structural(
             project,
             self,
-            Proposition::new(
+            law(
                 forall_claim,
                 Source::theorem(true, self.module_id, range, self.depth, Some(name)),
             ),
@@ -1522,6 +1536,9 @@ impl Environment {
         self.definition_ranges
             .insert(LocalName::unqualified(&is.name), statement.range());
 
+        for formal in &formals {
+            self.bindings.remove_data_type(&formal.name);
+        }
         Ok(())
     }
 
