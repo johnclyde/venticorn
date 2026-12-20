@@ -1875,6 +1875,17 @@ impl BindingMap {
         }
     }
 
+    /// An interface member always belongs to the module declaring the typeclass.
+    fn evaluate_typeclass_attribute(
+        &self,
+        class: &Typeclass,
+        member: &str,
+        project: &Project,
+    ) -> Option<PotentialValue> {
+        self.bindings_for_module(project, class.module_id)?
+            .get_constant_value_named(&LocalName::attribute(&class.name, member))
+    }
+
     /// Evaluates a name scoped by a type name, like MyClass.foo
     fn evaluate_type_attribute(
         &self,
@@ -1969,7 +1980,7 @@ impl BindingMap {
                 if let AcornType::Variable(param) | AcornType::Arbitrary(param) = &t {
                     if let Some(class) = &param.typeclass {
                         let member = self
-                            .evaluate_type_attribute(project, class.module_id, &class.name, name)
+                            .evaluate_typeclass_attribute(class, name, project)
                             .ok_or_else(|| {
                                 name_token.error(&format!(
                                     "{} has no attribute named '{}'",
@@ -2063,7 +2074,7 @@ impl BindingMap {
                     name_token.error(&format!("{} has no member named '{}'", t.class.name, name))
                 }),
             Some(NamedEntity::Typeclass(class)) => self
-                .evaluate_type_attribute(project, class.module_id, &class.name, name)
+                .evaluate_typeclass_attribute(&class, name, project)
                 .map(NamedEntity::new)
                 .ok_or_else(|| {
                     name_token.error(&format!("{} has no attribute named '{}'", class.name, name))
