@@ -1503,30 +1503,33 @@ impl Environment {
                 vec![AcornValue::Variable(1, inductive_type.clone())],
             ),
         );
-        let unbound_claim = AcornValue::implies(conjunction, conclusion);
-
-        // The lambda form is the functional form, which we bind in the environment.
-        let name = format!("{}.induction", is.name);
-        let lambda_claim =
-            AcornValue::lambda(vec![hyp_type.clone()], unbound_claim.clone()).genericize(&formals);
+        // The callable induction rule and its universally quantified law share
+        // the same generalized body. No declaration-local fixed type can escape.
+        let body = AcornValue::implies(conjunction, conclusion).genericize(&formals);
+        let predicate = hyp_type.genericize(&formals);
+        let name = LocalName::attribute(&is.name, "induction");
+        let lambda_claim = AcornValue::lambda(vec![predicate.clone()], body.clone());
         self.bindings.add_constant_named(
-            LocalName::attribute(&is.name, "induction"),
+            &name,
             formals.clone(),
             lambda_claim.get_type(),
             Some(lambda_claim),
             None,
         );
-        self.bindings
-            .mark_as_theorem_named(&LocalName::attribute(&is.name, "induction"));
-
-        // The forall form is the anonymous truth of induction. We add that as a proposition.
-        let forall_claim = AcornValue::forall(vec![hyp_type], unbound_claim);
+        self.bindings.mark_as_theorem_named(&name);
         self.push_node(Node::structural(
             project,
             self,
-            law(
-                forall_claim,
-                Source::theorem(true, self.module_id, range, self.depth, Some(name)),
+            Proposition::generic(
+                AcornValue::forall(vec![predicate], body),
+                formals.clone(),
+                Source::theorem(
+                    true,
+                    self.module_id,
+                    range,
+                    self.depth,
+                    Some(name.to_string()),
+                ),
             ),
         ));
         self.definition_ranges
