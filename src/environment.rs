@@ -677,7 +677,7 @@ impl Environment {
     ) -> compilation::Result<()> {
         if let Some(name) = &ts.name {
             self.bindings
-                .check_unqualified_name_available(&statement.first_token, name)?;
+                .check_unqualified_name_available(name, &statement.first_token)?;
         }
         if ts.axiomatic && ts.body.is_some() {
             return Err(statement.error("axioms cannot have proof blocks"));
@@ -842,7 +842,7 @@ impl Environment {
             )));
         }
         self.bindings
-            .check_unqualified_name_available(statement, &fss.name)?;
+            .check_unqualified_name_available(&fss.name, statement)?;
 
         // Figure out the range for this function definition.
         // It's smaller than the whole function statement because it doesn't
@@ -945,7 +945,7 @@ impl Environment {
         ss: &crate::statement::StructureStatement,
     ) -> compilation::Result<()> {
         self.bindings
-            .check_typename_available(statement, &ss.name)?;
+            .check_typename_available(&ss.name, statement)?;
 
         let formals = self
             .bindings
@@ -1227,7 +1227,7 @@ impl Environment {
         is: &crate::statement::InductiveStatement,
     ) -> compilation::Result<()> {
         self.bindings
-            .check_typename_available(statement, &is.name)?;
+            .check_typename_available(&is.name, statement)?;
         let formals = self
             .bindings
             .evaluate_type_params(project, &is.type_params)?;
@@ -1549,7 +1549,7 @@ impl Environment {
         ts: &TypeclassStatement,
     ) -> compilation::Result<(BindingMap, TypeParam)> {
         for name in [&ts.instance_name, &ts.typeclass_name] {
-            self.bindings.check_typename_available(name, name.text())?;
+            self.bindings.check_typename_available(name.text(), name)?;
         }
         if ts.instance_name.text() == ts.typeclass_name.text() {
             return Err(ts
@@ -1583,7 +1583,7 @@ impl Environment {
             if !names.insert(constant_name.clone()) {
                 return Err(name.error("typeclass member already defined in this scope"));
             }
-            scope.check_local_name_available(name, &constant_name)?;
+            scope.check_local_name_available(&constant_name, name)?;
             let member_type = scope
                 .evaluate_type(project, expression)?
                 .genericize(std::slice::from_ref(&param));
@@ -1745,7 +1745,7 @@ impl Environment {
             }
             staged
                 .bindings
-                .check_local_name_available(&condition.name, &constant_name)?;
+                .check_local_name_available(&constant_name, &condition.name)?;
             let full_name = constant_name.to_string();
             let range = Range {
                 start: condition.name.start_pos(),
@@ -2344,7 +2344,7 @@ impl Environment {
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
         self.bindings
-            .check_typename_available(statement, &ts.name)?;
+            .check_typename_available(&ts.name, statement)?;
         if ts.type_expr.is_axiom() {
             self.bindings.add_data_type(&ts.name);
         } else {
@@ -2447,7 +2447,7 @@ impl Environment {
         // Give a local name to the imported module
         let local_name = is.components.last().unwrap();
         self.bindings
-            .check_unqualified_name_available(statement, local_name)?;
+            .check_unqualified_name_available(local_name, statement)?;
         let full_name = is.components.join(".");
         let module_id = match project.load_module_by_name(&full_name) {
             Ok(module_id) => module_id,
