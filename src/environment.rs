@@ -2336,6 +2336,313 @@ impl Environment {
         Ok(())
     }
 
+    fn add_type_statement(
+        &mut self,
+        project: &Project,
+        statement: &Statement,
+        ts: &crate::statement::TypeStatement,
+    ) -> compilation::Result<()> {
+        self.add_other_lines(statement);
+        self.bindings
+            .check_typename_available(statement, &ts.name)?;
+        if ts.type_expr.is_axiom() {
+            self.bindings.add_data_type(&ts.name);
+        } else {
+            let potential = self
+                .bindings
+                .evaluate_potential_type(project, &ts.type_expr)?;
+            self.bindings.add_potential_type_alias(&ts.name, potential);
+        };
+        self.definition_ranges
+            .insert(LocalName::unqualified(&ts.name), statement.range());
+        Ok(())
+    }
+
+    fn add_forall_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        fas: &crate::statement::ForAllStatement,
+    ) -> compilation::Result<()> {
+        if fas.body.statements.is_empty() {
+            // ForAll statements with an empty body can just be ignored
+            return Ok(());
+        }
+        let mut args = vec![];
+        for quantifier in &fas.quantifiers {
+            let (arg_name, arg_type) = self.bindings.evaluate_declaration(project, quantifier)?;
+            args.push((arg_name, arg_type));
+        }
+
+        let block = Block::new(
+            project,
+            &self,
+            vec![],
+            args,
+            BlockParams::ForAll,
+            statement.first_line(),
+            statement.last_line(),
+            Some(&fas.body),
+        )?;
+
+        let (outer_claim, range) = block.externalize_last_claim(self, &fas.body.right_brace)?;
+
+        let index = self.push_node(Node::new_block(
+            project,
+            self,
+            block,
+            Some(
+                Proposition::monomorphic(
+                    outer_claim,
+                    Source::anonymous(self.module_id, range, self.depth),
+                )
+                .map_err(|error| statement.error(&error))?,
+            ),
+        ));
+        self.add_node_lines(index, &statement.range());
+        Ok(())
+    }
+
+    fn add_if_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        is: &crate::statement::IfStatement,
+    ) -> compilation::Result<()> {
+        let condition =
+            self.bindings
+                .evaluate_value(project, &is.condition, Some(&AcornType::Bool))?;
+        let range = is.condition.range();
+        let if_claim = self.add_conditional(
+            project,
+            condition.clone(),
+            range,
+            statement.first_line(),
+            statement.last_line(),
+            &is.body,
+            None,
+        )?;
+        if let Some(else_body) = &is.else_body {
+            self.add_conditional(
+                project,
+                condition.negate(),
+                range,
+                else_body.left_brace.line_number as u32,
+                else_body.right_brace.line_number as u32,
+                else_body,
+                if_claim,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn add_import_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        is: &crate::statement::ImportStatement,
+    ) -> compilation::Result<()> {
+        self.add_other_lines(statement);
+
+        // Give a local name to the imported module
+        let local_name = is.components.last().unwrap();
+        self.bindings
+            .check_unqualified_name_available(statement, local_name)?;
+        let full_name = is.components.join(".");
+        let module_id = match project.load_module_by_name(&full_name) {
+            Ok(module_id) => module_id,
+            Err(LoadError(s)) => {
+                // The error is with the import statement itself, like a circular import.
+                return Err(statement.error(&format!("import error: {}", s)));
+            }
+        };
+        let Some(owner) = project.get_bindings(module_id) else {
+            // The fundamental error is in the other module, not this one.
+            return Err(Error::secondary(
+                &statement.first_token,
+                &statement.last_token,
+                &format!("error in '{}' module", full_name),
+            ));
+        };
+        self.bindings.import_module(local_name, module_id);
+        self.bindings.import_typeclass_signatures(owner);
+        self.bindings.import_instance_members(owner);
+        self.definition_ranges
+            .insert(LocalName::unqualified(local_name), statement.range());
+
+        // Bring the imported names into this environment
+        for name in &is.names {
+            self.bindings.import_name(project, module_id, name)?;
+            self.definition_ranges
+                .insert(LocalName::unqualified(name.text()), statement.range());
+        }
+
+        Ok(())
+    }
+
+    fn add_numerals_statement(
+        &mut self,
+        project: &Project,
+        statement: &Statement,
+        ds: &crate::statement::NumeralsStatement,
+    ) -> compilation::Result<()> {
+        self.add_other_lines(statement);
+        let acorn_type = self.bindings.evaluate_type(project, &ds.type_expr)?;
+        if let AcornType::Data(class, actuals) = acorn_type {
+            if !actuals.is_empty() {
+                return Err(ds
+                    .type_expr
+                    .error("numerals type cannot have type parameters"));
+            }
+            self.bindings.set_numerals(class);
+            Ok(())
+        } else {
+            Err(ds.type_expr.error("numerals type must be a data type"))
+        }
+    }
+
+    fn add_solve_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        ss: &crate::statement::SolveStatement,
+    ) -> compilation::Result<()> {
+        let target = self.bindings.evaluate_value(project, &ss.target, None)?;
+        let solve_range = Range {
+            start: statement.first_token.start_pos(),
+            end: ss.target.last_token().end_pos(),
+        };
+
+        let mut block = Block::new(
+            project,
+            &self,
+            vec![],
+            vec![],
+            BlockParams::Solve(target.clone(), solve_range),
+            statement.first_line(),
+            statement.last_line(),
+            Some(&ss.body),
+        )?;
+
+        let prop = match block.solves(self, &target) {
+            Some((outer_claim, claim_range)) => {
+                block.goal = None;
+                Some(
+                    Proposition::monomorphic(
+                        outer_claim,
+                        Source::anonymous(self.module_id, claim_range, self.depth),
+                    )
+                    .map_err(|error| statement.error(&error))?,
+                )
+            }
+            None => None,
+        };
+
+        let index = self.push_node(Node::new_block(project, self, block, prop));
+        self.add_node_lines(index, &statement.range());
+        Ok(())
+    }
+
+    fn add_problem_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        body: &crate::statement::Body,
+    ) -> compilation::Result<()> {
+        let block = Block::new(
+            project,
+            &self,
+            vec![],
+            vec![],
+            BlockParams::Problem,
+            statement.first_line(),
+            statement.last_line(),
+            Some(body),
+        )?;
+
+        let index = self.push_node(Node::new_block(project, self, block, None));
+        self.add_node_lines(index, &statement.range());
+        Ok(())
+    }
+
+    fn add_match_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        ms: &crate::statement::MatchStatement,
+    ) -> compilation::Result<()> {
+        let scrutinee = self.bindings.evaluate_value(project, &ms.scrutinee, None)?;
+        let scrutinee_type = scrutinee.get_type();
+        let mut cases = vec![];
+        let mut indices = vec![];
+        let mut all_cases = false;
+        for (pattern, body) in &ms.cases {
+            let (constructor, args, index, total) =
+                self.bindings
+                    .evaluate_pattern(project, &scrutinee_type, pattern)?;
+            if indices.contains(&index) {
+                return Err(pattern.error("duplicate pattern in match statement"));
+            }
+            indices.push(index);
+            if total == indices.len() {
+                all_cases = true;
+            }
+            cases.push((constructor, args, pattern, body));
+        }
+        if !all_cases {
+            return Err(ms
+                .scrutinee
+                .error("not all cases are covered in match statement"));
+        }
+        // Build every case before changing the parent. A rejected body must not
+        // leave earlier case claims or partial proof obligations behind.
+        let mut blocks = vec![];
+        let mut disjuncts = vec![];
+        for (constructor, args, pattern, body) in cases {
+            let params =
+                BlockParams::MatchCase(scrutinee.clone(), constructor, args, pattern.range());
+            let block = Block::new(
+                project,
+                self,
+                vec![],
+                vec![],
+                params,
+                body.left_brace.line_number,
+                body.right_brace.line_number,
+                Some(body),
+            )?;
+            let (claim, _) = block.externalize_last_claim(self, &body.right_brace)?;
+            disjuncts.push(claim);
+            blocks.push((block, body.range()));
+        }
+
+        // All branches are exhaustive and retain their own proof obligations.
+        // Only their disjunction is usable after the complete case split.
+        let mut exported = Some(AcornValue::reduce(BinaryOp::Or, disjuncts));
+        let last = blocks.len() - 1;
+        for (index, (block, range)) in blocks.into_iter().enumerate() {
+            let proposition = if index == last {
+                Some(
+                    Proposition::monomorphic(
+                        exported.take().unwrap(),
+                        Source::anonymous(self.module_id, statement.range(), self.depth),
+                    )
+                    .map_err(|error| statement.error(&error))?,
+                )
+            } else {
+                None
+            };
+            let node_index = self.push_node(Node::new_block(project, self, block, proposition));
+            self.add_node_lines(node_index, &range);
+        }
+        self.add_line_types(
+            LineType::Other,
+            statement.last_line(),
+            statement.last_line(),
+        );
+        Ok(())
+    }
+
     fn add_statement_inner(
         &mut self,
         project: &mut Project,
@@ -2347,22 +2654,7 @@ impl Environment {
             );
         }
         match &statement.statement {
-            StatementInfo::Type(ts) => {
-                self.add_other_lines(statement);
-                self.bindings
-                    .check_typename_available(statement, &ts.name)?;
-                if ts.type_expr.is_axiom() {
-                    self.bindings.add_data_type(&ts.name);
-                } else {
-                    let potential = self
-                        .bindings
-                        .evaluate_potential_type(project, &ts.type_expr)?;
-                    self.bindings.add_potential_type_alias(&ts.name, potential);
-                };
-                self.definition_ranges
-                    .insert(LocalName::unqualified(&ts.name), statement.range());
-                Ok(())
-            }
+            StatementInfo::Type(ts) => self.add_type_statement(project, statement, ts),
 
             StatementInfo::Let(ls) => {
                 self.add_other_lines(statement);
@@ -2391,75 +2683,9 @@ impl Environment {
 
             StatementInfo::Claim(ps) => self.add_claim_statement(project, statement, ps),
 
-            StatementInfo::ForAll(fas) => {
-                if fas.body.statements.is_empty() {
-                    // ForAll statements with an empty body can just be ignored
-                    return Ok(());
-                }
-                let mut args = vec![];
-                for quantifier in &fas.quantifiers {
-                    let (arg_name, arg_type) =
-                        self.bindings.evaluate_declaration(project, quantifier)?;
-                    args.push((arg_name, arg_type));
-                }
+            StatementInfo::ForAll(fas) => self.add_forall_statement(project, statement, fas),
 
-                let block = Block::new(
-                    project,
-                    &self,
-                    vec![],
-                    args,
-                    BlockParams::ForAll,
-                    statement.first_line(),
-                    statement.last_line(),
-                    Some(&fas.body),
-                )?;
-
-                let (outer_claim, range) =
-                    block.externalize_last_claim(self, &fas.body.right_brace)?;
-
-                let index = self.push_node(Node::new_block(
-                    project,
-                    self,
-                    block,
-                    Some(
-                        Proposition::monomorphic(
-                            outer_claim,
-                            Source::anonymous(self.module_id, range, self.depth),
-                        )
-                        .map_err(|error| statement.error(&error))?,
-                    ),
-                ));
-                self.add_node_lines(index, &statement.range());
-                Ok(())
-            }
-
-            StatementInfo::If(is) => {
-                let condition =
-                    self.bindings
-                        .evaluate_value(project, &is.condition, Some(&AcornType::Bool))?;
-                let range = is.condition.range();
-                let if_claim = self.add_conditional(
-                    project,
-                    condition.clone(),
-                    range,
-                    statement.first_line(),
-                    statement.last_line(),
-                    &is.body,
-                    None,
-                )?;
-                if let Some(else_body) = &is.else_body {
-                    self.add_conditional(
-                        project,
-                        condition.negate(),
-                        range,
-                        else_body.left_brace.line_number as u32,
-                        else_body.right_brace.line_number as u32,
-                        else_body,
-                        if_claim,
-                    )?;
-                }
-                Ok(())
-            }
+            StatementInfo::If(is) => self.add_if_statement(project, statement, is),
 
             StatementInfo::VariableSatisfy(vss) => {
                 self.add_variable_satisfy_statement(project, statement, vss)
@@ -2473,116 +2699,15 @@ impl Environment {
 
             StatementInfo::Inductive(is) => self.add_inductive_statement(project, statement, is),
 
-            StatementInfo::Import(is) => {
-                self.add_other_lines(statement);
-
-                // Give a local name to the imported module
-                let local_name = is.components.last().unwrap();
-                self.bindings
-                    .check_unqualified_name_available(statement, local_name)?;
-                let full_name = is.components.join(".");
-                let module_id = match project.load_module_by_name(&full_name) {
-                    Ok(module_id) => module_id,
-                    Err(LoadError(s)) => {
-                        // The error is with the import statement itself, like a circular import.
-                        return Err(statement.error(&format!("import error: {}", s)));
-                    }
-                };
-                let Some(owner) = project.get_bindings(module_id) else {
-                    // The fundamental error is in the other module, not this one.
-                    return Err(Error::secondary(
-                        &statement.first_token,
-                        &statement.last_token,
-                        &format!("error in '{}' module", full_name),
-                    ));
-                };
-                self.bindings.import_module(local_name, module_id);
-                self.bindings.import_typeclass_signatures(owner);
-                self.bindings.import_instance_members(owner);
-                self.definition_ranges
-                    .insert(LocalName::unqualified(local_name), statement.range());
-
-                // Bring the imported names into this environment
-                for name in &is.names {
-                    self.bindings.import_name(project, module_id, name)?;
-                    self.definition_ranges
-                        .insert(LocalName::unqualified(name.text()), statement.range());
-                }
-
-                Ok(())
-            }
+            StatementInfo::Import(is) => self.add_import_statement(project, statement, is),
 
             StatementInfo::Class(cs) => self.add_class_statement(project, statement, cs),
 
-            StatementInfo::Numerals(ds) => {
-                self.add_other_lines(statement);
-                let acorn_type = self.bindings.evaluate_type(project, &ds.type_expr)?;
-                if let AcornType::Data(class, actuals) = acorn_type {
-                    if !actuals.is_empty() {
-                        return Err(ds
-                            .type_expr
-                            .error("numerals type cannot have type parameters"));
-                    }
-                    self.bindings.set_numerals(class);
-                    Ok(())
-                } else {
-                    Err(ds.type_expr.error("numerals type must be a data type"))
-                }
-            }
+            StatementInfo::Numerals(ds) => self.add_numerals_statement(project, statement, ds),
 
-            StatementInfo::Solve(ss) => {
-                let target = self.bindings.evaluate_value(project, &ss.target, None)?;
-                let solve_range = Range {
-                    start: statement.first_token.start_pos(),
-                    end: ss.target.last_token().end_pos(),
-                };
+            StatementInfo::Solve(ss) => self.add_solve_statement(project, statement, ss),
 
-                let mut block = Block::new(
-                    project,
-                    &self,
-                    vec![],
-                    vec![],
-                    BlockParams::Solve(target.clone(), solve_range),
-                    statement.first_line(),
-                    statement.last_line(),
-                    Some(&ss.body),
-                )?;
-
-                let prop = match block.solves(self, &target) {
-                    Some((outer_claim, claim_range)) => {
-                        block.goal = None;
-                        Some(
-                            Proposition::monomorphic(
-                                outer_claim,
-                                Source::anonymous(self.module_id, claim_range, self.depth),
-                            )
-                            .map_err(|error| statement.error(&error))?,
-                        )
-                    }
-                    None => None,
-                };
-
-                let index = self.push_node(Node::new_block(project, self, block, prop));
-                self.add_node_lines(index, &statement.range());
-                Ok(())
-            }
-
-            StatementInfo::Problem(body) => {
-                let block = Block::new(
-                    project,
-                    &self,
-                    vec![],
-                    vec![],
-                    BlockParams::Problem,
-                    statement.first_line(),
-                    statement.last_line(),
-                    Some(body),
-                )?;
-
-                let index = self.push_node(Node::new_block(project, self, block, None));
-                self.add_node_lines(index, &statement.range());
-                Ok(())
-            }
+            StatementInfo::Problem(body) => self.add_problem_statement(project, statement, body),
 
             StatementInfo::Typeclass(ts) => self.add_typeclass_statement(project, statement, ts),
 
@@ -2590,83 +2715,7 @@ impl Environment {
                 self.add_instance_statement(project, statement, instance)
             }
 
-            StatementInfo::Match(ms) => {
-                let scrutinee = self.bindings.evaluate_value(project, &ms.scrutinee, None)?;
-                let scrutinee_type = scrutinee.get_type();
-                let mut cases = vec![];
-                let mut indices = vec![];
-                let mut all_cases = false;
-                for (pattern, body) in &ms.cases {
-                    let (constructor, args, index, total) =
-                        self.bindings
-                            .evaluate_pattern(project, &scrutinee_type, pattern)?;
-                    if indices.contains(&index) {
-                        return Err(pattern.error("duplicate pattern in match statement"));
-                    }
-                    indices.push(index);
-                    if total == indices.len() {
-                        all_cases = true;
-                    }
-                    cases.push((constructor, args, pattern, body));
-                }
-                if !all_cases {
-                    return Err(ms
-                        .scrutinee
-                        .error("not all cases are covered in match statement"));
-                }
-                // Build every case before changing the parent. A rejected body must not
-                // leave earlier case claims or partial proof obligations behind.
-                let mut blocks = vec![];
-                let mut disjuncts = vec![];
-                for (constructor, args, pattern, body) in cases {
-                    let params = BlockParams::MatchCase(
-                        scrutinee.clone(),
-                        constructor,
-                        args,
-                        pattern.range(),
-                    );
-                    let block = Block::new(
-                        project,
-                        self,
-                        vec![],
-                        vec![],
-                        params,
-                        body.left_brace.line_number,
-                        body.right_brace.line_number,
-                        Some(body),
-                    )?;
-                    let (claim, _) = block.externalize_last_claim(self, &body.right_brace)?;
-                    disjuncts.push(claim);
-                    blocks.push((block, body.range()));
-                }
-
-                // All branches are exhaustive and retain their own proof obligations.
-                // Only their disjunction is usable after the complete case split.
-                let mut exported = Some(AcornValue::reduce(BinaryOp::Or, disjuncts));
-                let last = blocks.len() - 1;
-                for (index, (block, range)) in blocks.into_iter().enumerate() {
-                    let proposition = if index == last {
-                        Some(
-                            Proposition::monomorphic(
-                                exported.take().unwrap(),
-                                Source::anonymous(self.module_id, statement.range(), self.depth),
-                            )
-                            .map_err(|error| statement.error(&error))?,
-                        )
-                    } else {
-                        None
-                    };
-                    let node_index =
-                        self.push_node(Node::new_block(project, self, block, proposition));
-                    self.add_node_lines(node_index, &range);
-                }
-                self.add_line_types(
-                    LineType::Other,
-                    statement.last_line(),
-                    statement.last_line(),
-                );
-                Ok(())
-            }
+            StatementInfo::Match(ms) => self.add_match_statement(project, statement, ms),
         }
     }
 
