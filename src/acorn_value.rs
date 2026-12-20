@@ -83,7 +83,7 @@ impl BinaryOp {
     /// Return the corresponding language token.
     pub fn token_type(&self) -> TokenType {
         match self {
-            BinaryOp::Implies => TokenType::RightArrow,
+            BinaryOp::Implies => TokenType::Implies,
             BinaryOp::Equals => TokenType::Equals,
             BinaryOp::NotEquals => TokenType::NotEquals,
             BinaryOp::And => TokenType::And,
