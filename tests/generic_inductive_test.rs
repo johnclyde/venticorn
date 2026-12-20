@@ -228,3 +228,21 @@ fn test_proving_with_parametrized_inductive() {
         }
     }
 }
+
+#[test]
+fn test_env_infer_type_of_let_constant() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    env.add("let empty: List<Bool> = List.nil");
+    env.add("let explicit: List<Bool> = List.nil<Bool>");
+    assert_eq!(
+        env.get_definition("empty").unwrap(),
+        env.get_definition("explicit").unwrap()
+    );
+    env.add("let nested: List<List<Bool>> = List.nil");
+    assert_ne!(
+        env.get_definition("empty").unwrap(),
+        env.get_definition("nested").unwrap()
+    );
+    env.bad("let wrong: List<Bool> = List.nil<List<Bool>>");
+}
