@@ -407,6 +407,7 @@ impl BindingMap {
         result
     }
 
+    /// Check declarations and imports in all namespaces visible at this position.
     pub fn name_in_use(&self, name: &str) -> bool {
         self.typename_to_type.contains_key(name)
             || self.name_to_typeclass.contains_key(name)
@@ -459,6 +460,7 @@ impl BindingMap {
         self.name_in_use(name)
     }
 
+    /// Reject collisions before inserting a type or typeclass into this scope.
     pub fn check_typename_available(
         &self,
         source: &dyn ErrorSource,
@@ -516,6 +518,7 @@ impl BindingMap {
         potential
     }
 
+    /// Look up a type name, including families that still require arguments.
     pub fn get_type_for_typename(&self, name: &str) -> Option<&PotentialType> {
         self.typename_to_type.get(name)
     }
@@ -654,6 +657,7 @@ impl BindingMap {
         self.typeclass_definitions.get(class)
     }
 
+    /// Resolve a local spelling to its defining typeclass, including imported aliases.
     pub fn get_typeclass_for_name(&self, name: &str) -> Option<&Typeclass> {
         self.name_to_typeclass.get(name)
     }
@@ -913,6 +917,7 @@ impl BindingMap {
     }
 
     /// Gets the type for a type name, not for an identifier.
+    /// Return a usable type only when the name is already fully resolved.
     pub fn get_type_for_name(&self, type_name: &str) -> Option<&AcornType> {
         match self.typename_to_type.get(type_name) {
             Some(PotentialType::Resolved(t)) => Some(t),
@@ -3186,10 +3191,8 @@ impl BindingMap {
         }
     }
 
-    /// If this value cannot be expressed in a single chunk of code, returns an error.
-    /// For example, it might refer to a constant that is not in scope.
-    /// Takes a next_k parameter so that it can be used sequentially in the middle of
-    /// a bunch of code generation.
+    /// Render a single expression with fresh variable and witness names.
+    /// Return an error when a required type or constant is unavailable in this scope.
     pub fn value_to_code(&self, value: &AcornValue) -> Result<String, CodeGenError> {
         let mut var_names = vec![];
         let mut next_x = 0;
