@@ -1070,11 +1070,11 @@ impl BindingMap {
         } else {
             assert!(
                 !constant_type.has_arbitrary(),
-                "generic constant type cannot capture arbitrary types"
+                "generic constant type cannot capture arbitrary types in {name}"
             );
             assert!(
                 !definition.as_ref().is_some_and(AcornValue::has_arbitrary),
-                "generic definition cannot capture arbitrary types"
+                "generic definition cannot capture arbitrary types in {name}"
             );
         }
         self.record_constant_name(&local_name, name);
@@ -3115,10 +3115,16 @@ impl BindingMap {
     /// Expand theorem references while preserving source and contextual role.
     pub fn expand_theorems(&self, project: &Project, proposition: Proposition) -> Proposition {
         // Make sure we aren't adding an invalid claim.
-        proposition
-            .value
-            .validate()
-            .unwrap_or_else(|e| panic!("invalid claim: {} ({})", proposition.value, e));
+        proposition.value.validate().unwrap_or_else(|error| {
+            let source = &proposition.source;
+            panic!(
+                "invalid claim in {} (module {}, line {}): {}",
+                source.description(),
+                source.module,
+                source.user_visible_line(),
+                error
+            )
+        });
 
         let value = proposition.value.replace_constants(0, &|c, depth| {
             let bindings = if self.module == c.name.module_id {
