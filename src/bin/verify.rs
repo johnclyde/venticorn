@@ -26,7 +26,7 @@ struct Args {
     #[clap(long, conflicts_with = "no_cache")]
     cache: bool,
 
-    /// Reprove every goal using saved premise hints, without reusing verified results.
+    /// Reprove every goal using saved premise hints. Fail if any full search is needed.
     #[clap(long, conflicts_with_all = ["cache", "no_cache"])]
     filtered: bool,
 
@@ -97,8 +97,13 @@ async fn main() -> ExitCode {
     project.build(&mut builder);
     builder.print_stats();
     let succeeded = builder.status.is_good();
+    let required_full_search = args.filtered && builder.full_searches() > 0;
     if let Some(dataset) = builder.dataset {
         dataset.save();
+    }
+    if required_full_search {
+        eprintln!("Filtered verification required full search for one or more goals.");
+        return ExitCode::FAILURE;
     }
     if succeeded {
         ExitCode::SUCCESS

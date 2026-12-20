@@ -432,7 +432,9 @@ fn cli_reports_an_actual_filtered_fallback_once() {
     assert!(library.cli(&["--cache"]).status.success());
     library.write("main.ac", &format!("{facts}theorem goal {{ second }}"));
     let result = library.cli(&["--filtered"]);
-    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("required full search"));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("1/1 OK"));
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(
         output.contains("2 searches performed")
@@ -440,4 +442,19 @@ fn cli_reports_an_actual_filtered_fallback_once() {
             && output.contains("1 filtered searches fell back to full search"),
         "{output}"
     );
+}
+
+#[test]
+fn filtered_cli_distinguishes_missing_hints_from_a_failed_proof() {
+    let library = Library::new();
+    library.write(
+        "main.ac",
+        "let p: Bool = axiom\nlet q: Bool = axiom\naxiom given { p }\naxiom step { p implies q }\ntheorem goal { q }",
+    );
+    let cold = library.cli(&["--filtered"]);
+    assert_eq!(cold.status.code(), Some(1), "{cold:?}");
+    assert!(String::from_utf8_lossy(&cold.stderr).contains("required full search"));
+    assert!(String::from_utf8_lossy(&cold.stdout).contains("1/1 OK"));
+    assert!(library.cli(&["--no-cache"]).status.success());
+    assert!(library.cli(&["--filtered"]).status.success());
 }
