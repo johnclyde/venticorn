@@ -129,7 +129,7 @@ pub struct BindingMap {
 
     /// Whenever a name from some other scope has a local alias in this one,
     /// if we're generating code, we prefer to use the local name.
-    /// Type names use an Unqualified surrogate; constants retain their full identity.
+    /// Type and typeclass names use unqualified keys. Constants retain their full identity.
     canonical_to_alias: HashMap<GlobalName, String>,
 
     /// Names that refer to other modules.
@@ -370,6 +370,10 @@ impl BindingMap {
                 }
             }
             if let Some(class) = result.name_to_typeclass.get(&name) {
+                result
+                    .canonical_to_alias
+                    .entry(Self::typeclass_key(class))
+                    .or_insert_with(|| name.clone());
                 result
                     .typeclass_to_name
                     .entry(class.clone())
@@ -621,6 +625,10 @@ impl BindingMap {
         );
     }
 
+    fn typeclass_key(class: &Typeclass) -> GlobalName {
+        GlobalName::new(class.module_id, LocalName::unqualified(&class.name))
+    }
+
     pub fn add_typeclass(&mut self, name: &str, typeclass: Typeclass) {
         assert!(
             !self.typename_to_type.contains_key(name)
@@ -638,6 +646,9 @@ impl BindingMap {
             }
         }
         self.record_name(name);
+        self.canonical_to_alias
+            .entry(Self::typeclass_key(&typeclass))
+            .or_insert_with(|| name.to_string());
         self.typeclass_to_name
             .entry(typeclass)
             .or_insert_with(|| name.to_string());
@@ -3877,6 +3888,37 @@ mod tests {
 mod name_insertion_tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn only_the_first_visible_alias_can_shorten_a_typeclass_member() {
+        let mut b = BindingMap::new(3);
+        let class = Typeclass {
+            module_id: 4,
+            name: "Label".into(),
+        };
+        let member = GlobalName::new(4, LocalName::attribute("Label", "flag"));
+        b.import_module("source", 4);
+        let before = b.codegen_position();
+        b.add_typeclass("Named", class.clone());
+        b.add_typeclass("Alias", class.clone());
+        let early = b.for_codegen_at(before, b.proof_scope());
+        assert_eq!(
+            early.name_to_expr(&member).unwrap().to_string(),
+            "source.Label.flag"
+        );
+        assert_eq!(early.get_name_for_typeclass(&class), None);
+        let full = b.for_codegen_at(b.codegen_position(), b.proof_scope());
+        for view in [&b, &full] {
+            assert_eq!(
+                view.name_to_expr(&member).unwrap().to_string(),
+                "Named.flag"
+            );
+            assert_eq!(view.get_name_for_typeclass(&class), Some("Named"));
+            assert!(view
+                .name_to_expr(&GlobalName::new(5, LocalName::attribute("Label", "flag")))
+                .is_err());
+        }
+    }
 
     fn reject_without_name_mutation(bindings: &mut BindingMap, add: impl FnOnce(&mut BindingMap)) {
         let types = bindings.typename_to_type.clone();
