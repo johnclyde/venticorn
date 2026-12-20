@@ -123,6 +123,9 @@ impl Monomorphizer {
     }
 
     fn add_proposition(&mut self, proposition: Proposition) {
+        if proposition.validate_params().is_err() {
+            return;
+        }
         // Directly admitted facts can expose concrete instances needed by definitions.
         self.add_monomorphs(&proposition.value);
 
