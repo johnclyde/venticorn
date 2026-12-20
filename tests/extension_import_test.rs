@@ -31,3 +31,17 @@ fn indirect_imports_keep_both_kinds_of_original_member() {
     roundtrip(&mut p, "main", "Item.flag");
     roundtrip(&mut p, "main", "Item.item.same");
 }
+
+const EXTENDED: &str = "from base import Item\nclass Item {\n let extra: Bool = true\n define again(self) -> Item { self.same }\n}";
+
+#[test]
+fn a_reexport_exposes_original_and_extended_members() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/extended.ac", EXTENDED);
+    p.mock("/mock/main.ac", "from extended import Item\nlet a: Bool = Item.flag\nlet b: Bool = Item.extra\nlet it: Item = Item.item.again");
+    p.expect_ok("extended");
+    for expr in ["Item.flag", "Item.extra", "Item.item.again", "Item.again"] {
+        roundtrip(&mut p, "main", expr);
+    }
+}
