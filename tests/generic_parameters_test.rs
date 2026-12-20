@@ -144,3 +144,26 @@ fn partial_call_inference_matches_the_remaining_signature() {
     env.bad("let bad: Item -> Item = first(true)");
     env.bad("theorem bad { first(true) = first(false) }");
 }
+
+#[test]
+fn test_env_compose_type_inference() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        define compose<T, U, V>(f: U -> V, g: T -> U) -> T -> V {
+            function(t: T) { f(g(t)) }
+        }
+        type Nat: axiom
+        let f: Nat -> Nat = axiom
+        let g: Nat -> Nat = compose(f, f)
+        let to_nat: Bool -> Nat = axiom
+        let composed: Bool -> Nat = compose(f, to_nat)
+        let partial: (Bool -> Nat, Bool) -> Nat = compose(f)
+        let applied: Bool -> Nat = partial(to_nat)
+    "#,
+    );
+    env.expect_type("composed", "Bool -> Nat");
+    env.expect_type("applied", "Bool -> Nat");
+    env.bad("let wrong: Bool -> Bool = compose(f, to_nat)");
+    env.bad("let wrong: (Bool -> Bool, Bool) -> Nat = compose(f)");
+}
