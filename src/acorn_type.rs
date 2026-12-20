@@ -574,43 +574,35 @@ impl AcornType {
     /// Make only the selected complete arbitrary descriptors generic.
     /// A same-spelled parameter with another canonical bound remains fixed.
     pub fn genericize(&self, params: &[TypeParam]) -> AcornType {
+        self.genericize_selected(Some(params))
+    }
+
+    /// Converts arbitrary types back to generic parameters.
+    pub fn to_generic(&self) -> AcornType {
+        self.genericize_selected(None)
+    }
+
+    pub(crate) fn genericize_selected(&self, params: Option<&[TypeParam]>) -> AcornType {
         match self {
-            AcornType::Arbitrary(param) if params.contains(param) => {
+            AcornType::Arbitrary(param)
+                if params.is_none_or(|selection| selection.contains(param)) =>
+            {
                 AcornType::Variable(param.clone())
             }
             AcornType::Data(class, actuals) => AcornType::Data(
                 class.clone(),
-                actuals.iter().map(|t| t.genericize(params)).collect(),
+                actuals
+                    .iter()
+                    .map(|t| t.genericize_selected(params))
+                    .collect(),
             ),
             AcornType::Function(ftype) => AcornType::functional(
                 ftype
                     .arg_types
                     .iter()
-                    .map(|t| t.genericize(params))
+                    .map(|t| t.genericize_selected(params))
                     .collect(),
-                ftype.return_type.genericize(params),
-            ),
-            _ => self.clone(),
-        }
-    }
-
-    /// Converts arbitrary types back to generic parameters.
-    pub fn to_generic(&self) -> AcornType {
-        match self {
-            AcornType::Data(
-                Class {
-                    module_id: module,
-                    name,
-                },
-                actuals,
-            ) => AcornType::Data(
-                Class::new(*module, name.clone()),
-                actuals.iter().map(AcornType::to_generic).collect(),
-            ),
-            AcornType::Arbitrary(param) => AcornType::Variable(param.clone()),
-            AcornType::Function(ftype) => AcornType::functional(
-                ftype.arg_types.iter().map(|t| t.to_generic()).collect(),
-                ftype.return_type.to_generic(),
+                ftype.return_type.genericize_selected(params),
             ),
             _ => self.clone(),
         }
