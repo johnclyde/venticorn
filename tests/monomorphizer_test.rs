@@ -319,3 +319,26 @@ fn concrete_scope_checks_whole_fact_bounds_before_phantom_erasure() {
         generic.instantiate(&[("T".into(), valid)])
     );
 }
+
+#[test]
+fn variable_visits_include_bounds_inside_phantom_function_results() {
+    use venticorn::acorn_type::{TypeParam, Typeclass};
+    let parameter = TypeParam {
+        name: "T".into(),
+        typeclass: Some(Typeclass {
+            module_id: 3,
+            name: "Bound".into(),
+        }),
+    };
+    let nested = AcornType::functional(
+        vec![AcornType::Bool],
+        AcornType::Data(
+            Class::new(7, "Box".into()),
+            vec![AcornType::Variable(parameter.clone())],
+        ),
+    );
+    let flag = AcornValue::constant(7, "flag".into(), vec![nested], AcornType::Bool);
+    assert!(flag.all_type_variables(&|p| p == &parameter));
+    assert!(!flag.all_type_variables(&|p| p.typeclass.is_none()));
+    assert!(AcornType::Arbitrary(parameter).all_type_variables(&|_| false));
+}

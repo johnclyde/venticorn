@@ -1757,8 +1757,13 @@ impl AcornValue {
         }
     }
 
+    /// Includes phantom constant arguments and the types bound by match arms.
+    pub fn all_type_variables(&self, check: &impl Fn(&TypeParam) -> bool) -> bool {
+        self.all_types(&|ty| ty.all_type_variables(check))
+    }
+
     pub fn has_type_variable(&self, name: &str) -> bool {
-        !self.all_types(&|ty| !ty.has_type_variable(name))
+        !self.all_type_variables(&|param| param.name != name)
     }
 
     pub fn accepts_substitution(&self, substitutions: &HashMap<String, AcornType>) -> bool {
