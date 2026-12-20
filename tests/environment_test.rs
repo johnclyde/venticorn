@@ -1400,6 +1400,31 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
     }
 
     #[test]
+    fn test_instance_codegen() {
+        let mut env = Environment::new_test();
+        env.add(
+            r#"
+            typeclass F: Foo {
+                inverse: F -> F
+                bar: F
+            }
+            inductive Qux {
+                qux
+                quux
+            }
+            let other: Qux -> Qux = axiom
+            instance Qux: Foo {
+                let inverse: Qux -> Qux = other
+                let bar: Qux = Qux.qux
+            }
+            "#,
+        );
+        env.bindings.expect_good_code("Foo.bar<Qux>");
+        env.bindings.expect_good_code("Foo.inverse(Qux.qux)");
+        env.bindings.expect_good_code("Foo.inverse<Qux>");
+    }
+
+    #[test]
     fn test_typeclass_codegen() {
         let mut env = Environment::new_test();
         env.add(
