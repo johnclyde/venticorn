@@ -138,3 +138,26 @@ fn opening_missing_dependency_recovers_cached_import_errors() {
     assert!(project.get_env_by_ref(&ModuleRef::File(external)).is_some());
     assert_eq!(project.sync_build().0, BuildStatus::Good);
 }
+
+#[test]
+fn neither_lambdas_nor_named_functions_can_shadow_an_imported_module() {
+    for declaration in [
+        "let bar: Bool -> Bool = function(foo: Bool) { true }",
+        "define bar(foo: Bool) -> Bool { true }",
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/foo.ac", "let flag: Bool = true");
+        project.mock("/mock/main.ac", &format!("import foo\n{declaration}"));
+        let id = project.load_module_by_name("main").unwrap();
+        let venticorn::module::Module::Error(error) = project.get_module_by_id(id) else {
+            panic!("module shadowing accepted in {declaration}");
+        };
+        assert!(error.to_string().contains("foo"), "{error}");
+        assert_eq!(error.range().start.line, 1);
+        let valid = declaration
+            .replace("foo: Bool", "arg: Bool")
+            .replace("{ true }", "{ foo.flag }");
+        project.mock("/mock/valid.ac", &format!("import foo\n{valid}"));
+        project.expect_ok("valid");
+    }
+}
