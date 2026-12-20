@@ -18,6 +18,9 @@ import { ProgressTracker } from "./progress";
 
 class VenticornLanguageClient extends LanguageClient {
   initializationFailed = false;
+  started = false;
+  stopping = false;
+  closeReported = false;
 
   error(message: string, data?: unknown, showNotification: boolean | "force" = true) {
     // The client library force-reports a rejected start even after our specific
@@ -104,6 +107,8 @@ export async function activate(context: ExtensionContext) {
     debug: exec,
   };
 
+  // Keep each handler bound to its own process across reactivation.
+  let server: VenticornLanguageClient;
   let clientOptions: LanguageClientOptions = {
     // Register the server for plain text documents
     documentSelector: [
@@ -115,8 +120,8 @@ export async function activate(context: ExtensionContext) {
       fileEvents: workspace.createFileSystemWatcher("**/.clientrc"),
     },
     initializationFailedHandler: (error) => {
-      if (!client.initializationFailed) {
-        client.initializationFailed = true;
+      if (!server.initializationFailed) {
+        server.initializationFailed = true;
         window.showErrorMessage("Venticorn: " + error.message);
       }
       // Let the user fix the configuration before explicitly trying again.
@@ -125,26 +130,41 @@ export async function activate(context: ExtensionContext) {
     errorHandler: {
       error: (error) => {
         log(`Language server error: ${error.message}`);
-        return { action: ErrorAction.Shutdown, handled: client.initializationFailed };
+        return { action: ErrorAction.Shutdown, handled: server.initializationFailed };
       },
       closed: () => {
         log("Language server process closed");
-        return { action: CloseAction.DoNotRestart, handled: client.initializationFailed };
+        if (server.started && !server.stopping && !server.closeReported) {
+          server.closeReported = true;
+          const channel = server.outputChannel;
+          void window.showErrorMessage(
+            "The Venticorn language server stopped unexpectedly.",
+            "View Logs"
+          ).then(action => {
+            if (action === "View Logs") channel.show(true);
+          });
+        }
+        return {
+          action: CloseAction.DoNotRestart,
+          handled: server.initializationFailed || server.stopping || server.closeReported,
+        };
       },
     },
   };
 
   // Create the language client and start the client.
-  client = new VenticornLanguageClient(
+  server = new VenticornLanguageClient(
     "acornLanguageServer",
     "Venticorn Language Server",
     serverOptions,
     clientOptions
   );
 
+  client = server;
   // Start the client. This will also launch the server
   try {
-    await client.start();
+    await server.start();
+    server.started = true;
   } catch (error) {
     log(`Language client failed to start: ${String(error)}`);
     return;
@@ -179,5 +199,6 @@ export function deactivate(): Thenable<void> | undefined {
   if (!client || !client.isRunning()) {
     return undefined;
   }
+  client.stopping = true;
   return client.stop();
 }
