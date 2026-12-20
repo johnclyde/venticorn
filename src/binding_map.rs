@@ -1752,30 +1752,27 @@ impl BindingMap {
         pattern: &Expression,
     ) -> compilation::Result<(AcornValue, Vec<(String, AcornType)>, usize, usize)> {
         let (fn_exp, args) = match pattern {
-            Expression::Apply(function, args) => (function, args),
-            _ => {
-                // A nullary constructor has no value arguments to guide inference.
-                let potential =
-                    self.evaluate_potential_value(&mut Stack::new(), project, pattern, None)?;
-                let constructor = match (&potential, expected_type) {
-                    (PotentialValue::Unresolved(_), AcornType::Data(_, params)) => {
-                        potential.resolve_constant(pattern, params.clone(), &self.proof_scope)?
-                    }
-                    _ => potential.value(pattern)?,
-                };
-                let (i, total) =
-                    self.expect_constructor(project, expected_type, &constructor, pattern)?;
-                let pattern_type = constructor.get_type();
-                if pattern_type.is_functional() {
-                    return Err(pattern.error("constructor requires arguments"));
-                }
-                pattern_type.check_eq(pattern, Some(expected_type))?;
-
-                return Ok((constructor, vec![], i, total));
-            }
+            Expression::Apply(function, args) => (function.as_ref(), Some(args.as_ref())),
+            _ => (pattern, None),
         };
-        let constructor = self.evaluate_value(project, fn_exp, None)?;
+        let potential = self.evaluate_potential_value(&mut Stack::new(), project, fn_exp, None)?;
+        let constructor = match (&potential, expected_type) {
+            (PotentialValue::Unresolved(decl), AcornType::Data(class, actuals))
+                if decl.name.is_attribute_of(class) =>
+            {
+                potential.resolve_constant(fn_exp, actuals.clone(), &self.proof_scope)?
+            }
+            _ => potential.value(fn_exp)?,
+        };
         let (i, total) = self.expect_constructor(project, expected_type, &constructor, pattern)?;
+        let Some(args) = args else {
+            let ty = constructor.get_type();
+            if ty.is_functional() {
+                return Err(pattern.error("constructor requires arguments"));
+            }
+            ty.check_eq(pattern, Some(expected_type))?;
+            return Ok((constructor, vec![], i, total));
+        };
         let fn_type = constructor.get_type();
         let arg_types = match fn_type {
             AcornType::Function(f) => {
