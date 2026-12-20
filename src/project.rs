@@ -2207,6 +2207,49 @@ mod tests {
     }
 
     #[test]
+    fn test_importing_typeclasses_with_import() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/magma.ac",
+            r#"
+            typeclass M: Magma {
+                mul: (M, M) -> M
+            }
+            "#,
+        );
+        p.mock(
+            "/mock/main.ac",
+            r#"
+            import magma
+
+            inductive Z1 {
+                zero
+            }
+
+            instance Z1: magma.Magma {
+                define mul(self, other: Z1) -> Z1 {
+                    Z1.zero
+                }
+            }
+            "#,
+        );
+        p.check_code("main", "magma.Magma.mul(Z1.zero, Z1.zero) = Z1.zero");
+    }
+
+    #[test]
+    fn imported_members_keep_explicit_types_until_inference_is_possible() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/source.ac",
+            "typeclass M: Choices {\n choose: (Bool, M) -> M\n flag: Bool -> Bool\n}",
+        );
+        p.mock("/mock/main.ac", "import source\ninductive Item {\n one\n}\ninstance Item: source.Choices {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}");
+        p.check_code("main", "source.Choices.choose<Item>(true)");
+        p.check_code("main", "source.Choices.flag<Item>(true)");
+        p.check_code("main", "source.Choices.choose(true, Item.one)");
+    }
+
+    #[test]
     fn test_names_imported_via_from() {
         let mut p = Project::new_mock();
         p.mock(

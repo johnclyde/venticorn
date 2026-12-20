@@ -2413,17 +2413,17 @@ impl Environment {
                         return Err(statement.error(&format!("import error: {}", s)));
                     }
                 };
-                if project.get_bindings(module_id).is_none() {
+                let Some(owner) = project.get_bindings(module_id) else {
                     // The fundamental error is in the other module, not this one.
                     return Err(Error::secondary(
                         &statement.first_token,
                         &statement.last_token,
                         &format!("error in '{}' module", full_name),
                     ));
-                }
+                };
                 self.bindings.import_module(local_name, module_id);
-                self.bindings
-                    .import_instance_members(project.get_bindings(module_id).unwrap());
+                self.bindings.import_typeclass_signatures(owner);
+                self.bindings.import_instance_members(owner);
                 self.definition_ranges
                     .insert(LocalName::unqualified(local_name), statement.range());
 

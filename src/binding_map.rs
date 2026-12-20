@@ -105,6 +105,10 @@ pub struct BindingMap {
     /// Formatting metadata only; evaluation always consults the canonical owner.
     imported_instance_members: HashMap<(ModuleId, String), Typeclass>,
 
+    /// First argument count that determines an imported typeclass member's sole formal.
+    /// This is code generation metadata only and cannot establish membership.
+    imported_inference_prefixes: HashMap<GlobalName, usize>,
+
     /// Ordinary constant declarations and aliases in this scope. Instance member
     /// records are stored separately, with all lookups sharing stored_info.
     /// Doesn't handle variables defined on the stack, only ones that will be in scope for the
@@ -217,6 +221,7 @@ impl BindingMap {
             instance_scopes: HashMap::new(),
             proof_scope: ProofScope::default(),
             imported_instance_members: HashMap::new(),
+            imported_inference_prefixes: HashMap::new(),
             constant_info: HashMap::new(),
             instance_info: HashMap::new(),
             constant_spellings: HashMap::new(),
@@ -393,6 +398,9 @@ impl BindingMap {
                 result.module_to_name.insert(*module, name);
             }
         }
+        result
+            .imported_inference_prefixes
+            .retain(|name, _| result.module_to_name.contains_key(&name.module_id));
         result.numerals = self
             .numerals_history
             .iter()
@@ -1204,6 +1212,25 @@ impl BindingMap {
         self.name_to_module.insert(name.to_string(), module);
         self.module_to_name.insert(module, name.to_string());
         self.proof_scope.import(module);
+    }
+
+    pub(crate) fn import_typeclass_signatures(&mut self, owner: &BindingMap) {
+        for (class, info) in &owner.typeclass_definitions {
+            for (member, signature) in &info.attributes {
+                let AcornType::Function(function) = signature else {
+                    continue;
+                };
+                if let Some(index) = function
+                    .arg_types
+                    .iter()
+                    .position(|ty| ty.has_type_variable(&info.instance_param.name))
+                {
+                    let name =
+                        GlobalName::new(class.module_id, LocalName::attribute(&class.name, member));
+                    self.imported_inference_prefixes.insert(name, index + 1);
+                }
+            }
+        }
     }
 
     pub(crate) fn import_instance_members(&mut self, owner: &BindingMap) {
@@ -3303,6 +3330,9 @@ impl BindingMap {
     /// Omit explicit arguments only when this application supplies enough typed
     /// arguments to infer every formal parameter in a known declaration.
     fn can_infer_type_arguments(&self, constant: &ConstantInstance, supplied: usize) -> bool {
+        if let Some(&prefix) = self.imported_inference_prefixes.get(&constant.name) {
+            return constant.params.len() == 1 && supplied >= prefix;
+        }
         let (params, signature) = if constant.name.module_id == self.module {
             if !self.canonical_name_matches(&constant.name) {
                 return false;
