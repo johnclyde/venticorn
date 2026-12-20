@@ -1410,6 +1410,8 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
                 bar: F
             }
 
+            let qux<F: Foo>: Bool = axiom
+
             theorem goal<F: Foo>(f: F) {
                 true
             }
@@ -1420,6 +1422,8 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         let scope = env.get_bindings("goal").unwrap();
         scope.expect_good_code("f.inverse");
         scope.expect_good_code("f + f");
+        // No value arguments determine the type of this constant.
+        scope.expect_good_code("qux<F>");
     }
 
     #[test]
