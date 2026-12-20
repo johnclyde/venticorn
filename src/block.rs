@@ -663,34 +663,28 @@ impl Node {
         }
     }
 
-    pub(crate) fn theorem_name(&self) -> Option<&str> {
-        match &self.source()?.source_type {
-            crate::source::SourceType::Theorem(name) => name.as_deref(),
-            _ => None,
-        }
-    }
-
-    // All goals in one named declaration contribute to one advisory premise set.
-    pub(crate) fn block_name(&self) -> Option<Cow<'_, str>> {
+    // A block key selects advisory premises only. It never authorizes goal reuse.
+    pub(crate) fn block_name(&self) -> Cow<'_, str> {
         if let Some(name) = self
             .get_block()
             .and_then(|block| block.advisory_name.as_deref())
         {
-            return Some(Cow::Borrowed(name));
+            return Cow::Borrowed(name);
         }
-        if let Some(name) = self.theorem_name() {
-            return Some(Cow::Borrowed(name));
-        }
-        match &self.source()?.source_type {
-            crate::source::SourceType::Theorem(None) => Some(Cow::Owned(self.source_name()?)),
-            crate::source::SourceType::ConstantDefinition(_, name) => Some(Cow::Borrowed(name)),
-            crate::source::SourceType::TypeDefinition(name, member) => {
-                Some(Cow::Owned(format!("{name}.{member}")))
+        use crate::source::SourceType;
+        let Some(source) = self.source() else {
+            return Cow::Owned((self.first_line() + 1).to_string());
+        };
+        match &source.source_type {
+            SourceType::Theorem(Some(name)) | SourceType::ConstantDefinition(_, name) => {
+                Cow::Borrowed(name)
             }
-            crate::source::SourceType::Instance(name, class) => {
-                Some(Cow::Owned(format!("{name}.instance.{class}")))
-            }
-            _ => None,
+            SourceType::TypeDefinition(name, member) => Cow::Owned(format!("{name}.{member}")),
+            SourceType::Instance(name, class) => Cow::Owned(format!("{name}.instance.{class}")),
+            // Preserve the one-based identity of anonymous theorems, including
+            // those whose proof block starts below the declaration.
+            SourceType::Theorem(None) => Cow::Owned(source.user_visible_line().to_string()),
+            _ => Cow::Owned((self.first_line() + 1).to_string()),
         }
     }
 
@@ -768,18 +762,9 @@ impl<'a> NodeCursor<'a> {
         &env.nodes[index]
     }
 
-    // All goals below a named top-level theorem contribute to one premise hint.
-    pub(crate) fn top_theorem_name(&self) -> Option<&str> {
-        let (env, index) = self.annotated_path[0];
-        env.nodes[index].theorem_name()
-    }
-
-    pub(crate) fn top_block_name(&self) -> Option<Cow<'_, str>> {
-        if let Some(name) = self.top_theorem_name() {
-            return Some(Cow::Borrowed(name));
-        }
-        let (env, index) = self.annotated_path[0];
-        env.nodes[index].block_name()
+    // All nested goals contribute to the enclosing declaration's advice.
+    pub(crate) fn top_block_name(&self) -> Cow<'_, str> {
+        self.root_node().block_name()
     }
 
     // Can use this as an identifier for the iterator, to compare two of them

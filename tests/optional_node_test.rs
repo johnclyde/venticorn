@@ -105,6 +105,13 @@ fn a_solved_equality_body_keeps_its_outer_fact_and_one_real_proof_goal() {
         (1, 1, 0)
     );
     assert_eq!(project.cached_build().num_modules(), 1);
+    let module = venticorn::module::ModuleRef::Name("main".into());
+    let cache = project.cached_build();
+    assert!(cache
+        .get(&module)
+        .unwrap()
+        .block_premises()
+        .contains_key("2"));
 }
 
 #[test]
