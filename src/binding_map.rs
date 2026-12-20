@@ -1333,6 +1333,13 @@ impl BindingMap {
 
     pub(crate) fn import_instance_members(&mut self, owner: &BindingMap) {
         self.proof_scope.include_memberships(&owner.proof_scope);
+        // Preserve the original implementation module through re-exports.
+        // This index controls spelling only. Proof authority comes from the scope.
+        let mut inherited = owner.imported_instance_members.iter().collect::<Vec<_>>();
+        inherited.sort_unstable_by_key(|(key, _)| *key);
+        for (key, class) in inherited {
+            self.remember_instance_member(key.clone(), class);
+        }
         let mut scopes = owner.instance_scopes.iter().collect::<Vec<_>>();
         scopes.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
         for ((_, class), scope) in scopes {
@@ -1347,15 +1354,18 @@ impl BindingMap {
                 if !owner.is_constant(&name) {
                     continue;
                 }
-                let key = (owner.module, name);
-                if !self.instance_member_positions.contains_key(&key) {
-                    self.position += 1;
-                    self.instance_member_positions
-                        .insert(key.clone(), self.position);
-                }
-                self.imported_instance_members.insert(key, class.clone());
+                self.remember_instance_member((owner.module, name), class);
             }
         }
+    }
+
+    fn remember_instance_member(&mut self, key: (ModuleId, String), class: &Typeclass) {
+        if !self.instance_member_positions.contains_key(&key) {
+            self.position += 1;
+            self.instance_member_positions
+                .insert(key.clone(), self.position);
+        }
+        self.imported_instance_members.insert(key, class.clone());
     }
 
     pub fn is_module(&self, name: &str) -> bool {
@@ -3443,7 +3453,16 @@ impl BindingMap {
         }
         match &name.local_name {
             LocalName::Instance(class, member, target) => {
-                let data_type = AcornType::Data(Class::new(module, target.clone()), vec![]);
+                let data = self
+                    .proof_scope
+                    .implementations
+                    .iter()
+                    .find_map(|(key, owner)| {
+                        (*owner == module && key.class == *class && key.data.name == *target)
+                            .then(|| key.data.clone())
+                    })
+                    .unwrap_or_else(|| Class::new(module, target.clone()));
+                let data_type = AcornType::Data(data, vec![]);
                 if let Some(alias) = self.type_to_typename.get(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[
                         alias,
