@@ -196,7 +196,7 @@ fn evaluated_parameter_lists_keep_order_canonical_bounds_and_locations() {
         panic!()
     };
     let params = bindings
-        .evaluate_type_params(&project, &definition.type_params)
+        .evaluate_type_params(&definition.type_params, &project)
         .unwrap();
     assert_eq!(
         params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
@@ -239,7 +239,7 @@ fn evaluated_parameter_lists_keep_order_canonical_bounds_and_locations() {
             last.name.range()
         };
         let error = bindings
-            .evaluate_type_params(&project, &definition.type_params)
+            .evaluate_type_params(&definition.type_params, &project)
             .unwrap_err();
         assert!(error.message().contains(message), "{source}: {error}");
         assert_eq!(error.range(), expected);

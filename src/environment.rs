@@ -471,13 +471,13 @@ impl Environment {
             }
             // A constant cannot refer to itself. Evaluate without a recursive function binding.
             let (params, _, _, value, ty) = self.bindings.evaluate_scoped_value_named(
-                project,
                 &ls.type_params,
                 &[],
                 Some(&ls.type_expr),
                 &ls.value,
                 None,
                 None,
+                project,
             )?;
             // Even a simple alias may have parameters that appear only in the declaration.
             self.define_constant(project, constant_name, params, ty, value, range);
@@ -602,13 +602,13 @@ impl Environment {
         // Calculate the function value
         let (param_names, _, arg_types, unbound_value, value_type) =
             self.bindings.evaluate_scoped_value_named(
-                project,
                 &ds.type_params,
                 &ds.args,
                 Some(&ds.return_type),
                 &ds.return_value,
                 self_type,
                 allow_recursive_binding.then_some(&constant_name),
+                project,
             )?;
 
         if let Some(class_type) = self_type {
@@ -706,13 +706,13 @@ impl Environment {
 
         let (type_params, arg_names, arg_types, value, _) =
             self.bindings.evaluate_scoped_value_named(
-                project,
                 &ts.type_params,
                 &ts.args,
                 None,
                 &ts.claim,
                 None,
                 None,
+                project,
             )?;
 
         let unbound_claim = value.ok_or_else(|| ts.claim.error("theorems must have values"))?;
@@ -869,13 +869,13 @@ impl Environment {
 
         let (_, mut arg_names, mut arg_types, condition, _) =
             self.bindings.evaluate_scoped_value_named(
-                project,
                 &[],
                 &fss.declarations,
                 None,
                 &fss.condition,
                 None,
                 None,
+                project,
             )?;
 
         let unbound_condition = condition.ok_or_else(|| statement.error("missing condition"))?;
@@ -962,7 +962,7 @@ impl Environment {
 
         let formals = self
             .bindings
-            .evaluate_type_params(project, &ss.type_params)?;
+            .evaluate_type_params(&ss.type_params, project)?;
         if let Some(param) = ss
             .type_params
             .iter()
@@ -1243,7 +1243,7 @@ impl Environment {
             .check_typename_available(&is.name, statement)?;
         let formals = self
             .bindings
-            .evaluate_type_params(project, &is.type_params)?;
+            .evaluate_type_params(&is.type_params, project)?;
         if let Some(param) = is.type_params.iter().find(|p| p.name.text() == is.name) {
             return Err(param
                 .name
@@ -1655,7 +1655,7 @@ impl Environment {
         }
         let mut params = self
             .bindings
-            .evaluate_type_params(project, &cs.type_params)?;
+            .evaluate_type_params(&cs.type_params, project)?;
         let mut actuals = Vec::with_capacity(params.len());
         for ((param, expression), formal) in params.iter_mut().zip(&cs.type_params).zip(declared) {
             if let Some(bound) = &expression.typeclass {
@@ -1761,13 +1761,13 @@ impl Environment {
                 end: condition.claim.last_token().end_pos(),
             };
             let (_, _, arg_types, value, _) = staged.bindings.evaluate_scoped_value_named(
-                project,
                 &[],
                 &condition.args,
                 None,
                 &condition.claim,
                 None,
                 None,
+                project,
             )?;
             let unbound_claim = value.ok_or_else(|| {
                 condition
