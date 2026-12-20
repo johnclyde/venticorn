@@ -740,6 +740,11 @@ mod tests {
                 typeclass: Some(class)
             })
         );
-        assert_eq!(variable.to_string(), "T: Ordered");
+        let AcornType::Variable(param) = &variable else {
+            unreachable!()
+        };
+        assert_eq!(param.to_string(), "T: Ordered");
+        assert_eq!(variable.to_string(), "T");
+        assert_eq!(variable.to_arbitrary().to_string(), "T");
     }
 }
