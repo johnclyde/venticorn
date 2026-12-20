@@ -182,3 +182,43 @@ fn a_third_module_can_provide_the_implementation_for_a_generic_call() {
     let other = p.load_module_by_name("unrelated").unwrap();
     assert!(p.errors().iter().any(|(id, _)| *id == other));
 }
+
+#[test]
+fn remote_instance_names_replay_through_a_bridge_without_importing_the_owner() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock(
+        "/mock/laws.ac",
+        "typeclass F: Flagged {\n flag: Bool\n enabled { F.flag }\n}",
+    );
+    let declaration = "from base import Item\nfrom laws import Flagged\ninstance Item: Flagged {\n let flag: Bool = true\n}";
+    p.mock("/mock/relation.ac", declaration);
+    p.mock("/mock/bridge.ac", "from relation import Item");
+    p.mock(
+        "/mock/main.ac",
+        "from bridge import Item\nlet ok: Bool = Item.Flagged.flag",
+    );
+    roundtrip(&mut p, "main", "Item.Flagged.flag");
+    let relation = p.expect_ok("relation");
+    let env = p.get_env_by_id(relation).unwrap();
+    assert_eq!(env.iter_goals().count(), 1);
+    p.for_each_prover_slow(env, &mut |mut prover, _| {
+        assert_eq!(
+            prover.quick_verification_search(),
+            venticorn::prover::Outcome::Success
+        );
+        true
+    });
+    p.mock(
+        "/mock/circular.ac",
+        &format!("{declaration} by {{\n Flagged.enabled<Item>\n}}"),
+    );
+    let id = p.load_module_by_name("circular").unwrap();
+    assert!(
+        p.errors()
+            .iter()
+            .any(|(module, error)| *module == id && error.message().contains("class bound")),
+        "{:?}",
+        p.errors()
+    );
+}
