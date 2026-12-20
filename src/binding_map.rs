@@ -423,8 +423,8 @@ impl BindingMap {
 
     pub fn check_local_name_available(
         &self,
-        source: &dyn ErrorSource,
         name: &LocalName,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         if self.local_name_in_use(name) {
             return Err(source.error(&format!("constant name {} is already in use", name)));
@@ -434,18 +434,18 @@ impl BindingMap {
 
     pub fn check_constant_name_available(
         &self,
-        source: &dyn ErrorSource,
         name: &LocalName,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
-        self.check_local_name_available(source, name)
+        self.check_local_name_available(name, source)
     }
 
     pub fn check_unqualified_name_available(
         &self,
-        source: &dyn ErrorSource,
         name: &str,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
-        self.check_local_name_available(source, &LocalName::unqualified(name))
+        self.check_local_name_available(&LocalName::unqualified(name), source)
     }
 
     pub fn local_name_in_use(&self, name: &LocalName) -> bool {
@@ -463,8 +463,8 @@ impl BindingMap {
     /// Reject collisions before inserting a type or typeclass into this scope.
     pub fn check_typename_available(
         &self,
-        source: &dyn ErrorSource,
         name: &str,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         if self.typename_in_use(name) {
             return Err(source.error(&format!("typename {} is already in use", name)));
@@ -1685,7 +1685,7 @@ impl BindingMap {
                 }
             }
             let (name, acorn_type) = self.evaluate_declaration(project, declaration)?;
-            self.check_unqualified_name_available(declaration.token(), &name)?;
+            self.check_unqualified_name_available(&name, declaration.token())?;
             if names.contains(&name) {
                 return Err(declaration
                     .token()
@@ -1804,7 +1804,7 @@ impl BindingMap {
                 }
                 _ => return Err(name_exp.error("expected a simple name in pattern")),
             };
-            self.check_unqualified_name_available(name_exp, &name)?;
+            self.check_unqualified_name_available(&name, name_exp)?;
             if args.iter().any(|(existing, _)| existing == &name) {
                 return Err(name_exp.error("cannot use a name twice in one pattern"));
             }
@@ -2271,7 +2271,7 @@ impl BindingMap {
         name_token: &Token,
     ) -> compilation::Result<()> {
         let local_name = LocalName::unqualified(name_token.text());
-        self.check_local_name_available(name_token, &local_name)?;
+        self.check_local_name_available(&local_name, name_token)?;
         let bindings = match project.get_bindings(module) {
             Some(b) => b,
             None => {
@@ -2849,7 +2849,7 @@ impl BindingMap {
         let mut params = Vec::with_capacity(expressions.len());
         for expression in expressions {
             let name = expression.name.text();
-            self.check_typename_available(&expression.name, name)?;
+            self.check_typename_available(name, &expression.name)?;
             if !seen.insert(name) {
                 return Err(expression.name.error("duplicate type parameter"));
             }
