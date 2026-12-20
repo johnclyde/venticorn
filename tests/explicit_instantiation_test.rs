@@ -359,3 +359,27 @@ fn explicit_generic_constructor_arguments_follow_the_constructor_name() {
         );
     }
 }
+
+#[test]
+fn an_unapplied_generic_theorem_is_not_a_boolean_claim() {
+    let mut env = Environment::new_test();
+    env.add("theorem self_equal<T>(x: T) { x = x }");
+    let original = env.nodes.len();
+    for (source, line) in [
+        ("theorem goal { self_equal<Bool> }", 0),
+        ("theorem goal { true } by {\n self_equal<Bool>\n}", 1),
+    ] {
+        let statement = venticorn::statement::Statement::parse_str(source).unwrap();
+        let error = env
+            .add_statement(&mut Project::new_mock(), &statement)
+            .unwrap_err();
+        assert_eq!(
+            error.message(),
+            "expected type Bool, but this is Bool -> Bool"
+        );
+        assert_eq!(error.range().start.line, line);
+        assert_eq!(env.nodes.len(), original);
+        assert!(!env.bindings.name_in_use("goal"));
+    }
+    env.add("theorem goal { self_equal<Bool>(true) }");
+}
