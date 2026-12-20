@@ -440,6 +440,8 @@ impl Normalizer {
         // println!("\nnormalizing: {}", value);
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
+        // Lower matches before extracting conditionals. A branch can contain an
+        // if-expression that depends on its pattern variables.
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
