@@ -3136,6 +3136,14 @@ impl BindingMap {
         if let Some(name) = self.type_to_typename.get(acorn_type) {
             return Ok(Expression::generate_identifier(name));
         }
+        // A generic signature may refer to the fixed version of its formal
+        // inside the proof. Never substitute a same-named but different bound.
+        if let AcornType::Variable(param) = acorn_type {
+            if matches!(self.get_type_for_name(&param.name), Some(AcornType::Arbitrary(local)) if local == param)
+            {
+                return Ok(Expression::generate_identifier(&param.name));
+            }
+        }
         if let AcornType::Data(
             Class {
                 module_id: module,

@@ -24,3 +24,38 @@ fn solve_goal_falls_back_to_its_source_location_for_an_unavailable_type() {
     let printable = GoalContext::new(&env, Goal::Solve(AcornValue::Bool(true), range), 7, 6, 6);
     assert_eq!(printable.name, "solve true");
 }
+
+#[test]
+fn formal_type_names_require_the_same_visible_bound() {
+    use venticorn::acorn_type::{TypeParam, Typeclass};
+    let mut env = Environment::new_test();
+    let param = TypeParam {
+        name: "F".into(),
+        typeclass: Some(Typeclass {
+            module_id: env.module_id,
+            name: "Marked".into(),
+        }),
+    };
+    let render = |env: &Environment, p| {
+        let ty = AcornType::Variable(p);
+        env.bindings.value_to_code(&AcornValue::new_lambda(
+            vec![ty.clone()],
+            AcornValue::Variable(0, ty),
+        ))
+    };
+    assert_eq!(
+        render(&env, param.clone()).unwrap_err().error_type(),
+        "UnnamedType"
+    );
+    env.bindings.add_arbitrary_type_param(param.clone());
+    assert_eq!(
+        render(&env, param.clone()).unwrap(),
+        "function(x0: F) { x0 }"
+    );
+    let mut foreign = param;
+    foreign.typeclass.as_mut().unwrap().module_id += 1;
+    assert_eq!(
+        render(&env, foreign).unwrap_err().error_type(),
+        "UnnamedType"
+    );
+}
