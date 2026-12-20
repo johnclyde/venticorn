@@ -112,3 +112,41 @@ fn completions_observe_the_import_line_and_the_receiver_type() {
     assert_eq!(labels(2, "Item.e"), ["extra"]);
     assert!(labels(1, "Item.e").is_empty());
 }
+
+#[test]
+fn diamond_conflicts_report_the_member_and_leave_no_partial_import() {
+    use venticorn::environment::Environment;
+    use venticorn::statement::Statement;
+    for (first, second) in [("left", "right"), ("right", "left")] {
+        let mut p = Project::new_mock();
+        p.mock("/mock/base.ac", BASE);
+        p.mock(
+            "/mock/left.ac",
+            "from base import Item\nclass Item {\n let shared: Bool = true\n}",
+        );
+        p.mock("/mock/right.ac", "from base import Item\nclass Item {\n let another: Bool = true\n let shared: Bool = false\n}");
+        p.expect_ok(first);
+        p.expect_ok(second);
+        let mut env = Environment::new(90);
+        env.add_statement(
+            &mut p,
+            &Statement::parse_str(&format!("from {first} import Item")).unwrap(),
+        )
+        .unwrap();
+        let eval = |env: &Environment, p: &Project, input: &str| {
+            env.bindings
+                .evaluate_value(p, &Expression::expect_value(input), None)
+        };
+        let before = eval(&env, &p, "Item.shared").unwrap();
+        let error = env
+            .add_statement(
+                &mut p,
+                &Statement::parse_str(&format!("import {second}")).unwrap(),
+            )
+            .unwrap_err();
+        assert!(error.message().contains("Item.shared"), "{error}");
+        assert!(!env.bindings.is_module(second));
+        assert_eq!(eval(&env, &p, "Item.shared").unwrap(), before);
+        assert_eq!(eval(&env, &p, "Item.another").is_ok(), first == "right");
+    }
+}
