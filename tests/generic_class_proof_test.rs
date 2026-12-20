@@ -141,3 +141,33 @@ fn constant_boolean_functions_preserve_polarity_after_specialization() {
         ));
     }
 }
+
+#[test]
+fn function_valued_class_constants_use_the_enclosing_parameter() {
+    let source = r#"
+        structure Box<T> {
+            item: T
+        }
+        class Box<T> {
+            let const_false: T -> Bool = function(x: T) { false }
+        }
+        theorem goal<T>(x: T) { not Box<T>.const_false(x) }
+    "#;
+    assert_eq!(verify(source), Outcome::Success);
+    assert!(matches!(
+        verify(&source.replace("not Box", "Box")),
+        Outcome::Exhausted | Outcome::Constrained
+    ));
+
+    let mut env = venticorn::environment::Environment::new_test();
+    env.add("structure Box<T> {\n item: T\n}");
+    let statement = venticorn::statement::Statement::parse_str(
+        "class Box<T> {\n let extra<U>: U -> Bool = function(x: U) { false }\n}",
+    )
+    .unwrap();
+    let error = env
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(error.to_string().contains("top level"), "{error}");
+    assert!(!env.bindings.name_in_use("Box.extra"));
+}
