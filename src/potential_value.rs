@@ -13,6 +13,20 @@ pub enum PotentialValue {
 }
 
 impl PotentialValue {
+    /// Specialize an entire declaration in its proof scope, including phantom parameters.
+    pub(crate) fn resolve_constant(
+        self,
+        source: &dyn ErrorSource,
+        actuals: Vec<AcornType>,
+        scope: &crate::proof_scope::ProofScope,
+    ) -> compilation::Result<AcornValue> {
+        match self {
+            Self::Unresolved(decl) => decl.resolve(source, actuals, scope),
+            Self::Resolved(value) if actuals.is_empty() => Ok(value),
+            Self::Resolved(_) => Err(source.error("resolved constant cannot take type arguments")),
+        }
+    }
+
     pub fn constant(
         module_id: ModuleId,
         name: &str,

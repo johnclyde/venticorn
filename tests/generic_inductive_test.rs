@@ -46,3 +46,12 @@ fn test_env_inductive_parameters() {
         .expect_good_code("List.cons(true, List.nil<Bool>)");
     env.bad("let wrong: List<Bool> = List.cons(false, List.nil<List<Bool>>)");
 }
+
+#[test]
+fn phantom_constructor_parameters_are_still_checked() {
+    let mut env = Environment::new_test();
+    env.add("typeclass T: Marked {\n flag: Bool\n}\ninductive Token<T: Marked, U> {\n empty\n}");
+    assert_eq!(env.bindings.get_params("Token.empty").len(), 2);
+    env.bad("let bad: Token<Bool, Bool> = Token.empty<Bool, Bool>");
+    env.add("define token<T: Marked>(x: T) -> Token<T, Bool> { Token.empty<T, Bool> }");
+}
