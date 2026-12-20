@@ -1863,7 +1863,7 @@ impl BindingMap {
     }
 
     /// Resolve canonical ownership without assuming that every loaded module has bindings.
-    fn bindings_for_module<'a>(
+    pub(crate) fn bindings_for_module<'a>(
         &'a self,
         project: &'a Project,
         module: ModuleId,
