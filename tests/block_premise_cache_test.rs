@@ -166,3 +166,34 @@ fn goal_free_declarations_do_not_create_premise_advice_or_search_work() {
         .block_premises()
         .is_empty());
 }
+
+#[test]
+fn anonymous_theorems_keep_separate_advice_by_source_line() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "let seed: Bool = axiom\nlet a: Bool = axiom\nlet b: Bool = axiom\naxiom start { seed }\naxiom left { seed implies a }\naxiom right { seed implies b }\ntheorem { a }\ntheorem { b }",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let lines: Vec<_> = env
+        .nodes
+        .iter()
+        .filter(|n| n.has_goal())
+        .map(|n| n.first_line())
+        .collect();
+    assert_eq!(lines, [6, 7]);
+    let cold = project.sync_build_report();
+    assert_eq!(cold.status, BuildStatus::Good);
+    let cache = cold.cache.unwrap();
+    let advice = cache.get(&main_module()).unwrap().block_premises();
+    assert!(
+        advice["7"][&main_module()].contains("left")
+            && advice["8"][&main_module()].contains("right"),
+        "{advice:?}"
+    );
+    project.check_hashes = false;
+    let mut warm = project.builder(|_| {});
+    project.build(&mut warm);
+    assert_eq!((warm.num_success, warm.hinted_successes), (2, 2));
+}

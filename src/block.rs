@@ -518,6 +518,15 @@ impl Node {
         }
     }
 
+    /// Zero-based opening line, including blocks that export no fact.
+    pub fn first_line(&self) -> u32 {
+        match &self.kind {
+            NodeKind::Structural(fact) => fact.source().range.start.line,
+            NodeKind::Claim(prop) => prop.source.range.start.line,
+            NodeKind::Block(block, _) => block.env.first_line(),
+        }
+    }
+
     pub fn source(&self) -> Option<&Source> {
         match &self.kind {
             NodeKind::Structural(fact) => Some(fact.source()),
@@ -662,6 +671,7 @@ impl Node {
             return Some(Cow::Borrowed(name));
         }
         match &self.source()?.source_type {
+            crate::source::SourceType::Theorem(None) => Some(Cow::Owned(self.source_name()?)),
             crate::source::SourceType::ConstantDefinition(_, name) => Some(Cow::Borrowed(name)),
             crate::source::SourceType::TypeDefinition(name, member) => {
                 Some(Cow::Owned(format!("{name}.{member}")))
