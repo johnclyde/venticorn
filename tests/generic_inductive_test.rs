@@ -194,3 +194,37 @@ fn test_env_match_on_explicit_parametrized_inductive() {
         assert!(!bad.bindings.name_in_use("any"));
     }
 }
+
+#[test]
+fn test_proving_with_parametrized_inductive() {
+    use venticorn::prover::Outcome;
+    for (claim, valid) in [
+        ("exists(bs: List<Bool>) { any(bs) }", true),
+        ("any(List.nil<Bool>)", false),
+    ] {
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            &format!("{LIST}{ANY}\ntheorem goal {{ {claim} }}"),
+        );
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        assert_eq!(env.iter_goals().count(), 1);
+        let goal = env.get_node_by_name("goal");
+        let mut prover = project.prover_for_node(&goal, false);
+        prover.set_goal(&goal.goal_context().unwrap());
+        let mut ordinary = prover.clone();
+        let outcome = prover.quick_verification_search();
+        if valid {
+            assert_eq!(outcome, Outcome::Success);
+            assert_eq!(ordinary.quick_search(), Outcome::Success);
+            assert!(ordinary.get_proof().is_some());
+        } else {
+            assert!(
+                matches!(outcome, Outcome::Exhausted | Outcome::Constrained),
+                "{outcome:?}"
+            );
+            assert!(prover.get_proof().is_none());
+        }
+    }
+}
