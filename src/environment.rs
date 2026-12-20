@@ -1226,13 +1226,26 @@ impl Environment {
         statement: &Statement,
         is: &crate::statement::InductiveStatement,
     ) -> compilation::Result<()> {
-        if let Some(param) = is.type_params.first() {
-            return Err(param
-                .name
-                .error("inductive type parameters are not yet supported"));
-        }
         self.bindings
             .check_typename_available(statement, &is.name)?;
+        let formals = self
+            .bindings
+            .evaluate_type_params(project, &is.type_params)?;
+        if let Some(param) = is.type_params.iter().find(|p| p.name.text() == is.name) {
+            return Err(param
+                .name
+                .error("type parameter shadows the inductive type"));
+        }
+        let mut seen = HashSet::with_capacity(is.constructors.len());
+        for (name, _) in &is.constructors {
+            if name.text() == "induction" || !seen.insert(name.text()) {
+                return Err(name.error("duplicate or reserved constructor name"));
+            }
+        }
+        let actuals = formals
+            .iter()
+            .map(|param| self.bindings.add_arbitrary_type_param(param.clone()))
+            .collect::<Vec<_>>();
         self.add_other_lines(statement);
         let range = Range {
             start: statement.first_token.start_pos(),
@@ -1240,7 +1253,10 @@ impl Environment {
         };
 
         // Add the new type first, because we can have self-reference in the inductive type.
-        let inductive_type = self.bindings.add_data_type(&is.name);
+        let inductive_type = self
+            .bindings
+            .add_type_family(&is.name, formals.clone())
+            .resolve_in_scope(actuals.clone(), &is.name_token, self.bindings.proof_scope())?;
 
         // Parse (member name, list of arg types) for each constructor.
         let mut constructors = vec![];
@@ -1259,7 +1275,6 @@ impl Environment {
                 .iter()
                 .any(|field| field != &inductive_type && field.refers_to(self.module_id, &is.name))
             {
-                self.bindings.remove_data_type(&is.name);
                 return Err(name_token
                     .error("recursive constructor fields must use the inductive type directly"));
             }
@@ -1274,6 +1289,11 @@ impl Environment {
             return Err(statement.error("inductive type must have a base case"));
         }
 
+        if !formals.is_empty() {
+            return Err(is
+                .name_token
+                .error("generic inductive constructors are not yet supported"));
+        }
         // Define the constructors.
         let mut constructor_fns = vec![];
         let total = constructors.len();
@@ -2245,7 +2265,10 @@ impl Environment {
     ) -> compilation::Result<()> {
         if !matches!(
             statement.statement,
-            StatementInfo::Structure(_) | StatementInfo::Class(_) | StatementInfo::Instance(_)
+            StatementInfo::Structure(_)
+                | StatementInfo::Inductive(_)
+                | StatementInfo::Class(_)
+                | StatementInfo::Instance(_)
         ) && !matches!(&statement.statement, StatementInfo::Import(import) if !import.names.is_empty())
         {
             return self.add_statement_inner(project, statement);
