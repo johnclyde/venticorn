@@ -2207,7 +2207,8 @@ impl Environment {
         if !matches!(
             statement.statement,
             StatementInfo::Structure(_) | StatementInfo::Class(_) | StatementInfo::Instance(_)
-        ) {
+        ) && !matches!(&statement.statement, StatementInfo::Import(import) if !import.names.is_empty())
+        {
             return self.add_statement_inner(project, statement);
         }
         // Declaration admission is transactional; failures cannot leak temporary parameters,
