@@ -133,7 +133,7 @@ fn direct_generic_imports_retain_located_inference_errors_and_pending_boundaries
             "{error}"
         );
     }
-    let labels = env.bindings.get_completions(&project, "", true).unwrap();
+    let labels = env.bindings.get_completions("", true, &project).unwrap();
     assert!(!labels.iter().any(|item| item.label == "double"));
 }
 

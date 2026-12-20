@@ -118,7 +118,7 @@ fn class_names_are_distinct_entities_with_qualified_member_completion() {
     ] {
         let items = env
             .bindings
-            .get_completions(&project, prefix, false)
+            .get_completions(prefix, false, &project)
             .unwrap();
         assert_eq!(
             items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(),

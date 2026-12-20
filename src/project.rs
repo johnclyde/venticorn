@@ -1790,7 +1790,7 @@ impl Project {
             }
             let module_ref = ModuleRef::Name(components.join("."));
             let env = self.get_env_by_ref(&module_ref)?;
-            return env.bindings.get_completions(self, word, true);
+            return env.bindings.get_completions(word, true, self);
         }
         if parts.first() == Some(&"import") {
             // Module-path discovery is separate from completing names within a loaded module.
