@@ -80,3 +80,24 @@ fn exported_list_laws_have_no_fixed_declaration_types() {
         assert!(fixed.as_monomorphic().is_some());
     }
 }
+
+#[test]
+fn induction_retains_the_declared_bound_in_both_forms() {
+    use venticorn::acorn_type::AcornType;
+    let mut env = Environment::new_test();
+    env.add("typeclass T: Marked {\n flag: Bool\n}\ninductive Chain<T: Marked> {\n end\n link(T, Chain<T>)\n}");
+    let params = env.bindings.get_params("Chain.induction");
+    assert_eq!(
+        params[0].typeclass.as_ref(),
+        env.bindings.get_typeclass_for_name("Marked")
+    );
+    let definition = env.bindings.get_definition("Chain.induction").unwrap();
+    assert!(definition.is_generic());
+    assert!(!definition.has_arbitrary());
+    definition.validate().unwrap();
+    let prop = env.nodes.last().unwrap().proposition().unwrap();
+    assert_eq!(prop.params, params);
+    assert!(prop
+        .try_instantiate(&[("T".into(), AcornType::Bool)], env.bindings.proof_scope())
+        .is_err());
+}
