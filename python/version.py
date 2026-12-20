@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check release versions, or update all release manifests and lockfiles together."""
+"""Check release versions, set a version, or bump the patch version locally."""
 
 import argparse
 import json
@@ -81,6 +81,9 @@ def update_version(root, new_version=None):
     old_version, files, contents = read_release(root)
     if new_version is None:
         return old_version
+    if new_version == "bump":
+        major, minor, patch = old_version.split(".")
+        new_version = f"{major}.{minor}.{int(patch) + 1}"
     if not VERSION_PATTERN.fullmatch(new_version):
         raise ValueError("new version must be major.minor.patch without leading zeros")
     replacements = [replace_toml_version(contents[0], "[package]", new_version),
@@ -122,7 +125,7 @@ def update_version(root, new_version=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("new_version", nargs="?", help="new major.minor.patch release version")
+    parser.add_argument("new_version", nargs="?", help="new major.minor.patch release version, or bump the patch version")
     args = parser.parse_args()
     try:
         print(update_version(ROOT, args.new_version))
