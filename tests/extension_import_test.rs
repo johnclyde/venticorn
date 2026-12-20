@@ -88,3 +88,27 @@ fn importing_a_shared_extension_twice_keeps_one_owner_and_no_spelling_leaks() {
         .evaluate_value(&p, &Expression::expect_value("other.Item.item.again"), None)
         .is_err());
 }
+
+#[test]
+fn completions_observe_the_import_line_and_the_receiver_type() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/base.ac", BASE);
+    project.mock("/mock/extended.ac", EXTENDED);
+    project.mock(
+        "/mock/main.ac",
+        "from base import Item\nlet it: Item = Item.item\nimport extended",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let labels = |line, prefix| {
+        env.get_completions(&project, line, prefix)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.label)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(1, "it."), ["same"]);
+    assert_eq!(labels(2, "it."), ["again", "same"]);
+    assert_eq!(labels(2, "Item.e"), ["extra"]);
+    assert!(labels(1, "Item.e").is_empty());
+}
