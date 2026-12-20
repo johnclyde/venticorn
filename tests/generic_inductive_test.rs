@@ -55,3 +55,28 @@ fn phantom_constructor_parameters_are_still_checked() {
     env.bad("let bad: Token<Bool, Bool> = Token.empty<Bool, Bool>");
     env.add("define token<T: Marked>(x: T) -> Token<T, Bool> { Token.empty<T, Bool> }");
 }
+
+#[test]
+fn exported_list_laws_have_no_fixed_declaration_types() {
+    use venticorn::acorn_type::AcornType;
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    let formals = env.bindings.get_params("List.nil");
+    let facts = env.importable_facts();
+    // Disjointness, canonical form, injectivity and induction.
+    assert_eq!(facts.len(), 4);
+    for fact in facts {
+        let prop = fact.as_proposition().unwrap();
+        assert!(prop.source.importable);
+        assert_eq!(prop.params, formals);
+        assert!(prop.has_generic());
+        assert!(!prop.value.has_arbitrary());
+        prop.value.validate().unwrap();
+        let fixed = prop
+            .try_instantiate(&[("T".into(), AcornType::Bool)], env.bindings.proof_scope())
+            .unwrap();
+        fixed.value.validate().unwrap();
+        assert!(!fixed.has_generic());
+        assert!(fixed.as_monomorphic().is_some());
+    }
+}
