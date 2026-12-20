@@ -1823,9 +1823,7 @@ impl BindingMap {
         class: &Class,
         s: &str,
     ) -> compilation::Result<AcornValue> {
-        if let Some(potential) =
-            self.evaluate_type_attribute(project, class.module_id, &class.name, s)
-        {
+        if let Some(potential) = self.evaluate_type_attribute(class, s, project) {
             return match potential {
                 PotentialValue::Resolved(value) => Ok(value),
                 PotentialValue::Unresolved(_) => {
@@ -1842,22 +1840,21 @@ impl BindingMap {
         let last_num = self.evaluate_number_with_class(token, project, class, last_str)?;
         let initial_str = &s[..s.len() - 1];
         let initial_num = self.evaluate_number_with_class(token, project, class, initial_str)?;
-        let read_fn =
-            match self.evaluate_type_attribute(project, class.module_id, &class.name, "read") {
-                Some(PotentialValue::Resolved(value)) => value,
-                Some(PotentialValue::Unresolved(_)) => {
-                    return Err(token.error(&format!(
-                        "read function {}.read requires type arguments",
-                        class.name
-                    )))
-                }
-                None => {
-                    return Err(token.error(&format!(
-                        "{}.read must be defined to read numeric literals",
-                        class.name
-                    )))
-                }
-            };
+        let read_fn = match self.evaluate_type_attribute(class, "read", project) {
+            Some(PotentialValue::Resolved(value)) => value,
+            Some(PotentialValue::Unresolved(_)) => {
+                return Err(token.error(&format!(
+                    "read function {}.read requires type arguments",
+                    class.name
+                )))
+            }
+            None => {
+                return Err(token.error(&format!(
+                    "{}.read must be defined to read numeric literals",
+                    class.name
+                )))
+            }
+        };
         let value = AcornValue::apply(read_fn, vec![initial_num, last_num]);
         Ok(value)
     }
@@ -1886,17 +1883,14 @@ impl BindingMap {
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
-    /// Evaluates a name scoped by a type name, like MyClass.foo
     fn evaluate_type_attribute(
         &self,
+        class: &Class,
+        member: &str,
         project: &Project,
-        module: ModuleId,
-        type_name: &str,
-        var_name: &str,
     ) -> Option<PotentialValue> {
-        let bindings = self.bindings_for_module(project, module)?;
-        let constant_name = LocalName::attribute(type_name, var_name);
-        bindings.get_constant_value_named(&constant_name)
+        self.bindings_for_module(project, class.module_id)?
+            .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
@@ -1924,22 +1918,24 @@ impl BindingMap {
         name: &str,
     ) -> compilation::Result<AcornValue> {
         let base_type = instance.get_type();
-        let (module, type_name) = match base_type {
-            AcornType::Data(
-                Class {
-                    module_id: module,
-                    name,
-                },
-                _,
-            ) => (module, name),
+        let (module, owner, function) = match &base_type {
+            AcornType::Data(class, _) => (
+                class.module_id,
+                &class.name,
+                self.evaluate_type_attribute(class, name, project),
+            ),
             AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                let class = param.typeclass.ok_or_else(|| {
+                let class = param.typeclass.as_ref().ok_or_else(|| {
                     source.error(&format!(
                         "unqualified type {} has no attributes",
                         param.name
                     ))
                 })?;
-                (class.module_id, class.name)
+                (
+                    class.module_id,
+                    &class.name,
+                    self.evaluate_typeclass_attribute(class, name, project),
+                )
             }
             _ => {
                 return Err(source.error(&format!(
@@ -1948,11 +1944,13 @@ impl BindingMap {
                 )))
             }
         };
-        let bindings = self
-            .bindings_for_module(project, module)
-            .ok_or_else(|| source.error("could not load bindings for attribute module"))?;
-        let constant_name = LocalName::attribute(&type_name, name);
-        let function = bindings.checked_constant_value(source, &constant_name)?;
+        let function = function.ok_or_else(|| {
+            if self.bindings_for_module(project, module).is_none() {
+                source.error("could not load bindings for attribute module")
+            } else {
+                source.error(&format!("unknown attribute '{}.{}'", owner, name))
+            }
+        })?;
         self.apply_potential(source, function, vec![instance], None)
     }
 
@@ -2010,12 +2008,7 @@ impl BindingMap {
                         )?;
                         return Ok(NamedEntity::Value(value));
                     }
-                    let attribute = self.evaluate_type_attribute(
-                        project,
-                        data_class.module_id,
-                        &data_class.name,
-                        name,
-                    );
+                    let attribute = self.evaluate_type_attribute(&data_class, name, project);
                     let owner = self.bindings_for_module(project, data_class.module_id);
                     let scope = owner.and_then(|bindings| {
                         bindings
@@ -2068,7 +2061,7 @@ impl BindingMap {
                 }
             }
             Some(NamedEntity::UnresolvedType(t)) => self
-                .evaluate_type_attribute(project, t.class.module_id, &t.class.name, name)
+                .evaluate_type_attribute(&t.class, name, project)
                 .map(NamedEntity::new)
                 .ok_or_else(|| {
                     name_token.error(&format!("{} has no member named '{}'", t.class.name, name))
