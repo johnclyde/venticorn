@@ -8,6 +8,7 @@ use crate::token::{Token, TokenIter, TokenType};
 
 use std::fmt;
 
+/// A braced sequence of statements, including both delimiters for diagnostics.
 pub struct Body {
     pub left_brace: Token,
     pub statements: Vec<Statement>,
@@ -15,6 +16,7 @@ pub struct Body {
 }
 
 impl Body {
+    /// Return the range from the opening brace through the closing brace.
     pub fn range(&self) -> Range {
         Range {
             start: self.left_brace.start_pos(),
@@ -23,9 +25,7 @@ impl Body {
     }
 }
 
-// Let statements introduce new named constants. For example:
-//   let a: int = x + 2
-// The name token can either be an identifier or a number.
+/// A named constant such as `let flag: Bool = true`. A class may also define numeric names.
 pub struct LetStatement {
     pub name: String,
     pub name_token: Token,
@@ -33,31 +33,26 @@ pub struct LetStatement {
     pub value: Expression,
 }
 
-// Define statements introduce new named functions. For example:
-//   define foo(a: int, b: int) -> int = a + a + b
+/// A named function such as `define flip(p: Bool) -> Bool { not p }`.
 pub struct DefineStatement {
     pub name: String,
     pub name_token: Token,
 
-    // For templated definitions
+    /// Type parameters in declaration order.
     pub type_params: Vec<TypeParamExpr>,
 
-    // A list of the named arg types, like "a: int" and "b: int".
+    /// Named arguments with their type annotations.
     pub args: Vec<Declaration>,
 
-    // The specified return type of the function, like "int"
+    /// Declared return type.
     pub return_type: Expression,
 
-    // The body of the function, like "a + a + b"
+    /// Expression inside the function body.
     pub return_value: Expression,
 }
 
-// There are two keywords for theorems.
-// The "axiom" keyword indicates theorems that are axiomatic.
-// The "theorem" keyword is used for the vast majority of normal theorems.
-// For example, in:
-//   axiom foo(p, q): p -> (q -> p)
-// axiomatic would be "true", the name is "foo", the args are p, q, and the claim is "p -> (q -> p)".
+/// A proposition introduced by `theorem` or `axiom`. For example,
+/// `theorem identity(p: Bool) { p = p }` creates a proof obligation.
 pub struct TheoremStatement {
     pub axiomatic: bool,
     pub name: Option<String>,
@@ -68,154 +63,143 @@ pub struct TheoremStatement {
     pub body: Option<Body>,
 }
 
-// Prop statements are a boolean expression.
-// We're implicitly asserting that it is true and provable.
-// It's like an anonymous theorem.
+/// A bare Boolean expression asserted as a claim in the current block.
 pub struct ClaimStatement {
     pub claim: Expression,
 }
 
-// Compatibility name for the Boolean-claim AST payload.
+/// Compatibility name for the Boolean-claim AST payload.
 pub type PropStatement = ClaimStatement;
 
-// Type statements associate a name with a type expression
+/// A type name and its defining expression.
 pub struct TypeStatement {
     pub name: String,
     pub type_expr: Expression,
 }
 
-// ForAll statements create a new block in which new variables are introduced.
+/// A block whose declarations bind universally quantified variables.
 pub struct ForAllStatement {
     pub quantifiers: Vec<Declaration>,
     pub body: Body,
 }
 
-// If statements create a new block that introduces no variables but has an implicit condition.
-// They can optionally create a second block with an "else" keyword followed by a block.
+/// A block under a hypothesis and an optional `else` block under its negation.
 pub struct IfStatement {
     pub condition: Expression,
     pub body: Body,
     pub else_body: Option<Body>,
 
-    // Just for error reporting
+    /// Just for error reporting
     pub token: Token,
 }
 
-// A variable satisfy statement introduces new variables to the outside block.
-// It is written like:
-//   let a: Nat satisfy {
-//     a > 0
-//   }
+/// A witness declaration such as `let a: Nat satisfy { a > 0 }`.
 pub struct VariableSatisfyStatement {
     pub declarations: Vec<Declaration>,
     pub condition: Expression,
 }
 
-// A function satisfy statement introduces a new function to the outside block,
-// by giving a condition that the output of the function obeys, and claiming that
-// there is such a function.
-// It's like a combination of a "define" and a "theorem".
+/// A function specified by a condition on its inputs and output.
 pub struct FunctionSatisfyStatement {
-    // Name of the new function.
+    /// Name of the new function.
     pub name: String,
     pub name_token: Token,
 
-    // The declarations are mostly arguments to the function, but the last one is the return
-    // value of the function.
+    /// The last declaration names the output. Earlier declarations are inputs.
     pub declarations: Vec<Declaration>,
 
     pub satisfy_token: Token,
 
-    // The condition is the only thing we know about the function, that the condition is true.
+    /// The condition relating the named output to the inputs.
     pub condition: Expression,
 
-    // The body is a proof that such a function exists, or more specifically, that an output
-    // exists for every input.
-    // This is implicitly using the axiom of choice. It's convenient for the axiom of choice
-    // to just be true. Maybe we have to worry about this more in the future.
+    /// Optional proof that each input admits an output satisfying the condition.
     pub body: Option<Body>,
 }
 
-// Struct statements define a new type by combining existing types
+/// A record type with named fields and an optional constraint.
 pub struct StructureStatement {
     pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
 
-    // Each field contains a field name-token and a type expression
+    /// Each field contains a field name-token and a type expression
     pub fields: Vec<(Token, Expression)>,
 
-    // The token that ends the first part of the structure statement
+    /// The token that ends the first part of the structure statement
     pub first_right_brace: Token,
 
-    // The constraint on the structure, if there is one.
+    /// The constraint on the structure, if there is one.
     pub constraint: Option<Expression>,
 
-    // The body is a proof that some value satisfies the constraint.
-    // We need to prove this because every type must be inhabited.
-    // If there's no constraint, there cannot be a body.
+    /// The body is a proof that some value satisfies the constraint.
+    /// We need to prove this because every type must be inhabited.
+    /// If there's no constraint, there cannot be a body.
     pub body: Option<Body>,
 }
 
-// Inductive statements define a new type by defining a set of constructors.
+/// Inductive statements define a new type by defining a set of constructors.
 pub struct InductiveStatement {
     pub name: String,
     pub name_token: Token,
 
-    // Each constructor has a name token and an expression for a list of types.
-    // If the expression is None, the constructor is a base value.
-    // The types can refer to the inductive type itself.
+    /// Each constructor has a name token and an expression for a list of types.
+    /// If the expression is None, the constructor is a base value.
+    /// The types can refer to the inductive type itself.
     pub constructors: Vec<(Token, Option<Expression>)>,
 }
 
+/// A module import or a list of names imported from that module.
 pub struct ImportStatement {
-    // The full path to the module, like in "foo.bar.baz" the module would be ["foo", "bar", "baz"]
+    /// The full path to the module, like in "foo.bar.baz" the module would be ["foo", "bar", "baz"]
     pub components: Vec<String>,
 
-    // What names to import from the module.
-    // If this is empty, we just import the module itself.
+    /// What names to import from the module.
+    /// If this is empty, we just import the module itself.
     pub names: Vec<Token>,
 }
 
-// A class statement defines attributes accessible through a type or an instance.
+/// A class statement defines attributes accessible through a type or an instance.
 pub struct ClassStatement {
     pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
 
-    // The body of a class statement
+    /// The body of a class statement
     pub body: Body,
 }
 
-// A numerals statement determines what class is used for numeric literals.
+/// A numerals statement determines what class is used for numeric literals.
 pub struct NumeralsStatement {
     pub type_expr: Expression,
 }
 
+/// A `solve` block that seeks an equality for the given expression.
 pub struct SolveStatement {
-    // The expression we are trying to find equalities for.
+    /// The expression we are trying to find equalities for.
     pub target: Expression,
 
-    // Statements used to solve the problem.
+    /// Statements used to solve the problem.
     pub body: Body,
 }
 
+/// A case split on an expression, with a block for each pattern.
 pub struct MatchStatement {
-    // The thing we are matching patterns against.
+    /// The thing we are matching patterns against.
     pub scrutinee: Expression,
 
-    // (pattern, body) pairs.
+    /// (pattern, body) pairs.
     pub cases: Vec<(Expression, Body)>,
 }
 
-// A condition that an instance must satisfy before belonging to a typeclass.
+/// A condition that an instance must satisfy before belonging to a typeclass.
 pub struct TypeclassCondition {
     pub name: Token,
     pub args: Vec<Declaration>,
     pub claim: Expression,
 }
 
-// A typeclass names an instance type and the constants and claims it requires.
+/// A typeclass names an instance type and the constants and claims it requires.
 pub struct TypeclassStatement {
     pub instance_name: Token,
     pub typeclass_name: Token,
@@ -223,18 +207,17 @@ pub struct TypeclassStatement {
     pub conditions: Vec<TypeclassCondition>,
 }
 
-// A declaration supplies the members required by a type's typeclass instance.
+/// A declaration supplies the members required by a type's typeclass instance.
 pub struct InstanceStatement {
     pub type_name: Token,
     pub typeclass: Expression,
-    // Implementations of the members required by the typeclass.
+    /// Implementations of the members required by the typeclass.
     pub body: Body,
-    // Optional proof of the instance's laws, separate from its member definitions.
+    /// Optional proof of the instance's laws, separate from its member definitions.
     pub proof: Option<Body>,
 }
 
-// Acorn is a statement-based language. There are several types.
-// Each type has its own struct.
+/// A parsed statement with its first and last source tokens.
 pub struct Statement {
     pub first_token: Token,
     pub last_token: Token,
@@ -247,7 +230,7 @@ impl ErrorSource for Statement {
     }
 }
 
-// Information about a statement that is specific to the type of statement it is
+/// The payload of each statement form.
 pub enum StatementInfo {
     Let(LetStatement),
     Define(DefineStatement),
@@ -264,6 +247,7 @@ pub enum StatementInfo {
     Class(ClassStatement),
     Numerals(NumeralsStatement),
     Solve(SolveStatement),
+    /// A collection of statements under the `problem` keyword.
     Problem(Body),
     Match(MatchStatement),
     Typeclass(TypeclassStatement),
@@ -276,8 +260,8 @@ fn add_indent(indentation: &str) -> String {
     format!("{}{}", indentation, ONE_INDENT)
 }
 
-// Writes out a block, starting with the space before the open-brace, indenting the rest.
-// Does not write a trailing newline.
+/// Writes out a block, starting with the space before the open-brace, indenting the rest.
+/// Does not write a trailing newline.
 fn write_block(f: &mut fmt::Formatter, statements: &[Statement], indentation: &str) -> fmt::Result {
     write!(f, " {{\n")?;
     let new_indentation = add_indent(indentation);
@@ -294,9 +278,9 @@ impl fmt::Display for Statement {
     }
 }
 
-// Parses a block (a list of statements) where the left brace has already been consumed.
-// Returns the statements along with the token for the final right brace.
-// Consumes the right brace, but nothing after that.
+/// Parses a block (a list of statements) where the left brace has already been consumed.
+/// Returns the statements along with the token for the final right brace.
+/// Consumes the right brace, but nothing after that.
 fn parse_block(tokens: &mut TokenIter) -> Result<(Vec<Statement>, Token)> {
     let mut body = Vec::new();
     loop {
@@ -317,7 +301,7 @@ fn parse_block(tokens: &mut TokenIter) -> Result<(Vec<Statement>, Token)> {
     }
 }
 
-// Parse an optional parenthesized argument list, then consume the terminator.
+/// Parse an optional parenthesized argument list, then consume the terminator.
 fn parse_args(tokens: &mut TokenIter, terminator: TokenType) -> Result<(Vec<Declaration>, Token)> {
     let token = tokens.expect_token()?;
     if token.token_type == terminator {
@@ -331,10 +315,10 @@ fn parse_args(tokens: &mut TokenIter, terminator: TokenType) -> Result<(Vec<Decl
     Ok((declarations, terminator))
 }
 
-// Parses a by block if that's the next thing in the token stream.
-// Takes the right brace that ended the previous expression.
-// Returns the last token parsed..
-// Consumes newlines in any case.
+/// Parses a by block if that's the next thing in the token stream.
+/// Takes the right brace that ended the previous expression.
+/// Returns the last token parsed.
+/// Consumes newlines in any case.
 fn parse_by_block(right_brace: Token, tokens: &mut TokenIter) -> Result<(Option<Body>, Token)> {
     loop {
         match tokens.peek() {
@@ -364,8 +348,8 @@ fn parse_by_block(right_brace: Token, tokens: &mut TokenIter) -> Result<(Option<
     Ok((None, right_brace))
 }
 
-// Parses a theorem where the keyword identifier (axiom or theorem) has already been found.
-// "axiomatic" is whether this is an axiom.
+/// Parses a theorem where the keyword identifier (axiom or theorem) has already been found.
+/// "axiomatic" is whether this is an axiom.
 fn parse_theorem_statement(
     keyword: Token,
     tokens: &mut TokenIter,
@@ -399,7 +383,7 @@ fn parse_theorem_statement(
     Ok(statement)
 }
 
-// Finish the rest of a variable satisfy statement, after we've consumed the 'satisfy' keyword
+/// Finish the rest of a variable satisfy statement, after we've consumed the 'satisfy' keyword
 fn complete_variable_satisfy(
     keyword: Token,
     tokens: &mut TokenIter,
@@ -420,8 +404,8 @@ fn complete_variable_satisfy(
     Ok(statement)
 }
 
-// Parses a statement where the "let" keyword has already been found.
-// This might not be a LetStatement because multiple statement types can start with "let".
+/// Parses a statement where the "let" keyword has already been found.
+/// This might not be a LetStatement because multiple statement types can start with "let".
 fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     match tokens.peek() {
         Some(token) => {
@@ -490,7 +474,7 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
     })
 }
 
-// Parses a define statement where the "define" keyword has already been found.
+/// Parses a define statement where the "define" keyword has already been found.
 fn parse_define_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let name_token = tokens.expect_variable_name(false)?;
     let type_params = TypeParamExpr::parse_list(tokens)?;
@@ -514,7 +498,7 @@ fn parse_define_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stat
     Ok(statement)
 }
 
-// Parses a type statement where the "type" keyword has already been found.
+/// Parses a type statement where the "type" keyword has already been found.
 fn parse_type_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let name_token = tokens.expect_type_name()?;
     tokens.expect_type(TokenType::Colon)?;
@@ -533,7 +517,7 @@ fn parse_type_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
     Ok(statement)
 }
 
-// Parses a forall statement where the "forall" keyword has already been found.
+/// Parses a forall statement where the "forall" keyword has already been found.
 fn parse_forall_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let (quantifiers, left_brace) = parse_args(tokens, TokenType::LeftBrace)?;
     let (statements, right_brace) = parse_block(tokens)?;
@@ -551,8 +535,8 @@ fn parse_forall_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stat
     Ok(statement)
 }
 
-// If there is an "else { ...statements }" body, parse and consume it.
-// Returns None and consumes nothing if there is not an "else" body here.
+/// If there is an "else { ...statements }" body, parse and consume it.
+/// Returns None and consumes nothing if there is not an "else" body here.
 fn parse_else_body(tokens: &mut TokenIter) -> Result<Option<Body>> {
     loop {
         match tokens.peek() {
@@ -579,7 +563,7 @@ fn parse_else_body(tokens: &mut TokenIter) -> Result<Option<Body>> {
     Ok(Some(body))
 }
 
-// Parses an if statement where the "if" keyword has already been found.
+/// Parses an if statement where the "if" keyword has already been found.
 fn parse_if_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let token = tokens.peek().unwrap().clone();
     let (condition, left_brace) =
@@ -605,7 +589,7 @@ fn parse_if_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statemen
     Ok(statement)
 }
 
-// Parses a structure statement where the "structure" keyword has already been found.
+/// Parses a structure statement where the "structure" keyword has already been found.
 fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let name_token = tokens.expect_type_name()?;
     let type_params = TypeParamExpr::parse_list(tokens)?;
@@ -672,7 +656,7 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     Err(keyword.error("unterminated structure statement"))
 }
 
-// Parses an inductive statement where the "inductive" keyword has already been found.
+/// Parses an inductive statement where the "inductive" keyword has already been found.
 fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let type_token = tokens.expect_type_name()?;
     tokens.expect_type(TokenType::LeftBrace)?;
@@ -723,9 +707,9 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     Err(keyword.error("unterminated inductive statement"))
 }
 
-// Parses a module component list, like "foo.bar.baz".
-// Expects to consume a terminator token at the end.
-// Returns the strings, along with the token right before the terminator.
+/// Parses a module component list, like "foo.bar.baz".
+/// Expects to consume a terminator token at the end.
+/// Returns the strings, along with the token right before the terminator.
 fn parse_module_components(
     tokens: &mut TokenIter,
     terminator: TokenType,
@@ -746,7 +730,7 @@ fn parse_module_components(
     Ok((components, last_token))
 }
 
-// Parses an import statement where the "import" keyword has already been found.
+/// Parses an import statement where the "import" keyword has already been found.
 fn parse_import_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let (components, last_token) = parse_module_components(tokens, TokenType::NewLine)?;
     let is = ImportStatement {
@@ -761,7 +745,7 @@ fn parse_import_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stat
     Ok(statement)
 }
 
-// Parses a "from" statement where the "from" keyword has already been found.
+/// Parses a "from" statement where the "from" keyword has already been found.
 fn parse_from_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let (components, _) = parse_module_components(tokens, TokenType::Import)?;
     let mut names = vec![];
@@ -791,7 +775,7 @@ fn parse_from_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
     Ok(statement)
 }
 
-// Parses a class statement where the "class" keyword has already been found.
+/// Parses a class statement where the "class" keyword has already been found.
 fn parse_class_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let name_token = tokens.expect_type_name()?;
     let type_params = TypeParamExpr::parse_list(tokens)?;
@@ -816,7 +800,7 @@ fn parse_class_statement(keyword: Token, tokens: &mut TokenIter) -> Result<State
     Ok(statement)
 }
 
-// Parses a solve statement where the "solve" keyword has already been found.
+/// Parses a solve statement where the "solve" keyword has already been found.
 fn parse_solve_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let (target, _) = Expression::parse_value(tokens, Terminator::Is(TokenType::By))?;
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
@@ -991,7 +975,7 @@ fn write_args(f: &mut fmt::Formatter, args: &[Declaration]) -> fmt::Result {
     Ok(())
 }
 
-// Writes the parameters, arguments and claim after a theorem's name.
+/// Writes the parameters, arguments and claim after a theorem's name.
 fn write_theorem(
     f: &mut fmt::Formatter,
     indentation: &str,
@@ -1211,13 +1195,9 @@ impl Statement {
         }
     }
 
-    // Tries to parse a single statement from the provided tokens.
-    // If in_block is true, we might get a right brace instead of a statement.
-    // Returns statement, as well as the right brace token, if the current block ended.
-    // Returns Ok((None, None)) if the end of the file was reached.
-    //
-    // Normally, this function consumes the final newline.
-    // When it's a right brace that ends a block, though, the last token consumed is the right brace.
+    /// Parse one statement. The second result contains a closing brace when a
+    /// block ends. At end of input both results are empty. A statement normally
+    /// consumes its trailing newline, while a block ends at its closing brace.
     pub fn parse(
         tokens: &mut TokenIter,
         in_block: bool,
@@ -1372,6 +1352,7 @@ impl Statement {
         }
     }
 
+    /// Parse a statement from source text.
     pub fn parse_str(input: &str) -> Result<Statement> {
         let tokens = Token::scan(input);
         let mut tokens = TokenIter::new(tokens);
@@ -1381,6 +1362,7 @@ impl Statement {
         }
     }
 
+    /// Return the source range including the last token.
     pub fn range(&self) -> Range {
         Range {
             start: self.first_token.start_pos(),
@@ -1388,10 +1370,12 @@ impl Statement {
         }
     }
 
+    /// Return the zero-based line of the first token.
     pub fn first_line(&self) -> u32 {
         self.first_token.start_pos().line
     }
 
+    /// Return the zero-based line of the last token.
     pub fn last_line(&self) -> u32 {
         self.last_token.end_pos().line
     }
