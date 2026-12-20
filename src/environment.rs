@@ -404,6 +404,21 @@ impl Environment {
         Ok(last_claim)
     }
 
+    /// The implementation belongs to this module. Its target must match
+    /// the canonical data declaration actually in scope here.
+    fn declaration_identity(&self, name: DefinedName) -> Result<LocalName, &'static str> {
+        if let DefinedName::Instance(instance) = &name {
+            let target = &instance.class;
+            if !matches!(self.bindings.get_type_for_name(&target.name),
+                 Some(AcornType::Data(class, args)) if class == target && args.is_empty())
+            {
+                return Err("instance declaration target belongs to a different module");
+            }
+            return Ok(name.into_identity());
+        }
+        name.into_identity_in(self.module_id)
+    }
+
     /// Adds a "let" statement to the environment, that may be within a class block.
     fn add_let_statement(
         &mut self,
@@ -413,8 +428,8 @@ impl Environment {
         ls: &LetStatement,
         range: Range,
     ) -> compilation::Result<()> {
-        let constant_name = defined_name
-            .into_identity_in(self.module_id)
+        let constant_name = self
+            .declaration_identity(defined_name)
             .map_err(|message| ls.name_token.error(message))?;
         if !class_params.is_empty() && ls.name_token.token_type == TokenType::Numeral {
             return Err(ls
@@ -552,8 +567,8 @@ impl Environment {
         range: Range,
     ) -> compilation::Result<()> {
         let allow_recursive_binding = defined_name.as_local().is_some();
-        let constant_name = defined_name
-            .into_identity_in(self.module_id)
+        let constant_name = self
+            .declaration_identity(defined_name)
             .map_err(|message| ds.name_token.error(message))?;
         if ds.name == "new" || ds.name == "self" {
             return Err(ds.name_token.error(&format!(
@@ -1998,14 +2013,6 @@ impl Environment {
                     .error(&format!("undefined type name '{}'", name))
             })?;
         self.check_canonical_classname(&instance.type_name, &potential)?;
-        if potential
-            .base_class()
-            .is_some_and(|class| class.module_id != self.module_id)
-        {
-            return Err(instance
-                .type_name
-                .error("we can only bind members to types in the current module"));
-        }
         let target = match potential {
             PotentialType::Resolved(AcornType::Data(
                 Class {
@@ -2021,9 +2028,9 @@ impl Environment {
                 actuals,
             ),
             _ => {
-                return Err(instance.type_name.error(
-                    "instance target must be a canonical nongeneric data type in this module",
-                ))
+                return Err(instance
+                    .type_name
+                    .error("instance target must be a canonical nongeneric data type"))
             }
         };
         let AcornType::Data(target_class, _) = &target else {
@@ -2032,7 +2039,12 @@ impl Environment {
         let class = self
             .bindings
             .evaluate_typeclass(project, &instance.typeclass)?;
-        if self.bindings.instance_scope(name, &class).is_some() {
+        if self
+            .bindings
+            .proof_scope()
+            .implementation(target_class, &class)
+            .is_some()
+        {
             return Err(instance.typeclass.error("instance already defined"));
         }
         let scope_name = format!("{}.{}", name, class.name);
@@ -2164,7 +2176,7 @@ impl Environment {
                 .add_instance_scope(name, class.clone(), scope_name.clone());
             proof_env
                 .bindings
-                .deny_instance(self.module_id, name, &class);
+                .deny_instance(target_class.module_id, name, &class);
             let range = Range {
                 start: statement.first_token.start_pos(),
                 end: instance.body.right_brace.end_pos(),

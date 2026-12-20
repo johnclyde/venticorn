@@ -327,7 +327,7 @@ impl BindingMap {
             .retain(|name, _| result.constant_spellings.get(&name.to_string()) == Some(name));
         result.instance_info.retain(|name, _| {
             let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
-            name.class.module_id == result.module
+            self.instance_target(&name.class.name) == name.class
                 && result.constant_spellings.get(&local.to_string()) == Some(&local)
         });
         result
@@ -809,9 +809,20 @@ impl BindingMap {
         self.proof_scope.deny_instance(module, name, class);
     }
 
+    fn instance_target(&self, target: &str) -> Class {
+        match self.get_type_for_name(target) {
+            Some(AcornType::Data(class, args)) if class.name == target && args.is_empty() => {
+                class.clone()
+            }
+            // Low-level declaration records can precede the local type binding.
+            _ => Class::new(self.module, target.to_owned()),
+        }
+    }
+
     pub(crate) fn add_instance_scope(&mut self, target: &str, class: Typeclass, scope: String) {
+        let data = self.instance_target(target);
         self.proof_scope
-            .record_instance(self.module, target, &class);
+            .record_implementation(data, &class, self.module);
         assert!(!self.instance_scope_in_use(&scope));
         assert!(self
             .instance_scopes
@@ -831,7 +842,7 @@ impl BindingMap {
         Some(InstanceName {
             typeclass: class.clone(),
             attribute: member.clone(),
-            class: Class::new(self.module, target.clone()),
+            class: self.instance_target(target),
         })
     }
 
@@ -2126,17 +2137,23 @@ impl BindingMap {
                         return Ok(NamedEntity::Value(value));
                     }
                     let attribute = self.evaluate_type_attribute(&data_class, name, project);
-                    let owner = self.bindings_for_module(data_class.module_id, project);
-                    let scope = owner.and_then(|bindings| {
-                        bindings
-                            .instance_scopes
-                            .iter()
-                            .find(|((target, class), _)| {
-                                target == &data_class.name && class.name == name
+                    let mut scopes = self
+                        .proof_scope
+                        .implementations
+                        .iter()
+                        .filter(|(key, _)| key.data == data_class && key.class.name == name);
+                    if let Some((key, owner)) = scopes.next() {
+                        if scopes.next().is_some() {
+                            return Err(name_token.error("ambiguous instance namespace"));
+                        }
+                        let scope = self
+                            .bindings_for_module(*owner, project)
+                            .and_then(|bindings| {
+                                bindings.instance_scope(&data_class.name, &key.class)
                             })
-                            .map(|(_, scope)| scope)
-                    });
-                    if let Some(scope) = scope {
+                            .ok_or_else(|| {
+                                name_token.error("instance implementation is unavailable")
+                            })?;
                         if attribute.is_some() {
                             return Err(
                                 name_token.error("ambiguous type attribute and instance namespace")
@@ -2146,7 +2163,7 @@ impl BindingMap {
                             return Err(name_token
                                 .error("concrete instance namespace cannot have type parameters"));
                         }
-                        return Ok(NamedEntity::Instance(data_class.module_id, scope.clone()));
+                        return Ok(NamedEntity::Instance(*owner, scope.to_owned()));
                     }
                     match attribute {
                         Some(PotentialValue::Resolved(value)) => {

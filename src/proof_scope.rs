@@ -38,6 +38,7 @@ impl ProofScope {
         &self.imports
     }
 
+    #[cfg(test)]
     pub(crate) fn record_instance(&mut self, module: ModuleId, name: &str, class: &Typeclass) {
         self.record_implementation(Class::new(module, name.to_owned()), class, module);
     }

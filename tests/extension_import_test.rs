@@ -150,3 +150,35 @@ fn diamond_conflicts_report_the_member_and_leave_no_partial_import() {
         assert_eq!(eval(&env, &p, "Item.another").is_ok(), first == "right");
     }
 }
+
+const POINTED: &str = "typeclass P: Pointed {\n origin: P\n}";
+const RELATION: &str = "from base import Item\nfrom pointed import Pointed\ninstance Item: Pointed {\n let origin: Item = Item.item\n}";
+
+#[test]
+fn a_third_module_can_provide_the_implementation_for_a_generic_call() {
+    use venticorn::prover::Outcome;
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/pointed.ac", POINTED);
+    p.mock("/mock/relation.ac", RELATION);
+    let client = "from base import Item\nfrom pointed import Pointed\n\
+         define point<P: Pointed>(p: P) -> P { P.origin }\n\
+         let result: Item = point(Item.item)";
+    p.mock(
+        "/mock/main.ac",
+        &format!("import relation\n{client}\ntheorem correct {{ point(Item.item) = Item.item }}"),
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(env.iter_goals().count(), 1);
+    let mut proved = false;
+    p.for_each_prover_slow(env, &mut |mut prover, _| {
+        assert_eq!(prover.quick_verification_search(), Outcome::Success);
+        proved = true;
+        true
+    });
+    assert!(proved);
+    p.mock("/mock/unrelated.ac", client);
+    let other = p.load_module_by_name("unrelated").unwrap();
+    assert!(p.errors().iter().any(|(id, _)| *id == other));
+}
