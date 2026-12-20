@@ -2493,7 +2493,7 @@ impl BindingMap {
         match potential {
             PotentialValue::Resolved(function) => function.check_apply(args, expected_type, source),
             PotentialValue::Unresolved(unresolved) => {
-                self.resolve_with_inference(source, unresolved, args, &[], expected_type)
+                self.resolve_with_inference(unresolved, args, &[], expected_type, source)
             }
         }
     }
@@ -2501,11 +2501,11 @@ impl BindingMap {
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
     fn resolve_with_inference(
         &self,
-        source: &dyn ErrorSource,
         unresolved: UnresolvedConstant,
         args: Vec<AcornValue>,
         arg_sources: &[&Expression],
         expected_type: Option<&AcornType>,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<AcornValue> {
         if unresolved.generic_type.has_arbitrary() {
             return Err(source.error("generic function cannot capture arbitrary types"));
@@ -2571,11 +2571,11 @@ impl BindingMap {
     fn infer_and_apply(
         &self,
         stack: &mut Stack,
-        project: &Project,
-        source: &dyn ErrorSource,
         unresolved: UnresolvedConstant,
         arg_exprs: Vec<&Expression>,
         expected_type: Option<&AcornType>,
+        project: &Project,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<AcornValue> {
         let AcornType::Function(ft) = &unresolved.generic_type else {
             return Err(source.error("expected a function"));
@@ -2591,7 +2591,7 @@ impl BindingMap {
             .iter()
             .map(|expr| self.evaluate_value_with_stack(stack, expr, None, project))
             .collect::<compilation::Result<Vec<_>>>()?;
-        self.resolve_with_inference(source, unresolved, args, &arg_exprs, expected_type)
+        self.resolve_with_inference(unresolved, args, &arg_exprs, expected_type, source)
     }
 
     /// Evaluate a completed value; unresolved declarations cannot enter nested proof expressions.
@@ -2606,7 +2606,7 @@ impl BindingMap {
         let value = match (potential, expected_type) {
             // A standalone function has no supplied arguments. Match its entire signature.
             (PotentialValue::Unresolved(decl), Some(target)) => {
-                return self.resolve_with_inference(expression, decl, vec![], &[], Some(target));
+                return self.resolve_with_inference(decl, vec![], &[], Some(target), expression);
             }
             (other, _) => other.value(expression)?,
         };
@@ -2832,11 +2832,11 @@ impl BindingMap {
                         return self
                             .infer_and_apply(
                                 stack,
-                                project,
-                                &**function_expr,
                                 unresolved,
                                 arg_exprs,
                                 expected_type,
+                                project,
+                                &**function_expr,
                             )
                             .map(PotentialValue::Resolved);
                     }
@@ -2990,8 +2990,8 @@ impl BindingMap {
     /// Bounds retain the canonical typeclass identity and declaration order.
     pub fn evaluate_type_params(
         &self,
-        project: &Project,
         expressions: &[TypeParamExpr],
+        project: &Project,
     ) -> compilation::Result<Vec<TypeParam>> {
         let mut seen = HashSet::with_capacity(expressions.len());
         let mut params = Vec::with_capacity(expressions.len());
@@ -3040,13 +3040,13 @@ impl BindingMap {
     /// bound within any lambda, exists, or forall value.
     pub fn evaluate_scoped_value(
         &mut self,
-        project: &Project,
         type_params: &[TypeParamExpr],
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
         class_type: Option<&AcornType>,
         function_name: Option<&str>,
+        project: &Project,
     ) -> compilation::Result<(
         Vec<TypeParam>,
         Vec<String>,
@@ -3056,25 +3056,25 @@ impl BindingMap {
     )> {
         let function_name = function_name.map(LocalName::from_legacy);
         self.evaluate_scoped_value_named(
-            project,
             type_params,
             args,
             value_type_expr,
             value_expr,
             class_type,
             function_name.as_ref(),
+            project,
         )
     }
 
     pub fn evaluate_scoped_value_named(
         &mut self,
-        project: &Project,
         type_params: &[TypeParamExpr],
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
         class_type: Option<&AcornType>,
         function_name: Option<&LocalName>,
+        project: &Project,
     ) -> compilation::Result<(
         Vec<TypeParam>,
         Vec<String>,
@@ -3084,25 +3084,25 @@ impl BindingMap {
     )> {
         let mut scope = self.clone();
         scope.evaluate_scoped_value_in_scope(
-            project,
             type_params,
             args,
             value_type_expr,
             value_expr,
             class_type,
             function_name,
+            project,
         )
     }
 
     fn evaluate_scoped_value_in_scope(
         &mut self,
-        project: &Project,
         type_params: &[TypeParamExpr],
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
         class_type: Option<&AcornType>,
         function_name: Option<&LocalName>,
+        project: &Project,
     ) -> compilation::Result<(
         Vec<TypeParam>,
         Vec<String>,
@@ -3111,7 +3111,7 @@ impl BindingMap {
         AcornType,
     )> {
         // Bind only after the entire list and its bounds have been validated.
-        let type_param_names = self.evaluate_type_params(project, type_params)?;
+        let type_param_names = self.evaluate_type_params(type_params, project)?;
         for param in &type_param_names {
             self.add_type_variable(&param.name, param.typeclass.clone());
         }
