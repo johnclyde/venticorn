@@ -223,7 +223,12 @@ impl Project {
 
     // Discover a library near a real directory without considering process environment.
     pub fn find_local_library(start: &Path) -> Result<Option<PathBuf>, LoadError> {
-        let start = start.canonicalize()?;
+        let start = start.canonicalize().map_err(|error| {
+            LoadError(format!(
+                "cannot resolve library search directory {}: {error}",
+                start.display()
+            ))
+        })?;
         if !start.is_dir() {
             return Err(LoadError(format!("not a directory: {}", start.display())));
         }
