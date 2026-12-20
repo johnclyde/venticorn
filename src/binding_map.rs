@@ -189,7 +189,7 @@ pub fn check_type(
     expected_type: Option<&AcornType>,
     actual_type: &AcornType,
 ) -> compilation::Result<()> {
-    actual_type.check_eq(source, expected_type)
+    actual_type.check_eq(expected_type, source)
 }
 
 fn keys_with_prefix<'a, T>(
@@ -1772,7 +1772,7 @@ impl BindingMap {
             if ty.is_functional() {
                 return Err(pattern.error("constructor requires arguments"));
             }
-            ty.check_eq(pattern, Some(expected_type))?;
+            ty.check_eq(Some(expected_type), pattern)?;
             return Ok((constructor, vec![], i, total));
         };
         let fn_type = constructor.get_type();
@@ -1897,7 +1897,7 @@ impl BindingMap {
     ) -> compilation::Result<AcornValue> {
         let value =
             self.evaluate_value_with_stack(&mut Stack::new(), project, expression, expected_type)?;
-        value.check_type(expression, expected_type)?;
+        value.check_type(expected_type, expression)?;
         value
             .validate()
             .map_err(|message| expression.error(&message))?;
@@ -2251,14 +2251,14 @@ impl BindingMap {
                     return Err(expression
                         .error(&format!("expected a binary function for '{}' method", name)));
                 }
-                right_value.check_type(expression, Some(&f.arg_types[1]))?;
+                right_value.check_type(Some(&f.arg_types[1]), expression)?;
             }
             _ => return Err(expression.error(&format!("unexpected type for '{}' method", name))),
         };
 
         fa.args.push(right_value);
         let value = AcornValue::apply(*fa.function, fa.args);
-        value.check_type(expression, expected_type)?;
+        value.check_type(expected_type, expression)?;
         Ok(value)
     }
 
@@ -2462,7 +2462,7 @@ impl BindingMap {
             }
             (other, _) => other.value(expression)?,
         };
-        value.check_type(expression, expected_type)?;
+        value.check_type(expected_type, expression)?;
         Ok(value)
     }
 
@@ -2484,7 +2484,7 @@ impl BindingMap {
                     return Err(token.error("binder keywords cannot be used as values"));
                 }
                 TokenType::True | TokenType::False => {
-                    AcornType::Bool.check_eq(token, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, token)?;
                     Ok(AcornValue::Bool(token.token_type == TokenType::True))
                 }
                 TokenType::Identifier | TokenType::Numeral | TokenType::SelfToken => {
@@ -2498,7 +2498,7 @@ impl BindingMap {
             },
             Expression::Unary(token, expr) => match token.token_type {
                 TokenType::Not => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let value = self.evaluate_value_with_stack(
                         stack,
                         project,
@@ -2514,7 +2514,7 @@ impl BindingMap {
                     })?;
                     let operand = self.evaluate_value_with_stack(stack, project, expr, None)?;
                     let value = self.evaluate_instance_attribute(token, project, operand, name)?;
-                    value.check_type(token, expected_type)?;
+                    value.check_type(expected_type, token)?;
                     Ok(value)
                 }
             },
@@ -2522,7 +2522,7 @@ impl BindingMap {
                 // Older libraries use arrows in propositions. Accept both spellings
                 // on input while reserving arrows for types in generated code.
                 TokenType::RightArrow | TokenType::Implies => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
                         project,
@@ -2543,7 +2543,7 @@ impl BindingMap {
                     ))
                 }
                 TokenType::Equals => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(stack, project, left, None)?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
@@ -2558,7 +2558,7 @@ impl BindingMap {
                     ))
                 }
                 TokenType::NotEquals => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(stack, project, left, None)?;
                     let right_value = self.evaluate_value_with_stack(
                         stack,
@@ -2573,7 +2573,7 @@ impl BindingMap {
                     ))
                 }
                 TokenType::And => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
                         project,
@@ -2593,7 +2593,7 @@ impl BindingMap {
                     ))
                 }
                 TokenType::Or => {
-                    AcornType::Bool.check_eq(expression, expected_type)?;
+                    AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(
                         stack,
                         project,
@@ -2659,7 +2659,7 @@ impl BindingMap {
                                 actual_arguments,
                                 &self.proof_scope,
                             )?;
-                            instance.check_type(expression, expected_type)?;
+                            instance.check_type(expected_type, expression)?;
                             return Ok(PotentialValue::Resolved(instance));
                         }
                         arguments
@@ -2703,7 +2703,7 @@ impl BindingMap {
                         self.evaluate_value_with_stack(stack, project, arg_expr, Some(arg_type))?;
                     // Some expression forms do not use the expectation while evaluating.
                     // Enforce the argument type at the application boundary as well.
-                    arg.check_type(*arg_expr, Some(arg_type))?;
+                    arg.check_type(Some(arg_type), *arg_expr)?;
                     args.push(arg);
                 }
                 check_type(
@@ -2743,7 +2743,7 @@ impl BindingMap {
                 {
                     // We could check this before creating the value rather than afterwards.
                     // It seems theoretically faster but I'm not sure if there's any reason to.
-                    ret_val.as_ref().unwrap().check_type(token, expected_type)?;
+                    ret_val.as_ref().unwrap().check_type(expected_type, token)?;
                 }
                 ret_val
             }
@@ -3007,7 +3007,7 @@ impl BindingMap {
                         .error("the termination checker could not prove that this terminates"));
                 }
             }
-            value.check_type(value_expr, Some(&value_type))?;
+            value.check_type(Some(&value_type), value_expr)?;
             AcornValue::lambda(arg_types.clone(), value.clone())
                 .validate()
                 .map_err(|message| value_expr.error(&message))?;

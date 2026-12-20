@@ -255,8 +255,8 @@ impl AcornType {
     /// Exact equality only: generic substitution and bound checking happen separately.
     pub fn check_eq(
         &self,
-        source: &dyn ErrorSource,
         expected: Option<&AcornType>,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         if let Some(expected) = expected {
             if expected != self {

@@ -367,11 +367,11 @@ impl AcornValue {
 
     pub fn check_type(
         &self,
-        source: &dyn ErrorSource,
         expected: Option<&AcornType>,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         match expected {
-            Some(expected) => self.get_type().check_eq(source, Some(expected)),
+            Some(expected) => self.get_type().check_eq(Some(expected), source),
             None => Ok(()),
         }
     }
@@ -419,11 +419,11 @@ impl AcornValue {
                 )));
             }
             for (arg, expected) in args.iter().zip(&ft.arg_types) {
-                arg.check_type(source, Some(expected))?;
+                arg.check_type(Some(expected), source)?;
             }
         }
         let value = AcornValue::apply(self, args);
-        value.check_type(source, expected_type)?;
+        value.check_type(expected_type, source)?;
         Ok(value)
     }
 
