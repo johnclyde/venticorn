@@ -29,12 +29,12 @@ fn generic_family_aliases_keep_arity_and_specialization_identity() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{text} rendered as {code}");
     }
@@ -54,7 +54,7 @@ fn direct_generic_type_imports_keep_the_defining_module() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         if text.starts_with("forall") {
@@ -62,7 +62,7 @@ fn direct_generic_type_imports_keep_the_defining_module() {
         }
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{text} rendered as {code}");
     }
@@ -100,12 +100,12 @@ fn qualified_nested_data_and_function_actuals_round_trip() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{text} rendered as {code}");
     }
@@ -138,13 +138,13 @@ fn generated_types_prefer_exact_then_family_aliases_without_losing_actuals() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         assert_eq!(code, expected);
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay);
     }
@@ -165,12 +165,12 @@ fn family_aliases_with_equal_canonical_names_keep_distinct_modules() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{text} rendered as {code}");
         types.push(value.get_type());
@@ -183,7 +183,7 @@ fn family_aliases_with_equal_canonical_names_keep_distinct_modules() {
     ] {
         assert!(
             env.bindings
-                .evaluate_value(&project, &Expression::expect_value(text), None)
+                .evaluate_value(&Expression::expect_value(text), None, &project)
                 .is_err(),
             "{text}"
         );
@@ -194,7 +194,7 @@ fn family_aliases_with_equal_canonical_names_keep_distinct_modules() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), None)
+            .evaluate_value(&Expression::expect_value(text), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         assert!(
@@ -203,7 +203,7 @@ fn family_aliases_with_equal_canonical_names_keep_distinct_modules() {
         );
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay);
     }

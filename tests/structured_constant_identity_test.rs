@@ -104,15 +104,15 @@ fn renderer_refuses_wrong_canonical_owner_and_disguised_instance_variants() {
         let bindings = &project.get_env_by_id(id).unwrap().bindings;
         let genuine = bindings
             .evaluate_value(
-                &project,
                 &Expression::expect_value("State.Marked.flag"),
                 None,
+                &project,
             )
             .unwrap();
         let code = bindings.value_to_code(&genuine).unwrap();
         assert_eq!(
             bindings
-                .evaluate_value(&project, &Expression::expect_value(&code), None)
+                .evaluate_value(&Expression::expect_value(&code), None, &project)
                 .unwrap(),
             genuine
         );
@@ -168,14 +168,14 @@ fn validated_instance_member_aliases_preserve_their_canonical_target() {
         let member = env
             .bindings
             .evaluate_value(
-                &project,
                 &Expression::expect_value("State.Marked.value"),
                 None,
+                &project,
             )
             .unwrap();
         let target = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value("State.clean"), None)
+            .evaluate_value(&Expression::expect_value("State.clean"), None, &project)
             .unwrap();
         assert_eq!(member, target);
         let goals: Vec<_> = env.iter_goals().collect();

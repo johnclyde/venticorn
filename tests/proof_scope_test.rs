@@ -92,6 +92,6 @@ fn later_local_instances_do_not_rewrite_prior_goal_metadata() {
     let expression = venticorn::expression::Expression::expect_value("Marked.flag<Item>");
     assert!(env
         .bindings
-        .evaluate_value(&project, &expression, None)
+        .evaluate_value(&expression, None, &project)
         .is_ok());
 }

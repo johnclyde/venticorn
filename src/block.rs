@@ -634,13 +634,13 @@ impl Node {
         }
         let fact = fact.map(|fact| match fact {
             Fact::Proposition(proposition) => {
-                let mut proposition = env.bindings.expand_theorems(project, proposition);
+                let mut proposition = env.bindings.expand_theorems(proposition, project);
                 proposition.source.importable &= env.top_level;
                 proposition.source.depth = env.depth;
                 Fact::Proposition(proposition)
             }
             Fact::Definition(definition) => definition.prepare(|proposition| {
-                let mut proposition = env.bindings.expand_theorems(project, proposition);
+                let mut proposition = env.bindings.expand_theorems(proposition, project);
                 proposition.source.importable &= env.top_level;
                 proposition.source.depth = env.depth;
                 proposition

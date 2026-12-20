@@ -35,9 +35,9 @@ fn prefix_minus_is_guarded_until_the_operand_supports_negation() {
     let error = env
         .bindings
         .evaluate_value(
-            &Project::new_mock(),
             &Expression::expect_value("-true"),
             None,
+            &Project::new_mock(),
         )
         .unwrap_err();
     // Syntax is accepted independently of whether the type defines negation.

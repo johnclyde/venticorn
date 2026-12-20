@@ -36,11 +36,11 @@ fn implies_matches_arrow_precedence_associativity_and_codegen() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let expected = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(canonical), None)
+            .evaluate_value(&Expression::expect_value(canonical), None, &project)
             .unwrap();
         assert_eq!(value, expected, "{input}");
         let generated = env.bindings.value_to_code(&value).unwrap();
@@ -52,7 +52,7 @@ fn implies_matches_arrow_precedence_associativity_and_codegen() {
         assert_eq!(generated, canonical, "{input}");
         let recovered = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&generated), None)
+            .evaluate_value(&Expression::expect_value(&generated), None, &project)
             .unwrap();
         assert_eq!(recovered, value);
     }

@@ -17,11 +17,11 @@ fn unary_minus_evaluates_to_the_same_typed_value_as_its_member_call() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(operator), None)
+            .evaluate_value(&Expression::expect_value(operator), None, &project)
             .unwrap();
         let expected = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(explicit), None)
+            .evaluate_value(&Expression::expect_value(explicit), None, &project)
             .unwrap();
         value.validate().unwrap();
         assert_eq!(value, expected);
@@ -29,9 +29,9 @@ fn unary_minus_evaluates_to_the_same_typed_value_as_its_member_call() {
     let error = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("-a"),
             Some(&AcornType::Bool),
+            &project,
         )
         .unwrap_err();
     assert!(error.message().contains("expected type"), "{error}");
@@ -42,7 +42,7 @@ fn unary_minus_requires_a_method_on_the_operand_type() {
     env.add("type Number: axiom\nlet a: Number = axiom");
     let error = env
         .bindings
-        .evaluate_value(&Project::new_mock(), &Expression::expect_value("-a"), None)
+        .evaluate_value(&Expression::expect_value("-a"), None, &Project::new_mock())
         .unwrap_err();
     assert_eq!(error.message(), "unknown attribute 'Number.neg'");
     assert_eq!(
@@ -131,9 +131,9 @@ fn neg_with_an_extra_argument_is_not_formatted_as_subtraction() {
     let value = env
         .bindings
         .evaluate_value(
-            &project,
             &Expression::expect_value("Number.neg(a, b)"),
             None,
+            &project,
         )
         .unwrap();
     assert_eq!(env.bindings.value_to_code(&value).unwrap(), "a.neg(b)");

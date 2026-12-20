@@ -12,13 +12,13 @@ fn roundtrip(env: &Environment, input: &str, expected_code: &str) {
     let project = Project::new_mock();
     let value = env
         .bindings
-        .evaluate_value(&project, &Expression::expect_value(input), None)
+        .evaluate_value(&Expression::expect_value(input), None, &project)
         .unwrap();
     let code = env.bindings.value_to_code(&value).unwrap();
     assert_eq!(code, expected_code, "{input}");
     let recovered = env
         .bindings
-        .evaluate_value(&project, &Expression::expect_value(&code), None)
+        .evaluate_value(&Expression::expect_value(&code), None, &project)
         .unwrap();
     recovered.validate().unwrap();
     assert_eq!(value, recovered, "{input} became {code}");
@@ -77,7 +77,7 @@ fn generated_boolean_goals_retain_their_proof_outcome() {
         let mut project = Project::new_mock();
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let generated = env.bindings.value_to_code(&value).unwrap();
         assert_eq!(generated, input);

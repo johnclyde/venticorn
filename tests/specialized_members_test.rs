@@ -27,13 +27,13 @@ fn instantiated_type_heads_specialize_members_and_aliases() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         value.validate().unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{input} rendered as {code}");
     }
@@ -60,12 +60,12 @@ fn instantiated_member_heads_preserve_phantom_parameters_and_module_identity() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{input} rendered as {code}");
         values.push(value);

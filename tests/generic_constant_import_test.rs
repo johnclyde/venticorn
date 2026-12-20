@@ -44,7 +44,7 @@ fn direct_generic_imports_keep_canonical_identity_and_order_through_reexports() 
         ] {
             let value = env
                 .bindings
-                .evaluate_value(&project, &Expression::expect_value(text), None)
+                .evaluate_value(&Expression::expect_value(text), None, &project)
                 .unwrap();
             value.validate().unwrap();
             let code = env.bindings.value_to_code(&value).unwrap();
@@ -59,16 +59,16 @@ fn direct_generic_imports_keep_canonical_identity_and_order_through_reexports() 
             }
             let replay = env
                 .bindings
-                .evaluate_value(&project, &Expression::expect_value(&code), None)
+                .evaluate_value(&Expression::expect_value(&code), None, &project)
                 .unwrap();
             assert_eq!(value, replay, "{text} rendered as {code}");
         }
         let value = env
             .bindings
             .evaluate_value(
-                &project,
                 &Expression::expect_value("first(true, identity<Bool>)"),
                 None,
+                &project,
             )
             .unwrap();
         let AcornValue::Application(application) = value else {
@@ -89,9 +89,9 @@ fn direct_generic_imports_keep_canonical_identity_and_order_through_reexports() 
         let other = env
             .bindings
             .evaluate_value(
-                &project,
                 &Expression::expect_value("other.first(true, identity<Bool>)"),
                 None,
+                &project,
             )
             .unwrap();
         let AcornValue::Application(other) = other else {
@@ -126,7 +126,7 @@ fn direct_generic_imports_retain_located_inference_errors_and_pending_boundaries
         };
         let error = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(text), expected)
+            .evaluate_value(&Expression::expect_value(text), expected, &project)
             .unwrap_err();
         assert!(
             error.range().end.character > error.range().start.character,

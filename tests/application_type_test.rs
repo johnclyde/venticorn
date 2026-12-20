@@ -202,9 +202,9 @@ fn inference_preserves_declared_parameter_order_instead_of_sorting_names() {
     let value = env
         .bindings
         .evaluate_value(
-            &Project::new_mock(),
             &Expression::expect_value("choose(true, Nat.zero)"),
             None,
+            &Project::new_mock(),
         )
         .unwrap();
     value.validate().unwrap();

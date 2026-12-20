@@ -99,12 +99,12 @@ fn generic_structure_values_round_trip_order_aliases_and_functional_actuals() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap_or_else(|e| panic!("{input} rendered as {code}: {e}"));
         assert_eq!(value, replay, "{input} rendered as {code}");
     }
@@ -126,12 +126,12 @@ fn qualified_generic_datatype_code_round_trips_without_local_capture() {
     ] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{input} rendered as {code}");
     }
@@ -264,13 +264,13 @@ fn generic_instance_fields_infer_actuals_and_round_trip() {
     for input in ["pair.first", "pair.second", "tagged.value", "alias.first"] {
         let value = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(input), None)
+            .evaluate_value(&Expression::expect_value(input), None, &project)
             .unwrap();
         value.validate().unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         let replay = env
             .bindings
-            .evaluate_value(&project, &Expression::expect_value(&code), None)
+            .evaluate_value(&Expression::expect_value(&code), None, &project)
             .unwrap();
         assert_eq!(value, replay, "{input} rendered as {code}");
     }

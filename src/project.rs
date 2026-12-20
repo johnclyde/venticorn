@@ -1838,7 +1838,7 @@ impl Project {
         let env = self.get_env_by_id(module_id).expect("no env");
         let value = env
             .bindings
-            .evaluate_value(self, &expression, None)
+            .evaluate_value(&expression, None, self)
             .unwrap_or_else(|error| panic!("could not evaluate {input}: {error}"));
         let output = env
             .bindings
@@ -1846,7 +1846,7 @@ impl Project {
             .unwrap_or_else(|error| panic!("could not generate code for {input}: {error}"));
         let replay = env
             .bindings
-            .evaluate_value(self, &Expression::expect_value(&output), None)
+            .evaluate_value(&Expression::expect_value(&output), None, self)
             .unwrap_or_else(|error| {
                 panic!("generated {output} from {input}, but could not evaluate it: {error}")
             });

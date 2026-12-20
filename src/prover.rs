@@ -995,9 +995,9 @@ mod inspiration_tests {
         let bindings = &project.get_env_by_id(main).unwrap().bindings;
         let existential = bindings
             .evaluate_value(
-                &project,
                 &Expression::expect_value("exists(x: Item) { p(x) }"),
                 None,
+                &project,
             )
             .unwrap();
         let mut prover = Prover::new(&project, false);
