@@ -46,3 +46,34 @@ fn identity_is_surjective_with_same_or_distinct_formal_names() {
         }
     }
 }
+
+#[test]
+fn a_single_result_parameter_does_not_specialize_the_whole_map_law() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        r#"
+         inductive Nil<T> {
+             nil
+         }
+         let map<T, U>: (Nil<T>, T -> U) -> Nil<U> = axiom
+         let morph<T>: Nil<T> -> Nil<T> = axiom
+         theorem mapped<T, U>(items: Nil<T>, f: T -> U) {
+             map(items, f) = morph(map(items, f))
+         } by {
+             map(items, f) = Nil.nil<U>
+             morph(map(items, f)) = Nil.nil<U>
+         }
+     "#,
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let mut verified = 0;
+    project.for_each_prover_slow(env, &mut |mut prover, _| {
+        assert_eq!(prover.quick_verification_search(), Outcome::Success);
+        verified += 1;
+        true
+    });
+    assert_eq!(verified, env.iter_goals().count());
+    assert!(verified >= 3);
+}
