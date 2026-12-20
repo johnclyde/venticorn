@@ -61,7 +61,7 @@ fn assert_rejected_goal(source: &str) {
 fn implicit_laws_and_explicit_proofs_create_real_scoped_obligations() {
     for proof in [
         "",
-        " by {\n forall(x: Unit) { x = Unit.Singleton.value }\n}",
+        " by {\n forall(x: Unit) {\n  x = Unit.Singleton.value\n }\n}",
     ] {
         let source = format!("{UNIT}\n{SINGLETON}\ninstance Unit: Singleton {{\n let value: Unit = Unit.only\n}}{proof}");
         let mut project = Project::new_mock();
@@ -106,6 +106,17 @@ fn implicit_laws_and_explicit_proofs_create_real_scoped_obligations() {
         let last = source.lines().count() as u32 - 1;
         let selected = env.path_for_line(last).unwrap();
         assert!(!selected.is_empty());
+        let start = source
+            .lines()
+            .position(|s| s.starts_with("instance "))
+            .unwrap() as u32;
+        for line in start..=start + 2 {
+            assert_eq!(env.path_for_line(line).unwrap(), selected, "line {line}");
+        }
+        if !proof.is_empty() {
+            let inner = env.path_for_line(start + 4).unwrap();
+            assert!(inner.starts_with(&selected) && inner.len() > selected.len());
+        }
         assert_success(&source);
     }
     let invalid =
