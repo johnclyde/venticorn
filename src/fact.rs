@@ -74,7 +74,7 @@ impl DefinitionFact {
             || !implementation.params.is_empty()
             || generic.instance_type != implementation.instance_type
             || !generic.instance_type.is_normalized()
-            || source.module != data.module_id
+            || scope.implementation(&data, &class) != Some(source.module)
             || source.depth != 0
             || !source.importable
             || source.source_type
@@ -108,6 +108,7 @@ impl DefinitionFact {
         if self.proposition.has_generic()
             || self.proposition.truthiness() != Truthiness::Factual
             || self.proposition.source != alias.source
+            || scope.implementation(&alias.data, &alias.class) != Some(alias.source.module)
             || !scope.has_class_membership(&alias.data, &alias.class)
         {
             return None;
