@@ -45,6 +45,18 @@ class VersionTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in npm_before['packages'].items() if k},
                          {k: v for k, v in npm_after['packages'].items() if k})
 
+    def test_bump_increments_only_patch_and_updates_all_versions(self):
+        version.update_version(self.root, "12.34.99")
+        self.assertEqual(version.update_version(self.root, "bump"), "12.34.100")
+        self.assertEqual(version.read_release(self.root)[0], "12.34.100")
+
+    def test_bump_refuses_inconsistent_input_before_writing(self):
+        (self.root / "VERSION").write_text("98.76.54\n")
+        before = self.contents()
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            version.update_version(self.root, "bump")
+        self.assertEqual(before, self.contents())
+
     def test_invalid_versions_leave_every_file_unchanged(self):
         before = self.contents()
         for invalid in ["1.2", "1.2.3.4", "01.2.3", "1.2.-3", "1.2.3\n", "1.2.3-beta"]:

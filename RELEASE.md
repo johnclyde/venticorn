@@ -14,6 +14,7 @@ The server and extension share one `major.minor.patch` version, recorded in the 
 ```sh
 python3 python/version.py
 python3 python/version.py 0.1.1
+python3 python/version.py bump  # Increase only the patch component.
 ```
 
 The update command changes local files only. Review its diff and run `bash scripts/check.sh` before committing a version change. A mismatched manifest or lockfile causes the command to fail before writing anything; repair the inconsistency deliberately before retrying. The private webview and optional training package are not separately released through this tool.
