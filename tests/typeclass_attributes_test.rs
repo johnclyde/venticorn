@@ -285,6 +285,12 @@ fn static_bounded_attributes_keep_phantom_actuals_and_canonical_owner() {
     assert_eq!(c.as_attribute(&c.params[0]), Some("flag"));
     let mut foreign = c.clone();
     foreign.name.module_id = right;
+    let AcornType::Arbitrary(param) = &c.params[0] else {
+        panic!("expected a fixed proof parameter");
+    };
+    let class = param.typeclass.as_ref().unwrap();
+    assert_eq!(c.name.as_typeclass_attribute(class), Some("flag"));
+    assert_eq!(foreign.name.as_typeclass_attribute(class), None);
     assert_eq!(foreign.as_attribute(&c.params[0]), None);
     let code = scope.value_to_code(&value).unwrap();
     assert_eq!(code, "left.Flagged.flag<F>");

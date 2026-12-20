@@ -91,6 +91,12 @@ pub struct GlobalName {
 }
 
 impl GlobalName {
+    /// Match both parts of a typeclass identity before borrowing its member.
+    pub fn as_typeclass_attribute(&self, class: &Typeclass) -> Option<&str> {
+        let (owner, member) = self.local_name.as_attribute()?;
+        (self.module_id == class.module_id && owner == class.name).then_some(member)
+    }
+
     /// Compatibility constructor for callers of the former ConstantKey adapter.
     pub fn from_name(name: Self) -> Self {
         name
