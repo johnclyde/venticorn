@@ -2310,6 +2310,32 @@ impl Environment {
         result
     }
 
+    fn add_claim_statement(
+        &mut self,
+        project: &Project,
+        statement: &Statement,
+        ps: &crate::statement::ClaimStatement,
+    ) -> compilation::Result<()> {
+        let claim = self
+            .bindings
+            .evaluate_value(project, &ps.claim, Some(&AcornType::Bool))?;
+        let citation = self.bindings.is_citation(project, &claim);
+        let proposition = Proposition::monomorphic(
+            claim,
+            Source::anonymous(self.module_id, statement.range(), self.depth),
+        )
+        .map_err(|error| statement.error(&error))?;
+        self.includes_explicit_false = proposition.value == AcornValue::Bool(false);
+        if citation {
+            self.push_node(Node::structural(project, self, proposition));
+            self.add_other_lines(statement);
+        } else {
+            let index = self.push_node(Node::claim(project, self, proposition));
+            self.add_node_lines(index, &statement.range());
+        }
+        Ok(())
+    }
+
     fn add_statement_inner(
         &mut self,
         project: &mut Project,
@@ -2363,40 +2389,7 @@ impl Environment {
 
             StatementInfo::Theorem(ts) => self.add_theorem_statement(project, statement, ts),
 
-            StatementInfo::Claim(ps) => {
-                let claim =
-                    self.bindings
-                        .evaluate_value(project, &ps.claim, Some(&AcornType::Bool))?;
-                if claim == AcornValue::Bool(false) {
-                    self.includes_explicit_false = true;
-                }
-
-                if self.bindings.is_citation(project, &claim) {
-                    // We already know this is true, so we don't need to prove it
-                    self.push_node(Node::structural(
-                        project,
-                        self,
-                        Proposition::monomorphic(
-                            claim,
-                            Source::anonymous(self.module_id, statement.range(), self.depth),
-                        )
-                        .map_err(|error| statement.error(&error))?,
-                    ));
-                    self.add_other_lines(statement);
-                } else {
-                    let index = self.push_node(Node::claim(
-                        project,
-                        self,
-                        Proposition::monomorphic(
-                            claim,
-                            Source::anonymous(self.module_id, statement.range(), self.depth),
-                        )
-                        .map_err(|error| statement.error(&error))?,
-                    ));
-                    self.add_node_lines(index, &statement.range());
-                }
-                Ok(())
-            }
+            StatementInfo::Claim(ps) => self.add_claim_statement(project, statement, ps),
 
             StatementInfo::ForAll(fas) => {
                 if fas.body.statements.is_empty() {
