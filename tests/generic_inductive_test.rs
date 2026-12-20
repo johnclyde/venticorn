@@ -127,3 +127,19 @@ fn inferred_constants_honor_the_complete_expected_type() {
     env.bad("let bad: (Bool, List<Bool>) -> List<List<Bool>> = List.cons");
     env.bad("theorem ambiguous { List.nil = List.nil }");
 }
+
+#[test]
+fn same_named_families_cannot_share_match_coverage_across_modules() {
+    let mut project = Project::new_mock();
+    let family = "inductive Choice<T> {\n first\n second\n}";
+    project.mock("/mock/left.ac", family);
+    project.mock("/mock/right.ac", family);
+    project.mock("/mock/main.ac", "import left\nimport right\nlet sample: left.Choice<Bool> = axiom\ndefine first(c: left.Choice<Bool>) -> Bool { match c { left.Choice.first { true } left.Choice.second { false } } }");
+    let main = project.expect_ok("main");
+    let scope = &project.get_env_by_id(main).unwrap().bindings;
+    let ty = scope.get_type_for_constant_name("sample").unwrap();
+    let valid = venticorn::expression::Expression::expect_value("left.Choice.first");
+    assert!(scope.evaluate_pattern(&project, &ty, &valid).is_ok());
+    let wrong = venticorn::expression::Expression::expect_value("right.Choice.first");
+    assert!(scope.evaluate_pattern(&project, &ty, &wrong).is_err());
+}
