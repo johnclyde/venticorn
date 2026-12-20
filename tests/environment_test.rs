@@ -1421,6 +1421,8 @@ theorem add_assoc(a: Nat, b: Nat, c: Nat) { add(add(a, b), c) = add(a, add(b, c)
         assert!(!env.bindings.name_in_use("F"));
         let scope = env.get_bindings("goal").unwrap();
         scope.expect_good_code("F.bar");
+        scope.expect_good_code("F.add");
+        scope.expect_good_code("F.add = F.add");
         scope.expect_good_code("f.inverse");
         scope.expect_good_code("f + f");
         // No value arguments determine the type of this constant.
