@@ -4,7 +4,7 @@ use crate::compilation::{self, ErrorSource};
 use crate::module::ModuleId;
 use crate::proof_scope::ProofScope;
 
-// Canonical identity of a data type or generic family.
+/// Canonical identity of a data type or generic family.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Class {
     pub module_id: ModuleId,
@@ -17,6 +17,7 @@ impl Class {
     }
 }
 
+/// A data family waiting for its ordered type arguments.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct UnresolvedType {
     pub class: Class,
@@ -25,11 +26,14 @@ pub struct UnresolvedType {
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub enum PotentialType {
+    /// A complete type that takes no further arguments.
     Resolved(AcornType),
+    /// A family whose arguments still need to be supplied.
     Unresolved(UnresolvedType),
 }
 
 impl PotentialType {
+    /// Resolve a family in the default proof scope.
     pub fn resolve(
         self,
         params: Vec<AcornType>,
@@ -38,6 +42,7 @@ impl PotentialType {
         self.resolve_in_scope(params, source, &ProofScope::default())
     }
 
+    /// Check arity and every class bound using the supplied proof scope.
     pub fn resolve_in_scope(
         self,
         params: Vec<AcornType>,
@@ -71,6 +76,7 @@ impl PotentialType {
     }
 }
 
+/// An uncurried signature with at least one parameter.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct FunctionType {
     pub arg_types: Vec<AcornType>,
@@ -94,6 +100,7 @@ impl fmt::Display for FunctionType {
 }
 
 impl FunctionType {
+    /// Flatten any function result into the argument list.
     fn new(arg_types: Vec<AcornType>, return_type: AcornType) -> FunctionType {
         assert!(arg_types.len() > 0);
         if let AcornType::Function(ftype) = return_type {
@@ -114,6 +121,7 @@ impl FunctionType {
         }
     }
 
+    /// Drop a prefix, leaving at least one argument.
     fn remove_args(&self, remove_args: usize) -> FunctionType {
         assert!(remove_args < self.arg_types.len());
         FunctionType {
@@ -122,7 +130,7 @@ impl FunctionType {
         }
     }
 
-    // The type after applying this function to a certain number of arguments.
+    /// The type after applying this function to a certain number of arguments.
     /// Panics if the application is invalid.
     pub fn applied_type(&self, num_args: usize) -> AcornType {
         if num_args > self.arg_types.len() {
@@ -141,14 +149,14 @@ impl FunctionType {
     }
 }
 
-// TypeClasses are represented by the module they were defined in, and their name.
+/// A typeclass is identified by its defining module and name.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct Typeclass {
     pub module_id: ModuleId,
     pub name: String,
 }
 
-// Compatibility spelling for callers using the original public type name.
+/// Compatibility spelling for callers using the original public type name.
 pub type TypeClass = Typeclass;
 
 /// A complete formal parameter keeps its canonical class even when it is phantom.
@@ -168,7 +176,7 @@ impl fmt::Display for TypeParam {
 }
 
 impl TypeParam {
-    /// Display complete formals in declaration order; this is not a canonical identity key.
+    /// Display the parameters and their bounds in declaration order.
     pub fn params_to_str(params: &[TypeParam]) -> String {
         use std::fmt::Write;
         let mut result = String::from("<");
@@ -193,6 +201,7 @@ impl TypeParam {
         self.accepts_in_scope(actual, &ProofScope::default())
     }
 
+    /// Check a parameter bound using the visible concrete instances and canonical class identities.
     pub fn accepts_in_scope(&self, actual: &AcornType, scope: &ProofScope) -> bool {
         match &self.typeclass {
             None => true,
@@ -225,32 +234,12 @@ pub enum AcornType {
     /// Function types are defined by their inputs and output.
     Function(FunctionType),
 
-    /// Type variables and arbitrary types are similar, but different.
-    /// Type variables are not monomorphic. Arbitrary types are monomorphic.
-    /// They do share the same namespace; you shouldn't have type variables and arbitrary types
-    /// inside the same type that have the same name.
-    ///
-    /// For example, in:
-    ///
-    /// ```text
-    /// theorem reverse_twice<T>(list: List<T>) {
-    ///     // Imagine some proof here.
-    ///     list.reverse.reverse = list
-    /// }
-    /// ```
-    ///
-    /// To an external user of this theorem, T is a type variable. You can apply it to any type.
-    /// To use this theorem, we need to instantiate T to a concrete type, like Nat or Int.
-    ///
-    /// To the internal proof, T is an arbitrary type. It's fixed for the duration of the proof.
-    /// To prove this theorem, we *don't* need to instantiate T to a monomorphic type.
-
-    /// A type variable exists inside a parametrized expression.
-    /// It represents an unknown type, possibly belonging to a particular typeclass.
+    /// A parameter in a generic signature. For instance, callers of
+    /// `reverse_twice<T>(list: List<T>)` can choose a type for `T`.
     Variable(TypeParam),
 
-    /// An arbitrary type represents a type that is (optionally) a fixed instance of a typeclass,
-    /// but we don't know anything else about it.
+    /// A parameter held fixed in a proof. Inside `reverse_twice`, the proof
+    /// may use only the properties guaranteed by the declared bound on `T`.
     Arbitrary(TypeParam),
 }
 
@@ -281,7 +270,7 @@ impl AcornType {
         }
     }
 
-    // Compatibility entry point for callers using the original constructor name.
+    /// Compatibility entry point for callers using the original constructor name.
     pub fn new_functional(arg_types: Vec<AcornType>, return_type: AcornType) -> AcornType {
         Self::functional(arg_types, return_type)
     }
@@ -299,8 +288,8 @@ impl AcornType {
         }
     }
 
-    // Whether this type refers to the other type.
-    // For example, (Nat, Int) -> Rat refers to all of Nat, Int, and Rat.
+    /// Whether this type refers to the other type.
+    /// For example, `(Nat, Int) -> Rat` refers to all three types.
     pub fn refers_to(&self, module_id: ModuleId, name: &str) -> bool {
         if self.equals_data_type(module_id, name) {
             return true;
@@ -331,7 +320,7 @@ impl AcornType {
         }
     }
 
-    // A normalized type is something the theorem prover can use.
+    /// A normalized type is something the theorem prover can use.
     pub fn is_normalized(&self) -> bool {
         match self {
             AcornType::Function(function_type) => {
@@ -370,6 +359,7 @@ impl AcornType {
         }
     }
 
+    /// Format a comma-separated list of types.
     pub fn types_to_str(types: &[AcornType]) -> String {
         let mut result = String::new();
         for (i, acorn_type) in types.iter().enumerate() {
@@ -381,6 +371,7 @@ impl AcornType {
         result
     }
 
+    /// Format binder names and types with indices starting at the current stack size.
     pub fn decs_to_str(dec_types: &Vec<AcornType>, stack_size: usize) -> String {
         let mut result = String::new();
         for (i, dec_type) in dec_types.iter().enumerate() {
@@ -392,9 +383,9 @@ impl AcornType {
         result
     }
 
-    // parametrize should only be called on concrete types.
-    // It replaces only the named local data types or arbitrary parameters.
-    // Enclosing arbitrary types stay fixed when exporting an inner proof scope.
+    /// parametrize should only be called on concrete types.
+    /// It replaces only the named local data types or arbitrary parameters.
+    /// Enclosing arbitrary types stay fixed when exporting an inner proof scope.
     pub fn parametrize(&self, module_id: ModuleId, type_names: &[String]) -> AcornType {
         match self {
             AcornType::Arbitrary(param) if type_names.contains(&param.name) => {
@@ -434,7 +425,7 @@ impl AcornType {
         }
     }
 
-    // Replaces type variables in the provided list with the corresponding type.
+    /// Substitute by name. Check bounds before calling this method, while they are still visible.
     pub fn instantiate(&self, params: &[(String, AcornType)]) -> AcornType {
         match self {
             AcornType::Data(
@@ -467,11 +458,8 @@ impl AcornType {
         }
     }
 
-    // Figures out whether it is possible to instantiate self to get specialized.
-    // Fills in a mapping for any parametric types that need to be specified, in order to make it match.
-    // This will include "Foo" -> Variable("Foo", None) mappings for types that should remain the same.
-    // Every parameter used in self will get a mapping entry.
-    // Returns whether it was successful.
+    /// Match against a specialization without assuming any concrete memberships.
+    /// Discard the partial mapping on failure.
     pub fn match_instance(
         &self,
         specialized: &AcornType,
@@ -480,6 +468,7 @@ impl AcornType {
         self.match_instance_in_scope(specialized, mapping, &ProofScope::default())
     }
 
+    /// Extend the mapping while checking bounds and repeated variables against the same scope.
     pub fn match_instance_in_scope(
         &self,
         specialized: &AcornType,
@@ -543,7 +532,7 @@ impl AcornType {
         }
     }
 
-    // A type is generic if it has any type variables within it.
+    /// A type is generic if it has any type variables within it.
     pub fn is_generic(&self) -> bool {
         match self {
             AcornType::Bool | AcornType::Empty | AcornType::Arbitrary(..) => false,
@@ -560,7 +549,7 @@ impl AcornType {
         }
     }
 
-    // Converts all type variables to arbitrary types.
+    /// Converts all type variables to arbitrary types.
     pub fn to_arbitrary(&self) -> AcornType {
         match self {
             AcornType::Data(
@@ -605,7 +594,7 @@ impl AcornType {
         }
     }
 
-    // Converts arbitrary types back to generic parameters.
+    /// Converts arbitrary types back to generic parameters.
     pub fn to_generic(&self) -> AcornType {
         match self {
             AcornType::Data(
@@ -627,7 +616,7 @@ impl AcornType {
         }
     }
 
-    // Check before substitution can erase the original class requirements.
+    /// Check before substitution can erase the original class requirements.
     pub fn accepts_substitution(&self, substitutions: &HashMap<String, AcornType>) -> bool {
         self.accepts_substitution_in_scope(substitutions, &ProofScope::default())
     }
@@ -669,6 +658,7 @@ impl AcornType {
         }
     }
 
+    /// Check for fixed parameters anywhere in the type.
     pub fn has_arbitrary(&self) -> bool {
         match self {
             AcornType::Arbitrary(..) => true,
@@ -684,6 +674,7 @@ impl AcornType {
         self.is_generic()
     }
 
+    /// Return whether this type takes arguments.
     pub fn is_functional(&self) -> bool {
         match self {
             AcornType::Function(_) => true,
