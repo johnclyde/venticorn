@@ -35,8 +35,7 @@ pub enum Expression {
     /// The delimiter distinguishes a call from a specialization.
     Apply(Box<Expression>, Box<Expression>),
 
-    // A grouping delimited by parentheses or angle brackets.
-    // The tokens of the bracey things that delimit the grouping are included.
+    /// Keep both delimiters so type arguments and value arguments remain distinct.
     Grouping(Token, Box<Expression>, Token),
 
     // A binder is an expression that binds variables, like a forall/exists/function.
