@@ -246,3 +246,71 @@ fn test_env_infer_type_of_let_constant() {
     );
     env.bad("let wrong: List<Bool> = List.nil<List<Bool>>");
 }
+
+const CONTAINS: &str = r#"
+class List<T> {
+    define contains(self, item: T) -> Bool {
+        match self {
+            List.nil { false }
+            List.cons(head, tail) {
+                if head = item { true } else { tail.contains(item) }
+            }
+        }
+    }
+}
+"#;
+
+#[test]
+fn recursive_list_method_generalizes_the_head_and_tail_of_each_match() {
+    let mut env = Environment::new_test();
+    env.add(LIST);
+    env.add(CONTAINS);
+    let method = env.get_definition("List.contains").unwrap();
+    assert!(method.is_generic());
+    assert!(!method.has_arbitrary());
+    env.add("let bits: List<Bool> = List.cons(true, List.nil<Bool>)");
+    env.add("let rows: List<List<Bool>> = List.cons(bits, List.nil<List<Bool>>)");
+    env.add("let found_bit: Bool = bits.contains(true)");
+    env.add("let found_row: Bool = rows.contains(bits)");
+    env.bad("let wrong: Bool = rows.contains(true)");
+
+    let mut bad = Environment::new_test();
+    bad.add(LIST);
+    let looping = CONTAINS.replace("tail.contains(item)", "self.contains(item)");
+    let statement = Statement::parse_str(&looping).unwrap();
+    let err = bad
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(err.to_string().contains("termination checker"), "{err}");
+}
+
+#[test]
+fn recursive_membership_distinguishes_a_singleton_from_the_empty_list() {
+    use venticorn::prover::Outcome;
+    for (list, present) in [
+        ("List.cons(true, List.nil<Bool>)", true),
+        ("List.nil<Bool>", false),
+    ] {
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            &format!("{LIST}{CONTAINS}theorem goal {{ {list}.contains(true) }}"),
+        );
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        let goal = env.get_node_by_name("goal");
+        let mut prover = project.prover_for_node(&goal, false);
+        prover.set_goal(&goal.goal_context().unwrap());
+        let result = prover.quick_verification_search();
+        if present {
+            assert_eq!(result, Outcome::Success);
+            assert!(prover.get_proof().is_some());
+        } else {
+            assert!(
+                matches!(result, Outcome::Exhausted | Outcome::Constrained),
+                "{result:?}"
+            );
+            assert!(prover.get_proof().is_none());
+        }
+    }
+}
