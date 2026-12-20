@@ -122,3 +122,22 @@ fn generic_swap_defining_equation_keeps_both_parameter_orders() {
         Outcome::Success
     );
 }
+
+#[test]
+fn constant_boolean_functions_preserve_polarity_after_specialization() {
+    for (body, claim, opposite) in [
+        ("false", "not flag(x)", "flag(x)"),
+        ("true", "flag(x)", "not flag(x)"),
+    ] {
+        let check = |goal: &str| {
+            verify(&format!(
+                "define flag<T>(x: T) -> Bool {{ {body} }}\ntheorem goal<T>(x: T) {{ {goal} }}"
+            ))
+        };
+        assert_eq!(check(claim), Outcome::Success);
+        assert!(matches!(
+            check(opposite),
+            Outcome::Exhausted | Outcome::Constrained
+        ));
+    }
+}
