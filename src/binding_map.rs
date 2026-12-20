@@ -2514,6 +2514,8 @@ impl BindingMap {
                 }
             },
             Expression::Binary(left, token, right) => match token.token_type {
+                // Older libraries use arrows in propositions. Accept both spellings
+                // on input while reserving arrows for types in generated code.
                 TokenType::RightArrow | TokenType::Implies => {
                     AcornType::Bool.check_eq(expression, expected_type)?;
                     let left_value = self.evaluate_value_with_stack(
