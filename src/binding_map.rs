@@ -3405,28 +3405,27 @@ impl BindingMap {
                     args.push(self.value_to_expr(arg, var_names, next_x, next_k)?);
                 }
 
-                // Generic instance-style members are not supported by the evaluator.
-                // Keep their class-qualified head and explicit receiver argument.
-                let member = if matches!(fa.function.as_ref(), AcornValue::Constant(c) if !c.params.is_empty())
-                {
-                    None
-                } else {
-                    fa.function.is_member(&fa.args[0].get_type())
-                };
+                // A bound fixes the class argument. A generic data method may
+                // still require explicit arguments beyond its receiver.
+                let receiver = fa.args[0].get_type();
+                let member = fa.function.as_attribute(&receiver).filter(|_| {
+                    !matches!(&receiver, AcornType::Data(..))
+                        || matches!(fa.function.as_ref(), AcornValue::Constant(c) if c.params.is_empty())
+                });
                 if let Some(name) = member {
                     // Keep partial or function-valued methods in member notation so
                     // subsequent application cannot change the prefix grouping.
                     if args.len() == 1 && !matches!(value.get_type(), AcornType::Function(_)) {
-                        if let Some(op) = TokenType::from_magic_method_name(&name)
-                            .filter(|op| op.to_prefix_magic_method_name() == Some(name.as_str()))
+                        if let Some(op) = TokenType::from_magic_method_name(name)
+                            .filter(|op| op.to_prefix_magic_method_name() == Some(name))
                         {
                             return Ok(Expression::generate_unary(op, args.pop().unwrap()));
                         }
                     }
                     if args.len() == 2 {
                         // Infix operators
-                        if let Some(op) = TokenType::from_magic_method_name(&name)
-                            .filter(|op| op.to_infix_magic_method_name() == Some(name.as_str()))
+                        if let Some(op) = TokenType::from_magic_method_name(name)
+                            .filter(|op| op.to_infix_magic_method_name() == Some(name))
                         {
                             let right = args.pop().unwrap();
                             let left = args.pop().unwrap();
@@ -3447,7 +3446,7 @@ impl BindingMap {
                     let bound = Expression::generate_binary(
                         instance,
                         TokenType::Dot,
-                        Expression::generate_identifier(&name),
+                        Expression::generate_identifier(name),
                     );
                     if args.len() == 0 {
                         // Like foo.bar
