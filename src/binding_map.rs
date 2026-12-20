@@ -1263,6 +1263,19 @@ impl BindingMap {
         via: &str,
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
+        for (key, incoming) in owner.proof_scope.implementations.iter() {
+            if self
+                .proof_scope
+                .implementations
+                .get(key)
+                .is_some_and(|current| current != incoming)
+            {
+                return Err(source.error(&format!(
+                    "instance {}: {} is defined in two different modules",
+                    key.data.name, key.class.name
+                )));
+            }
+        }
         for (class, members) in &owner.extensions {
             let local = self.extensions.entry(class.clone()).or_default();
             for (name, imported) in members {
