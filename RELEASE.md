@@ -7,6 +7,17 @@ Run these commands from the repository root. See [the development guide](README.
 
 The extension logs the Node.js platform and architecture when it activates, so a server build can be matched to the editor host. Release targets are Linux x64 (`linux-x64`), Windows x64 (`win32-x64`), and macOS Apple silicon (`darwin-arm64`). Source builds remain available for local development; a platform label alone does not mean a release artifact has been built or tested.
 
+## Bundled proofs
+
+Review changes to the seven modules in `vscode/extension/acornlib` before packaging the extension. Check the three pinned core files against `venticornlib.lock.json` and verify the whole bundle with a fresh proof search.
+
+```sh
+python3 scripts/check-library-pin.py
+VENTICORN_LIBRARY="$PWD/vscode/extension/acornlib" cargo run --release --locked --bin verify -- --no-cache
+```
+
+Use `--library <path>` with the pin checker to compare a separate Venticornlib checkout at the pinned revision. Keep the core files byte-for-byte identical when updating the other modules. Resolve every failed goal or warning before packaging.
+
 ## Release versions
 
 The server and extension share one `major.minor.patch` version, recorded in the root `VERSION` file. Check that `VERSION`, the Rust and extension manifests, and their lockfiles agree, or update them together, using the dependency-free Python tool:
