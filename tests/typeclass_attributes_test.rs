@@ -293,7 +293,18 @@ fn static_bounded_attributes_keep_phantom_actuals_and_canonical_owner() {
     assert_eq!(foreign.name.as_typeclass_attribute(class), None);
     assert_eq!(foreign.as_attribute(&c.params[0]), None);
     let code = scope.value_to_code(&value).unwrap();
-    assert_eq!(code, "left.Flagged.flag<F>");
+    assert_eq!(code, "F.flag");
+    // The explicit spelling must resolve to the same imported member.
+    assert_eq!(
+        scope
+            .evaluate_value(
+                &project,
+                &Expression::expect_value("left.Flagged.flag<F>"),
+                None
+            )
+            .unwrap(),
+        value
+    );
     assert_eq!(
         scope
             .evaluate_value(&project, &Expression::expect_value(&code), None)

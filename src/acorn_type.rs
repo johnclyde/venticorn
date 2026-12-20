@@ -244,6 +244,14 @@ pub enum AcornType {
 }
 
 impl AcornType {
+    /// A bound authorizes attribute syntax on a formal or a fixed proof type.
+    pub fn as_typeclass_representative(&self) -> Option<&Typeclass> {
+        match self {
+            Self::Variable(p) | Self::Arbitrary(p) => p.typeclass.as_ref(),
+            _ => None,
+        }
+    }
+
     /// Exact equality only: generic substitution and bound checking happen separately.
     pub fn check_eq(
         &self,
