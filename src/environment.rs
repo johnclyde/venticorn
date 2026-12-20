@@ -2043,7 +2043,7 @@ impl Environment {
         }
         let class_bindings = self
             .bindings
-            .bindings_for_module(project, class.module_id)
+            .bindings_for_module(class.module_id, project)
             .ok_or_else(|| {
                 instance
                     .typeclass
@@ -2105,19 +2105,19 @@ impl Environment {
             }
             let owner = self
                 .bindings
-                .bindings_for_module(project, class.module_id)
+                .bindings_for_module(class.module_id, project)
                 .ok_or_else(|| {
                     instance
                         .typeclass
                         .error("could not load bindings for typeclass module")
                 })?;
             let pair = self.bindings.check_instance_attribute(
-                member_token,
                 owner,
                 &class,
                 &target,
                 &scope_name,
                 member_name,
+                member_token,
             )?;
             checked_members.insert(member_name.clone(), pair);
         }

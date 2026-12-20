@@ -728,12 +728,12 @@ impl BindingMap {
     /// canonical class descriptor. This does not publish membership or a fact.
     pub(crate) fn check_instance_attribute(
         &self,
-        source: &dyn ErrorSource,
         owner: &BindingMap,
         class: &Typeclass,
         target: &AcornType,
         scope: &str,
         member: &str,
+        source: &dyn ErrorSource,
     ) -> compilation::Result<(AcornValue, AcornValue)> {
         let info = owner
             .get_typeclass_info(class)
@@ -1425,11 +1425,7 @@ impl BindingMap {
         instance: Option<&AcornValue>,
         visible: &dyn Fn(&str) -> bool,
     ) -> Option<Vec<CompletionItem>> {
-        let bindings = if module == self.module {
-            self
-        } else {
-            project.get_bindings(module)?
-        };
+        let bindings = self.bindings_for_module(module, project)?;
         let mut items = vec![];
         let Some(members) = bindings.member_names.get(type_name) else {
             return Some(items);
@@ -1803,7 +1799,7 @@ impl BindingMap {
             .constant_name()
             .ok_or_else(|| source.error("invalid pattern"))?;
         let owner = self
-            .bindings_for_module(project, name.module_id)
+            .bindings_for_module(name.module_id, project)
             .ok_or_else(|| source.error("constructor module is unavailable"))?;
         let info = owner
             .stored_info(&name.local_name)
@@ -1952,8 +1948,8 @@ impl BindingMap {
     /// Resolve canonical ownership without assuming that every loaded module has bindings.
     pub(crate) fn bindings_for_module<'a>(
         &'a self,
-        project: &'a Project,
         module: ModuleId,
+        project: &'a Project,
     ) -> Option<&'a BindingMap> {
         if module == self.module {
             Some(self)
@@ -1969,7 +1965,7 @@ impl BindingMap {
         member: &str,
         project: &Project,
     ) -> Option<PotentialValue> {
-        self.bindings_for_module(project, class.module_id)?
+        self.bindings_for_module(class.module_id, project)?
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
@@ -2004,7 +2000,7 @@ impl BindingMap {
         let owner = self
             .extension(class, member)
             .map_or(class.module_id, |extension| extension.owner);
-        self.bindings_for_module(project, owner)?
+        self.bindings_for_module(owner, project)?
             .get_constant_value_named(&LocalName::attribute(&class.name, member))
     }
 
@@ -2060,7 +2056,7 @@ impl BindingMap {
             }
         };
         let function = function.ok_or_else(|| {
-            if self.bindings_for_module(project, module).is_none() {
+            if self.bindings_for_module(module, project).is_none() {
                 source.error("could not load bindings for attribute module")
             } else {
                 source.error(&format!("unknown attribute '{}.{}'", owner, name))
@@ -2124,7 +2120,7 @@ impl BindingMap {
                         return Ok(NamedEntity::Value(value));
                     }
                     let attribute = self.evaluate_type_attribute(&data_class, name, project);
-                    let owner = self.bindings_for_module(project, data_class.module_id);
+                    let owner = self.bindings_for_module(data_class.module_id, project);
                     let scope = owner.and_then(|bindings| {
                         bindings
                             .instance_scopes
@@ -2188,7 +2184,7 @@ impl BindingMap {
                     name_token.error(&format!("{} has no attribute named '{}'", class.name, name))
                 }),
             Some(NamedEntity::Instance(module, scope)) => self
-                .bindings_for_module(project, module)
+                .bindings_for_module(module, project)
                 .and_then(|bindings| {
                     let ((target, class), _) = bindings
                         .instance_scopes
