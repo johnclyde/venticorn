@@ -42,6 +42,11 @@ fn test_env_inductive_parameters() {
     }
     env.add("let one_true: List<Bool> = List.cons(true, List.nil<Bool>)");
     env.expect_type("one_true", "List<Bool>");
+    assert!(!env.bindings.name_in_use("T"));
+    env.bad("define foo(x: T) -> Bool { true }");
+    env.add("type T: axiom");
+    env.add("let empty: List<T> = List.nil<T>");
+    env.expect_type("empty", "List<T>");
     env.bindings
         .expect_good_code("List.cons(true, List.nil<Bool>)");
     env.bad("let wrong: List<Bool> = List.cons(false, List.nil<List<Bool>>)");
