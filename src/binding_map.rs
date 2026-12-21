@@ -1682,6 +1682,16 @@ impl BindingMap {
     // Lexical queries shared by evaluation and source generation.
     ////////////////////////////////////////////////////////////////////////////////
 
+    /// Preferred visible spelling for a canonical declaration.
+    pub(crate) fn get_alias(&self, name: &GlobalName) -> Option<&str> {
+        self.canonical_to_alias.get(name).map(String::as_str)
+    }
+
+    pub(crate) fn alias_matches(&self, alias: &str, name: &GlobalName) -> bool {
+        self.constant_info_by_spelling(alias)
+            .is_none_or(|info| Self::value_name(&info.value) == Some(name))
+    }
+
     /// The lexical module, even while the project is still loading it.
     pub fn module_id(&self) -> ModuleId {
         self.module_id
@@ -2247,7 +2257,7 @@ impl BindingMap {
             };
             (info.value.unresolved_params(), signature)
         } else {
-            let Some(alias) = self.canonical_to_alias.get(&constant.name) else {
+            let Some(alias) = self.get_alias(&constant.name) else {
                 return false;
             };
             let Some(info) = self
