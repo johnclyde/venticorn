@@ -288,3 +288,14 @@ fn a_shared_instance_owner_can_arrive_through_two_imports() {
     );
     roundtrip(&mut p, "main", "Item.Pointed.origin");
 }
+
+#[test]
+fn a_local_extension_can_prove_a_goal_on_an_imported_constructor() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock("/mock/main.ac","from base import Item\nclass Item {\n define enabled(self) -> Bool { true }\n}\ntheorem goal { Item.item.enabled }");
+    roundtrip(&mut p, "main", "Item.item.enabled");
+    let report = p.sync_build_report();
+    assert_eq!(report.status, venticorn::builder::BuildStatus::Good);
+    assert_eq!((report.goals_done, report.num_success), (1, 1));
+}
