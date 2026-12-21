@@ -303,7 +303,7 @@ impl<'a> Builder<'a> {
         self.metrics.goals_done += 1;
         self.metrics.num_cached += 1;
         self.record_verified_goal(goal);
-        self.log_proving_success(goal.first_line, goal.last_line);
+        self.log_verified(goal.first_line, goal.last_line);
     }
 
     fn record_verified_goal(&mut self, goal: &GoalContext) {
@@ -443,10 +443,7 @@ impl<'a> Builder<'a> {
                         if self.log_when_slow && elapsed_f64 > 0.1 {
                             self.log_proving_info(&goal_context, &format!("took {}", elapsed_str));
                         } else {
-                            self.log_proving_success(
-                                goal_context.first_line,
-                                goal_context.last_line,
-                            );
+                            self.log_verified(goal_context.first_line, goal_context.last_line);
                         }
                     }
 
@@ -484,7 +481,7 @@ impl<'a> Builder<'a> {
     }
 
     // Logs a successful proof.
-    fn log_proving_success(&mut self, first_line: u32, last_line: u32) {
+    fn log_verified(&mut self, first_line: u32, last_line: u32) {
         let event = BuildEvent {
             progress: Some((self.metrics.goals_done, self.metrics.goals_total)),
             verified: Some((first_line, last_line)),
