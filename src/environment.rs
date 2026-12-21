@@ -1593,13 +1593,12 @@ impl Environment {
         &self,
         project: &Project,
         ts: &TypeclassStatement,
-    ) -> compilation::Result<(BindingMap, TypeParam, Vec<(LocalName, AcornType)>)> {
+    ) -> compilation::Result<(BindingMap, TypeParam, BTreeMap<String, AcornType>)> {
         let (scope, param) = self.typeclass_scope(ts)?;
-        let mut names = HashSet::new();
-        let mut members = vec![];
+        let mut members = BTreeMap::new();
         for (name, expression) in &ts.constants {
             let constant_name = LocalName::attribute(ts.typeclass_name.text(), name.text());
-            if !names.insert(constant_name.clone()) {
+            if members.contains_key(name.text()) {
                 return Err(name.error("typeclass member already defined in this scope"));
             }
             scope.check_local_name_available(&constant_name, name)?;
@@ -1611,7 +1610,7 @@ impl Environment {
                     expression.error("typeclass member cannot capture an outer arbitrary type")
                 );
             }
-            members.push((constant_name, member_type));
+            members.insert(name.text().to_owned(), member_type);
         }
         Ok((scope, param, members))
     }
@@ -1735,14 +1734,7 @@ impl Environment {
         staged.depth = self.depth;
         staged.bindings = scope;
         let params = vec![param.clone()];
-        let mut info = TypeclassInfo::new(
-            param,
-            ts.constants
-                .iter()
-                .zip(&members)
-                .map(|((name, _), (_, member_type))| (name.text().to_string(), member_type.clone()))
-                .collect(),
-        );
+        let mut info = TypeclassInfo::new(param, members);
         for expression in &ts.extends {
             let base = self.evaluator(project).evaluate_typeclass(expression)?;
             let inherited = self
@@ -1784,10 +1776,15 @@ impl Environment {
                 Fact::Extends(class.clone(), info.ancestors().cloned().collect(), source);
             staged.push_node(Node::extension(project, &staged, relation));
         }
-        for (name, member_type) in members {
-            staged
-                .bindings
-                .add_constant_named(name, params.clone(), member_type, None, None);
+        for (token, _) in &ts.constants {
+            let name = token.text();
+            staged.bindings.add_typeclass_attribute(
+                &class,
+                name,
+                &info.instance_param,
+                info.attributes[name].clone(),
+                None,
+            );
         }
         for condition in &ts.conditions {
             let name = condition.name.text();
