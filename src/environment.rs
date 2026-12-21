@@ -481,10 +481,16 @@ impl Environment {
                 .error("operator members must have a function type"));
         }
         if ls.name_token.token_type == TokenType::Numeral {
-            let (class_name, _) = constant_name.as_attribute().ok_or_else(|| {
-                ls.name_token
-                    .error("numeric literals must be class members")
-            })?;
+            // An instance member belongs to its concrete target. Its declared
+            // signature is independently checked against the interface.
+            let class_name = match &constant_name {
+                LocalName::Attribute(owner, _) | LocalName::Instance(_, _, owner) => owner,
+                LocalName::Unqualified(_) => {
+                    return Err(ls
+                        .name_token
+                        .error("numeric literals must be class members"));
+                }
+            };
             if self.bindings.get_type_for_name(class_name) != Some(&acorn_type) {
                 return Err(ls
                     .type_expr

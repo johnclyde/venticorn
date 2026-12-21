@@ -938,7 +938,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     }),
                 });
             }
-            TokenType::Identifier => match tokens.peek_type() {
+            TokenType::Identifier | TokenType::Numeral => match tokens.peek_type() {
                 Some(TokenType::Colon) => {
                     tokens.next();
                     let (type_expr, terminator) = Expression::parse_type(
@@ -951,6 +951,9 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         );
                     }
                     constants.push((token, type_expr));
+                }
+                _ if token.token_type == TokenType::Numeral => {
+                    return Err(token.error("expected ':' after numeric member name"));
                 }
                 Some(TokenType::LeftParen | TokenType::LeftBrace) => {
                     let (args, _) = parse_args(tokens, TokenType::LeftBrace)?;
