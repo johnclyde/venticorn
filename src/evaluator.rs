@@ -623,10 +623,9 @@ impl<'ctx> Evaluator<'ctx> {
                             // This is a stack variable
                             Ok(NamedEntity::Value(AcornValue::Variable(*i, t.clone())))
                         } else {
-                            Ok(NamedEntity::new(self.bindings.checked_constant_value(
-                                &LocalName::unqualified(name),
-                                name_token,
-                            )?))
+                            Ok(NamedEntity::new(
+                                self.bindings.checked_identifier(name, name_token)?,
+                            ))
                         }
                     }
                     TokenType::Numeral => {
