@@ -83,6 +83,15 @@ impl Verifier {
                 .map_err(|error| format!("error loading project: {}", error))?;
         }
 
+        if targeted {
+            if let Some((module, error)) = project.circular_import() {
+                return Err(format!(
+                    "{module}, line {}: {error}Compilation failed.",
+                    error.range().start.line + 1
+                ));
+            }
+        }
+
         let mut builder = project.builder(|event| {
             if let Some(m) = event.log_message {
                 let m = m.trim_end_matches('\n');

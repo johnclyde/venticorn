@@ -184,7 +184,7 @@ pub enum Module {
     None,
 
     // The module is in the process of being loaded.
-    // Modules that fail on circular import will be in this state forever.
+    // A back edge produces an error as the import stack unwinds.
     Loading,
 
     // The module has been loaded, but there is an error in its code

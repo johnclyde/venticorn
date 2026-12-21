@@ -477,7 +477,31 @@ fn a_cyclic_import_cannot_pass_targeted_verification() {
     fs::write(library.join("other.ac"), "import main").unwrap();
     let result = directory.verify(&library).output().unwrap();
     assert_eq!(result.status.code(), Some(1));
-    let output = String::from_utf8_lossy(&result.stdout);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
     assert!(output.contains("Compilation failed."), "{output}");
     assert!(!output.contains("Verification succeeded."));
+    assert!(
+        output.contains("other, line 1: circular import of 'main'"),
+        "{output}"
+    );
+    assert_eq!(output.lines().filter(|line| line.contains("^^")).count(), 1);
+    use venticorn::verifier::{Verifier, VerifierMode};
+    fs::write(library.join("other.ac"), "import third").unwrap();
+    fs::write(
+        library.join("third.ac"),
+        "// the closing edge\nimport other",
+    )
+    .unwrap();
+    let error = Verifier::for_module(VerifierMode::Standard, "main".into(), false)
+        .verify_from(&library)
+        .unwrap_err();
+    assert!(
+        error.contains("third, line 2: circular import of 'other'"),
+        "{error}"
+    );
+    assert_eq!(error.matches("circular import").count(), 1);
 }
