@@ -409,3 +409,27 @@ fn instance_law_checks_the_assigned_generic_function_without_a_seed_fact() {
     let invalid = source.replace("{ x = y }", "{ x != y }");
     assert_rejected_goal(&invalid);
 }
+
+#[test]
+fn a_child_instance_proves_only_its_own_laws_against_the_existing_parent() {
+    let declarations = r#"
+        typeclass F: Foo {
+            property: F -> Bool
+        }
+        typeclass B: Bar extends Foo {
+            property_true(b: B) { b.property }
+        }
+        inductive Qux {
+            qux
+        }
+        class Qux {
+            define q(self) -> Bool { true }
+        }
+        instance Qux: Foo {
+            let property: Qux -> Bool = Qux.q
+        }
+        instance Qux: Bar {}
+    "#;
+    assert_success(declarations);
+    assert_rejected_goal(&declarations.replace("{ true }", "{ false }"));
+}
