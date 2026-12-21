@@ -1973,12 +1973,7 @@ impl BindingMap {
         source: &dyn ErrorSource,
     ) -> compilation::Result<ConstructorInfo<'_>> {
         let info = self
-            .stored_info(&name.local_name)
-            .filter(|info| {
-                name.module_id == self.module_id
-                    && info.canonical
-                    && Self::value_name(&info.value) == Some(name)
-            })
+            .canonical_info(name)
             .ok_or_else(|| source.error("constructor metadata is unavailable"))?;
         let (family, index, total) = info
             .constructor
@@ -2425,13 +2420,7 @@ impl BindingMap {
             return constant.params.len() == 1 && supplied >= prefix;
         }
         let (params, signature) = if constant.global_name().module_id == self.module_id() {
-            if !self.canonical_name_matches(constant.global_name()) {
-                return false;
-            }
-            let Some(info) = self
-                .stored_info(&constant.global_name().local_name)
-                .filter(|info| info.canonical)
-            else {
+            let Some(info) = self.canonical_info(constant.global_name()) else {
                 return false;
             };
             let signature = match &info.value {
