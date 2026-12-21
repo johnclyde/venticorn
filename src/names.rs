@@ -173,6 +173,9 @@ impl fmt::Display for InstanceName {
 /// Converting it to a value identity does not grant instance membership.
 #[derive(Hash, Debug, Eq, PartialEq, Clone, PartialOrd, Ord)]
 pub enum DefinedName {
+    /// A source declaration with an explicit defining module.
+    Constant(GlobalName),
+    /// A relative name supplied by a caller in the current scope.
     Local(LocalName),
     Instance(InstanceName),
 }
@@ -197,28 +200,50 @@ impl DefinedName {
     pub fn is_instance(&self) -> bool {
         matches!(
             self,
-            Self::Instance(..) | Self::Local(LocalName::Instance(..))
+            Self::Instance(..)
+                | Self::Local(LocalName::Instance(..))
+                | Self::Constant(GlobalName {
+                    local_name: LocalName::Instance(..),
+                    ..
+                })
         )
     }
 
     /// Borrow an ordinary declaration name without treating an instance as one.
     pub fn as_local(&self) -> Option<&LocalName> {
+        if self.is_instance() {
+            return None;
+        }
         match self {
-            Self::Local(LocalName::Instance(..)) | Self::Instance(..) => None,
-            Self::Local(name) => Some(name),
+            Self::Local(name)
+            | Self::Constant(GlobalName {
+                local_name: name, ..
+            }) => Some(name),
+            Self::Instance(..) => None,
         }
     }
 
     /// Return an ordinary declaration name without treating an instance as one.
     pub fn to_local(self) -> Option<LocalName> {
+        if self.is_instance() {
+            return None;
+        }
         match self {
-            Self::Local(LocalName::Instance(..)) | Self::Instance(..) => None,
-            Self::Local(name) => Some(name),
+            Self::Local(name)
+            | Self::Constant(GlobalName {
+                local_name: name, ..
+            }) => Some(name),
+            Self::Instance(..) => None,
         }
     }
 
     /// Consume a declaration only in its canonical target's defining module.
     pub fn into_identity_in(self, module: ModuleId) -> Result<LocalName, &'static str> {
+        if let Self::Constant(name) = &self {
+            if name.declaring_module() != module {
+                return Err("constant declaration belongs to a different module");
+            }
+        }
         if let Self::Instance(name) = &self {
             if name.class.module_id != module {
                 return Err("instance declaration target belongs to a different module");
@@ -231,7 +256,10 @@ impl DefinedName {
     /// to check the target owner before attaching the containing module.
     pub fn into_identity(self) -> LocalName {
         match self {
-            Self::Local(name) => name,
+            Self::Local(name)
+            | Self::Constant(GlobalName {
+                local_name: name, ..
+            }) => name,
             Self::Instance(name) => {
                 LocalName::Instance(name.typeclass, name.attribute, name.class.name)
             }
@@ -254,6 +282,18 @@ mod tests {
         assert_eq!(extension.attribute_parts(), Some((13, "Thing", "step")));
         assert_ne!(extension, GlobalName::typeclass_attribute(&bound, "step"));
         assert_ne!(extension, GlobalName::unqualified(13, "Thing.step".into()));
+    }
+
+    #[test]
+    fn same_spelling_in_two_modules_cannot_rebind_a_declaration() {
+        let local = DefinedName::Constant(GlobalName::unqualified(3, "flag".into()));
+        let imported = DefinedName::Constant(GlobalName::unqualified(4, "flag".into()));
+        assert_ne!(local, imported);
+        assert_eq!(
+            local.into_identity_in(3),
+            Ok(LocalName::unqualified("flag"))
+        );
+        assert!(imported.into_identity_in(3).is_err());
     }
 
     #[test]
