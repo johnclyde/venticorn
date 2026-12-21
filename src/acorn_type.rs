@@ -224,9 +224,10 @@ impl TypeParam {
         match &self.typeclass {
             None => true,
             Some(class) => match actual {
-                AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                    param.typeclass.as_ref() == Some(class)
-                }
+                AcornType::Variable(param) | AcornType::Arbitrary(param) => param
+                    .typeclass
+                    .as_ref()
+                    .is_some_and(|found| found == class || registry.extends(found, class)),
                 AcornType::Data(data, actuals) if actuals.is_empty() => {
                     registry.is_instance_of(data, class)
                 }

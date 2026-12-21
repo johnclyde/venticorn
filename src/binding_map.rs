@@ -710,11 +710,22 @@ impl BindingMap {
         Ok(class)
     }
 
+    /// Give a staged declaration access to its parents while checking laws.
+    pub(crate) fn stage_typeclass_bases(&mut self, class: &Typeclass, info: &TypeclassInfo) {
+        self.proof_scope.record_bases(class, &info.ancestors);
+        if !info.bases.is_empty() {
+            assert!(self
+                .typeclass_definitions
+                .insert(class.clone(), info.clone())
+                .is_none());
+        }
+    }
+
     pub(crate) fn add_typeclass_info(&mut self, class: Typeclass, info: TypeclassInfo) {
         assert_eq!(class.module_id, self.module_id);
         assert_eq!(info.instance_param.typeclass.as_ref(), Some(&class));
-        self.proof_scope.record_bases(&class, &info.ancestors);
-        assert!(self.typeclass_definitions.insert(class, info).is_none());
+        let staged = self.typeclass_definitions.insert(class, info);
+        debug_assert!(staged.is_none_or(|previous| !previous.bases.is_empty()));
     }
 
     pub fn get_typeclass_info(&self, class: &Typeclass) -> Option<&TypeclassInfo> {

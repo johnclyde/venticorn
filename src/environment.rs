@@ -1778,6 +1778,12 @@ impl Environment {
                 return Err(name.error("typeclass member conflicts with an inherited declaration"));
             }
         }
+        let class = info
+            .instance_param
+            .typeclass
+            .clone()
+            .expect("declared interface");
+        staged.bindings.stage_typeclass_bases(&class, &info);
         for (name, member_type) in members {
             staged
                 .bindings
@@ -1880,11 +1886,6 @@ impl Environment {
                 .insert(constant_name.clone(), range);
             staged.push_node(node);
         }
-        let class = info
-            .instance_param
-            .typeclass
-            .clone()
-            .expect("declared interface");
         for name in info.attributes.keys().chain(info.conditions.keys()) {
             info.origins.insert(name.clone(), class.clone());
         }

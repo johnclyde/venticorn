@@ -114,3 +114,16 @@ fn declaring_a_child_instance_requires_each_base_implementation() {
     env.add("instance Item: Parent {\n let key: Item = Item.item\n}");
     env.add(child);
 }
+
+#[test]
+fn a_derived_bound_supports_inherited_receivers_but_not_the_reverse() {
+    let mut env = Environment::new_test();
+    env.add("typeclass F: Foo {\n property: F -> Bool\n}");
+    env.add("typeclass B: Bar extends Foo {\n property_true(b: B) { b.property }\n}");
+    env.add("typeclass D: Derived extends Bar {\n extra: Bool\n}");
+    env.add("define check<T: Foo>(x: T) -> Bool { x.property }");
+    env.add("define direct<T: Bar>(x: T) -> Bool { check(x) }");
+    env.add("define indirect<T: Derived>(x: T) -> Bool { check<T>(x) }");
+    env.bad("define reverse<T: Foo>(x: T) -> Bool { direct(x) }");
+    env.bad("define unconstrained<T>(x: T) -> Bool { check(x) }");
+}
