@@ -141,21 +141,17 @@ impl Block {
         let mut internal_args = Vec::new();
         for (arg_name, generic_arg_type) in &args {
             let specific_arg_type = generic_arg_type.instantiate(&param_pairs);
-            let name = LocalName::unqualified(arg_name);
+            let value =
+                subenv
+                    .bindings
+                    .add_unqualified_constant(arg_name, vec![], specific_arg_type, None);
             if needs_internal_args {
-                let value =
-                    subenv
-                        .bindings
-                        .add_constant_value(name, vec![], specific_arg_type, None, None);
                 internal_args.push(
                     value
+                        .clone()
                         .resolved()
                         .expect("block arguments have no type parameters"),
                 );
-            } else {
-                subenv
-                    .bindings
-                    .add_constant_named(name, vec![], specific_arg_type, None, None);
             }
         }
 
@@ -236,13 +232,10 @@ impl Block {
                 // Each pattern variable is a local constant constrained by this case.
                 let mut arg_values = vec![];
                 for (arg_name, arg_type) in pattern_args {
-                    let value = subenv.bindings.add_constant_value(
-                        LocalName::unqualified(&arg_name),
-                        vec![],
-                        arg_type,
-                        None,
-                        None,
-                    );
+                    let value = subenv
+                        .bindings
+                        .add_unqualified_constant(&arg_name, vec![], arg_type, None)
+                        .clone();
                     arg_values.push(
                         value
                             .resolved()

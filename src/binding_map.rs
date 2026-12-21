@@ -1116,6 +1116,17 @@ impl BindingMap {
         );
     }
 
+    /// Bind a bare declaration without interpreting punctuation as a member path.
+    pub(crate) fn add_unqualified_constant(
+        &mut self,
+        name: &str,
+        params: Vec<TypeParam>,
+        ty: AcornType,
+        definition: Option<AcornValue>,
+    ) -> &PotentialValue {
+        self.insert_constant_named(LocalName::unqualified(name), params, ty, definition, None)
+    }
+
     /// Structured declaration names do not by themselves grant instance membership.
     pub fn add_constant_named(
         &mut self,
