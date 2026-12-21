@@ -48,7 +48,7 @@ impl Verifier {
         }
     }
 
-    pub fn run(self) -> ExitCode {
+    pub fn run(&self) -> ExitCode {
         match std::env::current_dir() {
             Ok(start) => self.run_from(&start),
             Err(error) => {
@@ -59,7 +59,7 @@ impl Verifier {
     }
 
     /// Start discovery and resolve relative file arguments at the supplied directory.
-    pub fn run_from(self, start: &Path) -> ExitCode {
+    pub fn run_from(&self, start: &Path) -> ExitCode {
         match self.verify_from(start) {
             Ok(_) => ExitCode::SUCCESS,
             Err(message) => {
@@ -70,7 +70,7 @@ impl Verifier {
     }
 
     /// Run a verification from an explicit directory without terminating the process.
-    pub fn verify_from(self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
+    pub fn verify_from(&self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
         self.verify_with(
             start,
             |event| {
@@ -93,7 +93,7 @@ impl Verifier {
     }
 
     /// Capture events instead of printing progress or aggregate statistics.
-    pub fn verify_with_events(self, start: &Path) -> Result<VerifierOutput, String> {
+    pub fn verify_with_events(&self, start: &Path) -> Result<VerifierOutput, String> {
         let mut events = Vec::new();
         let (status, metrics) = self.verify_with(start, |event| events.push(event), false)?;
         Ok(VerifierOutput {
@@ -104,7 +104,7 @@ impl Verifier {
     }
 
     fn verify_with(
-        self,
+        &self,
         start: &Path,
         handler: impl FnMut(BuildEvent),
         print_stats: bool,
@@ -113,13 +113,13 @@ impl Verifier {
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
-        if let Some(target) = self.target {
+        if let Some(target) = &self.target {
             if !self.named_module && target.ends_with(".ac") {
                 project
-                    .add_target_by_path(&start.join(&target))
+                    .add_target_by_path(&start.join(target))
                     .map_err(|error| format!("error loading file: {}", error))?;
             } else {
-                if let Err(error) = project.try_add_target_by_name(&target) {
+                if let Err(error) = project.try_add_target_by_name(target) {
                     load_failure = Some(format!("error loading module {target}: {error}"));
                 }
             }
