@@ -1072,21 +1072,24 @@ impl Environment {
         }
 
         // A "new" function to create one of these struct types.
-        let new_fn_name = LocalName::attribute(&ss.name, "new");
         let new_fn_type = AcornType::functional(field_types.clone(), struct_type.clone());
-        let constructor = self.bindings.add_constant_value(
-            new_fn_name,
-            formals.clone(),
-            new_fn_type.genericize(&formals),
-            None,
-            // Invalid inputs can map to the same constrained object. They cannot
-            // provide the unique constructor arguments required by match patterns.
-            if unbound_constraint.is_none() {
-                Some((struct_type.genericize(&formals), 0, 1))
-            } else {
-                None
-            },
-        );
+        let constructor = self
+            .bindings
+            .add_class_attribute(
+                owner,
+                "new",
+                formals.clone(),
+                new_fn_type.genericize(&formals),
+                None,
+                // Invalid inputs can map to the same constrained object. They cannot
+                // provide the unique constructor arguments required by match patterns.
+                if unbound_constraint.is_none() {
+                    Some((struct_type.genericize(&formals), 0, 1))
+                } else {
+                    None
+                },
+            )
+            .clone();
         // The declaration fixes every actual here, including phantom parameters
         // that a constructor's ordinary field arguments cannot infer.
         let new_fn = constructor.resolve_constant(
