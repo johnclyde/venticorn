@@ -111,13 +111,8 @@ pub struct Builder<'a> {
     // A unique id for each build.
     pub id: u32,
 
-    // The total number of goals to be verified.
-    // Counted up during the loading phase.
-    pub goals_total: i32,
-
-    // The number of goals handled by a completed search or verified cache entry.
-    // This includes both successful and unsuccessful searches.
-    pub goals_done: i32,
+    /// Counts both successful and unsuccessful work, independent of event delivery.
+    pub metrics: BuildMetrics,
 
     // When this flag is set, we emit build events when a goal is slow.
     pub log_when_slow: bool,
@@ -134,33 +129,6 @@ pub struct Builder<'a> {
 
     // If dataset is not None, we are gathering data for training.
     pub dataset: Option<Dataset>,
-
-    // Search work includes failed attempts and retries, but excludes cache hits.
-    pub searches_total: i32,
-
-    // Actual advisory attempts, accepted hinted proofs and full-search retries.
-    // No counter increases for an attempt cancelled before it starts.
-    pub hinted_searches: i32,
-    pub hinted_successes: i32,
-    pub hint_fallbacks: i32,
-
-    // Number of goals successfully proven by a fresh search.
-    pub num_success: i32,
-
-    // Number of successful goals reused from a completed build.
-    pub num_cached: i32,
-
-    // The total number of clauses activated.
-    pub num_activated: i32,
-
-    // Total sum of square num_activated.
-    pub sum_square_activated: u64,
-
-    // Total number of clauses scored, both active and passive.
-    pub num_clauses: i32,
-
-    // The total amount of time spent proving, in seconds.
-    pub proving_time: f64,
 }
 
 impl<'a> Builder<'a> {
@@ -180,8 +148,7 @@ impl<'a> Builder<'a> {
                     |id| id.checked_add(1),
                 )
                 .expect("build id exhausted"),
-            goals_total: 0,
-            goals_done: 0,
+            metrics: BuildMetrics::default(),
             log_when_slow: false,
             log_secondary_errors: true,
             current_module: None,
@@ -189,16 +156,6 @@ impl<'a> Builder<'a> {
             new_cache: Some(BuildCache::default()),
             cache_ready: false,
             dataset: None,
-            searches_total: 0,
-            hinted_searches: 0,
-            hinted_successes: 0,
-            hint_fallbacks: 0,
-            num_success: 0,
-            num_cached: 0,
-            num_activated: 0,
-            sum_square_activated: 0,
-            num_clauses: 0,
-            proving_time: 0.0,
         }
     }
 
@@ -223,20 +180,20 @@ impl<'a> Builder<'a> {
 
     // Called when a single module is loaded successfully.
     pub fn module_loaded(&mut self, env: &Environment) {
-        self.goals_total += env.iter_goals().count() as i32;
+        self.metrics.goals_total += env.iter_goals().count() as i32;
     }
 
     // When create_dataset is called, that tells the Builder to gather data for training.
     // Only call this before the build starts.
     pub fn create_dataset(&mut self) {
-        assert_eq!(self.goals_done, 0);
+        assert_eq!(self.metrics.goals_done, 0);
         self.dataset = Some(Dataset::new());
     }
 
     // Called when the entire loading phase is done.
     pub fn loading_phase_complete(&mut self) {
         let event = BuildEvent {
-            progress: Some((0, self.goals_total)),
+            progress: Some((0, self.metrics.goals_total)),
             ..self.default_event()
         };
         (self.event_handler)(event);
@@ -289,7 +246,7 @@ impl<'a> Builder<'a> {
             hash,
             good: true,
             expected_goals,
-            goals_started_at: self.goals_done,
+            goals_started_at: self.metrics.goals_done,
             verified: Vec::new(),
             goals: Vec::new(),
             theorem_premises: BTreeMap::new(),
@@ -343,8 +300,8 @@ impl<'a> Builder<'a> {
 
     // Project has checked the completed evidence against the current goal and dependencies.
     pub(crate) fn cached_goal_finished(&mut self, goal: &GoalContext) {
-        self.goals_done += 1;
-        self.num_cached += 1;
+        self.metrics.goals_done += 1;
+        self.metrics.num_cached += 1;
         self.record_verified_goal(goal);
         self.log_proving_success(goal.first_line, goal.last_line);
     }
@@ -362,7 +319,7 @@ impl<'a> Builder<'a> {
             module.good = false;
         }
         let event = BuildEvent {
-            progress: Some((self.goals_total, self.goals_total)),
+            progress: Some((self.metrics.goals_total, self.metrics.goals_total)),
             log_message: Some("verification was interrupted".into()),
             ..self.default_event()
         };
@@ -372,7 +329,7 @@ impl<'a> Builder<'a> {
     pub fn module_proving_complete(&mut self, module: &ModuleRef) {
         assert_eq!(self.module(), module);
         let info = self.current_module.take().expect("no current module");
-        let completed = (self.goals_done - info.goals_started_at) as usize;
+        let completed = (self.metrics.goals_done - info.goals_started_at) as usize;
         if info.good
             && info.expected_goals == Some(completed)
             && info.verified.len() == completed
@@ -432,12 +389,12 @@ impl<'a> Builder<'a> {
     // Record a completed attempt that will be retried, without completing its goal.
     // Do not also pass this same attempt to search_finished, which counts its own work.
     pub fn search_attempt_finished(&mut self, prover: &Prover, elapsed: Duration) {
-        self.searches_total += 1;
-        self.proving_time += elapsed.as_secs_f64();
+        self.metrics.searches_total += 1;
+        self.metrics.proving_time += elapsed.as_secs_f64();
         let num_activated = prover.num_activated() as i32;
-        self.num_activated += num_activated;
-        self.num_clauses += num_activated + prover.num_passive() as i32;
-        self.sum_square_activated += (num_activated as u64).pow(2);
+        self.metrics.num_activated += num_activated;
+        self.metrics.num_clauses += num_activated + prover.num_passive() as i32;
+        self.metrics.sum_square_activated += (num_activated as u64).pow(2);
     }
 
     // Called when a single proof search completes.
@@ -469,7 +426,7 @@ impl<'a> Builder<'a> {
         let elapsed_str = format!("{:.3}s", elapsed_f64);
 
         // Tracking statistics
-        self.goals_done += 1;
+        self.metrics.goals_done += 1;
         self.search_attempt_finished(prover, elapsed);
 
         match outcome {
@@ -481,7 +438,7 @@ impl<'a> Builder<'a> {
                     } else {
                         // Both of these count as a success.
                         accepted = true;
-                        self.num_success += 1;
+                        self.metrics.num_success += 1;
                         self.record_verified_goal(goal_context);
                         if self.log_when_slow && elapsed_f64 > 0.1 {
                             self.log_proving_info(&goal_context, &format!("took {}", elapsed_str));
@@ -529,7 +486,7 @@ impl<'a> Builder<'a> {
     // Logs a successful proof.
     fn log_proving_success(&mut self, first_line: u32, last_line: u32) {
         let event = BuildEvent {
-            progress: Some((self.goals_done, self.goals_total)),
+            progress: Some((self.metrics.goals_done, self.metrics.goals_total)),
             verified: Some((first_line, last_line)),
             ..self.default_event()
         };
@@ -551,7 +508,7 @@ impl<'a> Builder<'a> {
             ..Diagnostic::default()
         };
         BuildEvent {
-            progress: Some((self.goals_done, self.goals_total)),
+            progress: Some((self.metrics.goals_done, self.metrics.goals_total)),
             log_message: Some(full_message),
             diagnostic: Some(diagnostic),
             ..self.default_event()
@@ -579,7 +536,7 @@ impl<'a> Builder<'a> {
         let mut event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
 
         // Set progress as complete, because an error will halt the build
-        event.progress = Some((self.goals_total, self.goals_total));
+        event.progress = Some((self.metrics.goals_total, self.metrics.goals_total));
         (self.event_handler)(event);
         if let Some(module) = &mut self.current_module {
             module.good = false;
@@ -587,20 +544,83 @@ impl<'a> Builder<'a> {
         self.status = BuildStatus::Error;
     }
 
+    pub fn print_stats(&self) {
+        self.metrics.print_stats(self.status);
+    }
+}
+
+// Keep field access available to existing users of the builder.
+impl std::ops::Deref for Builder<'_> {
+    type Target = BuildMetrics;
+    fn deref(&self) -> &BuildMetrics {
+        &self.metrics
+    }
+}
+
+impl std::ops::DerefMut for Builder<'_> {
+    fn deref_mut(&mut self) -> &mut BuildMetrics {
+        &mut self.metrics
+    }
+}
+
+/// Counters for one build. Retries add searches without completing another goal.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BuildMetrics {
+    // The total number of goals to be verified.
+    // Counted up during the loading phase.
+    pub goals_total: i32,
+
+    // The number of goals handled by a completed search or verified cache entry.
+    // This includes both successful and unsuccessful searches.
+    pub goals_done: i32,
+
+    // Search work includes failed attempts and retries, but excludes cache hits.
+    pub searches_total: i32,
+
+    // Actual advisory attempts, accepted hinted proofs and full-search retries.
+    // No counter increases for an attempt cancelled before it starts.
+    pub hinted_searches: i32,
+    pub hinted_successes: i32,
+    pub hint_fallbacks: i32,
+
+    // Number of goals successfully proven by a fresh search.
+    pub num_success: i32,
+
+    // Number of successful goals reused from a completed build.
+    pub num_cached: i32,
+
+    // The total number of clauses activated.
+    pub num_activated: i32,
+
+    // Total sum of square num_activated.
+    pub sum_square_activated: u64,
+
+    // Total number of clauses scored, both active and passive.
+    pub num_clauses: i32,
+
+    // The total amount of time spent proving, in seconds.
+    pub proving_time: f64,
+}
+
+impl BuildMetrics {
     // Completed full-context attempts, including retries after a bounded hint miss.
     // searches_total counts actual work, so both attempts of a fallback are counted.
     pub fn full_searches(&self) -> i32 {
         self.searches_total - self.hinted_searches
     }
 
-    pub fn print_stats(&self) {
-        self.write_stats(&mut std::io::stdout().lock())
+    pub fn print_stats(&self, status: BuildStatus) {
+        self.write_stats(status, &mut std::io::stdout().lock())
             .expect("could not print build statistics");
     }
 
-    fn write_stats(&self, writer: &mut impl std::io::Write) -> std::io::Result<()> {
+    fn write_stats(
+        &self,
+        status: BuildStatus,
+        writer: &mut impl std::io::Write,
+    ) -> std::io::Result<()> {
         writeln!(writer)?;
-        match self.status {
+        match status {
             BuildStatus::Error => {
                 writeln!(writer, "Compilation failed.")?;
                 return Ok(());
@@ -726,7 +746,10 @@ mod tests {
 
     fn statistics(builder: &Builder) -> String {
         let mut output = Vec::new();
-        builder.write_stats(&mut output).unwrap();
+        builder
+            .metrics
+            .write_stats(builder.status, &mut output)
+            .unwrap();
         String::from_utf8(output).unwrap()
     }
 

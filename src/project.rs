@@ -1342,32 +1342,18 @@ impl Project {
 
     pub fn sync_build_report(&self) -> BuildReport {
         let mut events = vec![];
-        let (status, num_success, num_cached, goals_done, goals_total, cache) = {
+        let (status, metrics, cache) = {
             let mut builder = self.builder(|event| events.push(event));
             self.build(&mut builder);
-            let stats = (
-                builder.status,
-                builder.num_success,
-                builder.num_cached,
-                builder.goals_done,
-                builder.goals_total,
-            );
-            (
-                stats.0,
-                stats.1,
-                stats.2,
-                stats.3,
-                stats.4,
-                builder.take_cache(),
-            )
+            (builder.status, builder.metrics, builder.take_cache())
         };
         BuildReport {
             status,
             events,
-            num_success,
-            num_cached,
-            goals_done,
-            goals_total,
+            num_success: metrics.num_success,
+            num_cached: metrics.num_cached,
+            goals_done: metrics.goals_done,
+            goals_total: metrics.goals_total,
             cache,
         }
     }
