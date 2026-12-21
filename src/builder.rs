@@ -117,6 +117,9 @@ pub struct Builder<'a> {
     // When this flag is set, we emit build events when a goal is slow.
     pub log_when_slow: bool,
 
+    /// Also report top-level declarations without a proof obligation.
+    pub(crate) include_declarations: bool,
+
     /// Report import sites whose dependencies have compilation errors.
     pub log_secondary_errors: bool,
 
@@ -150,6 +153,7 @@ impl<'a> Builder<'a> {
                 .expect("build id exhausted"),
             metrics: BuildMetrics::default(),
             log_when_slow: false,
+            include_declarations: false,
             log_secondary_errors: true,
             current_module: None,
             old_cache: cache,
@@ -480,8 +484,8 @@ impl<'a> Builder<'a> {
         accepted
     }
 
-    // Logs a successful proof.
-    fn log_verified(&mut self, first_line: u32, last_line: u32) {
+    // A range event never changes the goal counters or the proof cache.
+    pub(crate) fn log_verified(&mut self, first_line: u32, last_line: u32) {
         let event = BuildEvent {
             progress: Some((self.metrics.goals_done, self.metrics.goals_total)),
             verified: Some((first_line, last_line)),

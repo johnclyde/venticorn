@@ -542,6 +542,15 @@ impl Node {
         }
     }
 
+    /// Inclusive closing line of a declaration or proof block.
+    pub fn last_line(&self) -> u32 {
+        match &self.kind {
+            NodeKind::Structural(fact) => fact.source().range.end.line,
+            NodeKind::Claim(prop) => prop.source.range.end.line,
+            NodeKind::Block(block, _) => block.env.last_line(),
+        }
+    }
+
     pub fn source(&self) -> Option<&Source> {
         match &self.kind {
             NodeKind::Structural(fact) => Some(fact.source()),

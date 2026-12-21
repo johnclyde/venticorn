@@ -521,3 +521,23 @@ fn verifier_captures_verified_source_ranges_without_replaying_search() {
         vec![(1, 1)]
     );
 }
+
+#[test]
+fn captured_declarations_are_separate_from_proof_counts() {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let directory = TestDirectory::new();
+    let library = directory.library(
+        "acornlib",
+        "let p: Bool = axiom\naxiom given { p }\ntheorem claim { p }",
+    );
+    let verifier = Verifier::for_module(VerifierMode::Standard, "main".into(), false);
+    let output = verifier.verify_with_events(&library).unwrap();
+    assert_eq!(output.metrics.goals_total, 1);
+    assert_eq!(output.metrics.num_success, 1);
+    let ranges = output
+        .events
+        .iter()
+        .filter_map(|e| e.verified)
+        .collect::<Vec<_>>();
+    assert_eq!(ranges, [(1, 1), (2, 2)]);
+}
