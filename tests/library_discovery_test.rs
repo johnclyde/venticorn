@@ -552,3 +552,24 @@ fn captured_declarations_are_separate_from_proof_counts() {
     );
     assert_eq!(ranges, [(1, 1), (2, 2)]);
 }
+
+#[test]
+fn combined_help_explains_verification_and_search() {
+    let output = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    for term in [
+        "entire library",
+        "--line",
+        "--filtered",
+        "--no-cache",
+        "--version",
+    ] {
+        assert!(help.contains(term), "{help}");
+    }
+    assert!(!help.contains("--extension-root"));
+    assert!(!help.contains("--workspace-root"));
+}
