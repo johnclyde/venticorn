@@ -11,6 +11,7 @@ pub struct Searcher {
     target: String,
     line: u32,
     named_module: bool,
+    mode: VerifierMode,
 }
 
 impl Searcher {
@@ -21,6 +22,7 @@ impl Searcher {
             target,
             line,
             named_module: false,
+            mode: VerifierMode::Full,
         }
     }
 
@@ -30,9 +32,15 @@ impl Searcher {
         self
     }
 
+    /// Select the project's cache policy. Single-goal searches always run the prover.
+    pub fn with_mode(mut self, mode: VerifierMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
     pub fn run(&self) -> Result<(), String> {
         let line = self.line.checked_sub(1).ok_or("line numbers start at 1")?;
-        let mut project = Project::local_with_mode(&self.start, VerifierMode::Full)
+        let mut project = Project::local_with_mode(&self.start, self.mode)
             .map_err(|error| format!("error loading library: {error}"))?;
         let target = &self.target;
         let module = if !self.named_module && target.ends_with(".ac") {
