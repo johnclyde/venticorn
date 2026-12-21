@@ -40,6 +40,12 @@ class CompletionTest(unittest.TestCase):
         self.assertNotIn("error", response)
         return response["result"]
 
+    def test_hover_distinguishes_types_and_scoped_parameters(self):
+        self.open("from nat import Nat\ndefine identity(n: Nat) -> Nat { n }\n")
+        for column in (19, 27):
+            self.assertEqual(self.hover(1, column)["contents"]["value"], "type Nat")
+        self.assertEqual(self.hover(1, 33)["contents"]["value"], "n: Nat")
+
     def test_hover_is_limited_to_saved_document_positions(self):
         self.open("from nat import Nat, saved\nlet alias: Nat = saved\n")
         self.assertEqual(self.hover(1, 19), {

@@ -1,4 +1,4 @@
-use crate::acorn_type::{AcornType, Typeclass, UnresolvedType};
+use crate::acorn_type::{AcornType, PotentialType, Typeclass, UnresolvedType};
 use crate::acorn_value::AcornValue;
 use crate::compilation::{self, ErrorSource};
 use crate::module::ModuleId;
@@ -15,6 +15,15 @@ pub(crate) enum NamedEntity {
     Instance(ModuleId, String),
     Unresolved(UnresolvedConstant),
     UnresolvedType(UnresolvedType),
+}
+
+impl From<PotentialType> for NamedEntity {
+    fn from(ty: PotentialType) -> Self {
+        match ty {
+            PotentialType::Resolved(ty) => Self::Type(ty),
+            PotentialType::Unresolved(ty) => Self::UnresolvedType(ty),
+        }
+    }
 }
 
 impl NamedEntity {

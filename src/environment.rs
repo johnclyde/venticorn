@@ -1639,7 +1639,7 @@ impl Environment {
     }
 
     fn prepare_typeclass(
-        &self,
+        &mut self,
         project: &Project,
         ts: &TypeclassStatement,
     ) -> compilation::Result<(BindingMap, TypeParam, BTreeMap<String, AcornType>)> {
@@ -1651,7 +1651,7 @@ impl Environment {
                 return Err(name.error("typeclass member already defined in this scope"));
             }
             scope.available_typeclass_member(owner, name)?;
-            let member_type = Evaluator::new(&scope, project)
+            let member_type = Evaluator::with_token_map(&scope, project, &mut self.token_map)
                 .evaluate_type(expression)?
                 .genericize(std::slice::from_ref(&param));
             if member_type.has_arbitrary() {
@@ -3362,6 +3362,26 @@ mod reference_tests {
         assert_eq!(env.get_token_info(6, 15).unwrap().to_string(), "b: Bool");
         assert_eq!(env.get_token_info(7, 6).unwrap().text, "baz");
         assert_eq!(env.get_token_info(7, 15).unwrap().to_string(), "c: Bool");
+    }
+
+    #[test]
+    fn annotations_and_body_references_share_source_coordinates() {
+        let mut env = Environment::test();
+        env.add("inductive Nat {\n 0\n suc(Nat)\n}\n// marker\n// columns\nlet one: Nat = Nat.suc(Nat.0)");
+        assert_eq!(env.get_token_info(6, 9).unwrap().to_string(), "type Nat");
+        assert_eq!(env.get_token_info(6, 19).unwrap().text, "suc");
+        env.add("define identity(n: Nat) -> Nat { n }");
+        assert_eq!(env.get_token_info(7, 19).unwrap().to_string(), "type Nat");
+        assert_eq!(env.get_token_info(7, 27).unwrap().to_string(), "type Nat");
+        assert_eq!(env.get_token_info(7, 33).unwrap().to_string(), "n: Nat");
+    }
+
+    #[test]
+    fn generic_annotation_records_constructor_and_actual_type() {
+        let mut env = Environment::test();
+        env.add("inductive Box<T> {\n new(T)\n}\nlet boxed: Box<Bool> = axiom");
+        assert_eq!(env.get_token_info(3, 11).unwrap().to_string(), "type Box");
+        assert_eq!(env.get_token_info(3, 15).unwrap().to_string(), "type Bool");
     }
 
     #[test]
