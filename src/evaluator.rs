@@ -350,9 +350,10 @@ impl<'ctx> Evaluator<'ctx> {
         let owner = bindings
             .typeclass_attribute_owner(class, member)
             .unwrap_or(class);
+        let name = GlobalName::typeclass_attribute(owner, member);
         self.bindings
-            .bindings_for_module(owner.module_id, self.project)?
-            .get_constant_value_named(&LocalName::attribute(&owner.name, member))
+            .bindings_for_module(name.declaring_module(), self.project)?
+            .declared_value(&name)
     }
 
     pub(crate) fn evaluate_type_attribute(
