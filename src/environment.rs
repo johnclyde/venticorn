@@ -1768,7 +1768,20 @@ impl Environment {
             .typeclass
             .clone()
             .expect("declared interface");
+        let inherited = !info.direct_bases().is_empty();
         staged.bindings.stage_typeclass_bases(&class, &info);
+        if inherited {
+            let source = Source::new(
+                self.module_id,
+                statement.range(),
+                crate::source::SourceType::Extends(class.name.clone()),
+                true,
+                self.depth,
+            );
+            let relation =
+                Fact::Extends(class.clone(), info.ancestors().cloned().collect(), source);
+            staged.push_node(Node::extension(project, &staged, relation));
+        }
         for (name, member_type) in members {
             staged
                 .bindings
