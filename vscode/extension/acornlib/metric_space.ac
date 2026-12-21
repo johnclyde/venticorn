@@ -69,6 +69,11 @@ theorem discrete_triangle<T>(x: T, y: T, z: T) {
         discrete(x, z) <= discrete(x, y) + discrete(y, z)
     } else {
         discrete(x, y) = 1
+        if y = z {
+            discrete(y, z) = 0
+        } else {
+            discrete(y, z) = 1
+        }
         0 <= discrete(y, z)
         if x = z {
             discrete(x, z) <= discrete(x, y) + discrete(y, z)
