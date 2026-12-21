@@ -822,6 +822,18 @@ impl Project {
             builder.module_proving_complete(target);
             return;
         }
+        // Declaration ranges come from this parse, independently of proof reuse.
+        if builder.include_declarations {
+            for node in &env.nodes {
+                if node.is_structural() {
+                    builder.log_verified(node.first_line(), node.last_line());
+                    if builder.stop_if_requested(&self.build_stopped) {
+                        builder.module_proving_complete(target);
+                        return;
+                    }
+                }
+            }
+        }
         if reuse_enabled && builder.previous_cache().matches(target, hash, &goals) {
             // Retain one complete hint per theorem, not one clone per nested goal.
             for node in &env.nodes {

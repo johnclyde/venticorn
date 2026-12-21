@@ -149,6 +149,7 @@ impl Verifier {
         }
 
         let mut builder = project.builder(handler);
+        builder.include_declarations = !print_stats;
         builder.log_when_slow = self.mode == VerifierMode::Filtered;
         builder.log_secondary_errors = targeted;
         if self.dataset {
