@@ -54,6 +54,10 @@ export async function activate(context: ExtensionContext) {
   }));
   outputChannel = window.createOutputChannel("Venticorn Extension");
   context.subscriptions.push(outputChannel);
+  context.subscriptions.push(commands.registerCommand("acorn.showServerLogs", () => {
+    // Startup and download failures can precede client creation.
+    (client?.outputChannel ?? outputChannel)?.show(true);
+  }));
   log(`Activating Venticorn ${context.extension.packageJSON.version} on ${os.platform()}-${os.arch()}`);
 
   let command: string;
