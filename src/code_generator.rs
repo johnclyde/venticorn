@@ -71,7 +71,7 @@ impl<'a> CodeGenerator<'a> {
                 return self.parametrize_type_expr(Expression::generate_identifier(alias), actuals);
             }
             let head =
-                if *module == self.bindings.module_id && self.bindings.has_type_name(type_name) {
+                if *module == self.bindings.module_id() && self.bindings.has_type_name(type_name) {
                     Some(Expression::generate_identifier(type_name))
                 } else {
                     self.bindings.module_to_name.get(module).map(|module_name| {
@@ -131,7 +131,7 @@ impl<'a> CodeGenerator<'a> {
         if module == crate::module::SKOLEM {
             return Err(Error::skolem(&spelling));
         }
-        if module == self.bindings.module_id
+        if module == self.bindings.module_id()
             && self.bindings.hidden_codegen_names.contains(&spelling)
         {
             return Err(Error::UnhandledValue(
@@ -156,7 +156,7 @@ impl<'a> CodeGenerator<'a> {
         }
         let parts: Vec<&str> = match &name.local_name {
             LocalName::Instance(class, member, target) => {
-                let registered = if module == self.bindings.module_id {
+                let registered = if module == self.bindings.module_id() {
                     self.bindings
                         .instance_scope(target, class)
                         .is_some_and(|scope| {
@@ -190,8 +190,7 @@ impl<'a> CodeGenerator<'a> {
                 let numeral = TokenType::Numeral.new_token(member);
                 if self
                     .bindings
-                    .numerals
-                    .as_ref()
+                    .default_numerals()
                     .is_some_and(|class| class.module_id == module && &class.name == owner)
                 {
                     return Ok(Expression::Singleton(numeral));
@@ -204,7 +203,7 @@ impl<'a> CodeGenerator<'a> {
                 ));
             }
         }
-        if module == self.bindings.module_id {
+        if module == self.bindings.module_id() {
             return Ok(Expression::generate_identifier_chain(&parts));
         }
         if let Some(alias) = self.bindings.canonical_to_alias.get(name) {
@@ -301,7 +300,7 @@ impl<'a> CodeGenerator<'a> {
         {
             return constant.params.len() == 1 && supplied >= prefix;
         }
-        let (params, signature) = if constant.name.module_id == self.bindings.module_id {
+        let (params, signature) = if constant.name.module_id == self.bindings.module_id() {
             if !self.bindings.canonical_name_matches(&constant.name) {
                 return false;
             }

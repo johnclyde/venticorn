@@ -1659,8 +1659,51 @@ impl BindingMap {
     }
 
     ////////////////////////////////////////////////////////////////////////////////
-    // Tools for parsing Expressions and similar structures
+    // Lexical queries shared by evaluation and source generation.
     ////////////////////////////////////////////////////////////////////////////////
+
+    /// The lexical module, even while the project is still loading it.
+    pub fn module_id(&self) -> ModuleId {
+        self.module_id
+    }
+
+    /// Resolve canonical ownership without assuming that every loaded module has bindings.
+    pub(crate) fn bindings_for_module<'a>(
+        &'a self,
+        module: ModuleId,
+        project: &'a Project,
+    ) -> Option<&'a BindingMap> {
+        if module == self.module_id {
+            Some(self)
+        } else {
+            project.get_bindings(module)
+        }
+    }
+
+    pub(crate) fn extension_owner(&self, class: &Class, member: &str) -> Option<ModuleId> {
+        self.extension(class, member).map(|ext| ext.owner)
+    }
+
+    pub(crate) fn is_alias(&self, name: &LocalName) -> bool {
+        self.stored_info(name).is_some_and(|info| !info.canonical)
+    }
+
+    pub(crate) fn module_named(&self, name: &str) -> Option<&ModuleId> {
+        self.name_to_module.get(name)
+    }
+
+    pub(crate) fn default_numerals(&self) -> Option<&Class> {
+        self.numerals.as_ref()
+    }
+
+    pub(crate) fn instance_for_scope(&self, scope: &str) -> Option<(&str, &Typeclass)> {
+        self.instance_scopes
+            .iter()
+            .find(|(_, registered)| *registered == scope)
+            .map(|((target, class), _)| (target.as_str(), class))
+    }
+
+    // Compatibility entry points for expression evaluation.
 
     /// Evaluates an expression that represents a type.
     pub fn evaluate_type(
@@ -1766,42 +1809,6 @@ impl BindingMap {
         pattern: &Expression,
     ) -> compilation::Result<(AcornValue, Vec<(String, AcornType)>, usize, usize)> {
         Evaluator::new(self, project).evaluate_pattern(expected_type, pattern)
-    }
-
-    /// Resolve canonical ownership without assuming that every loaded module has bindings.
-    pub(crate) fn bindings_for_module<'a>(
-        &'a self,
-        module: ModuleId,
-        project: &'a Project,
-    ) -> Option<&'a BindingMap> {
-        if module == self.module_id {
-            Some(self)
-        } else {
-            project.get_bindings(module)
-        }
-    }
-
-    pub(crate) fn extension_owner(&self, class: &Class, member: &str) -> Option<ModuleId> {
-        self.extension(class, member).map(|ext| ext.owner)
-    }
-
-    pub(crate) fn is_alias(&self, name: &LocalName) -> bool {
-        self.stored_info(name).is_some_and(|info| !info.canonical)
-    }
-
-    pub(crate) fn module_named(&self, name: &str) -> Option<&ModuleId> {
-        self.name_to_module.get(name)
-    }
-
-    pub(crate) fn default_numerals(&self) -> Option<&Class> {
-        self.numerals.as_ref()
-    }
-
-    pub(crate) fn instance_for_scope(&self, scope: &str) -> Option<(&str, &Typeclass)> {
-        self.instance_scopes
-            .iter()
-            .find(|(_, registered)| *registered == scope)
-            .map(|((target, class), _)| (target.as_str(), class))
     }
 
     fn extension(&self, class: &Class, member: &str) -> Option<&Extension> {
