@@ -54,6 +54,7 @@ impl Verifier {
             CachePolicy::Disabled
         });
         project.check_hashes = self.mode != VerifierMode::Filtered;
+        let targeted = self.target.is_some();
         if let Some(target) = self.target {
             if !self.named_module && target.ends_with(".ac") {
                 if let Err(error) = project.add_target_by_path(Path::new(&target)) {
@@ -72,6 +73,7 @@ impl Verifier {
 
         let mut builder = project.builder(|event| {
             if let Some(m) = event.log_message {
+                let m = m.trim_end_matches('\n');
                 if let Some(diagnostic) = event.diagnostic {
                     println!(
                         "{}, line {}: {}",
@@ -85,6 +87,7 @@ impl Verifier {
             }
         });
         builder.log_when_slow = true;
+        builder.log_secondary_errors = targeted;
         if self.dataset {
             builder.create_dataset();
         }
