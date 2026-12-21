@@ -302,7 +302,7 @@ impl Normalizer {
                     check_normalized_type(argument)?;
                 }
                 if c.params.is_empty() {
-                    if c.global_name().module_id != SKOLEM {
+                    if c.global_name().declaring_module() != SKOLEM {
                         return self.map.term_from_constant(c, local);
                     }
                     let type_id = self.map.add_type(&c.instance_type);
