@@ -14,7 +14,7 @@ python3 tests/publish_test.py
 python3 tests/tag_test.py
 python3 tests/crossbuild_test.py
 python3 scripts/check-library-pin.py
-for script in crossbuild.sh publish.sh scripts/crossbuild.sh scripts/upload.sh; do
+for script in crossbuild.sh publish.sh scripts/crossbuild.sh scripts/upload.sh scripts/publish.sh; do
   bash -n "$script"
 done
 python3 tests/release_scripts_test.py
