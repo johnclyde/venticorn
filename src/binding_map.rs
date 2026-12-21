@@ -1944,18 +1944,8 @@ impl BindingMap {
                 )));
             }
             for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
-                let actual = arg.get_type();
-                if let Err(reason) = unifier.match_instance(expected, &actual) {
-                    let arg_source: &dyn ErrorSource =
-                        arg_sources.get(i).map_or(source, |expr| *expr);
-                    return Err(arg_source.error(&format!(
-                        "argument {} expected type {}, but got {}{}",
-                        i + 1,
-                        expected.diagnostic_name(),
-                        actual,
-                        reason
-                    )));
-                }
+                let arg_source: &dyn ErrorSource = arg_sources.get(i).map_or(source, |expr| *expr);
+                unifier.match_argument(expected, &arg.get_type(), i + 1, arg_source)?;
             }
         }
         // Infer missing formals from the remaining signature of a partial call.
@@ -1969,14 +1959,7 @@ impl BindingMap {
                 }
                 ty => ty,
             };
-            if let Err(reason) = unifier.match_instance(remaining, target) {
-                return Err(source.error(&format!(
-                    "return value expected type {}, but got {}{}",
-                    target,
-                    remaining.diagnostic_name(),
-                    reason
-                )));
-            }
+            unifier.match_result(remaining, target, source)?;
         }
         let actuals = unresolved
             .params
