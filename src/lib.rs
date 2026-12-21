@@ -3,6 +3,7 @@ pub mod acorn_type;
 pub mod acorn_value;
 pub mod active_set;
 pub mod atom;
+pub use binding_map::code_generator;
 pub mod binding_map;
 pub mod block;
 pub mod build_cache;
