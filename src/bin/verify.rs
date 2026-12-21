@@ -31,7 +31,7 @@ struct Args {
     filtered: bool,
 
     /// Verify without cached results (the default; retained for compatibility).
-    #[clap(long)]
+    #[clap(long, visible_alias = "full")]
     no_cache: bool,
 
     // Create a dataset from the prover logs.
