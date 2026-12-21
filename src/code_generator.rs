@@ -29,6 +29,9 @@ impl<'a> CodeGenerator<'a> {
     /// Returns an error if this type can't be encoded. For example, it could be a type that
     /// is not obviously accessible from this scope.
     pub(crate) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, Error> {
+        if let Some(name) = self.bindings.typename_for_type(acorn_type) {
+            return Ok(Expression::generate_identifier(name));
+        }
         if let AcornType::Function(ft) = acorn_type {
             let mut args = vec![];
             for arg_type in &ft.arg_types {
@@ -47,9 +50,6 @@ impl<'a> CodeGenerator<'a> {
             ));
         }
 
-        if let Some(name) = self.bindings.typename_for_type(acorn_type) {
-            return Ok(Expression::generate_identifier(name));
-        }
         // A generic signature may refer to the fixed version of its formal
         // inside the proof. Never substitute a same-named but different bound.
         if let AcornType::Variable(param) = acorn_type {
@@ -58,31 +58,27 @@ impl<'a> CodeGenerator<'a> {
                 return Ok(Expression::generate_identifier(&param.name));
             }
         }
-        if let AcornType::Data(
-            Class {
-                module_id: module,
-                name: type_name,
-            },
-            actuals,
-        ) = acorn_type
-        {
-            let family = (*module, type_name.clone(), actuals.len());
-            if let Some(alias) = self.bindings.family_alias(&family) {
-                return self.parametrize_type_expr(Expression::generate_identifier(alias), actuals);
-            }
-            let head =
-                if *module == self.bindings.module_id() && self.bindings.has_type_name(type_name) {
-                    Some(Expression::generate_identifier(type_name))
-                } else {
-                    self.bindings.module_name(*module).map(|module_name| {
-                        Expression::generate_identifier_chain(&[module_name, type_name])
-                    })
-                };
-            if let Some(head) = head {
-                return self.parametrize_type_expr(head, actuals);
-            }
+        if let AcornType::Data(class, actuals) = acorn_type {
+            let head = self
+                .class_to_expr(class, actuals.len())
+                .ok_or_else(|| Error::unnamed_type(acorn_type))?;
+            return self.parametrize_type_expr(head, actuals);
         }
         Err(Error::unnamed_type(acorn_type))
+    }
+
+    fn class_to_expr(&self, class: &Class, arity: usize) -> Option<Expression> {
+        let family = (class.module_id, class.name.clone(), arity);
+        if let Some(alias) = self.bindings.family_alias(&family) {
+            return Some(Expression::generate_identifier(alias));
+        }
+        if class.module_id == self.bindings.module_id() && self.bindings.has_type_name(&class.name)
+        {
+            return Some(Expression::generate_identifier(&class.name));
+        }
+        self.bindings
+            .module_name(class.module_id)
+            .map(|module| Expression::generate_identifier_chain(&[module, &class.name]))
     }
 
     fn parametrize_type_expr(
