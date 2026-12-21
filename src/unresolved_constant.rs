@@ -63,7 +63,7 @@ impl UnresolvedConstant {
             .collect::<Vec<_>>();
         let instance_type = self.generic_type.instantiate(&substitutions);
         Ok(AcornValue::constant_named(
-            self.name.clone(),
+            self.global_name().clone(),
             actuals,
             instance_type,
         ))
