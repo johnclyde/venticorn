@@ -812,7 +812,6 @@ impl BindingMap {
         owner: &BindingMap,
         class: &Typeclass,
         target: &AcornType,
-        scope: &str,
         member: &str,
         source: &dyn ErrorSource,
     ) -> compilation::Result<(AcornValue, AcornValue)> {
@@ -825,51 +824,57 @@ impl BindingMap {
         {
             return Err(source.error("invalid canonical typeclass metadata"));
         }
-        let generic_name = format!("{}.{}", class.name, member);
+        let generic_name = GlobalName::typeclass_attribute(class, member);
         let template_type = info
             .attributes
             .get(member)
             .ok_or_else(|| source.error("invalid canonical class member metadata"))?;
-        if owner.unresolved_params(&generic_name) != [info.instance_param.clone()]
-            || owner.get_type_for_constant_name(&generic_name).as_ref() != Some(template_type)
-            || !matches!(
-                owner.get_constant_value(&generic_name),
-                Some(PotentialValue::Unresolved(_))
-            )
+        let Some(PotentialValue::Unresolved(declaration)) = owner
+            .canonical_info(&generic_name)
+            .map(|entry| &entry.value)
+        else {
+            return Err(source.error("invalid canonical class member metadata"));
+        };
+        if declaration.params.as_slice() != std::slice::from_ref(&info.instance_param)
+            || &declaration.generic_type != template_type
         {
             return Err(source.error("invalid canonical class member metadata"));
         }
-        let expected =
-            template_type.instantiate(&[(info.instance_param.name.clone(), target.clone())]);
-        let implementation = self
-            .get_constant_value(&format!("{}.{}", scope, member))
-            .and_then(PotentialValue::resolved);
-        if implementation.as_ref().map(AcornValue::get_type).as_ref() != Some(&expected) {
-            return Err(source.error(&format!(
-                "instance member '{}' must have type {}",
-                member, expected
-            )));
-        }
-        let implementation = implementation.unwrap();
-        implementation
-            .validate()
-            .map_err(|error| source.error(&error))?;
         let AcornType::Data(target_class, actuals) = target else {
             return Err(source.error("instance target must be a concrete data type"));
         };
         if !actuals.is_empty() {
             return Err(source.error("instance target cannot have type arguments"));
         }
-        let generic = AcornValue::instance_constant_named(
-            InstanceName {
-                typeclass: class.clone(),
-                attribute: member.to_owned(),
-                class: target_class.clone(),
-            },
-            expected,
-        );
+        let key = InstanceName {
+            typeclass: class.clone(),
+            attribute: member.to_owned(),
+            class: target_class.clone(),
+        };
+        let expected =
+            template_type.instantiate(&[(info.instance_param.name.clone(), target.clone())]);
+        // Membership is still provisional. Only the checked implementation
+        // record for this concrete target may supply the bridge.
+        let implementation = self
+            .instance_info
+            .get(&key)
+            .filter(|entry| entry.canonical || entry.checked_instance_alias)
+            .and_then(|entry| match &entry.value {
+                PotentialValue::Resolved(value) if value.get_type() == expected => Some(value),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                source.error(&format!(
+                    "instance member '{}' must have type {}",
+                    member, expected
+                ))
+            })?;
+        implementation
+            .validate()
+            .map_err(|error| source.error(&error))?;
+        let generic = AcornValue::instance_constant_named(key, expected);
         generic.validate().map_err(|error| source.error(&error))?;
-        Ok((generic, implementation))
+        Ok((generic, implementation.clone()))
     }
 
     pub(crate) fn instance_scope(&self, target: &str, class: &Typeclass) -> Option<&str> {
