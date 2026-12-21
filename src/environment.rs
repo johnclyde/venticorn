@@ -1658,8 +1658,8 @@ impl Environment {
             )));
         }
         let mut params = self
-            .bindings
-            .evaluate_type_params(&cs.type_params, project)?;
+            .evaluator(project)
+            .evaluate_type_params(&cs.type_params)?;
         let mut actuals = Vec::with_capacity(params.len());
         for ((param, expression), formal) in params.iter_mut().zip(&cs.type_params).zip(declared) {
             if let Some(bound) = &expression.typeclass {
@@ -1747,7 +1747,7 @@ impl Environment {
             ancestors: BTreeSet::new(),
         };
         for expression in &ts.extends {
-            let base = self.bindings.evaluate_typeclass(project, expression)?;
+            let base = self.evaluator(project).evaluate_typeclass(expression)?;
             let inherited = self
                 .bindings
                 .bindings_for_module(base.module_id, project)
@@ -1911,13 +1911,12 @@ impl Environment {
         // We need to prove the general existence claim
         let mut stack = Stack::new();
         let (quant_names, quant_types) =
-            self.bindings
-                .bind_args(&mut stack, project, &vss.declarations, None)?;
-        let general_claim_value = self.bindings.evaluate_value_with_stack(
+            self.evaluator(project)
+                .bind_args(&mut stack, &vss.declarations, None)?;
+        let general_claim_value = self.evaluator(project).evaluate_value_with_stack(
             &mut stack,
             &vss.condition,
             Some(&AcornType::Bool),
-            project,
         )?;
         let general_claim = AcornValue::Exists(quant_types.clone(), Box::new(general_claim_value));
         let index = self.push_node(Node::claim(
@@ -1945,9 +1944,9 @@ impl Environment {
         }
 
         // We can then assume the specific existence claim with the named constants
-        let specific_claim =
-            self.bindings
-                .evaluate_value(&vss.condition, Some(&AcornType::Bool), project)?;
+        let specific_claim = self
+            .evaluator(project)
+            .evaluate_value(&vss.condition, Some(&AcornType::Bool))?;
         let mut condition = Proposition::monomorphic(
             specific_claim,
             Source::anonymous(self.module_id, statement.range(), self.depth),
@@ -2083,8 +2082,8 @@ impl Environment {
             unreachable!("validated concrete instance target")
         };
         let class = self
-            .bindings
-            .evaluate_typeclass(project, &instance.typeclass)?;
+            .evaluator(project)
+            .evaluate_typeclass(&instance.typeclass)?;
         if self
             .bindings
             .proof_scope()
@@ -2388,8 +2387,8 @@ impl Environment {
         ps: &crate::statement::ClaimStatement,
     ) -> compilation::Result<()> {
         let claim = self
-            .bindings
-            .evaluate_value(&ps.claim, Some(&AcornType::Bool), project)?;
+            .evaluator(project)
+            .evaluate_value(&ps.claim, Some(&AcornType::Bool))?;
         let citation = self.bindings.is_citation(&claim, project);
         let proposition = Proposition::monomorphic(
             claim,
@@ -2420,8 +2419,8 @@ impl Environment {
             self.bindings.add_data_type(&ts.name);
         } else {
             let potential = self
-                .bindings
-                .evaluate_potential_type(project, &ts.type_expr)?;
+                .evaluator(project)
+                .evaluate_potential_type(&ts.type_expr)?;
             self.bindings.add_potential_type_alias(&ts.name, potential);
         };
         self.definition_ranges
@@ -2441,7 +2440,7 @@ impl Environment {
         }
         let mut args = vec![];
         for quantifier in &fas.quantifiers {
-            let (arg_name, arg_type) = self.bindings.evaluate_declaration(project, quantifier)?;
+            let (arg_name, arg_type) = self.evaluator(project).evaluate_declaration(quantifier)?;
             args.push((arg_name, arg_type));
         }
 
@@ -2480,9 +2479,9 @@ impl Environment {
         statement: &Statement,
         is: &crate::statement::IfStatement,
     ) -> compilation::Result<()> {
-        let condition =
-            self.bindings
-                .evaluate_value(&is.condition, Some(&AcornType::Bool), project)?;
+        let condition = self
+            .evaluator(project)
+            .evaluate_value(&is.condition, Some(&AcornType::Bool))?;
         let range = is.condition.range();
         let if_claim = self.add_conditional(
             project,
@@ -2560,7 +2559,7 @@ impl Environment {
         ds: &crate::statement::NumeralsStatement,
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
-        let acorn_type = self.bindings.evaluate_type(project, &ds.type_expr)?;
+        let acorn_type = self.evaluator(project).evaluate_type(&ds.type_expr)?;
         if let AcornType::Data(class, actuals) = acorn_type {
             if !actuals.is_empty() {
                 return Err(ds
@@ -2580,7 +2579,7 @@ impl Environment {
         statement: &Statement,
         ss: &crate::statement::SolveStatement,
     ) -> compilation::Result<()> {
-        let target = self.bindings.evaluate_value(&ss.target, None, project)?;
+        let target = self.evaluator(project).evaluate_value(&ss.target, None)?;
         let solve_range = Range {
             start: statement.first_token.start_pos(),
             end: ss.target.last_token().end_pos(),
@@ -2644,15 +2643,17 @@ impl Environment {
         statement: &Statement,
         ms: &crate::statement::MatchStatement,
     ) -> compilation::Result<()> {
-        let scrutinee = self.bindings.evaluate_value(&ms.scrutinee, None, project)?;
+        let scrutinee = self
+            .evaluator(project)
+            .evaluate_value(&ms.scrutinee, None)?;
         let scrutinee_type = scrutinee.get_type();
         let mut cases = vec![];
         let mut indices = vec![];
         let mut all_cases = false;
         for (pattern, body) in &ms.cases {
-            let (constructor, args, index, total) =
-                self.bindings
-                    .evaluate_pattern(project, &scrutinee_type, pattern)?;
+            let (constructor, args, index, total) = self
+                .evaluator(project)
+                .evaluate_pattern(&scrutinee_type, pattern)?;
             if indices.contains(&index) {
                 return Err(pattern.error("duplicate pattern in match statement"));
             }
