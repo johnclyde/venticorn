@@ -48,11 +48,7 @@ impl PotentialValue {
         if params.is_empty() {
             Self::Resolved(AcornValue::constant_named(name, vec![], constant_type))
         } else {
-            Self::Unresolved(UnresolvedConstant {
-                name,
-                params,
-                generic_type: constant_type,
-            })
+            Self::Unresolved(UnresolvedConstant::new(name, params, constant_type))
         }
     }
 
@@ -93,7 +89,7 @@ impl PotentialValue {
             PotentialValue::Resolved(value) => Ok(value),
             PotentialValue::Unresolved(unresolved) => Err(source.error(&format!(
                 "value {} requires type arguments",
-                unresolved.name.local_name
+                unresolved.global_name().local_name
             ))),
         }
     }
@@ -217,8 +213,8 @@ mod tests {
             panic!("expected pending")
         };
         assert_eq!(
-            declaration.name,
-            GlobalConstantName::new(3, LocalConstantName::instance(&first, "flag", "State"))
+            declaration.global_name(),
+            &GlobalConstantName::new(3, LocalConstantName::instance(&first, "flag", "State"))
         );
         assert_eq!(declaration.params, [TypeParam::unconstrained("Phantom")]);
     }

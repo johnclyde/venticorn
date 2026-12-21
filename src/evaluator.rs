@@ -240,7 +240,7 @@ impl<'ctx> Evaluator<'ctx> {
         let potential = self.evaluate_potential_value(&mut Stack::new(), fn_exp, None)?;
         let constructor = match (&potential, expected_type) {
             (PotentialValue::Unresolved(decl), AcornType::Data(class, actuals))
-                if decl.name.is_attribute_of(class) =>
+                if decl.global_name().is_attribute_of(class) =>
             {
                 potential.resolve_constant(fn_exp, actuals.clone(), self.bindings.proof_scope())?
             }

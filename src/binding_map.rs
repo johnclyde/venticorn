@@ -433,7 +433,7 @@ impl BindingMap {
             {
                 let alias = &info.value;
                 let canonical = match alias {
-                    PotentialValue::Unresolved(c) => Some(&c.name),
+                    PotentialValue::Unresolved(c) => Some(c.global_name()),
                     PotentialValue::Resolved(v) => v.simple_constant_name(),
                 };
                 if let Some(canonical) = canonical {
@@ -974,7 +974,7 @@ impl BindingMap {
 
     fn value_name(value: &PotentialValue) -> Option<&GlobalName> {
         match value {
-            PotentialValue::Unresolved(value) => Some(&value.name),
+            PotentialValue::Unresolved(value) => Some(value.global_name()),
             PotentialValue::Resolved(value) => value.constant_name(),
         }
     }
@@ -1181,19 +1181,7 @@ impl BindingMap {
         }
         self.record_constant_name(&local_name, name);
         let global_name = GlobalName::new(self.module_id, local_name.clone());
-        let value = if params.is_empty() {
-            PotentialValue::Resolved(AcornValue::constant_named(
-                global_name,
-                vec![],
-                constant_type,
-            ))
-        } else {
-            PotentialValue::Unresolved(UnresolvedConstant {
-                name: global_name,
-                params,
-                generic_type: constant_type,
-            })
-        };
+        let value = PotentialValue::constant_named(global_name, constant_type, params);
 
         let info = ConstantInfo {
             value,
@@ -1981,7 +1969,7 @@ impl BindingMap {
             NamedEntity::Unresolved(unresolved) => {
                 self.add_alias_named(
                     &local_name,
-                    unresolved.name.clone(),
+                    unresolved.global_name().clone(),
                     PotentialValue::Unresolved(unresolved),
                 );
                 Ok(())
@@ -2927,9 +2915,12 @@ mod constant_metadata_tests {
             panic!("phantom parameters must remain unresolved");
         };
         assert_eq!(value.params, params);
-        assert_eq!(value.name.module_id, FIRST_NORMAL);
-        assert_eq!(value.name.local_name, name);
-        assert_eq!(value.name.local_name.to_string(), "State.Marked.flag");
+        assert_eq!(value.global_name().module_id, FIRST_NORMAL);
+        assert_eq!(value.global_name().local_name, name);
+        assert_eq!(
+            value.global_name().local_name.to_string(),
+            "State.Marked.flag"
+        );
         assert_eq!(value.generic_type, AcornType::Bool);
         assert!(bindings.get_constant_value_named(&name).is_none());
     }
