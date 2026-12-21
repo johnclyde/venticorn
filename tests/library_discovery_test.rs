@@ -398,3 +398,65 @@ fn manifest_cache_is_outside_the_source_tree() {
     assert!(fs::read_dir(cache).unwrap().next().is_some());
     assert!(!src.join(".venticorn-cache").exists());
 }
+
+fn filtered_inheritance(imported: bool) {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let directory = TestDirectory::new();
+    let library = directory.0.join("hierarchy");
+    let src = library.join("src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(library.join("acorn.toml"), "").unwrap();
+    let declarations = r#"
+        typeclass F: Foo {
+            foo_property: Bool
+        }
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+        axiom bar_has_foo_property<B: Bar> {
+            B.foo_property
+        }
+        axiom derive_bar<B: Bar> {
+            B.foo_property implies B.bar_property
+        }
+        typeclass Z: Baz extends Bar {
+            baz_property: Bool
+        }
+    "#;
+    let prefix = if imported {
+        fs::write(src.join("foo.ac"), declarations).unwrap();
+        "from foo import Baz"
+    } else {
+        declarations
+    };
+    fs::write(
+        src.join("main.ac"),
+        format!("{prefix}\ntheorem inherited<T: Baz> {{ T.foo_property }}\ntheorem derived<T: Baz> {{ T.bar_property }}"),
+    )
+    .unwrap();
+    let verify = |mode| {
+        Verifier::for_module(mode, "main".into(), false)
+            .verify_from(&library)
+            .unwrap()
+    };
+    let (status, cold) = verify(VerifierMode::Standard);
+    assert!(status.is_good());
+    assert_eq!((cold.num_success, cold.searches_total), (2, 2));
+    // The inherited property is immediate. The derived property needs an activation.
+    let (status, metrics) = verify(VerifierMode::Filtered);
+    assert!(status.is_good());
+    assert_eq!(
+        (
+            metrics.hinted_searches,
+            metrics.hinted_successes,
+            metrics.hint_fallbacks
+        ),
+        (1, 1, 0)
+    );
+    assert_eq!((metrics.searches_total, metrics.num_cached), (2, 0));
+}
+
+#[test]
+fn filtered_proof_uses_imported_transitive_inheritance() {
+    filtered_inheritance(true);
+}
