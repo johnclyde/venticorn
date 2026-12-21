@@ -787,6 +787,11 @@ impl<'a> NodeCursor<'a> {
         self.annotated_path.iter().map(|(_, i)| *i).collect()
     }
 
+    /// A node needs traversal if it has a goal or contains child nodes.
+    pub fn requires_verification(&self) -> bool {
+        self.node().has_goal() || self.num_children() > 0
+    }
+
     pub fn num_children(&self) -> usize {
         match self.node().get_block() {
             Some(ref b) => b.env.nodes.len(),
