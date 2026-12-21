@@ -25,11 +25,8 @@ pub use crate::unresolved_constant::UnresolvedConstant;
 
 pub use crate::stack::Stack;
 
-/// In order to convert an Expression to an AcornValue, we need to convert the string representation
-/// of types, variable names, and constant names into numeric identifiers, detect name collisions,
-/// and typecheck everything.
-/// The BindingMap handles this. It does not handle Statements, just Expressions.
-/// It does not have to be efficient enough to run in the inner loop of the prover.
+/// The names, declarations and proof scope visible at one source position.
+/// Expression checking borrows this state through the evaluator.
 #[derive(Clone)]
 pub struct BindingMap {
     /// The module all these names are in.
@@ -1432,7 +1429,8 @@ impl BindingMap {
     ) -> bool {
         instance.map_or(true, |value| {
             let token = TokenType::Identifier.new_token(name);
-            self.evaluate_instance_attribute(&token, project, value.clone(), name)
+            Evaluator::new(self, project)
+                .evaluate_instance_attribute(&token, value.clone(), name)
                 .is_ok()
         })
     }
@@ -1538,7 +1536,8 @@ impl BindingMap {
                 };
                 let token = kind.new_token(name);
                 entity = Some(
-                    self.evaluate_name(&token, project, &Stack::new(), entity)
+                    Evaluator::new(self, project)
+                        .evaluate_name(&token, &Stack::new(), entity)
                         .ok()?,
                 );
             }
@@ -1809,7 +1808,9 @@ impl BindingMap {
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         if class.module_id != self.module_id
-            && self.evaluate_type_attribute(class, name, project).is_some()
+            && Evaluator::new(self, project)
+                .evaluate_type_attribute(class, name)
+                .is_some()
         {
             return Err(source.error(&format!(
                 "attribute {}.{} already defined",
@@ -1817,15 +1818,6 @@ impl BindingMap {
             )));
         }
         Ok(())
-    }
-
-    fn evaluate_type_attribute(
-        &self,
-        class: &Class,
-        member: &str,
-        project: &Project,
-    ) -> Option<PotentialValue> {
-        Evaluator::new(self, project).evaluate_type_attribute(class, member)
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
@@ -1836,30 +1828,6 @@ impl BindingMap {
         project: &Project,
     ) -> compilation::Result<AcornValue> {
         Evaluator::new(self, project).evaluate_value(expression, expected_type)
-    }
-
-    /// Resolve an instance attribute using the canonical data or class identity.
-    fn evaluate_instance_attribute(
-        &self,
-        source: &dyn ErrorSource,
-        project: &Project,
-        instance: AcornValue,
-        name: &str,
-    ) -> compilation::Result<AcornValue> {
-        Evaluator::new(self, project).evaluate_instance_attribute(source, instance, name)
-    }
-
-    /// Evaluates a single name, which may be namespaced to another named entity.
-    /// In this situation, we don't know what sort of thing we expect the name to represent.
-    /// We have the entity described by a chain of names, and we're adding one more name to the chain.
-    fn evaluate_name(
-        &self,
-        name_token: &Token,
-        project: &Project,
-        stack: &Stack,
-        namespace: Option<NamedEntity>,
-    ) -> compilation::Result<NamedEntity> {
-        Evaluator::new(self, project).evaluate_name(name_token, stack, namespace)
     }
 
     /// Imports a name from another module.
@@ -1880,7 +1848,8 @@ impl BindingMap {
                 )
             }
         };
-        let entity = bindings.evaluate_name(name_token, project, &Stack::new(), None)?;
+        let entity =
+            Evaluator::new(bindings, project).evaluate_name(name_token, &Stack::new(), None)?;
         match entity {
             NamedEntity::Value(value) => {
                 // Add a local alias that mirrors this constant's name in the imported module.
@@ -2034,14 +2003,6 @@ impl BindingMap {
         project: &Project,
     ) -> compilation::Result<AcornValue> {
         Evaluator::new(self, project).evaluate_value_with_stack(stack, expression, expected_type)
-    }
-
-    pub(crate) fn evaluate_typeclass(
-        &self,
-        project: &Project,
-        expression: &Expression,
-    ) -> compilation::Result<Typeclass> {
-        Evaluator::new(self, project).evaluate_typeclass(expression)
     }
 
     /// Validate a complete parameter list before introducing any temporary bindings.
