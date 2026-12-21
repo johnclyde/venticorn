@@ -7,6 +7,7 @@ use crate::fact::Fact;
 use crate::names::GlobalName;
 use crate::proof_step::Truthiness;
 use crate::proposition::{MonomorphicProposition, Proposition};
+use crate::type_unifier::TypeUnifier;
 
 /// A sorted substitution of type variables belonging to one fact.
 #[derive(PartialEq, Eq, Clone)]
@@ -243,14 +244,13 @@ impl Monomorphizer {
         if instance_params.params.len() != monomorph_params.params.len() {
             return;
         }
-        let mut prop_params = HashMap::new();
+        let mut unifier = TypeUnifier::new(&self.scope);
         for (instance_type, monomorph_type) in instance_params
             .params
             .iter()
             .zip(monomorph_params.params.iter())
         {
-            if !instance_type.match_instance_in_scope(monomorph_type, &mut prop_params, &self.scope)
-            {
+            if !unifier.match_instance(instance_type, monomorph_type) {
                 return;
             }
         }
@@ -260,11 +260,11 @@ impl Monomorphizer {
         let formals = &self.prop_info[prop_id].proposition.params;
         if formals
             .iter()
-            .any(|formal| !prop_params.contains_key(&formal.name))
+            .any(|formal| unifier.get(&formal.name).is_none())
         {
             return;
         }
-        let prop_params = PropParams::new(prop_params);
+        let prop_params = PropParams::new(unifier.into_mapping());
 
         if self.prop_info[prop_id]
             .instantiations

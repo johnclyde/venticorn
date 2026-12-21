@@ -4,6 +4,38 @@ use std::collections::HashMap;
 use crate::acorn_type::AcornType;
 use crate::proof_scope::ProofScope;
 
+/// Accumulate bindings for one candidate under a fixed lexical scope.
+/// Drop the unifier on the first failure, including a failure in a nested type.
+pub(crate) struct TypeUnifier<'a> {
+    scope: &'a ProofScope,
+    mapping: HashMap<String, AcornType>,
+}
+
+impl<'a> TypeUnifier<'a> {
+    pub(crate) fn new(scope: &'a ProofScope) -> Self {
+        Self {
+            scope,
+            mapping: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn match_instance(&mut self, generic: &AcornType, actual: &AcornType) -> bool {
+        match_instance(generic, actual, &mut self.mapping, self.scope)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.mapping.len()
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<&AcornType> {
+        self.mapping.get(name)
+    }
+
+    pub(crate) fn into_mapping(self) -> HashMap<String, AcornType> {
+        self.mapping
+    }
+}
+
 /// Extend one substitution. The caller must discard it after a failed match.
 pub(crate) fn match_instance(
     generic: &AcornType,
