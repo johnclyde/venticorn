@@ -938,7 +938,7 @@ impl Project {
         if builder.stop_if_requested(&self.build_stopped) {
             return false;
         }
-        if node.num_children() == 0 && !node.node().has_goal() {
+        if !node.requires_verification() {
             return true;
         }
         let changed = prover.proof_scope() != node.entry_scope();
@@ -1252,7 +1252,7 @@ impl Project {
         filter: Option<&ImportFilter>,
         callback: &mut impl FnMut(Prover, GoalContext) -> bool,
     ) -> bool {
-        if node.num_children() == 0 && !node.node().has_goal() {
+        if !node.requires_verification() {
             // There's nothing to do here
             return true;
         }
