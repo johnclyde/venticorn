@@ -280,3 +280,11 @@ fn mixed_typeclass_members_preserve_exact_formatting() {
     let statement = Statement::parse_str(source).unwrap();
     assert_eq!(statement.to_string(), source);
 }
+
+#[test]
+fn extends_is_a_keyword_only_at_an_identifier_boundary() {
+    let tokens = Token::scan("extends extends_value");
+    assert_eq!(tokens[0].token_type, TokenType::Extends);
+    assert_eq!(tokens[1].token_type, TokenType::Identifier);
+    assert_eq!(keywords_with_prefix("ext").collect::<Vec<_>>(), ["extends"]);
+}

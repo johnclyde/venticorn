@@ -64,6 +64,7 @@ pub enum TokenType {
     Constraint,
     Implies,
     Typeclass,
+    Extends,
     Instance,
 }
 
@@ -103,6 +104,7 @@ pub fn keyword_map() -> &'static BTreeMap<&'static str, TokenType> {
             ("constraint", TokenType::Constraint),
             ("implies", TokenType::Implies),
             ("typeclass", TokenType::Typeclass),
+            ("extends", TokenType::Extends),
             ("instance", TokenType::Instance),
         ])
     })
@@ -348,6 +350,7 @@ impl TokenType {
             TokenType::Constraint => "constraint",
             TokenType::Implies => "implies",
             TokenType::Typeclass => "typeclass",
+            TokenType::Extends => "extends",
             TokenType::Instance => "instance",
         }
     }
@@ -500,6 +503,7 @@ impl Token {
             | TokenType::Constraint
             | TokenType::Implies
             | TokenType::Typeclass
+            | TokenType::Extends
             | TokenType::Instance => Some(SemanticTokenType::KEYWORD),
 
             TokenType::NewLine => {
@@ -785,7 +789,7 @@ mod tests {
                 TokenType::Identifier
             );
         }
-        assert_eq!(keyword_map().len(), 32);
+        assert_eq!(keyword_map().len(), 33);
     }
 
     #[test]
