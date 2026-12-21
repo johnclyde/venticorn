@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Range};
 
 use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass, UnresolvedType};
-use crate::acorn_value::AcornValue;
+use crate::acorn_value::{AcornValue, ConstantInstance};
 #[path = "code_generator.rs"]
 pub mod code_generator;
 use crate::code_gen_error::CodeGenError;
@@ -2211,6 +2211,64 @@ impl BindingMap {
     ////////////////////////////////////////////////////////////////////////////////
     // Tools for going the other way, to create expressions and code strings from values and types.
     ////////////////////////////////////////////////////////////////////////////////
+
+    /// Omit explicit arguments only when this application supplies enough typed
+    /// arguments to infer every formal parameter in a known declaration.
+    pub(crate) fn can_infer_type_arguments(
+        &self,
+        constant: &ConstantInstance,
+        supplied: usize,
+    ) -> bool {
+        if let Some(&prefix) = self.imported_inference_prefixes.get(&constant.name) {
+            return constant.params.len() == 1 && supplied >= prefix;
+        }
+        let (params, signature) = if constant.name.module_id == self.module_id() {
+            if !self.canonical_name_matches(&constant.name) {
+                return false;
+            }
+            let Some(info) = self
+                .stored_info(&constant.name.local_name)
+                .filter(|info| info.canonical)
+            else {
+                return false;
+            };
+            let signature = match &info.value {
+                PotentialValue::Unresolved(declaration) => &declaration.generic_type,
+                PotentialValue::Resolved(AcornValue::Constant(value)) => &value.instance_type,
+                _ => return false,
+            };
+            (info.value.unresolved_params(), signature)
+        } else {
+            let Some(alias) = self.canonical_to_alias.get(&constant.name) else {
+                return false;
+            };
+            let Some(info) = self
+                .constant_info_by_spelling(alias)
+                .filter(|info| !info.canonical)
+            else {
+                return false;
+            };
+            if BindingMap::value_name(&info.value) != Some(&constant.name) {
+                return false;
+            }
+            let PotentialValue::Unresolved(declaration) = &info.value else {
+                return false;
+            };
+            (declaration.params.as_slice(), &declaration.generic_type)
+        };
+        let AcornType::Function(function) = signature else {
+            return false;
+        };
+        params.len() == constant.params.len()
+            && supplied <= function.arg_types.len()
+            && params.iter().all(|name| {
+                function
+                    .arg_types
+                    .iter()
+                    .take(supplied)
+                    .any(|t| t.has_type_variable(&name.name))
+            })
+    }
 
     /// Render one expression using the names visible in this scope.
     pub fn value_to_code(&self, value: &AcornValue) -> Result<String, CodeGenError> {

@@ -1,11 +1,11 @@
 //! Reconstruct source expressions from checked types and values.
 use super::BindingMap;
 use crate::acorn_type::{AcornType, Class, PotentialType};
-use crate::acorn_value::{AcornValue, ConstantInstance};
+use crate::acorn_value::AcornValue;
 
 use crate::expression::{Declaration, Expression};
 use crate::names::{GlobalName, LocalName};
-use crate::potential_value::PotentialValue;
+
 use crate::token::TokenType;
 
 /// Render proof terms with the aliases and visibility of one source position.
@@ -290,66 +290,6 @@ impl<'a> CodeGenerator<'a> {
         ))
     }
 
-    /// Omit explicit arguments only when this application supplies enough typed
-    /// arguments to infer every formal parameter in a known declaration.
-    fn can_infer_type_arguments(&self, constant: &ConstantInstance, supplied: usize) -> bool {
-        if let Some(&prefix) = self
-            .bindings
-            .imported_inference_prefixes
-            .get(&constant.name)
-        {
-            return constant.params.len() == 1 && supplied >= prefix;
-        }
-        let (params, signature) = if constant.name.module_id == self.bindings.module_id() {
-            if !self.bindings.canonical_name_matches(&constant.name) {
-                return false;
-            }
-            let Some(info) = self
-                .bindings
-                .stored_info(&constant.name.local_name)
-                .filter(|info| info.canonical)
-            else {
-                return false;
-            };
-            let signature = match &info.value {
-                PotentialValue::Unresolved(declaration) => &declaration.generic_type,
-                PotentialValue::Resolved(AcornValue::Constant(value)) => &value.instance_type,
-                _ => return false,
-            };
-            (info.value.unresolved_params(), signature)
-        } else {
-            let Some(alias) = self.bindings.canonical_to_alias.get(&constant.name) else {
-                return false;
-            };
-            let Some(info) = self
-                .bindings
-                .constant_info_by_spelling(alias)
-                .filter(|info| !info.canonical)
-            else {
-                return false;
-            };
-            if BindingMap::value_name(&info.value) != Some(&constant.name) {
-                return false;
-            }
-            let PotentialValue::Unresolved(declaration) = &info.value else {
-                return false;
-            };
-            (declaration.params.as_slice(), &declaration.generic_type)
-        };
-        let AcornType::Function(function) = signature else {
-            return false;
-        };
-        params.len() == constant.params.len()
-            && supplied <= function.arg_types.len()
-            && params.iter().all(|name| {
-                function
-                    .arg_types
-                    .iter()
-                    .take(supplied)
-                    .any(|t| t.has_type_variable(&name.name))
-            })
-    }
-
     /// Convert an AcornValue to an Expression.
     fn value_to_expr(&mut self, value: &AcornValue) -> Result<Expression, Error> {
         match value {
@@ -424,7 +364,7 @@ impl<'a> CodeGenerator<'a> {
                 let f = match fa.function.as_ref() {
                     AcornValue::Constant(c)
                         if !c.params.is_empty()
-                            && self.can_infer_type_arguments(c, fa.args.len()) =>
+                            && self.bindings.can_infer_type_arguments(c, fa.args.len()) =>
                     {
                         self.name_to_expr(&c.name)?
                     }
