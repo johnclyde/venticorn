@@ -209,6 +209,8 @@ pub struct TypeclassCondition {
 pub struct TypeclassStatement {
     pub instance_name: Token,
     pub typeclass_name: Token,
+    /// Direct base interfaces in source order.
+    pub extends: Vec<Expression>,
     pub constants: Vec<(Token, Expression)>,
     pub conditions: Vec<TypeclassCondition>,
 }
@@ -888,6 +890,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     statement: StatementInfo::Typeclass(TypeclassStatement {
                         instance_name,
                         typeclass_name,
+                        extends: Vec::new(),
                         constants,
                         conditions,
                     }),
