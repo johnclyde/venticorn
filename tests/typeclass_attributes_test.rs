@@ -339,3 +339,25 @@ fn a_failed_named_import_rolls_back_the_module_and_earlier_class_aliases() {
     env.add_statement(&mut project, &valid).unwrap();
     assert!(env.bindings.get_typeclass_for_name("Label").is_some());
 }
+
+#[test]
+fn receiver_and_qualified_calls_share_the_reexported_interface() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/base.ac",
+        "typeclass F: Flagged {\n property: F -> Bool\n}",
+    );
+    p.mock("/mock/bridge.ac", "from base import Flagged");
+    p.mock(
+        "/mock/main.ac",
+        "from bridge import Flagged\n\
+        define receiver<T: Flagged>(x: T) -> Bool { x.property }\n\
+        define qualified<T: Flagged>(x: T) -> Bool { Flagged.property(x) }\n\
+        define associated<T: Flagged>(x: T) -> Bool { T.property(x) }",
+    );
+    let id = p.expect_ok("main");
+    let b = &p.get_env_by_id(id).unwrap().bindings;
+    let expected = b.get_definition("receiver").unwrap();
+    assert_eq!(b.get_definition("qualified").unwrap(), expected);
+    assert_eq!(b.get_definition("associated").unwrap(), expected);
+}
