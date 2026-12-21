@@ -122,6 +122,9 @@ pub struct Builder<'a> {
     // When this flag is set, we emit build events when a goal is slow.
     pub log_when_slow: bool,
 
+    /// Report import sites whose dependencies have compilation errors.
+    pub log_secondary_errors: bool,
+
     // The current module we are proving. Not set when we are loading.
     current_module: Option<ModuleInfo>,
 
@@ -180,6 +183,7 @@ impl<'a> Builder<'a> {
             goals_total: 0,
             goals_done: 0,
             log_when_slow: false,
+            log_secondary_errors: true,
             current_module: None,
             old_cache: cache,
             new_cache: Some(BuildCache::default()),
