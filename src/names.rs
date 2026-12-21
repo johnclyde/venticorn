@@ -180,6 +180,12 @@ pub enum DefinedName {
     Instance(InstanceName),
 }
 
+impl From<GlobalName> for DefinedName {
+    fn from(name: GlobalName) -> Self {
+        Self::Constant(name)
+    }
+}
+
 impl DefinedName {
     pub fn unqualified(name: &str) -> Self {
         Self::Local(LocalName::unqualified(name))
@@ -282,6 +288,25 @@ mod tests {
         assert_eq!(extension.attribute_parts(), Some((13, "Thing", "step")));
         assert_ne!(extension, GlobalName::typeclass_attribute(&bound, "step"));
         assert_ne!(extension, GlobalName::unqualified(13, "Thing.step".into()));
+    }
+
+    #[test]
+    fn conversion_preserves_extension_ownership_and_instance_boundaries() {
+        let receiver = Class::new(3, "State".into());
+        let name = GlobalName::class_attribute(4, &receiver, "flag");
+        let declaration = DefinedName::from(name.clone());
+        assert_eq!(declaration.as_local(), Some(&name.local_name));
+        assert!(declaration.clone().into_identity_in(3).is_err());
+        assert_eq!(declaration.into_identity_in(4), Ok(name.local_name));
+        let bound = Typeclass {
+            module_id: 7,
+            name: "Marked".into(),
+        };
+        let implementation = GlobalName::new(4, LocalName::instance(&bound, "flag", "State"));
+        let implementation = DefinedName::from(implementation);
+        assert!(implementation.is_instance());
+        assert!(implementation.as_local().is_none());
+        assert!(implementation.to_local().is_none());
     }
 
     #[test]
