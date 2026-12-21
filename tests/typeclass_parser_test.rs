@@ -353,3 +353,10 @@ fn inherited_only_interfaces_end_at_the_last_base() {
         );
     }
 }
+
+#[test]
+fn numeral_members_round_trip_without_allowing_numeral_law_names() {
+    let header = "typeclass F: Foo {\n    0: F\n    10: F\n}";
+    assert_eq!(Statement::parse_str(header).unwrap().to_string(), header);
+    assert!(Statement::parse_str("typeclass F: Foo {\n 0(x: F) { x = x }\n}").is_err());
+}

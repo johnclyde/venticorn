@@ -160,3 +160,30 @@ fn omitted_implementations_fail_before_registering_an_instance() {
         .has_membership(env.module_id, "Nat", class));
     env.add("instance Nat: Marked {\n let flag: Bool = true\n}");
 }
+
+#[test]
+fn inherited_numerals_are_specializations_of_the_declaring_interface() {
+    use venticorn::expression::Expression;
+    let mut env = Environment::new_test();
+    env.add("typeclass F: Foo {\n 0: F\n}\ntypeclass B: Bar extends Foo {\n bar_property: B -> Bool\n}\ntheorem goal<B: Bar>(b: B) {\n B.0 = Foo.0<B>\n}");
+    let scope = env.get_bindings("goal").unwrap();
+    let project = Project::new_mock();
+    let eval =
+        |source: &str| scope.evaluate_value(&Expression::expect_value(source), None, &project);
+    let value = eval("B.0").unwrap();
+    assert_eq!(value, eval("Foo.0<B>").unwrap());
+    assert_eq!(value, eval(&scope.value_to_code(&value).unwrap()).unwrap());
+    for invalid in ["B.1", "F.0<B>", "0"] {
+        assert!(eval(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn instance_numerals_must_implement_the_declared_member_for_the_target() {
+    let mut env = Environment::new_test();
+    env.add("typeclass F: Foo {\n 0: F\n}\ninductive State {\n only\n}");
+    env.bad("instance State: Foo {\n let 0: Bool = true\n}");
+    env.bad("instance State: Foo {\n let 1: State = State.only\n}");
+    env.add("instance State: Foo {\n let 0: State = State.only\n}");
+    env.add("theorem specialized { State.Foo.0 = State.only }");
+}
