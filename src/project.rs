@@ -1342,6 +1342,7 @@ impl Project {
         };
         if builder.hint_fallbacks != previous_fallbacks {
             // A retry is not evidence that either attempt proved the goal.
+            // This belongs in the log, never in the editor's diagnostic list.
             builder.log_info(format!(
                 "{}, line {}: filtered search required full search",
                 target,

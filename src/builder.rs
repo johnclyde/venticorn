@@ -568,45 +568,45 @@ impl std::ops::DerefMut for Builder<'_> {
 /// Counters for one build. Retries add searches without completing another goal.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BuildMetrics {
-    // The total number of goals to be verified.
-    // Counted up during the loading phase.
+    /// The total number of goals to be verified.
+    /// Counted up during the loading phase.
     pub goals_total: i32,
 
-    // The number of goals handled by a completed search or verified cache entry.
-    // This includes both successful and unsuccessful searches.
+    /// The number of goals handled by a completed search or verified cache entry.
+    /// This includes both successful and unsuccessful searches.
     pub goals_done: i32,
 
-    // Search work includes failed attempts and retries, but excludes cache hits.
+    /// Search work includes failed attempts and retries, but excludes cache hits.
     pub searches_total: i32,
 
-    // Actual advisory attempts, accepted hinted proofs and full-search retries.
-    // No counter increases for an attempt cancelled before it starts.
+    /// Actual advisory attempts, accepted hinted proofs and full-search retries.
+    /// No counter increases for an attempt cancelled before it starts.
     pub hinted_searches: i32,
     pub hinted_successes: i32,
     pub hint_fallbacks: i32,
 
-    // Number of goals successfully proven by a fresh search.
+    /// Number of goals successfully proven by a fresh search.
     pub num_success: i32,
 
-    // Number of successful goals reused from a completed build.
+    /// Number of successful goals reused from a completed build.
     pub num_cached: i32,
 
-    // The total number of clauses activated.
+    /// The total number of clauses activated.
     pub num_activated: i32,
 
-    // Total sum of square num_activated.
+    /// Total sum of square num_activated.
     pub sum_square_activated: u64,
 
-    // Total number of clauses scored, both active and passive.
+    /// Total number of clauses scored, both active and passive.
     pub num_clauses: i32,
 
-    // The total amount of time spent proving, in seconds.
+    /// The total amount of time spent proving, in seconds.
     pub proving_time: f64,
 }
 
 impl BuildMetrics {
-    // Completed full-context attempts, including retries after a bounded hint miss.
-    // searches_total counts actual work, so both attempts of a fallback are counted.
+    /// Completed full-context attempts, including retries after a bounded hint miss.
+    /// searches_total counts actual work, so both attempts of a fallback are counted.
     pub fn full_searches(&self) -> i32 {
         self.searches_total - self.hinted_searches
     }
