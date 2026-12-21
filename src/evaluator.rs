@@ -196,9 +196,9 @@ impl<'ctx> Evaluator<'ctx> {
         value: &AcornValue,
         source: &dyn ErrorSource,
     ) -> compilation::Result<(usize, usize)> {
-        let name = value
-            .constant_name()
-            .ok_or_else(|| source.error("invalid pattern"))?;
+        let Some(name) = value.constant_name() else {
+            return Err(source.error("invalid pattern"));
+        };
         let owner = self
             .bindings
             .bindings_for_module(name.module_id, self.project)
@@ -255,19 +255,16 @@ impl<'ctx> Evaluator<'ctx> {
             ty.check_eq(Some(expected_type), pattern)?;
             return Ok((constructor, vec![], i, total));
         };
-        let fn_type = constructor.get_type();
-        let arg_types = match fn_type {
-            AcornType::Function(f) => {
-                if &*f.return_type != expected_type {
-                    return Err(pattern.error(&format!(
-                        "the pattern has type {} but we are matching type {}",
-                        &*f.return_type, expected_type
-                    )));
-                }
-                f.arg_types
-            }
-            _ => return Err(fn_exp.error("expected a function")),
+        let AcornType::Function(signature) = constructor.get_type() else {
+            return Err(fn_exp.error("expected a function"));
         };
+        if signature.return_type.as_ref() != expected_type {
+            return Err(pattern.error(&format!(
+                "the pattern has type {} but we are matching type {}",
+                signature.return_type, expected_type
+            )));
+        }
+        let arg_types = signature.arg_types;
         let name_exps = args.flatten_list(false)?;
         if name_exps.len() != arg_types.len() {
             return Err(args.error(&format!(
@@ -276,7 +273,7 @@ impl<'ctx> Evaluator<'ctx> {
                 name_exps.len()
             )));
         }
-        let mut args = vec![];
+        let mut args = Vec::with_capacity(arg_types.len());
         for (name_exp, arg_type) in name_exps.into_iter().zip(arg_types) {
             let name = match name_exp {
                 Expression::Singleton(token) if token.token_type == TokenType::Identifier => {
