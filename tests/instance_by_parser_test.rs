@@ -21,13 +21,14 @@ fn instance_member_and_proof_bodies_keep_separate_ranges_and_roundtrip() {
     };
     assert_eq!(instance.type_name.text(), "Item");
     assert_eq!(instance.typeclass.to_string(), "algebra.Singleton");
+    let body = instance.body.as_ref().expect("braced declaration");
     assert_eq!(
-        instance.body.range(),
+        body.range(),
         Range::new(Position::new(0, 33), Position::new(2, 1))
     );
-    assert_eq!(instance.body.statements.len(), 1);
+    assert_eq!(body.statements.len(), 1);
     assert!(matches!(
-        instance.body.statements[0].statement,
+        body.statements[0].statement,
         StatementInfo::Let(_)
     ));
     let proof = instance.proof.expect("the by block must be retained");
@@ -118,4 +119,27 @@ fn malformed_instance_proofs_report_errors_without_panicking_on_truncated_input(
         let mut tokens = TokenIter::new(Token::scan(&source[..end]));
         let _ = Statement::parse(&mut tokens, false);
     }
+}
+
+#[test]
+fn omitted_instance_body_ends_at_the_qualified_interface() {
+    let header = "instance Item: algebra.Singleton";
+    let mut tokens = TokenIter::new(Token::scan(&format!(
+        "{header}\ntheorem following {{ true }}"
+    )));
+    let (first, _) = Statement::parse(&mut tokens, false).unwrap();
+    let first = first.unwrap();
+    assert_eq!(first.range().end, Position::new(0, header.len() as u32));
+    assert_eq!(first.to_string(), header);
+    let StatementInfo::Instance(instance) = first.statement else {
+        panic!()
+    };
+    assert!(instance.body.is_none() && instance.proof.is_none());
+    let (next, _) = Statement::parse(&mut tokens, false).unwrap();
+    assert!(matches!(next.unwrap().statement, StatementInfo::Theorem(_)));
+    let braced = Statement::parse_str(&format!("{header}\n{{}}")).unwrap();
+    let StatementInfo::Instance(instance) = braced.statement else {
+        panic!()
+    };
+    assert!(instance.body.is_some());
 }
