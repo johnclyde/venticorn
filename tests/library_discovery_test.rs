@@ -218,3 +218,24 @@ fn missing_library_search_directory_reports_the_path_and_io_error() {
     );
     assert!(error.to_string().contains(&cause.to_string()), "{error}");
 }
+
+#[test]
+fn the_combined_command_reports_the_release_version_without_a_library() {
+    let dir = TestDirectory::new();
+    for flag in ["--version", "-v"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&dir.0)
+            .env("VENTICORN_LIBRARY", dir.0.join("missing"))
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success() && output.stderr.is_empty(),
+            "{output:?}"
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!("{}\n", include_str!("../VERSION").trim())
+        );
+    }
+}
