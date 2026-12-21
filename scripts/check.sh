@@ -14,7 +14,10 @@ python3 tests/publish_test.py
 python3 tests/tag_test.py
 python3 tests/crossbuild_test.py
 python3 scripts/check-library-pin.py
-bash -n crossbuild.sh
+for script in crossbuild.sh publish.sh scripts/crossbuild.sh scripts/upload.sh; do
+  bash -n "$script"
+done
+python3 tests/release_scripts_test.py
 
 cargo fmt --all -- --check
 cargo test --locked --all-targets
