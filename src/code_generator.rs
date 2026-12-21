@@ -124,8 +124,8 @@ impl<'a> CodeGenerator<'a> {
 
     /// Render a canonical name without reconstructing its identity from display text.
     pub(crate) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
-        let module = name.module_id;
-        let spelling = name.local_name.to_string();
+        let module = name.declaring_module();
+        let spelling = name.to_string();
         if module == crate::module::SKOLEM {
             return Err(Error::skolem(&spelling));
         }

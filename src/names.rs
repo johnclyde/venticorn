@@ -91,6 +91,12 @@ pub struct GlobalName {
     pub local_name: LocalName,
 }
 
+impl fmt::Display for GlobalName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.local_name.fmt(f)
+    }
+}
+
 impl GlobalName {
     /// The module that declared the constant, including an extension's own module.
     pub(crate) fn declaring_module(&self) -> ModuleId {
