@@ -168,9 +168,10 @@ fn source_directory(root: &Path) -> PathBuf {
 fn find_library(start: &Path) -> Option<PathBuf> {
     const NAMES: [&str; 3] = ["venticorn-library", "acornlib", "acorn-library"];
     for directory in start.ancestors() {
-        if NAMES
-            .iter()
-            .any(|name| directory.file_name() == Some(std::ffi::OsStr::new(name)))
+        if directory.join("acorn.toml").is_file()
+            || NAMES
+                .iter()
+                .any(|name| directory.file_name() == Some(std::ffi::OsStr::new(name)))
         {
             return Some(directory.to_path_buf());
         }
