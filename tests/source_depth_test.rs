@@ -115,3 +115,24 @@ fn lexical_role_does_not_rewrite_explicit_compatibility_fact_roles() {
     assert_eq!(fact.truthiness(), Some(Truthiness::Hypothetical));
     assert_eq!(fact.as_proposition().unwrap().source, prop.source);
 }
+
+#[test]
+fn the_depth_limit_applies_to_all_sources_independently_of_proof_size() {
+    use venticorn::proof_step::{ProofStep, Truthiness};
+    let mut step = ProofStep::mock("c1 = c2");
+    for source in [
+        Truthiness::Factual,
+        Truthiness::Hypothetical,
+        Truthiness::Counterfactual,
+    ] {
+        step.truthiness = source;
+        step.depth = 29;
+        step.proof_size = 2;
+        assert!(!step.automatic_reject());
+        step.proof_size = 3;
+        assert_eq!(step.automatic_reject(), source == Truthiness::Factual);
+        step.proof_size = 1;
+        step.depth = 30;
+        assert!(step.automatic_reject());
+    }
+}

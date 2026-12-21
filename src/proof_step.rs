@@ -665,14 +665,9 @@ impl ProofStep {
         self.clause.is_impossible()
     }
 
-    // We have to strictly limit deduction that happens between two library facts, because
-    // the plan is for the library to grow very large.
     pub fn automatic_reject(&self) -> bool {
-        if self.truthiness == Truthiness::Factual && self.proof_size > 2 {
-            // Only do one step of deduction with global facts.
-            return true;
-        }
-
-        false
+        // Cut off degenerate chains before they exhaust the prover stack.
+        // Independently limit deductions made solely from library facts.
+        self.depth >= 30 || (self.truthiness == Truthiness::Factual && self.proof_size > 2)
     }
 }
