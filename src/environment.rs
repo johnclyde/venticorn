@@ -1733,19 +1733,14 @@ impl Environment {
         staged.depth = self.depth;
         staged.bindings = scope;
         let params = vec![param.clone()];
-        let mut info = TypeclassInfo {
-            instance_param: param,
-            attributes: ts
-                .constants
+        let mut info = TypeclassInfo::new(
+            param,
+            ts.constants
                 .iter()
                 .zip(&members)
                 .map(|((name, _), (_, member_type))| (name.text().to_string(), member_type.clone()))
                 .collect(),
-            conditions: Default::default(),
-            origins: BTreeMap::new(),
-            bases: Vec::with_capacity(ts.extends.len()),
-            ancestors: BTreeSet::new(),
-        };
+        );
         for expression in &ts.extends {
             let base = self.evaluator(project).evaluate_typeclass(expression)?;
             let inherited = self
@@ -1753,24 +1748,7 @@ impl Environment {
                 .bindings_for_module(base.module_id, project)
                 .and_then(|bindings| bindings.get_typeclass_info(&base))
                 .ok_or_else(|| expression.error("missing base typeclass declaration"))?;
-            if info.bases.contains(&base) {
-                return Err(expression.error("duplicate base typeclass"));
-            }
-            for (name, origin) in &inherited.origins {
-                let existing = info
-                    .origins
-                    .entry(name.clone())
-                    .or_insert_with(|| origin.clone());
-                if existing != origin {
-                    return Err(expression.error(&format!(
-                        "conflicting inherited member '{}' from {} and {}",
-                        name, existing.name, origin.name
-                    )));
-                }
-            }
-            info.ancestors.extend(inherited.ancestors.iter().cloned());
-            info.ancestors.insert(base.clone());
-            info.bases.push(base);
+            info.inherit(base, inherited, expression)?;
         }
         for name in ts
             .constants
@@ -1778,7 +1756,7 @@ impl Environment {
             .map(|(token, _)| token)
             .chain(ts.conditions.iter().map(|condition| &condition.name))
         {
-            if info.origins.contains_key(name.text()) {
+            if info.member_origin(name.text()).is_some() {
                 return Err(name.error("typeclass member conflicts with an inherited declaration"));
             }
         }
@@ -1890,9 +1868,7 @@ impl Environment {
                 .insert(constant_name.clone(), range);
             staged.push_node(node);
         }
-        for name in info.attributes.keys().chain(info.conditions.keys()) {
-            info.origins.insert(name.clone(), class.clone());
-        }
+        info.record_local_members(&class);
         staged.bindings.add_typeclass_info(class, info);
         staged.bindings.remove_data_type(ts.instance_name.text());
         self.bindings = staged.bindings;

@@ -126,12 +126,57 @@ pub struct TypeclassInfo {
     pub attributes: BTreeMap<String, AcornType>,
     pub conditions: BTreeMap<String, TypeclassCondition>,
     /// Original declaring interface for every visible signature and law.
-    pub(crate) origins: BTreeMap<String, Typeclass>,
-    pub(crate) bases: Vec<Typeclass>,
-    pub(crate) ancestors: std::collections::BTreeSet<Typeclass>,
+    origins: BTreeMap<String, Typeclass>,
+    bases: Vec<Typeclass>,
+    ancestors: std::collections::BTreeSet<Typeclass>,
 }
 
 impl TypeclassInfo {
+    pub(crate) fn new(instance_param: TypeParam, attributes: BTreeMap<String, AcornType>) -> Self {
+        Self {
+            instance_param,
+            attributes,
+            conditions: BTreeMap::new(),
+            origins: BTreeMap::new(),
+            bases: Vec::new(),
+            ancestors: Default::default(),
+        }
+    }
+
+    /// Merge into a provisional interface that is discarded on any error.
+    pub(crate) fn inherit(
+        &mut self,
+        base: Typeclass,
+        inherited: &Self,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<()> {
+        if self.bases.contains(&base) {
+            return Err(source.error("duplicate base typeclass"));
+        }
+        for (name, origin) in &inherited.origins {
+            let existing = self
+                .origins
+                .entry(name.clone())
+                .or_insert_with(|| origin.clone());
+            if existing != origin {
+                return Err(source.error(&format!(
+                    "conflicting inherited member '{}' from {} and {}",
+                    name, existing.name, origin.name
+                )));
+            }
+        }
+        self.ancestors.extend(inherited.ancestors.iter().cloned());
+        self.ancestors.insert(base.clone());
+        self.bases.push(base);
+        Ok(())
+    }
+
+    pub(crate) fn record_local_members(&mut self, class: &Typeclass) {
+        for name in self.attributes.keys().chain(self.conditions.keys()) {
+            self.origins.insert(name.clone(), class.clone());
+        }
+    }
+
     /// Strict transitive ancestry. This alone does not establish membership.
     pub fn extends(&self, base: &Typeclass) -> bool {
         self.ancestors.contains(base)
