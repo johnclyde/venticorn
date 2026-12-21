@@ -763,12 +763,11 @@ impl Environment {
                 return Err(statement.error("theorem name conflicts with a parameter"));
             }
             let lambda_claim = AcornValue::lambda(arg_types, unbound_claim);
-            staged.bindings.add_constant_named(
-                LocalName::unqualified(name),
+            staged.bindings.add_unqualified_constant(
+                name,
                 type_params.clone(),
                 lambda_claim.get_type(),
                 Some(lambda_claim),
-                None,
             );
             staged
                 .definition_ranges
@@ -919,13 +918,8 @@ impl Environment {
         let function_type = AcornType::functional(arg_types.clone(), return_type);
         let function_constant = self
             .bindings
-            .add_constant_value(
-                LocalName::unqualified(&fss.name),
-                vec![],
-                function_type,
-                None,
-                None,
-            )
+            .add_unqualified_constant(&fss.name, vec![], function_type, None)
+            .clone()
             .resolved()
             .expect("satisfy declarations are monomorphic");
         let function_term = AcornValue::apply(
@@ -1923,13 +1917,8 @@ impl Environment {
 
         // Define the quantifiers as constants
         for (quant_name, quant_type) in quant_names.iter().zip(quant_types.iter()) {
-            self.bindings.add_constant_named(
-                LocalName::unqualified(quant_name),
-                vec![],
-                quant_type.clone(),
-                None,
-                None,
-            );
+            self.bindings
+                .add_unqualified_constant(quant_name, vec![], quant_type.clone(), None);
             self.definition_ranges
                 .insert(LocalName::unqualified(quant_name), statement.range());
         }
