@@ -290,3 +290,16 @@ fn whole_library_verification_reports_a_broken_dependency_once() {
         assert!(!text.contains("\n\n\n"), "{text}");
     }
 }
+
+#[test]
+fn explicit_start_resolves_relative_file_arguments_without_changing_directories() {
+    use std::process::ExitCode;
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let before = std::env::current_dir().unwrap();
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "theorem truth { true }");
+    let run = || Verifier::new(VerifierMode::Full, Some("main.ac".into()), false);
+    assert_eq!(run().run_from(&library), ExitCode::SUCCESS);
+    assert_eq!(run().run_from(&directory.0), ExitCode::FAILURE);
+    assert_eq!(std::env::current_dir().unwrap(), before);
+}

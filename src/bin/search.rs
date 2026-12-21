@@ -21,7 +21,10 @@ async fn main() -> ExitCode {
     let external_line_number = args.next().expect(USAGE).parse::<u32>().expect(USAGE);
     let internal_line_number = external_line_number - 1;
 
-    let mut project = match Project::new_local() {
+    let mut project = match std::env::current_dir()
+        .map_err(venticorn::project::LoadError::from)
+        .and_then(|start| Project::new_from_directory_search(&start))
+    {
         Ok(project) => project,
         Err(error) => {
             eprintln!("error loading library: {}", error);
