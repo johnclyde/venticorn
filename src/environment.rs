@@ -1298,8 +1298,7 @@ impl Environment {
                 // This provides a base case
                 has_base = true;
             }
-            let member_name = LocalName::attribute(&is.name, name_token.text());
-            constructors.push((member_name, type_list));
+            constructors.push((name_token.text(), type_list));
         }
         if !has_base {
             return Err(statement.error("inductive type must have a base case"));
@@ -1307,6 +1306,9 @@ impl Environment {
 
         // Export polymorphic signatures, but construct the laws at the fixed
         // parameters of this declaration, including any phantom arguments.
+        let AcornType::Data(owner, _) = &inductive_type else {
+            return Err(is.name_token.error("expected an inductive data type"));
+        };
         let generic_type = inductive_type.genericize(&formals);
         let mut constructor_fns = Vec::with_capacity(constructors.len());
         let total = constructors.len();
@@ -1318,14 +1320,15 @@ impl Environment {
                     .name_token
                     .error("generic constructor captures a fixed outer type"));
             }
-            let constructor = self.bindings.add_constant_value(
+            let constructor = self.bindings.add_class_attribute(
+                owner,
                 constructor_name,
                 formals.clone(),
                 signature,
                 None,
                 Some((generic_type.clone(), i, total)),
             );
-            let value = constructor.resolve_constant(
+            let value = constructor.clone().resolve_constant(
                 &is.name_token,
                 actuals.clone(),
                 self.bindings.proof_scope(),
@@ -1372,7 +1375,7 @@ impl Environment {
                             range,
                             self.depth,
                             is.name.clone(),
-                            member_name.as_attribute().unwrap().1.to_string(),
+                            member_name.to_string(),
                         ),
                     ),
                 ));
@@ -1461,7 +1464,7 @@ impl Environment {
                         range,
                         self.depth,
                         is.name.clone(),
-                        member_name.as_attribute().unwrap().1.to_string(),
+                        member_name.to_string(),
                     ),
                 ),
             ));
