@@ -1052,6 +1052,22 @@ impl BindingMap {
             .as_ref()
     }
 
+    /// A prepared definition needs its own value even before instance publication.
+    pub(crate) fn definition_entry(
+        &self,
+        name: &LocalName,
+    ) -> Option<(&PotentialValue, &AcornValue)> {
+        let info = self.stored_info(name)?;
+        let owner = Self::value_name(&info.value)?;
+        if !info.canonical
+            || owner.declaring_module() != self.module_id
+            || &owner.local_name != name
+        {
+            return None;
+        }
+        Some((&info.value, info.definition.as_ref()?))
+    }
+
     /// Read definition metadata only for this exact canonical declaration identity.
     /// Prepared instance definitions do not require published membership here.
     pub fn get_definition_named(&self, name: &LocalName) -> Option<&AcornValue> {
