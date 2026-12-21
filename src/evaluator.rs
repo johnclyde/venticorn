@@ -11,6 +11,7 @@ use crate::named_entity::NamedEntity;
 use crate::names::LocalName;
 use crate::project::Project;
 use crate::token::{Token, TokenType};
+use crate::type_unifier::TypeUnifier;
 use std::collections::HashSet;
 
 pub struct Evaluator<'a> {
@@ -757,8 +758,14 @@ impl<'ctx> Evaluator<'ctx> {
             .iter()
             .map(|expr| self.evaluate_value_with_stack(stack, expr, None))
             .collect::<compilation::Result<Vec<_>>>()?;
-        self.bindings
-            .resolve_with_inference(unresolved, args, &arg_exprs, expected_type, source)
+        TypeUnifier::resolve_with_inference(
+            self.bindings.proof_scope(),
+            unresolved,
+            args,
+            &arg_exprs,
+            expected_type,
+            source,
+        )
     }
 
     /// Evaluate a completed value; unresolved declarations cannot enter nested proof expressions.
@@ -772,7 +779,8 @@ impl<'ctx> Evaluator<'ctx> {
         let value = match (potential, expected_type) {
             // A standalone function has no supplied arguments. Match its entire signature.
             (PotentialValue::Unresolved(decl), Some(target)) => {
-                return self.bindings.resolve_with_inference(
+                return TypeUnifier::resolve_with_inference(
+                    self.bindings.proof_scope(),
                     decl,
                     vec![],
                     &[],

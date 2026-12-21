@@ -1913,68 +1913,15 @@ impl BindingMap {
     ) -> compilation::Result<AcornValue> {
         match potential {
             PotentialValue::Resolved(function) => function.check_apply(args, expected_type, source),
-            PotentialValue::Unresolved(unresolved) => {
-                self.resolve_with_inference(unresolved, args, &[], expected_type, source)
-            }
+            PotentialValue::Unresolved(unresolved) => TypeUnifier::resolve_with_inference(
+                &self.proof_scope,
+                unresolved,
+                args,
+                &[],
+                expected_type,
+                source,
+            ),
         }
-    }
-
-    /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
-    pub(crate) fn resolve_with_inference(
-        &self,
-        unresolved: UnresolvedConstant,
-        args: Vec<AcornValue>,
-        arg_sources: &[&Expression],
-        expected_type: Option<&AcornType>,
-        source: &dyn ErrorSource,
-    ) -> compilation::Result<AcornValue> {
-        if unresolved.generic_type.has_arbitrary() {
-            return Err(source.error("generic function cannot capture arbitrary types"));
-        }
-        let mut unifier = TypeUnifier::new(&self.proof_scope);
-        if !args.is_empty() {
-            let AcornType::Function(ft) = &unresolved.generic_type else {
-                return Err(source.error("expected a function"));
-            };
-            if args.len() > ft.arg_types.len() {
-                return Err(source.error(&format!(
-                    "expected <= {} arguments, but got {}",
-                    ft.arg_types.len(),
-                    args.len()
-                )));
-            }
-            for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
-                let arg_source: &dyn ErrorSource = arg_sources.get(i).map_or(source, |expr| *expr);
-                unifier.match_argument(expected, &arg.get_type(), i + 1, arg_source)?;
-            }
-        }
-        // Infer missing formals from the remaining signature of a partial call.
-        // Fully inferred calls still receive the normal result type check below.
-        if let Some(target) = expected_type.filter(|_| unifier.len() < unresolved.params.len()) {
-            let applied;
-            let remaining = match &unresolved.generic_type {
-                AcornType::Function(ft) if !args.is_empty() => {
-                    applied = ft.applied_type(args.len());
-                    &applied
-                }
-                ty => ty,
-            };
-            unifier.match_result(remaining, target, source)?;
-        }
-        let actuals = unresolved
-            .params
-            .iter()
-            .map(|formal| {
-                unifier.get(&formal.name).cloned().ok_or_else(|| {
-                    source.error(&format!(
-                        "parameter {} could not be inferred. Specify the type arguments explicitly",
-                        formal.name
-                    ))
-                })
-            })
-            .collect::<compilation::Result<Vec<_>>>()?;
-        let instance = unresolved.resolve(source, actuals, &self.proof_scope)?;
-        instance.check_apply(args, expected_type, source)
     }
 
     /// Evaluate a completed value; unresolved declarations cannot enter nested proof expressions.
