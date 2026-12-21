@@ -2200,7 +2200,7 @@ impl BindingMap {
             value_type_expr,
             value_expr,
             class_type,
-            function_name,
+            function_name.map(|name| GlobalName::new(self.module_id, name.clone())),
             project,
         )
     }
@@ -2212,7 +2212,7 @@ impl BindingMap {
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
         class_type: Option<&AcornType>,
-        function_name: Option<&LocalName>,
+        function_name: Option<GlobalName>,
         project: &Project,
     ) -> compilation::Result<(
         Vec<TypeParam>,
@@ -2229,8 +2229,8 @@ impl BindingMap {
         let mut stack = Stack::new();
         let (arg_names, arg_types) = self.bind_args(&mut stack, project, args, class_type)?;
 
-        if let Some(name) = function_name {
-            if self.constant_name_in_use(name) {
+        if let Some(name) = &function_name {
+            if self.constant_name_in_use(&name.local_name) {
                 return Err(value_expr.error("function name conflicts with a type parameter"));
             }
         }
@@ -2247,9 +2247,15 @@ impl BindingMap {
                 value_expr.error("generic declarations cannot capture outer arbitrary types")
             );
         }
-        if let Some(name) = function_name {
+        if let Some(name) = &function_name {
             let function_type = AcornType::functional(arg_types.clone(), value_type.clone());
-            self.add_constant_named(name, type_param_names.clone(), function_type, None, None);
+            self.add_constant_named(
+                &name.local_name,
+                type_param_names.clone(),
+                function_type,
+                None,
+                None,
+            );
         }
         let value = if value_expr.is_axiom() {
             None
@@ -2257,10 +2263,7 @@ impl BindingMap {
             let value =
                 self.evaluate_value_with_stack(&mut stack, value_expr, Some(&value_type), project)?;
             if let Some(name) = function_name {
-                let mut checker = TerminationChecker::new_named(
-                    GlobalName::new(self.module_id, name.clone()),
-                    arg_types.len(),
-                );
+                let mut checker = TerminationChecker::new_named(name, arg_types.len());
                 if !checker.check(&value) {
                     return Err(value_expr
                         .error("the termination checker could not prove that this terminates"));
