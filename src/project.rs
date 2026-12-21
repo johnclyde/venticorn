@@ -825,9 +825,7 @@ impl Project {
                     Some(keep_going) => keep_going,
                     None => {
                         let guided = if context.hints_enabled && node.node().num_goals() > 0 {
-                            builder
-                                .previous_cache()
-                                .theorem_premises(target, &node.top_block_name())
+                            Self::cached_premises(builder, target, &node)
                                 .and_then(|premises| self.make_guided_prover(env, &node, premises))
                         } else {
                             None
@@ -994,6 +992,18 @@ impl Project {
     // Resolve advisory names against current facts only. Body sources are recognized
     // as metadata here, then admitted in their ordinary lexical order by traversal.
     // The public ImportFilter continues to affect imports only.
+    // Nested goals share the enclosing theorem's recommendation, while
+    // their own proof scope determines which of those facts may be used.
+    fn cached_premises<'a>(
+        builder: &'a Builder,
+        target: &ModuleRef,
+        node: &NodeCursor,
+    ) -> Option<&'a PremiseSet> {
+        builder
+            .previous_cache()
+            .theorem_premises(target, &node.top_block_name())
+    }
+
     fn guided_at_scope(
         &self,
         node: &NodeCursor,
@@ -1005,10 +1015,7 @@ impl Project {
         if !context.hints_enabled {
             return None;
         }
-        let name = node.top_block_name();
-        let premises = builder
-            .previous_cache()
-            .theorem_premises(context.target, name.as_ref())?;
+        let premises = Self::cached_premises(builder, context.target, node)?;
         self.make_guided_prover_in_scope(node, premises, scope, include_children)
     }
 
