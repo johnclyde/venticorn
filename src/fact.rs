@@ -170,12 +170,12 @@ impl DefinitionFact {
     }
 }
 
-// A statement available under a particular proof context.
+/// A statement available under a particular proof context.
 #[derive(Clone, Debug)]
 pub enum Fact {
     Proposition(Proposition),
     Definition(DefinitionFact),
-    // A declaration relation, never an independent grant of proof authority.
+    /// A declaration relation, never an independent grant of proof authority.
     Instance(Class, Typeclass, Source),
     /// The complete, deduplicated ancestry of a declared typeclass.
     Extends(Typeclass, std::collections::BTreeSet<Typeclass>, Source),

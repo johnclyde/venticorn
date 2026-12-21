@@ -1087,6 +1087,7 @@ impl Project {
                 .is_some();
             if selected
                 || truthiness == crate::proof_step::Truthiness::Hypothetical
+                || selected_node.supplies_alias(scope)
                 || (local && !selected_node.importable())
             {
                 if let Some(fact) = selected_node.get_fact_with_truthiness(truthiness) {

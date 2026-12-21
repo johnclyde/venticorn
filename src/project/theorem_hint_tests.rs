@@ -237,3 +237,47 @@ fn selected_shared_datatype_and_anonymous_sources_keep_all_facts() {
     assert!(names[&named("choice")].contains("Choice.three"));
     assert!(names[&named("choice")].contains("7"));
 }
+
+#[test]
+fn empty_hints_keep_checked_instance_aliases_without_selecting_other_facts() {
+    let declarations = r#"
+        typeclass M: Magma {
+            mul: (M, M) -> M
+        }
+        inductive Foo {
+            foo
+        }
+        class Foo {
+            define mul(self, other: Foo) -> Foo { Foo.foo }
+        }
+        instance Foo: Magma {
+            let mul: (Foo, Foo) -> Foo = Foo.mul
+        }
+        let flag: Bool = axiom
+        axiom ordinary { flag }
+    "#;
+    for imported in [false, true] {
+        let mut project = Project::new_mock();
+        let prefix = if imported {
+            project.mock("/mock/ops.ac", declarations);
+            "from ops import Foo, Magma, flag"
+        } else {
+            declarations
+        };
+        project.mock("/mock/main.ac", &format!("{prefix}\ntheorem goal(a: Foo) {{ Magma.mul(a, a) = a * a }}\ntheorem other {{ flag }}"));
+        let id = project.expect_ok("main");
+        let env = project.get_env_by_id(id).unwrap();
+        for (name, expected) in [("goal", Outcome::Success), ("other", Outcome::Exhausted)] {
+            let node = env.get_node_by_name(name);
+            let mut guided = project
+                .make_guided_prover_in_scope(&node, &PremiseSet::new(), node.goal_scope(), true)
+                .unwrap();
+            guided.set_goal(&node.goal_context().unwrap());
+            assert_eq!(
+                guided.verification_search(),
+                expected,
+                "imported={imported}, {name}"
+            );
+        }
+    }
+}

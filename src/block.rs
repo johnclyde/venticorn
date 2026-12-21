@@ -469,6 +469,17 @@ impl Node {
         })
     }
 
+    // Inspect the stored fact before cloning it. Only checked definitions can
+    // affect atom identity when their source is absent from a premise list.
+    pub(crate) fn supplies_alias(&self, scope: &crate::proof_scope::ProofScope) -> bool {
+        match &self.kind {
+            NodeKind::Structural(fact) | NodeKind::Block(_, Some(fact)) => {
+                fact.normalization_alias(scope).is_some()
+            }
+            _ => false,
+        }
+    }
+
     pub fn is_structural(&self) -> bool {
         matches!(&self.kind, NodeKind::Structural(_))
     }
