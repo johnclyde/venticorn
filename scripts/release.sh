@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Keep the default invocation read-only. Version edits are local to the checkout.
+set +x
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# -eq 1 ]]; then
