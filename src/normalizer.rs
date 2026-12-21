@@ -504,20 +504,25 @@ impl Normalizer {
 
     // Monomorphization uses the immutable authority captured by this normalizer.
     pub fn normalize_fact(&mut self, fact: Fact, steps: &mut Vec<ProofStep>) -> Result<()> {
-        self.register_definition_alias(&fact);
-        let propositions = self.monomorphize_fact(fact);
+        let propositions = if let Some(value) = self.register_definition_alias(&fact) {
+            // The two terms now have the same atom. The concrete member can
+            // still trigger specializations of generic laws already in scope.
+            self.monomorphizer.add_monomorphs(value);
+            self.monomorphizer.take_monomorphic()
+        } else {
+            self.monomorphize_fact(fact)
+        };
         self.append_propositions(propositions.into_iter().map(Ok), steps)
     }
 
     // Refused optimizations still lower their original equality with its provenance.
-    fn register_definition_alias(&mut self, fact: &Fact) {
-        if let Some((generic, implementation)) =
-            fact.normalization_alias(self.monomorphizer.proof_scope())
-        {
-            let _ = self
-                .map
-                .alias_monomorph_to_constant(generic.clone(), implementation);
-        }
+    fn register_definition_alias<'a>(&mut self, fact: &'a Fact) -> Option<&'a AcornValue> {
+        let (generic, implementation) =
+            fact.normalization_alias(self.monomorphizer.proof_scope())?;
+        self.map
+            .alias_monomorph_to_constant(generic.clone(), implementation)
+            .ok()?;
+        Some(&fact.as_proposition()?.value)
     }
 
     fn append_propositions(
@@ -565,7 +570,9 @@ impl Normalizer {
         fact: Fact,
         steps: &mut Vec<ProofStep>,
     ) -> Result<()> {
-        self.register_definition_alias(&fact);
+        if self.register_definition_alias(&fact).is_some() {
+            return Ok(());
+        }
         // Membership statements have no Boolean clause and cannot grant authority.
         let Some((proposition, _)) = fact.into_proposition() else {
             return Ok(());
@@ -1376,6 +1383,14 @@ mod checked_instance_alias_tests {
         normalizer
             .normalize_fact(Fact::Definition(definition.clone()), &mut steps)
             .unwrap();
+        assert!(
+            steps.is_empty(),
+            "a registered alias needs no equality clause"
+        );
+        assert!(normalizer
+            .normalize_monomorphic_fact(Fact::Definition(definition.clone()))
+            .unwrap()
+            .is_empty());
         assert_eq!(
             normalizer
                 .term_from_value(&definition.potential().clone().to_generic_value(), false)
