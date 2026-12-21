@@ -472,7 +472,7 @@ impl Node {
             Fact::Definition(definition) => {
                 Fact::Definition(definition.with_truthiness(truthiness))
             }
-            relation @ Fact::Instance(..) => relation,
+            relation @ (Fact::Instance(..) | Fact::Extends(..)) => relation,
         })
     }
 
@@ -645,6 +645,11 @@ impl Node {
                 proposition.source.depth = env.depth;
                 proposition
             }),
+            Fact::Extends(child, bases, mut source) => {
+                source.importable &= env.top_level;
+                source.depth = env.depth;
+                Fact::Extends(child, bases, source)
+            }
             Fact::Instance(data, class, mut source) => {
                 source.importable &= env.top_level;
                 source.depth = env.depth;
