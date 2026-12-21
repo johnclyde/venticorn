@@ -206,13 +206,11 @@ impl<'a> CodeGenerator<'a> {
         if module == self.bindings.module_id() {
             return Ok(Expression::generate_identifier_chain(&parts));
         }
-        if let Some(alias) = self.bindings.canonical_to_alias.get(name) {
-            if let Some(info) = self.bindings.constant_info_by_spelling(alias) {
-                if BindingMap::value_name(&info.value) != Some(name) {
-                    return Err(Error::UnhandledValue(
-                        "alias refers to a different canonical constant".into(),
-                    ));
-                }
+        if let Some(alias) = self.bindings.get_alias(name) {
+            if !self.bindings.alias_matches(alias, name) {
+                return Err(Error::UnhandledValue(
+                    "alias refers to a different canonical constant".into(),
+                ));
             }
             return Ok(Expression::generate_identifier(alias));
         }
@@ -240,8 +238,7 @@ impl<'a> CodeGenerator<'a> {
             LocalName::Attribute(owner, member) => {
                 if let Some(alias) = self
                     .bindings
-                    .canonical_to_alias
-                    .get(&GlobalName::new(module, LocalName::unqualified(owner)))
+                    .get_alias(&GlobalName::new(module, LocalName::unqualified(owner)))
                 {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
