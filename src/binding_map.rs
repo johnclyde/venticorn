@@ -1147,6 +1147,26 @@ impl BindingMap {
         )
     }
 
+    /// Typeclass members are declared with the interface's representative parameter.
+    pub(crate) fn add_typeclass_attribute(
+        &mut self,
+        owner: &Typeclass,
+        member: &str,
+        param: &TypeParam,
+        ty: AcornType,
+        definition: Option<AcornValue>,
+    ) {
+        assert_eq!(owner.module_id, self.module_id);
+        assert_eq!(param.typeclass.as_ref(), Some(owner));
+        self.insert_constant_named(
+            LocalName::attribute(&owner.name, member),
+            vec![param.clone()],
+            ty,
+            definition,
+            None,
+        );
+    }
+
     /// Structured declaration names do not by themselves grant instance membership.
     pub fn add_constant_named(
         &mut self,
