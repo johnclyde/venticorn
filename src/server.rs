@@ -744,6 +744,46 @@ impl Backend {
         Ok(())
     }
 
+    async fn hover(&self, params: HoverParams) -> jsonrpc::Result<Option<Hover>> {
+        let _lifecycle = self.lifecycle.lock().await;
+        let request = params.text_document_position_params;
+        let uri = request.text_document.uri;
+        let position = request.position;
+        let Ok(path) = uri.to_file_path() else {
+            return Ok(None);
+        };
+        let Some(document) = self.documents.get(&uri).map(|doc| doc.value().clone()) else {
+            return Ok(None);
+        };
+        let version = {
+            let document = document.read().await;
+            // A changed import can invalidate names even on untouched lines.
+            if document.live_version() != document.saved_version()
+                || document.byte_offset(position).is_err()
+            {
+                return Ok(None);
+            }
+            document.saved_version()
+        };
+        let project = self.project.read().await;
+        if !project.has_version(&path, version) {
+            return Ok(None);
+        }
+        let Ok(module) = project.module_ref_from_path(&path) else {
+            return Ok(None);
+        };
+        let Module::Ok(env) = project.get_module_by_ref(&module) else {
+            return Ok(None);
+        };
+        Ok(env.reference_at(position).map(|(range, info)| Hover {
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::PlainText,
+                value: info.to_string(),
+            }),
+            range: Some(range),
+        }))
+    }
+
     async fn completion(
         &self,
         params: CompletionParams,
@@ -931,6 +971,7 @@ impl LanguageServer for LazyBackend {
             }),
             capabilities: ServerCapabilities {
                 text_document_sync: Some(sync_options),
+                hover_provider: Some(HoverProviderCapability::Simple(true)),
                 completion_provider: Some(CompletionOptions {
                     trigger_characters: Some(vec![".".to_string()]),
                     ..CompletionOptions::default()
@@ -969,6 +1010,10 @@ impl LanguageServer for LazyBackend {
             Some(backend) => backend.shutdown().await,
             None => Ok(()),
         }
+    }
+
+    async fn hover(&self, params: HoverParams) -> jsonrpc::Result<Option<Hover>> {
+        self.initialized_backend()?.hover(params).await
     }
 
     async fn completion(

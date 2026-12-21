@@ -133,6 +133,19 @@ impl Environment {
             .map(|(_, info)| info)
     }
 
+    /// A proof header can be evaluated in the enclosing scope even when
+    /// the line is associated with the child block. Search by exact span.
+    pub(crate) fn reference_at(&self, pos: Position) -> Option<(Range, &TokenInfo)> {
+        if let Some(LineType::Node(index)) = self.get_line_type(pos.line) {
+            if let Some(block) = self.nodes[index].get_block() {
+                if let Some(hit) = block.env.reference_at(pos) {
+                    return Some(hit);
+                }
+            }
+        }
+        self.token_map.get(pos)
+    }
+
     fn next_line(&self) -> u32 {
         self.line_types.len() as u32 + self.first_line
     }
