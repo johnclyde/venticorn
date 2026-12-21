@@ -88,6 +88,20 @@ mod tests {
     }
 
     #[test]
+    fn equal_columns_on_different_lines_are_independent() {
+        let mut map = TokenMap::default();
+        for line in [7, 2, 0] {
+            let token = Token::test_identifier(line, "let word = true", "word");
+            assert!(map.insert(&token, line));
+        }
+        for line in [0, 2, 7] {
+            assert_eq!(map.get(Position::new(line, 7)).unwrap().1, &line);
+            assert!(map.get(Position::new(line, 8)).is_none());
+        }
+        assert!(map.get(Position::new(1, 4)).is_none());
+    }
+
+    #[test]
     fn lookup_obeys_editor_boundaries() {
         let mut map = TokenMap::default();
         let mut token = TokenType::Identifier.new_token("𝔸.x z");

@@ -403,6 +403,19 @@ impl ErrorSource for Token {
     }
 }
 
+#[cfg(test)]
+impl Token {
+    /// Select a real identifier on the requested line, retaining its actual byte span.
+    pub(crate) fn test_identifier(line: u32, source: &str, name: &str) -> Self {
+        let mut token = Self::scan(source)
+            .into_iter()
+            .find(|t| t.token_type == TokenType::Identifier && t.text() == name)
+            .expect("identifier missing from fixture");
+        token.line_number = line;
+        token
+    }
+}
+
 impl Token {
     // A token to represent an empty file.
     pub fn empty() -> Self {
