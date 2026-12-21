@@ -196,8 +196,8 @@ impl SearchTask {
             }
         };
 
-        let node = NodeCursor::from_path(env, &self.path);
-        let bindings = node.bindings_for_codegen();
+        let cursor = NodeCursor::from_path(env, &self.path);
+        let bindings = cursor.bindings_for_codegen();
         log(&format!("running search task for {}", self.goal_name));
 
         loop {
@@ -588,13 +588,13 @@ impl Backend {
                 return Ok(current_task.response().await);
             }
         }
-        let node = NodeCursor::from_path(env, &path);
-        let goal_context = match node.goal_context() {
+        let cursor = NodeCursor::from_path(env, &path);
+        let goal_context = match cursor.goal_context() {
             Ok(goal_context) => goal_context,
             Err(s) => return self.search_fail(params, &s),
         };
         let superseded = Arc::new(AtomicBool::new(false));
-        let mut prover = project.prover_for_node(&node, false);
+        let mut prover = project.prover_for_node(&cursor, false);
         prover.set_goal(&goal_context);
         prover.stop_flags.push(superseded.clone());
         let status = SearchStatus::pending(&prover);
@@ -917,9 +917,13 @@ impl LanguageServer for LazyBackend {
             ..TextDocumentSyncOptions::default()
         });
 
-        log("initialization ok");
+        let version = env!("CARGO_PKG_VERSION");
+        log(&format!("Venticorn language server {version} initialized"));
         Ok(InitializeResult {
-            server_info: None,
+            server_info: Some(ServerInfo {
+                name: "Venticorn".to_string(),
+                version: Some(version.to_string()),
+            }),
             capabilities: ServerCapabilities {
                 text_document_sync: Some(sync_options),
                 completion_provider: Some(CompletionOptions {

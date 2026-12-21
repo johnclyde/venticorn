@@ -90,6 +90,10 @@ class LanguageServerTest(unittest.TestCase):
                 initialized = receive(1)
                 if expected_error is None:
                     self.assertIn("capabilities", initialized["result"])
+                    self.assertEqual(initialized["result"]["serverInfo"], {
+                        "name": "Venticorn",
+                        "version": (ROOT / "VERSION").read_text().strip(),
+                    })
                     send({"jsonrpc": "2.0", "method": "initialized", "params": {}})
                 else:
                     self.assertIn("error", initialized, initialized)
