@@ -713,6 +713,7 @@ impl BindingMap {
     pub(crate) fn add_typeclass_info(&mut self, class: Typeclass, info: TypeclassInfo) {
         assert_eq!(class.module_id, self.module_id);
         assert_eq!(info.instance_param.typeclass.as_ref(), Some(&class));
+        self.proof_scope.record_bases(&class, &info.ancestors);
         assert!(self.typeclass_definitions.insert(class, info).is_none());
     }
 

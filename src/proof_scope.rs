@@ -17,6 +17,8 @@ pub struct ProofScope {
     pub(crate) implementations: Arc<BTreeMap<MembershipKey, ModuleId>>,
     pub(crate) memberships: Arc<BTreeSet<MembershipKey>>,
     pub(crate) denied_memberships: Arc<BTreeSet<MembershipKey>>,
+    /// Canonical transitive bases of each visible interface, including imports.
+    pub(crate) ancestors: Arc<BTreeMap<Typeclass, BTreeSet<Typeclass>>>,
     pub(crate) imports: Arc<Vec<ModuleId>>,
 }
 
@@ -32,6 +34,12 @@ impl ProofScope {
 
     pub fn has_class_membership(&self, data: &Class, class: &Typeclass) -> bool {
         self.has_membership(data.module_id, &data.name, class)
+    }
+
+    pub(crate) fn record_bases(&mut self, class: &Typeclass, bases: &BTreeSet<Typeclass>) {
+        if !bases.is_empty() {
+            Arc::make_mut(&mut self.ancestors).insert(class.clone(), bases.clone());
+        }
     }
 
     pub fn imports(&self) -> &[ModuleId] {
@@ -79,6 +87,14 @@ impl ProofScope {
     }
 
     pub(crate) fn include_memberships(&mut self, imported: &ProofScope) {
+        if !imported.ancestors.is_empty() {
+            let visible = Arc::make_mut(&mut self.ancestors);
+            for (class, bases) in imported.ancestors.iter() {
+                visible
+                    .entry(class.clone())
+                    .or_insert_with(|| bases.clone());
+            }
+        }
         if !imported.implementations.is_empty() {
             let owners = Arc::make_mut(&mut self.implementations);
             for (key, owner) in imported.implementations.iter() {
