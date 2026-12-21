@@ -24,6 +24,7 @@ pub enum TokenType {
     Or,
     And,
     LeftRightArrow,
+    Iff,
     Equals,
     NotEquals,
     GreaterThan,
@@ -103,6 +104,7 @@ pub fn keyword_map() -> &'static BTreeMap<&'static str, TokenType> {
             ("todo", TokenType::Todo),
             ("constraint", TokenType::Constraint),
             ("implies", TokenType::Implies),
+            ("iff", TokenType::Iff),
             ("typeclass", TokenType::Typeclass),
             ("extends", TokenType::Extends),
             ("instance", TokenType::Instance),
@@ -159,7 +161,7 @@ impl TokenType {
             TokenType::RightArrow | TokenType::Implies => true,
             TokenType::Or => true,
             TokenType::And => true,
-            TokenType::LeftRightArrow => true,
+            TokenType::LeftRightArrow | TokenType::Iff => true,
             TokenType::Equals => true,
             TokenType::NotEquals => true,
             TokenType::GreaterThan => true,
@@ -207,7 +209,7 @@ impl TokenType {
             TokenType::NotEquals => 7,
             TokenType::Or => 5,
             TokenType::And => 5,
-            TokenType::LeftRightArrow => 4,
+            TokenType::LeftRightArrow | TokenType::Iff => 4,
             TokenType::RightArrow | TokenType::Implies => 3,
             TokenType::Colon => 2,
             TokenType::Comma => 1,
@@ -309,6 +311,7 @@ impl TokenType {
             TokenType::Not => "not",
             TokenType::Or => "or",
             TokenType::And => "and",
+            TokenType::Iff => "iff",
             TokenType::LeftRightArrow => "<->",
             TokenType::Equals => "=",
             TokenType::NotEquals => "!=",
@@ -501,6 +504,7 @@ impl Token {
             | TokenType::Match
             | TokenType::Todo
             | TokenType::Constraint
+            | TokenType::Iff
             | TokenType::Implies
             | TokenType::Typeclass
             | TokenType::Extends
@@ -789,7 +793,7 @@ mod tests {
                 TokenType::Identifier
             );
         }
-        assert_eq!(keyword_map().len(), 33);
+        assert_eq!(keyword_map().len(), 34);
     }
 
     #[test]

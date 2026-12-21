@@ -871,6 +871,18 @@ impl<'ctx> Evaluator<'ctx> {
                         Box::new(right_value),
                     ))
                 }
+                TokenType::Iff | TokenType::LeftRightArrow => {
+                    AcornType::Bool.check_eq(expected_type, expression)?;
+                    let lhs =
+                        self.evaluate_value_with_stack(stack, left, Some(&AcornType::Bool))?;
+                    let rhs =
+                        self.evaluate_value_with_stack(stack, right, Some(&AcornType::Bool))?;
+                    Ok(AcornValue::Binary(
+                        BinaryOp::Equals,
+                        Box::new(lhs),
+                        Box::new(rhs),
+                    ))
+                }
                 TokenType::Equals => {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let left_value = self.evaluate_value_with_stack(stack, left, None)?;
