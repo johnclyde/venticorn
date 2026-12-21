@@ -2,6 +2,7 @@
 use std::collections::HashMap;
 
 use crate::acorn_type::{AcornType, Class, Typeclass};
+use crate::compilation::{self, ErrorSource};
 use crate::proof_scope::ProofScope;
 
 /// Read-only evidence available to a single attempt at specialization.
@@ -74,6 +75,42 @@ impl<'a> TypeUnifier<'a> {
         actual: &'t AcornType,
     ) -> Result<(), UnificationError<'t>> {
         match_instance(generic, actual, &mut self.mapping, self.registry)
+    }
+
+    /// The argument is supplied by the caller, but the result is supplied
+    /// by the callee. Keep that distinction in the direction of diagnostics.
+    pub(crate) fn match_argument(
+        &mut self,
+        expected: &AcornType,
+        actual: &AcornType,
+        ordinal: usize,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<()> {
+        self.match_instance(expected, actual).map_err(|reason| {
+            source.error(&format!(
+                "argument {} expected type {}, but got {}{}",
+                ordinal,
+                expected.diagnostic_name(),
+                actual,
+                reason
+            ))
+        })
+    }
+
+    pub(crate) fn match_result(
+        &mut self,
+        remaining: &AcornType,
+        target: &AcornType,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<()> {
+        self.match_instance(remaining, target).map_err(|reason| {
+            source.error(&format!(
+                "return value expected type {}, but got {}{}",
+                target,
+                remaining.diagnostic_name(),
+                reason
+            ))
+        })
     }
 
     pub(crate) fn len(&self) -> usize {
