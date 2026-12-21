@@ -403,6 +403,16 @@ fn key_from_pair(term1: &Term, term2: &Term) -> Vec<u8> {
     key
 }
 
+// Each recursive match consumes at least one flattened component. Bound the
+// stack independently of proof depth, including repeated-variable paths.
+const MAX_MATCH_DEPTH: usize = 100;
+
+enum MatchResult {
+    Complete,
+    Selected,
+    Limit,
+}
+
 // Finds leaves in the trie that match the given term components.
 // These term components could represent a single term, or they could represent a
 // sequence of terms that are a suffix of a subterm. The "right part" of a subterm cut by a path.
@@ -412,26 +422,30 @@ fn key_from_pair(term1: &Term, term2: &Term) -> Vec<u8> {
 // If the callback returns false, the search is stopped early.
 // The function returns whether the search fully completed (without stopping early).
 //
-// If the search stops early, key and replacements are left in their final state.
-// If the search does fully complete, we reset key and replacements to their initial state.
+// Only a match selected by the caller should retain its substitutions.
 fn find_matches_while<'a, F>(
     subtrie: &SubTrie<Vec<u8>, usize>,
+    remaining: usize,
     key: &mut Vec<u8>,
     components: &'a [TermComponent],
     replacements: &mut Vec<&'a [TermComponent]>,
     callback: &mut F,
-) -> bool
+) -> MatchResult
 where
     F: FnMut(usize, &Vec<&[TermComponent]>) -> bool,
 {
     if subtrie.is_empty() {
-        return true;
+        return MatchResult::Complete;
     }
 
     if components.is_empty() {
         match subtrie.get(key as &[u8]) {
             Some(value_id) => {
-                return callback(*value_id, replacements);
+                return if callback(*value_id, replacements) {
+                    MatchResult::Complete
+                } else {
+                    MatchResult::Selected
+                };
             }
             None => {
                 // The entire term is matched, but we are not yet at the leaf.
@@ -448,6 +462,9 @@ where
             }
         }
     }
+    if remaining == 0 {
+        return MatchResult::Limit;
+    }
     let initial_key_len = key.len();
 
     // Case 1: the first term in the components could match an existing replacement
@@ -459,8 +476,16 @@ where
             // This term could match x_i as a backreference.
             Edge::Atom(Atom::Variable(i as u16)).append_to(key);
             let new_subtrie = subtrie.subtrie(key as &[u8]);
-            if !find_matches_while(&new_subtrie, key, rest, replacements, callback) {
-                return false;
+            match find_matches_while(
+                &new_subtrie,
+                remaining - 1,
+                key,
+                rest,
+                replacements,
+                callback,
+            ) {
+                MatchResult::Complete => (),
+                stop => return stop,
             }
             key.truncate(initial_key_len);
         }
@@ -471,8 +496,16 @@ where
     let new_subtrie = subtrie.subtrie(key as &[u8]);
     if !new_subtrie.is_empty() {
         replacements.push(first);
-        if !find_matches_while(&new_subtrie, key, rest, replacements, callback) {
-            return false;
+        match find_matches_while(
+            &new_subtrie,
+            remaining - 1,
+            key,
+            rest,
+            replacements,
+            callback,
+        ) {
+            MatchResult::Complete => (),
+            stop => return stop,
         }
         replacements.pop();
     }
@@ -490,18 +523,26 @@ where
         TermComponent::Atom(_, a) => {
             if a.is_variable() {
                 // Variables in the term have to match a replacement, they can't exact-match.
-                return true;
+                return MatchResult::Complete;
             }
             Edge::Atom(a)
         }
     };
     edge.append_to(key);
     let new_subtrie = subtrie.subtrie(key as &[u8]);
-    if !find_matches_while(&new_subtrie, key, &components[1..], replacements, callback) {
-        return false;
+    match find_matches_while(
+        &new_subtrie,
+        remaining - 1,
+        key,
+        &components[1..],
+        replacements,
+        callback,
+    ) {
+        MatchResult::Complete => (),
+        stop => return stop,
     }
     key.truncate(initial_key_len);
-    true
+    MatchResult::Complete
 }
 
 #[derive(Clone, Debug)]
@@ -536,6 +577,8 @@ impl<T> PatternTree<T> {
         self.trie.insert(key, value_id);
     }
 
+    /// Return false on early stop. A selected match leaves its bindings in
+    /// place, while a depth cutoff restores the input buffers.
     pub fn find_matches_while<'a, F>(
         &self,
         key: &mut Vec<u8>,
@@ -547,7 +590,23 @@ impl<T> PatternTree<T> {
         F: FnMut(usize, &Vec<&[TermComponent]>) -> bool,
     {
         let subtrie = self.trie.subtrie(key);
-        find_matches_while(&subtrie, key, components, replacements, callback)
+        let start = (key.len(), replacements.len());
+        match find_matches_while(
+            &subtrie,
+            MAX_MATCH_DEPTH,
+            key,
+            components,
+            replacements,
+            callback,
+        ) {
+            MatchResult::Complete => true,
+            MatchResult::Selected => false,
+            MatchResult::Limit => {
+                key.truncate(start.0);
+                replacements.truncate(start.1);
+                false
+            }
+        }
     }
 
     // Finds a single match, if possible.
@@ -643,6 +702,41 @@ impl LiteralSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn depth_cutoff_cannot_return_partial_bindings_as_a_match() {
+        for (levels, expected) in [(48, true), (49, false)] {
+            let mut term = Term::parse("c1");
+            for _ in 0..levels {
+                term = Term::new(0, 0, Term::parse("c2").head, vec![term]);
+            }
+            let mut pattern = Term::parse("c0(x0, c1)");
+            pattern.args[1] = term;
+            let mut query = pattern.clone();
+            query.args[0] = Term::parse("c3");
+            let mut tree = PatternTree::new();
+            tree.insert_term(&pattern, 7);
+            let flat = TermComponent::flatten_term(&query);
+            let mut key = term_key_prefix(query.term_type);
+            let prefix = key.clone();
+            let mut bindings = vec![];
+            let mut visited = 0;
+            let done = tree.find_matches_while(&mut key, &flat, &mut bindings, &mut |_, _| {
+                visited += 1;
+                true
+            });
+            assert_eq!(done, expected);
+            assert_eq!(visited, usize::from(expected));
+            assert_eq!(key, prefix);
+            assert!(bindings.is_empty());
+            let found = tree.find_one_match(&mut key, &flat);
+            assert_eq!(found.is_some(), expected);
+            if let Some((value, args)) = found {
+                assert_eq!(*value, 7);
+                assert_eq!(args.len(), 1);
+            }
+        }
+    }
 
     fn check_term(s: &str) {
         let input_term = Term::parse(s);
