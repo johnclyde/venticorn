@@ -8,7 +8,7 @@ const { loadEditorModule } = require("./editor_modules.cjs");
 
 function loadExtension({ failInitialization = false, serverPath = "/server", platform = process.platform, downloadReports, workspaceFolders, textDocuments = [], visibleEditors = [] } = {}) {
   const state = {
-    notifications: [], logs: [], output: [], channels: [], commands: [], save: [], open: [], fileCommands: new Map(), newDocuments: [], shownDocuments: [],
+    notifications: [], extensionLogViews: [], logViews: [], logs: [], output: [], channels: [], commands: [], save: [], open: [], fileCommands: new Map(), newDocuments: [], shownDocuments: [],
     starts: 0, stops: 0, requests: 0, requestCalls: [], activeEditorChanges: [], panels: [], client: undefined, downloadWindows: [], reports: [],
   };
   const disposable = () => ({ dispose() {} });
@@ -60,7 +60,11 @@ function loadExtension({ failInitialization = false, serverPath = "/server", pla
       createTextEditorDecorationType: disposable,
       createOutputChannel: (name) => {
         state.channels.push(name);
-        return { ...disposable(), appendLine: (message) => state.output.push(message) };
+        return {
+          ...disposable(),
+          appendLine: (message) => state.output.push(message),
+          show: preserveFocus => state.extensionLogViews.push(preserveFocus),
+        };
       },
       onDidChangeTextEditorSelection: () => disposable(),
       showInformationMessage: (message) => { state.notifications.push(message); return Promise.resolve(); },
@@ -393,5 +397,17 @@ test("the grammar distinguishes instance declarations from longer identifiers", 
   }
   for (const keyword of ["if", "implies", "function"]) {
     assert.equal(classify(keyword), "keyword.control");
+  }
+});
+
+test("Show Server Logs preserves focus and falls back to startup output", async () => {
+  for (const available of [true, false]) {
+    const extension = loadExtension(available ? {} : { serverPath: null });
+    await extension.activate(extension.context);
+    const { state } = extension;
+    state.fileCommands.get("acorn.showServerLogs")();
+    assert.deepEqual(state.logViews, available ? [true] : []);
+    assert.deepEqual(state.extensionLogViews, available ? [] : [true]);
+    await extension.deactivate();
   }
 });

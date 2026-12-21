@@ -47,6 +47,11 @@
       },
       {
         "category": "Venticorn",
+        "command": "acorn.showServerLogs",
+        "title": "Show Server Logs"
+      },
+      {
+        "category": "Venticorn",
         "command": "acorn.showAssistant",
         "title": "Show Assistant",
         "description": "Show the assistant.",
