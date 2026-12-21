@@ -498,61 +498,7 @@ impl AcornType {
         mapping: &mut HashMap<String, AcornType>,
         scope: &ProofScope,
     ) -> bool {
-        match (self, specialized) {
-            (
-                AcornType::Data(
-                    Class {
-                        module_id: module,
-                        name,
-                    },
-                    actuals,
-                ),
-                AcornType::Data(
-                    Class {
-                        module_id: other_module,
-                        name: other_name,
-                    },
-                    other_actuals,
-                ),
-            ) => {
-                module == other_module
-                    && name == other_name
-                    && actuals.len() == other_actuals.len()
-                    && actuals
-                        .iter()
-                        .zip(other_actuals)
-                        .all(|(a, b)| a.match_instance_in_scope(b, mapping, scope))
-            }
-            (AcornType::Variable(param), _) => {
-                if !param.accepts_in_scope(specialized, scope) {
-                    return false;
-                }
-                if let Some(t) = mapping.get(&param.name) {
-                    // This parametric type is already mapped
-                    return t == specialized;
-                }
-                mapping.insert(param.name.clone(), specialized.clone());
-                true
-            }
-            (AcornType::Function(f), AcornType::Function(g)) => {
-                if f.arg_types.len() != g.arg_types.len() {
-                    return false;
-                }
-                if !f
-                    .return_type
-                    .match_instance_in_scope(&g.return_type, mapping, scope)
-                {
-                    return false;
-                }
-                for (f_arg_type, g_arg_type) in f.arg_types.iter().zip(&g.arg_types) {
-                    if !f_arg_type.match_instance_in_scope(g_arg_type, mapping, scope) {
-                        return false;
-                    }
-                }
-                true
-            }
-            _ => self == specialized,
-        }
+        crate::type_unifier::match_instance(self, specialized, mapping, scope)
     }
 
     /// Show the required interface instead of a hidden inference variable.
