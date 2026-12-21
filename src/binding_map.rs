@@ -2584,14 +2584,16 @@ impl BindingMap {
                 )));
             }
             for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
-                if !unifier.match_instance(expected, &arg.get_type()) {
+                let actual = arg.get_type();
+                if let Err(reason) = unifier.match_instance(expected, &actual) {
                     let arg_source: &dyn ErrorSource =
                         arg_sources.get(i).map_or(source, |expr| *expr);
                     return Err(arg_source.error(&format!(
-                        "argument {} expected type {}, but got {}",
+                        "argument {} expected type {}, but got {}{}",
                         i + 1,
                         expected.diagnostic_name(),
-                        arg.get_type()
+                        actual,
+                        reason
                     )));
                 }
             }
@@ -2607,11 +2609,12 @@ impl BindingMap {
                 }
                 ty => ty,
             };
-            if !unifier.match_instance(remaining, target) {
+            if let Err(reason) = unifier.match_instance(remaining, target) {
                 return Err(source.error(&format!(
-                    "return value expected type {}, but got {}",
+                    "return value expected type {}, but got {}{}",
                     target,
-                    remaining.diagnostic_name()
+                    remaining.diagnostic_name(),
+                    reason
                 )));
             }
         }

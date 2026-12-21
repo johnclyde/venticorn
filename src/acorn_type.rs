@@ -498,7 +498,7 @@ impl AcornType {
         mapping: &mut HashMap<String, AcornType>,
         scope: &ProofScope,
     ) -> bool {
-        crate::type_unifier::match_instance(self, specialized, mapping, scope)
+        crate::type_unifier::match_instance(self, specialized, mapping, scope).is_ok()
     }
 
     /// Show the required interface instead of a hidden inference variable.
