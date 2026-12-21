@@ -1726,6 +1726,9 @@ impl Environment {
                 .first_token
                 .error("typeclass declarations are only supported at the top level"));
         }
+        if let Some(base) = ts.extends.first() {
+            return Err(base.error("typeclass inheritance is not available in this scope"));
+        }
         let (scope, param, members) = self.prepare_typeclass(project, ts)?;
         let mut staged = self.child(statement.first_line(), true);
         // This transaction stays in the caller's lexical scope. Actual proof
