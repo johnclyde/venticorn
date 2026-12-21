@@ -30,7 +30,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         (self.root / "Cargo.toml").write_text('[package]\nname = "venticorn"\nversion = "0.1.0"\n')
         (self.root / "Cargo.lock").write_text('[[package]]\nname = "venticorn"\nversion = "0.1.0"\n')
         for platform, target, suffix in publish.PLATFORMS:
-            binary = self.root / "target" / target / "release" / ("venticornserver" + suffix)
+            binary = self.root / "target" / target / "release" / ("venticorn" + suffix)
             binary.parent.mkdir(parents=True)
             binary.write_bytes(platform.encode())
 
@@ -56,15 +56,15 @@ class ReleaseAssetsTest(unittest.TestCase):
         staging = self.root / "files/release/v0.1.0"
         self.assertEqual(sorted(p.name for p in staging.iterdir()), [
             "venticorn-extension-0.1.0.vsix",
-            "venticornserver-v0.1.0-darwin-arm64",
-            "venticornserver-v0.1.0-linux-x64",
-            "venticornserver-v0.1.0-win32-x64.exe",
+            "venticorn-v0.1.0-darwin-arm64",
+            "venticorn-v0.1.0-linux-x64",
+            "venticorn-v0.1.0-win32-x64.exe",
         ])
         for platform, _, suffix in publish.PLATFORMS:
-            self.assertEqual((staging / f"venticornserver-v0.1.0-{platform}{suffix}").read_text(), platform)
+            self.assertEqual((staging / f"venticorn-v0.1.0-{platform}{suffix}").read_text(), platform)
 
     def test_all_artifacts_are_checked_before_network_or_staging(self):
-        last = self.root / "target/aarch64-apple-darwin/release/venticornserver"
+        last = self.root / "target/aarch64-apple-darwin/release/venticorn"
         last.unlink()
         with patch.object(publish.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "Missing or empty"):
             publish.publish(self.root, "upload")

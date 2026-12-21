@@ -9,7 +9,7 @@ const downloads = new Map<string, Promise<string>>();
 let clearingCache = false;
 
 const supportedPlatforms = new Set(["linux-x64", "win32-x64", "darwin-arm64"]);
-export const localBuildHelp = "Build locally with cargo build --locked --release --bin venticornserver, set SERVER_PATH to the binary's absolute path before starting VS Code, then reload the window.";
+export const localBuildHelp = "Build locally with cargo build --locked --release --bin venticorn, set SERVER_PATH to the binary's absolute path before starting VS Code, then reload the window.";
 
 export function serverAsset(version: string, platform = os.platform(), arch = os.arch()): string {
   if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
@@ -18,7 +18,7 @@ export function serverAsset(version: string, platform = os.platform(), arch = os
   if (!supportedPlatforms.has(`${platform}-${arch}`)) {
     throw new Error(`No packaged server supports ${platform}-${arch}. ${localBuildHelp}`);
   }
-  return `venticornserver-v${version}-${platform}-${arch}${platform === "win32" ? ".exe" : ""}`;
+  return `venticorn-v${version}-${platform}-${arch}${platform === "win32" ? ".exe" : ""}`;
 }
 
 async function isCachedServer(serverPath: string): Promise<boolean> {
@@ -122,7 +122,7 @@ export async function clearServerCache(context: ExtensionContext): Promise<numbe
       ? await fs.promises.realpath(protectedPath).catch(() => protectedPath) : undefined;
     let removed = 0;
     for (const name of entries) {
-      if (!/^venticornserver-v\d+\.\d+\.\d+-(?:linux-x64|darwin-arm64|win32-x64\.exe)$/.test(name)) continue;
+      if (!/^venticorn-v\d+\.\d+\.\d+-(?:linux-x64|darwin-arm64|win32-x64\.exe)$/.test(name)) continue;
       const candidate = path.join(directory, name);
       if (path.resolve(candidate) === protectedPath) continue;
       const stat = await fs.promises.lstat(candidate);

@@ -15,11 +15,11 @@
       ],
       "preLaunchTask": "build all",
       "env": {
-        "SERVER_PATH": "${workspaceFolder}/target/fastdev/venticornserver"
+        "SERVER_PATH": "${workspaceFolder}/target/fastdev/venticorn"
       },
       "windows": {
         "env": {
-          "SERVER_PATH": "${workspaceFolder}/target/fastdev/venticornserver.exe"
+          "SERVER_PATH": "${workspaceFolder}/target/fastdev/venticorn.exe"
         }
       }
     }

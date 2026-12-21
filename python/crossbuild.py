@@ -12,9 +12,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
-    "x86_64-unknown-linux-gnu": ("linux-x64", "venticornserver"),
-    "x86_64-pc-windows-msvc": ("win32-x64", "venticornserver.exe"),
-    "aarch64-apple-darwin": ("darwin-arm64", "venticornserver"),
+    "x86_64-unknown-linux-gnu": ("linux-x64", "venticorn"),
+    "x86_64-pc-windows-msvc": ("win32-x64", "venticorn.exe"),
+    "aarch64-apple-darwin": ("darwin-arm64", "venticorn"),
 }
 
 
@@ -39,7 +39,7 @@ def host_target():
 def build_plan(target, host, no_default_features=False):
     if target not in TARGETS:
         raise ValueError(f"unsupported target: {target}; choose one of {', '.join(TARGETS)}")
-    command = ["cargo", "build", "--locked", "--release", "--bin", "venticornserver", "--target", target]
+    command = ["cargo", "build", "--locked", "--release", "--bin", "venticorn", "--target", target]
     if no_default_features:
         command.append("--no-default-features")
     env = os.environ.copy()

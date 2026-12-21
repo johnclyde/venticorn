@@ -228,7 +228,7 @@ test("an unavailable server reports one error and registers no proof-search comm
 });
 
 test("the configured executable is used without copying it into the extension", async () => {
-  const command = path.join("/local checkout", "venticornserver");
+  const command = path.join("/local checkout", "venticorn");
   const extension = loadExtension({ serverPath: command });
   await extension.activate(extension.context);
   assert.equal(extension.state.serverOptions.run.command, command);
