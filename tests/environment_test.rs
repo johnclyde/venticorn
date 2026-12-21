@@ -1390,3 +1390,16 @@ fn one_armed_boolean_expressions_are_implications() {
     env.bad("let bad: State = if true { true }");
     env.add("let kept: State = if true { item } else { item }");
 }
+
+#[test]
+fn declaration_lists_can_continue_after_a_comma() {
+    let mut env = Environment::new_test();
+    env.add("define either(b: Bool,\n   c: Bool) -> Bool { b or c }");
+    env.add("let both = function(x: Bool,\n\n y: Bool) { x and y }");
+    env.expect_type("either", "(Bool, Bool) -> Bool");
+    env.expect_type("both", "(Bool, Bool) -> Bool");
+    assert!(
+        venticorn::statement::Statement::parse_str("define missing(a: Bool,\n) -> Bool { a }")
+            .is_err()
+    );
+}
