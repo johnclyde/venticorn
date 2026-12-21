@@ -43,6 +43,26 @@ class ReleaseAssetsTest(unittest.TestCase):
             archive.writestr("extension/package.json", json.dumps({"name": "venticorn-extension", "version": version, "publisher": publisher}))
             archive.writestr("extension.vsixmanifest", f'<PackageManifest><Metadata><Identity Id="venticorn-extension" Version="{identity_version or version}" Publisher="{publisher}"/></Metadata></PackageManifest>')
 
+    def test_draft_requires_a_tag_and_all_validated_assets_in_one_command(self):
+        with patch.object(publish.subprocess, "run") as run:
+            publish.publish(self.root, "create-draft")
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertEqual(command[:-4], [
+            "gh", "release", "create", "v0.1.0", "--repo", "johnclyde/venticorn",
+            "--verify-tag", "--draft", "--title", "v0.1.0", "--notes", "Venticorn v0.1.0",
+        ])
+        self.assertTrue(run.call_args.kwargs["check"])
+        for path, (source, asset) in zip(command[-4:], publish.release_plan(self.root)[1]):
+            self.assertEqual(Path(path).name, asset)
+            self.assertEqual(Path(path).read_bytes(), source.read_bytes())
+
+    def test_incomplete_build_cannot_create_a_draft(self):
+        self.vsix.unlink()
+        with patch.object(publish.subprocess, "run") as run, self.assertRaises(ValueError):
+            publish.publish(self.root, "create-draft")
+        run.assert_not_called()
+
     def test_dry_run_has_no_writes_or_network(self):
         with patch.object(publish.subprocess, "run") as run:
             publish.publish(self.root, "dry-run")
