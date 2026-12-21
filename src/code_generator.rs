@@ -2,7 +2,7 @@
 use super::BindingMap;
 use crate::acorn_type::{AcornType, Class, PotentialType};
 use crate::acorn_value::{AcornValue, ConstantInstance};
-use crate::code_gen_error::CodeGenError;
+
 use crate::expression::{Declaration, Expression};
 use crate::names::{GlobalName, LocalName};
 use crate::potential_value::PotentialValue;
@@ -28,7 +28,7 @@ impl<'a> CodeGenerator<'a> {
 
     /// Returns an error if this type can't be encoded. For example, it could be a type that
     /// is not obviously accessible from this scope.
-    pub(super) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, CodeGenError> {
+    pub(super) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, Error> {
         if let AcornType::Function(ft) = acorn_type {
             let mut args = vec![];
             for arg_type in &ft.arg_types {
@@ -82,14 +82,14 @@ impl<'a> CodeGenerator<'a> {
                 return self.parametrize_type_expr(head, actuals);
             }
         }
-        Err(CodeGenError::unnamed_type(acorn_type))
+        Err(Error::unnamed_type(acorn_type))
     }
 
     fn parametrize_type_expr(
         &self,
         head: Expression,
         actuals: &[AcornType],
-    ) -> Result<Expression, CodeGenError> {
+    ) -> Result<Expression, Error> {
         if actuals.is_empty() {
             return Ok(head);
         }
@@ -120,21 +120,21 @@ impl<'a> CodeGenerator<'a> {
     }
 
     /// Consume the generator so even a failed render cannot leak a binder.
-    pub fn value_to_code(mut self, value: &AcornValue) -> Result<String, CodeGenError> {
+    pub fn value_to_code(mut self, value: &AcornValue) -> Result<String, Error> {
         Ok(self.value_to_expr(value)?.to_string())
     }
 
     /// Render a canonical name without reconstructing its identity from display text.
-    pub(super) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, CodeGenError> {
+    pub(super) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
         let module = name.module_id;
         let spelling = name.local_name.to_string();
         if module == crate::module::SKOLEM {
-            return Err(CodeGenError::skolem(&spelling));
+            return Err(Error::skolem(&spelling));
         }
         if module == self.bindings.module_id
             && self.bindings.hidden_codegen_names.contains(&spelling)
         {
-            return Err(CodeGenError::UnhandledValue(
+            return Err(Error::UnhandledValue(
                 "name is declared after the selected goal".into(),
             ));
         }
@@ -174,15 +174,16 @@ impl<'a> CodeGenerator<'a> {
                         == Some(class)
                 };
                 if !registered {
-                    return Err(CodeGenError::UnhandledValue(
+                    return Err(Error::UnhandledValue(
                         "unregistered canonical instance namespace".into(),
                     ));
                 }
                 vec![target, &class.name, member]
             }
-            _ => name.local_name.name_chain().ok_or_else(|| {
-                CodeGenError::UnhandledValue("invalid structured constant name".into())
-            })?,
+            _ => name
+                .local_name
+                .name_chain()
+                .ok_or_else(|| Error::UnhandledValue("invalid structured constant name".into()))?,
         };
         if let LocalName::Attribute(owner, member) = &name.local_name {
             if !member.is_empty() && member.chars().all(|ch| ch.is_ascii_digit()) {
@@ -209,7 +210,7 @@ impl<'a> CodeGenerator<'a> {
         if let Some(alias) = self.bindings.canonical_to_alias.get(name) {
             if let Some(info) = self.bindings.constant_info_by_spelling(alias) {
                 if BindingMap::value_name(&info.value) != Some(name) {
-                    return Err(CodeGenError::UnhandledValue(
+                    return Err(Error::UnhandledValue(
                         "alias refers to a different canonical constant".into(),
                     ));
                 }
@@ -256,7 +257,7 @@ impl<'a> CodeGenerator<'a> {
             .bindings
             .module_to_name
             .get(&module)
-            .ok_or_else(|| CodeGenError::UnimportedModule(module, spelling))?;
+            .ok_or_else(|| Error::UnimportedModule(module, spelling))?;
         let mut qualified = Vec::with_capacity(parts.len() + 1);
         qualified.push(module_name.as_str());
         qualified.extend(parts);
@@ -270,7 +271,7 @@ impl<'a> CodeGenerator<'a> {
         quants: &[AcornType],
         value: &AcornValue,
         use_x: bool,
-    ) -> Result<Expression, CodeGenError> {
+    ) -> Result<Expression, Error> {
         let initial_var_names_len = self.var_names.len();
         let mut decls = vec![];
         for arg_type in quants {
@@ -351,13 +352,11 @@ impl<'a> CodeGenerator<'a> {
     }
 
     /// Convert an AcornValue to an Expression.
-    fn value_to_expr(&mut self, value: &AcornValue) -> Result<Expression, CodeGenError> {
+    fn value_to_expr(&mut self, value: &AcornValue) -> Result<Expression, Error> {
         match value {
             AcornValue::Variable(i, _) => {
                 let name = self.var_names.get(*i as usize).ok_or_else(|| {
-                    CodeGenError::InternalError(format!(
-                        "unbound variable {i} in generated expression"
-                    ))
+                    Error::InternalError(format!("unbound variable {i} in generated expression"))
                 })?;
                 Ok(Expression::generate_identifier(name))
             }
@@ -488,9 +487,93 @@ impl<'a> CodeGenerator<'a> {
                     TokenType::RightBrace.generate(),
                 ))
             }
-            AcornValue::Match(..) => Err(CodeGenError::UnhandledValue(
+            AcornValue::Match(..) => Err(Error::UnhandledValue(
                 "match expression code generation is not supported yet".to_string(),
             )),
+        }
+    }
+}
+
+use std::fmt;
+
+use crate::module::ModuleId;
+
+#[derive(Debug)]
+pub enum Error {
+    // Trouble expressing a skolem function created during normalization.
+    Skolem(String),
+
+    // Trouble referencing a module that has not been directly imported.
+    UnimportedModule(ModuleId, String),
+
+    // Trouble using a type that we can't find the name for.
+    UnnamedType(String),
+
+    // Some sort of value we could handle, but we don't yet, because it's rare.
+    UnhandledValue(String),
+
+    // The code contains the explicit goal, which we can't generate code for.
+    ExplicitGoal,
+
+    // When you try to generate code but there is no proof
+    NoProof,
+
+    // Something went wrong, it's our fault, and we can't figure out what it is
+    InternalError(String),
+}
+
+impl Error {
+    pub fn skolem(s: &str) -> Error {
+        Error::Skolem(s.to_string())
+    }
+
+    pub fn unnamed_type(acorn_type: &AcornType) -> Error {
+        Error::UnnamedType(format!("{:?}", acorn_type))
+    }
+
+    pub fn unhandled_value(s: &str) -> Error {
+        Error::UnhandledValue(s.to_string())
+    }
+
+    pub fn error_type(&self) -> &'static str {
+        match self {
+            Error::Skolem(_) => "Skolem",
+            Error::UnimportedModule(..) => "UnimportedModule",
+            Error::UnnamedType(_) => "UnnamedType",
+            Error::UnhandledValue(_) => "UnhandledValue",
+            Error::ExplicitGoal => "ExplicitGoal",
+            Error::NoProof => "NoProof",
+            Error::InternalError(_) => "InternalError",
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Error::Skolem(s) => {
+                write!(f, "could not find a name for the skolem constant: {}", s)
+            }
+            Error::UnimportedModule(_, name) => {
+                write!(
+                    f,
+                    "could not generate code using '{}' because it is not imported",
+                    name
+                )
+            }
+            Error::UnnamedType(s) => {
+                write!(f, "could not figure out a name for the type: {}", s)
+            }
+            Error::UnhandledValue(s) => {
+                write!(f, "codegen for '{}' values is not yet implemented", s)
+            }
+            Error::ExplicitGoal => {
+                write!(f, "could not isolate the goal at the end of the proof")
+            }
+            Error::NoProof => write!(f, "no proof"),
+            Error::InternalError(s) => {
+                write!(f, "internal error: {}", s)
+            }
         }
     }
 }
