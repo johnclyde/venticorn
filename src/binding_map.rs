@@ -1913,14 +1913,8 @@ impl BindingMap {
     ) -> compilation::Result<AcornValue> {
         match potential {
             PotentialValue::Resolved(function) => function.check_apply(args, expected_type, source),
-            PotentialValue::Unresolved(unresolved) => TypeUnifier::resolve_with_inference(
-                &self.proof_scope,
-                unresolved,
-                args,
-                &[],
-                expected_type,
-                source,
-            ),
+            PotentialValue::Unresolved(unresolved) => TypeUnifier::new(&self.proof_scope)
+                .resolve_with_inference(unresolved, args, &[], expected_type, source),
         }
     }
 

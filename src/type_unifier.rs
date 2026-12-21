@@ -118,7 +118,7 @@ impl<'a> TypeUnifier<'a> {
 
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
     pub(crate) fn resolve_with_inference(
-        scope: &ProofScope,
+        mut self,
         unresolved: UnresolvedConstant,
         args: Vec<AcornValue>,
         arg_sources: &[&Expression],
@@ -128,7 +128,6 @@ impl<'a> TypeUnifier<'a> {
         if unresolved.generic_type.has_arbitrary() {
             return Err(source.error("generic function cannot capture arbitrary types"));
         }
-        let mut unifier = TypeUnifier::new(scope);
         if !args.is_empty() {
             let AcornType::Function(ft) = &unresolved.generic_type else {
                 return Err(source.error("expected a function"));
@@ -142,12 +141,12 @@ impl<'a> TypeUnifier<'a> {
             }
             for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
                 let arg_source: &dyn ErrorSource = arg_sources.get(i).map_or(source, |expr| *expr);
-                unifier.match_argument(expected, &arg.get_type(), i + 1, arg_source)?;
+                self.match_argument(expected, &arg.get_type(), i + 1, arg_source)?;
             }
         }
         // Infer missing formals from the remaining signature of a partial call.
         // Fully inferred calls still receive the normal result type check below.
-        if let Some(target) = expected_type.filter(|_| unifier.len() < unresolved.params.len()) {
+        if let Some(target) = expected_type.filter(|_| self.len() < unresolved.params.len()) {
             let applied;
             let remaining = match &unresolved.generic_type {
                 AcornType::Function(ft) if !args.is_empty() => {
@@ -156,13 +155,13 @@ impl<'a> TypeUnifier<'a> {
                 }
                 ty => ty,
             };
-            unifier.match_result(remaining, target, source)?;
+            self.match_result(remaining, target, source)?;
         }
         let actuals = unresolved
             .params
             .iter()
             .map(|formal| {
-                unifier.get(&formal.name).cloned().ok_or_else(|| {
+                self.get(&formal.name).cloned().ok_or_else(|| {
                     source.error(&format!(
                         "parameter {} could not be inferred. Specify the type arguments explicitly",
                         formal.name
@@ -170,7 +169,7 @@ impl<'a> TypeUnifier<'a> {
                 })
             })
             .collect::<compilation::Result<Vec<_>>>()?;
-        let instance = unresolved.resolve(source, actuals, scope)?;
+        let instance = unresolved.resolve(source, actuals, self.registry)?;
         instance.check_apply(args, expected_type, source)
     }
 
