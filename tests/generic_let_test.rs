@@ -114,3 +114,32 @@ fn test_proving_with_parametrized_constant() {
     assert_eq!(ordinary.quick_search(), Outcome::Success);
     assert!(ordinary.get_proof().is_some());
 }
+
+#[test]
+fn inferred_constants_preserve_annotations_and_generic_scope() {
+    let mut env = Environment::new_test();
+    env.add(
+        "let a = true\nlet alias = a\nlet id<T> = function(x: T) { x }\nlet copy = id<Bool>(alias)",
+    );
+    for name in ["a", "alias", "copy"] {
+        env.expect_type(name, "Bool");
+    }
+    assert!(!env.bindings.name_in_use("T"));
+    for input in [
+        "let bad = axiom",
+        "let bad<T> = axiom",
+        "let bad = id",
+        "let bad = bad",
+        "let bad: Bool = id<Bool>",
+    ] {
+        reject(&mut env, input);
+        assert!(!env.bindings.name_in_use("bad"));
+    }
+    for input in [
+        "let flag = true",
+        "let flag: Bool = true",
+        "let item<T> = function(x: T) { x }",
+    ] {
+        assert_eq!(Statement::parse_str(input).unwrap().to_string(), input);
+    }
+}

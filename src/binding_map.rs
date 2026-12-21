@@ -2148,6 +2148,25 @@ impl BindingMap {
         Evaluator::new(self, project).evaluate_type_params(expressions)
     }
 
+    /// Infer a nonrecursive generic constant without installing its type variables in the caller.
+    pub(crate) fn infer_constant(
+        &self,
+        expressions: &[TypeParamExpr],
+        value: &Expression,
+        project: &Project,
+    ) -> compilation::Result<(Vec<TypeParam>, AcornValue)> {
+        let params = self.evaluate_type_params(expressions, project)?;
+        let mut scope = self.clone();
+        for param in &params {
+            scope.add_type_variable(&param.name, param.typeclass.clone());
+        }
+        let inferred = scope.evaluate_value(value, None, project)?;
+        if inferred.has_arbitrary() || inferred.get_type().has_arbitrary() {
+            return Err(value.error("generic declarations cannot capture outer arbitrary types"));
+        }
+        Ok((params, inferred))
+    }
+
     /// Evaluate an expression that creates a new scope for the value inside it.
     /// It has declarations, introducing new variables and types that exist just for this value,
     /// and it has the value itself, which can use those declarations.

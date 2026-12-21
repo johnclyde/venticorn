@@ -31,8 +31,8 @@ pub struct LetStatement {
     pub name_token: Token,
     /// Parameters scoped over both the annotation and the value.
     pub type_params: Vec<TypeParamExpr>,
-    /// The declared type of the constant.
-    pub type_expr: Expression,
+    /// A missing annotation is inferred from a concrete defining expression.
+    pub type_expr: Option<Expression>,
     /// The defining expression or the axiom keyword.
     pub value: Expression,
 }
@@ -457,22 +457,28 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
         }
     }
     let type_params = TypeParamExpr::parse_list(tokens)?;
-    tokens.expect_type(TokenType::Colon)?;
-    let (type_expr, middle_token) = Expression::parse_type(
-        tokens,
-        Terminator::Or(TokenType::Equals, TokenType::Satisfy),
-    )?;
-    if middle_token.token_type == TokenType::Satisfy {
-        if let Some(param) = type_params.first() {
-            return Err(param.error("witness declarations cannot have type parameters"));
-        }
-        return complete_variable_satisfy(
-            keyword,
+    let type_expr = if tokens.peek_type() == Some(TokenType::Equals) {
+        tokens.next();
+        None
+    } else {
+        tokens.expect_type(TokenType::Colon)?;
+        let (type_expr, middle_token) = Expression::parse_type(
             tokens,
-            vec![Declaration::Typed(name_token, type_expr)],
-        );
-    }
+            Terminator::Or(TokenType::Equals, TokenType::Satisfy),
+        )?;
+        if middle_token.token_type == TokenType::Satisfy {
+            if let Some(param) = type_params.first() {
+                return Err(param.error("witness declarations cannot have type parameters"));
+            }
+            return complete_variable_satisfy(
+                keyword,
+                tokens,
+                vec![Declaration::Typed(name_token, type_expr)],
+            );
+        }
 
+        Some(type_expr)
+    };
     let (value, last_token) = Expression::parse_value(tokens, Terminator::Is(TokenType::NewLine))?;
     let ls = LetStatement {
         name,
@@ -1079,7 +1085,10 @@ impl Statement {
             StatementInfo::Let(ls) => {
                 write!(f, "let {}", ls.name)?;
                 write_type_params(f, &ls.type_params)?;
-                write!(f, ": {} = {}", ls.type_expr, ls.value)
+                if let Some(ty) = &ls.type_expr {
+                    write!(f, ": {}", ty)?;
+                }
+                write!(f, " = {}", ls.value)
             }
 
             StatementInfo::Define(ds) => {
