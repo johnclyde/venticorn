@@ -312,7 +312,11 @@ fn verifier_returns_errors_and_can_run_again_from_the_same_directory() {
     let verify = |module: &str| {
         Verifier::for_module(VerifierMode::Full, module.into(), false).verify_from(&library)
     };
-    assert!(verify("missing").is_err());
+    let error = verify("missing").unwrap_err();
+    assert!(
+        error.contains("missing") && error.contains(".ac"),
+        "{error}"
+    );
     assert_one_search(verify("main").unwrap());
     fs::write(library.join("main.ac"), "theorem wrong { false }").unwrap();
     assert!(verify("main").is_err());
