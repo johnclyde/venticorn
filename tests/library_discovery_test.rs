@@ -137,7 +137,7 @@ fn imported_parse_error_has_failure_exit_status() {
         .unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Build failed."));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Compilation failed."));
 }
 
 #[test]

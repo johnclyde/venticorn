@@ -262,7 +262,7 @@ fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_contro
     ] {
         let false_claim = library.cli(args);
         assert_eq!(false_claim.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&false_claim.stdout).contains("warnings"));
+        assert!(String::from_utf8_lossy(&false_claim.stdout).contains("Verification failed."));
     }
     assert_eq!(fs::read(&path).unwrap(), original);
     let cold_library = Library::new();

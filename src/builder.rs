@@ -503,13 +503,16 @@ impl<'a> Builder<'a> {
                     }
                 }
             },
-            Outcome::Exhausted => self.log_proving_warning(&goal_context, "could not be verified"),
+            Outcome::Exhausted => {
+                self.log_proving_warning(&goal_context, "could not be verified (exhaustion)")
+            }
             Outcome::Inconsistent => {
                 self.log_proving_warning(&goal_context, "- prover found an inconsistency")
             }
-            Outcome::Timeout => {
-                self.log_proving_warning(&goal_context, &format!("timed out after {}", elapsed_str))
-            }
+            Outcome::Timeout => self.log_proving_warning(
+                &goal_context,
+                &format!("could not be verified (timeout after {})", elapsed_str),
+            ),
             Outcome::Interrupted => {
                 self.log_proving_error(&goal_context, "was interrupted");
             }
@@ -517,7 +520,7 @@ impl<'a> Builder<'a> {
                 self.log_proving_error(&goal_context, &format!("had an error: {}", error));
             }
             Outcome::Constrained => {
-                self.log_proving_warning(&goal_context, "stopped after hitting constraints")
+                self.log_proving_warning(&goal_context, "could not be verified (constraints)")
             }
         }
         accepted
@@ -599,14 +602,14 @@ impl<'a> Builder<'a> {
         writeln!(writer)?;
         match self.status {
             BuildStatus::Error => {
-                writeln!(writer, "Build failed.")?;
+                writeln!(writer, "Compilation failed.")?;
                 return Ok(());
             }
             BuildStatus::Warning => {
-                writeln!(writer, "Build completed with warnings.")?;
+                writeln!(writer, "Verification failed.")?;
             }
             BuildStatus::Good => {
-                writeln!(writer, "Build completed successfully.")?;
+                writeln!(writer, "Verification succeeded.")?;
             }
         }
         let verified = self.num_success + self.num_cached;

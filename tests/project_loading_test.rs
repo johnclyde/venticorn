@@ -141,7 +141,7 @@ fn verify_exits_with_failure_for_a_missing_target() {
     assert_eq!(output.status.code(), Some(1));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("is not loaded"), "{stdout}");
-    assert!(stdout.contains("Build failed."), "{stdout}");
+    assert!(stdout.contains("Compilation failed."), "{stdout}");
 }
 
 #[test]
