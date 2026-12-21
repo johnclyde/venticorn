@@ -1,5 +1,5 @@
 //! Verification entry point shared by the command-line tools.
-use crate::builder::{BuildMetrics, BuildStatus};
+use crate::builder::{BuildEvent, BuildMetrics, BuildStatus};
 use crate::project::Project;
 use std::path::Path;
 use std::process::ExitCode;
@@ -12,6 +12,14 @@ pub enum VerifierMode {
     Standard,
     /// Reprove every goal with any available premise hints.
     Filtered,
+}
+
+/// A successful verification with source ranges in delivery order.
+#[derive(Debug)]
+pub struct VerifierOutput {
+    pub status: BuildStatus,
+    pub metrics: BuildMetrics,
+    pub events: Vec<BuildEvent>,
 }
 
 pub struct Verifier {
@@ -63,6 +71,44 @@ impl Verifier {
 
     /// Run a verification from an explicit directory without terminating the process.
     pub fn verify_from(self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
+        self.verify_with(
+            start,
+            |event| {
+                if let Some(message) = event.log_message {
+                    let message = message.trim_end_matches('\n');
+                    if let Some(diagnostic) = event.diagnostic {
+                        println!(
+                            "{}, line {}: {}",
+                            event.module,
+                            diagnostic.range.start.line + 1,
+                            message
+                        );
+                    } else {
+                        println!("{message}");
+                    }
+                }
+            },
+            true,
+        )
+    }
+
+    /// Capture events instead of printing progress or aggregate statistics.
+    pub fn verify_with_events(self, start: &Path) -> Result<VerifierOutput, String> {
+        let mut events = Vec::new();
+        let (status, metrics) = self.verify_with(start, |event| events.push(event), false)?;
+        Ok(VerifierOutput {
+            status,
+            metrics,
+            events,
+        })
+    }
+
+    fn verify_with(
+        self,
+        start: &Path,
+        handler: impl FnMut(BuildEvent),
+        print_stats: bool,
+    ) -> Result<(BuildStatus, BuildMetrics), String> {
         let mut project = Project::local_with_mode(start, self.mode)
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
@@ -92,21 +138,7 @@ impl Verifier {
             }
         }
 
-        let mut builder = project.builder(|event| {
-            if let Some(m) = event.log_message {
-                let m = m.trim_end_matches('\n');
-                if let Some(diagnostic) = event.diagnostic {
-                    println!(
-                        "{}, line {}: {}",
-                        event.module,
-                        diagnostic.range.start.line + 1,
-                        m
-                    );
-                } else {
-                    println!("{}", m);
-                }
-            }
-        });
+        let mut builder = project.builder(handler);
         builder.log_when_slow = self.mode == VerifierMode::Filtered;
         builder.log_secondary_errors = targeted;
         if self.dataset {
@@ -114,7 +146,9 @@ impl Verifier {
         }
 
         project.build(&mut builder);
-        builder.metrics.print_stats(builder.status);
+        if print_stats {
+            builder.metrics.print_stats(builder.status);
+        }
         let succeeded = builder.status.is_good();
         let fell_back = self.mode == VerifierMode::Filtered && builder.metrics.hint_fallbacks > 0;
         if let Some(dataset) = builder.dataset {
@@ -123,7 +157,7 @@ impl Verifier {
         if !succeeded {
             return Err(load_failure.unwrap_or_else(|| "verification failed".into()));
         }
-        if fell_back {
+        if print_stats && fell_back {
             eprintln!(
                 "Warning: {} filtered searches required full search.",
                 builder.metrics.hint_fallbacks

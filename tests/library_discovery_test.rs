@@ -505,3 +505,23 @@ fn a_cyclic_import_cannot_pass_targeted_verification() {
     );
     assert_eq!(error.matches("circular import").count(), 1);
 }
+
+#[test]
+fn verifier_captures_verified_source_ranges_without_replaying_search() {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "// header\ntheorem truth { true }");
+    let output = Verifier::for_module(VerifierMode::Standard, "main".into(), false)
+        .verify_with_events(&library)
+        .unwrap();
+    assert!(output.status.is_good());
+    assert_eq!(output.metrics.searches_total, 1);
+    assert_eq!(
+        output
+            .events
+            .iter()
+            .filter_map(|e| e.verified)
+            .collect::<Vec<_>>(),
+        vec![(1, 1)]
+    );
+}
