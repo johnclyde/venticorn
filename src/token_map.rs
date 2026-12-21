@@ -1,0 +1,79 @@
+//! Positional lookup for non-overlapping, single-line source tokens.
+use crate::token::Token;
+use std::collections::BTreeMap;
+use tower_lsp::lsp_types::{Position, Range};
+
+/// Index token payloads by their half-open UTF-16 editor ranges.
+#[derive(Debug)]
+pub struct TokenMap<T> {
+    entries: BTreeMap<Position, (Position, T)>,
+}
+
+impl<T> Default for TokenMap<T> {
+    fn default() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+        }
+    }
+}
+
+impl<T> TokenMap<T> {
+    /// Reject empty and overlapping spans without changing existing entries.
+    #[must_use]
+    pub fn insert(&mut self, token: &Token, value: T) -> bool {
+        let Range { start, end } = token.range();
+        if start >= end
+            || self
+                .entries
+                .range(..end)
+                .next_back()
+                .is_some_and(|(_, (previous_end, _))| *previous_end > start)
+        {
+            return false;
+        }
+        self.entries.insert(start, (end, value));
+        true
+    }
+
+    /// Return the covering range and payload, excluding the position after the token.
+    pub fn get(&self, position: Position) -> Option<(Range, &T)> {
+        let (&start, (end, value)) = self.entries.range(..=position).next_back()?;
+        (position < *end).then_some((Range { start, end: *end }, value))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::token::TokenType;
+
+    #[test]
+    fn lookup_obeys_editor_boundaries() {
+        let mut map = TokenMap::default();
+        let mut token = TokenType::Identifier.new_token("𝔸.x z");
+        token.line_number = 3;
+        token.len = 4;
+        assert!(map.insert(&token, "first"));
+        assert!(!map.insert(&token, "duplicate"));
+        token.len = 1;
+        token.start = 4;
+        assert!(map.insert(&token, "dot"));
+        token.start = 7;
+        assert!(map.insert(&token, "last"));
+        token.start = 5;
+        token.len = 3;
+        assert!(!map.insert(&token, "overlap"));
+        token.len = 0;
+        assert!(!map.insert(&token, "empty"));
+        let lookup = |line, col| map.get(Position::new(line, col)).map(|(_, v)| *v);
+        assert_eq!(lookup(2, 0), None);
+        assert_eq!(lookup(3, 0), Some("first"));
+        assert_eq!(lookup(3, 1), Some("first"));
+        assert_eq!(lookup(3, 2), Some("dot"));
+        assert_eq!(lookup(3, 3), None);
+        assert_eq!(lookup(3, 4), None);
+        assert_eq!(lookup(3, 5), Some("last"));
+        assert_eq!(lookup(3, 6), None);
+        assert_eq!(lookup(4, 0), None);
+    }
+}
