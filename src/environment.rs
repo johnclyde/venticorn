@@ -1529,10 +1529,11 @@ impl Environment {
         // the same generalized body. No declaration-local fixed type can escape.
         let body = AcornValue::implies(conjunction, conclusion).genericize(&formals);
         let predicate = hyp_type.genericize(&formals);
-        let name = LocalName::attribute(&is.name, "induction");
+        let name = LocalName::attribute(&owner.name, "induction");
         let lambda_claim = AcornValue::lambda(vec![predicate.clone()], body.clone());
-        self.bindings.add_constant_named(
-            &name,
+        self.bindings.add_class_attribute(
+            owner,
+            "induction",
             formals.clone(),
             lambda_claim.get_type(),
             Some(lambda_claim),
