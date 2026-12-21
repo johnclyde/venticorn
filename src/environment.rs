@@ -508,8 +508,8 @@ impl Environment {
             None
         } else {
             Some(
-                self.bindings
-                    .evaluate_value(&ls.value, Some(&acorn_type), project)?,
+                self.evaluator(project)
+                    .evaluate_value(&ls.value, Some(&acorn_type))?,
             )
         };
         // A direct alias of a closed constant needs no class arguments. Keep
@@ -967,8 +967,8 @@ impl Environment {
             .check_typename_available(&ss.name, statement)?;
 
         let formals = self
-            .bindings
-            .evaluate_type_params(&ss.type_params, project)?;
+            .evaluator(project)
+            .evaluate_type_params(&ss.type_params)?;
         if let Some(param) = ss
             .type_params
             .iter()
@@ -988,7 +988,7 @@ impl Environment {
         let mut member_fn_names = vec![];
         let mut field_types = vec![];
         for (field_name_token, field_type_expr) in &ss.fields {
-            let field_type = self.bindings.evaluate_type(project, &field_type_expr)?;
+            let field_type = self.evaluator(project).evaluate_type(&field_type_expr)?;
             field_types.push(field_type.clone());
             if field_name_token.text() == "new"
                 || TokenType::from_magic_method_name(field_name_token.text()).is_some()
@@ -1022,11 +1022,10 @@ impl Environment {
             for ((name_token, _), t) in ss.fields.iter().zip(&field_types) {
                 stack.insert(name_token.to_string(), t.clone());
             }
-            let unbound = self.bindings.evaluate_value_with_stack(
+            let unbound = self.evaluator(project).evaluate_value_with_stack(
                 &mut stack,
                 &constraint,
                 Some(&AcornType::Bool),
-                project,
             )?;
             let inhabited = AcornValue::Exists(field_types.clone(), Box::new(unbound.clone()));
             let params = BlockParams::Constraint(inhabited, constraint.range());
@@ -1248,8 +1247,8 @@ impl Environment {
         self.bindings
             .check_typename_available(&is.name, statement)?;
         let formals = self
-            .bindings
-            .evaluate_type_params(&is.type_params, project)?;
+            .evaluator(project)
+            .evaluate_type_params(&is.type_params)?;
         if let Some(param) = is.type_params.iter().find(|p| p.name.text() == is.name) {
             return Err(param
                 .name
@@ -1284,8 +1283,8 @@ impl Environment {
             let type_list = match type_list_expr {
                 Some(expr) => {
                     let mut type_list = vec![];
-                    self.bindings
-                        .evaluate_type_list(project, expr, &mut type_list)?;
+                    self.evaluator(project)
+                        .evaluate_type_list(expr, &mut type_list)?;
                     type_list
                 }
                 None => vec![],
@@ -1602,8 +1601,8 @@ impl Environment {
                 return Err(name.error("typeclass member already defined in this scope"));
             }
             scope.check_local_name_available(&constant_name, name)?;
-            let member_type = scope
-                .evaluate_type(project, expression)?
+            let member_type = Evaluator::new(&scope, project)
+                .evaluate_type(expression)?
                 .genericize(std::slice::from_ref(&param));
             if member_type.has_arbitrary() {
                 return Err(
