@@ -874,6 +874,17 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     let instance_name = tokens.expect_type_name()?;
     tokens.expect_type(TokenType::Colon)?;
     let typeclass_name = tokens.expect_type_name()?;
+    let mut extends = vec![];
+    if tokens.peek_type() == Some(TokenType::Extends) {
+        tokens.next();
+        loop {
+            extends.push(Expression::Singleton(tokens.expect_type_name()?));
+            if tokens.peek_type() != Some(TokenType::Comma) {
+                break;
+            }
+            tokens.next();
+        }
+    }
     tokens.expect_type(TokenType::LeftBrace)?;
     let mut constants = vec![];
     let mut conditions = vec![];
@@ -890,7 +901,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     statement: StatementInfo::Typeclass(TypeclassStatement {
                         instance_name,
                         typeclass_name,
-                        extends: Vec::new(),
+                        extends,
                         constants,
                         conditions,
                     }),
@@ -1177,11 +1188,12 @@ impl Statement {
 
             StatementInfo::Typeclass(ts) => {
                 let member_indent = add_indent(indentation);
-                write!(
-                    f,
-                    "typeclass {}: {} {{\n",
-                    ts.instance_name, ts.typeclass_name
-                )?;
+                write!(f, "typeclass {}: {}", ts.instance_name, ts.typeclass_name)?;
+                for (i, base) in ts.extends.iter().enumerate() {
+                    let separator = if i == 0 { " extends " } else { ", " };
+                    write!(f, "{}{}", separator, base)?;
+                }
+                writeln!(f, " {{")?;
                 for (name, type_expr) in &ts.constants {
                     writeln!(f, "{}{}: {}", member_indent, name, type_expr)?;
                 }

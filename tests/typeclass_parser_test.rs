@@ -289,3 +289,33 @@ fn extends_is_a_keyword_only_at_an_identifier_boundary() {
     assert_eq!(tokens[1].token_type, TokenType::Identifier);
     assert_eq!(keywords_with_prefix("ext").collect::<Vec<_>>(), ["extends"]);
 }
+
+#[test]
+fn typeclass_bases_round_trip_in_source_order() {
+    for bases in ["Left", "Left, Right"] {
+        let text = format!("typeclass F: Child extends {bases} {{\n    flag: Bool\n}}");
+        let statement = Statement::parse_str(&text).unwrap();
+        assert_eq!(statement.to_string(), text);
+        let StatementInfo::Typeclass(ts) = &statement.statement else {
+            panic!()
+        };
+        assert_eq!(
+            ts.extends
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            bases.split(", ").collect::<Vec<_>>()
+        );
+        let mut env = Environment::new_test();
+        assert!(env
+            .add_statement(&mut Project::new_mock(), &statement)
+            .is_err());
+        assert!(env.bindings.get_typeclass_for_name("Child").is_none());
+    }
+    for invalid in ["", "Left,", ", Right", "Left,, Right"] {
+        assert!(Statement::parse_str(&format!(
+            "typeclass F: Child extends {invalid} {{\n flag: Bool\n}}"
+        ))
+        .is_err());
+    }
+}
