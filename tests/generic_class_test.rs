@@ -301,3 +301,28 @@ fn member_syntax_checks_the_receiver_even_when_the_result_type_matches() {
     assert_eq!(env.nodes.len(), before);
     env.add("let result: List<Nat> = List<Bool>.range(n)");
 }
+
+#[test]
+fn a_fixed_alias_on_a_generic_family_keeps_its_original_identity() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/base.ac",
+        "inductive Nat {\n zero\n}\ninductive List<T> {\n nil\n}\n\
+        let range: Nat -> List<Nat> = axiom\nclass List<T> {\n\
+        let range: Nat -> List<Nat> = range\n let interval: Nat -> List<Nat> = range\n}",
+    );
+    p.mock(
+        "/mock/main.ac",
+        "from base import Nat, List, range\n\
+        theorem same { List.range(Nat.zero) = List.interval(Nat.zero) }",
+    );
+    let id = p.expect_ok("main");
+    let b = &p.get_env_by_id(id).unwrap().bindings;
+    let eval = |name| {
+        b.evaluate_value(&Expression::expect_value(name), None, &p)
+            .unwrap()
+    };
+    for alias in ["List.range", "List.interval", "List<Bool>.interval"] {
+        assert_eq!(eval(alias), eval("range"));
+    }
+}

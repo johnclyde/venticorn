@@ -2177,10 +2177,22 @@ impl BindingMap {
                     }
                     match attribute {
                         Some(PotentialValue::Resolved(value)) => {
+                            // The type arguments specialize the receiver family. A fixed
+                            // alias still denotes the same closed constant for every receiver.
                             if !actuals.is_empty() {
-                                return Err(
-                                    name_token.error("member does not accept type parameters")
-                                );
+                                let owner = self
+                                    .extension(&data_class, name)
+                                    .map_or(data_class.module_id, |ext| ext.owner);
+                                let local = LocalName::attribute(&data_class.name, name);
+                                let alias = self
+                                    .bindings_for_module(owner, project)
+                                    .and_then(|b| b.stored_info(&local))
+                                    .is_some_and(|info| !info.canonical);
+                                if !alias {
+                                    return Err(
+                                        name_token.error("member does not accept type parameters")
+                                    );
+                                }
                             }
                             Ok(NamedEntity::Value(value))
                         }

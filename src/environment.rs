@@ -511,7 +511,12 @@ impl Environment {
                     .evaluate_value(&ls.value, Some(&acorn_type), project)?,
             )
         };
-        if !class_params.is_empty() {
+        // A direct alias of a closed constant needs no class arguments. Keep
+        // all formals on real definitions, including phantom parameters.
+        let closed_alias = value
+            .as_ref()
+            .is_some_and(|v| v.simple_constant_name().is_some() && !v.has_arbitrary());
+        if !class_params.is_empty() && !closed_alias {
             let constant_type = acorn_type.genericize(class_params);
             let definition = value.map(|v| v.genericize(class_params));
             if constant_type.has_arbitrary()
