@@ -1,4 +1,5 @@
 //! Verification entry point shared by the command-line tools.
+use crate::builder::{BuildMetrics, BuildStatus};
 use crate::persistent_cache::CachePolicy;
 use crate::project::Project;
 use std::path::Path;
@@ -53,7 +54,7 @@ impl Verifier {
     /// Start discovery and resolve relative file arguments at the supplied directory.
     pub fn run_from(self, start: &Path) -> ExitCode {
         match self.verify_from(start) {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::SUCCESS,
             Err(message) => {
                 eprintln!("{}", message);
                 ExitCode::FAILURE
@@ -62,7 +63,7 @@ impl Verifier {
     }
 
     /// Run a verification from an explicit directory without terminating the process.
-    pub fn verify_from(self, start: &Path) -> Result<(), String> {
+    pub fn verify_from(self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
         let mut project = Project::new_from_directory_search(start)
             .map_err(|error| format!("error loading library: {}", error))?;
         project.set_cache_policy(if self.mode != VerifierMode::Full {
@@ -122,7 +123,7 @@ impl Verifier {
                 "A filtered attempt required full search after its hints were insufficient.".into(),
             );
         }
-        Ok(())
+        Ok((builder.status, builder.metrics))
     }
 }
 
