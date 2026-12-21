@@ -1482,6 +1482,15 @@ impl Project {
         }
     }
 
+    // A targeted load can finish with a secondary error several imports away
+    // from the actual cycle. Keep the location of the closing edge.
+    pub(crate) fn circular_import(&self) -> Option<(&ModuleRef, &compilation::Error)> {
+        self.modules.iter().find_map(|module| match &module.state {
+            Module::Error(error) if error.circular.is_some() => Some((&module.descriptor, error)),
+            _ => None,
+        })
+    }
+
     pub fn errors(&self) -> Vec<(ModuleId, &compilation::Error)> {
         let mut errors = vec![];
         for (module_id, module) in self.modules.iter().enumerate() {
