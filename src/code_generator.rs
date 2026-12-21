@@ -68,8 +68,7 @@ impl<'a> CodeGenerator<'a> {
     }
 
     fn class_to_expr(&self, class: &Class, arity: usize) -> Option<Expression> {
-        let family = (class.module_id, class.name.clone(), arity);
-        if let Some(alias) = self.bindings.family_alias(&family) {
+        if let Some(alias) = self.bindings.class_alias(class, arity) {
             return Some(Expression::generate_identifier(alias));
         }
         if class.module_id == self.bindings.module_id() && self.bindings.has_type_name(&class.name)
