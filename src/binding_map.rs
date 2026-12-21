@@ -936,6 +936,15 @@ impl BindingMap {
         self.stored_value(self.stored_constant_name(name)?).cloned()
     }
 
+    /// Resolve a declaration in its own module. A visible alias may still
+    /// carry a value whose canonical definition belongs to another module.
+    pub(crate) fn declared_value(&self, name: &GlobalName) -> Option<PotentialValue> {
+        if name.declaring_module() != self.module_id {
+            return None;
+        }
+        self.get_constant_value_named(&name.local_name)
+    }
+
     /// Structured instance names are looked up through their canonical owner.
     /// A coincidentally identical display string cannot establish an instance.
     pub fn get_constant_value_named(&self, name: &LocalName) -> Option<PotentialValue> {
@@ -3167,6 +3176,17 @@ mod insertion_value_tests {
 #[cfg(test)]
 mod theorem_metadata_tests {
     use super::*;
+
+    #[test]
+    fn a_foreign_member_cannot_resolve_by_local_spelling() {
+        let mut bindings = BindingMap::new(FIRST_NORMAL);
+        let receiver = Class::new(FIRST_NORMAL + 1, "State".into());
+        let extension = GlobalName::class_attribute(FIRST_NORMAL, &receiver, "flag");
+        let foreign = GlobalName::class_attribute(receiver.module_id, &receiver, "flag");
+        bindings.add_constant_named(&extension.local_name, vec![], AcornType::Bool, None, None);
+        assert!(bindings.declared_value(&extension).is_some());
+        assert!(bindings.declared_value(&foreign).is_none());
+    }
 
     #[test]
     fn theorem_flags_follow_declaration_visibility_and_not_alias_ownership() {

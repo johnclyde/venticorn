@@ -367,7 +367,7 @@ impl<'ctx> Evaluator<'ctx> {
         let name = GlobalName::class_attribute(owner, class, member);
         self.bindings
             .bindings_for_module(name.module_id, self.project)?
-            .get_constant_value_named(&name.local_name)
+            .declared_value(&name)
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
