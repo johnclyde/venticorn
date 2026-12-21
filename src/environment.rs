@@ -216,9 +216,7 @@ impl Environment {
         let Some((potential, definition)) = self.bindings.definition_entry(name) else {
             return;
         };
-        let potential = potential.clone();
-        let definition = definition.clone();
-        let range = self.definition_ranges.get(name).unwrap().clone();
+        let range = *self.definition_ranges.get(name).unwrap();
         let source = Source::constant_definition(
             self.module_id,
             range,
@@ -226,7 +224,7 @@ impl Environment {
             potential.clone().to_generic_value(),
             name.to_string(),
         );
-        let definition = DefinitionFact::new(potential, definition, source)
+        let definition = DefinitionFact::new(potential.clone(), definition.clone(), source)
             .expect("a validated declaration must have a consistent defining equation");
         self.push_node(Node::definition(project, self, definition));
     }
