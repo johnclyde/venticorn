@@ -317,3 +317,33 @@ fn verifier_returns_errors_and_can_run_again_from_the_same_directory() {
     fs::write(library.join("main.ac"), "theorem wrong { false }").unwrap();
     assert!(verify("main").is_err());
 }
+
+#[test]
+fn manifest_selects_src_for_discovery_and_explicit_libraries() {
+    use venticorn::project::Project;
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "theorem wrong { false }");
+    let src = library.join("src");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("main.ac"), "theorem truth { true }").unwrap();
+    assert_eq!(
+        Project::find_local_library(&src).unwrap().unwrap(),
+        library.canonicalize().unwrap()
+    );
+    fs::write(library.join("acorn.toml"), "").unwrap();
+    assert_eq!(
+        Project::find_local_library(&src).unwrap().unwrap(),
+        src.canonicalize().unwrap()
+    );
+    assert_success(directory.verify(&library).output().unwrap());
+    assert_success(
+        directory
+            .verify(&directory.0)
+            .env("VENTICORN_LIBRARY", &library)
+            .output()
+            .unwrap(),
+    );
+    let mut project = Project::from_library_root(library).unwrap();
+    assert!(project.add_target_by_name("main"));
+    assert_eq!(project.sync_build_report().num_success, 1);
+}

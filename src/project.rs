@@ -152,6 +152,17 @@ fn check_valid_module_part(s: &str, error_name: &str) -> Result<(), LoadError> {
     Ok(())
 }
 
+// A manifest opts the checkout into the src layout. A plain src directory
+// remains a normal module namespace in a flat library.
+fn source_directory(root: &Path) -> PathBuf {
+    let src = root.join("src");
+    if root.join("acorn.toml").is_file() && src.is_dir() {
+        src
+    } else {
+        root.to_path_buf()
+    }
+}
+
 // Search the working directory and its ancestors, preferring Venticorn's name
 // while accepting existing libraries that use the same source format.
 fn find_library(start: &Path) -> Option<PathBuf> {
@@ -218,7 +229,7 @@ impl Project {
                 path.display()
             )));
         }
-        Ok(Some(path.canonicalize()?))
+        Ok(Some(source_directory(&path).canonicalize()?))
     }
 
     // Discover a library near a real directory without considering process environment.
@@ -233,7 +244,11 @@ impl Project {
             return Err(LoadError(format!("not a directory: {}", start.display())));
         }
         find_library(&start)
-            .map(|path| path.canonicalize().map_err(LoadError::from))
+            .map(|path| {
+                source_directory(&path)
+                    .canonicalize()
+                    .map_err(LoadError::from)
+            })
             .transpose()
     }
 
@@ -245,7 +260,9 @@ impl Project {
                 root.display()
             )));
         }
-        Ok(Self::with_library_root(root.canonicalize()?))
+        Ok(Self::with_library_root(
+            source_directory(&root).canonicalize()?,
+        ))
     }
 
     // An explicit library takes precedence. Relative overrides use the process directory.
