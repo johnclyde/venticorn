@@ -209,6 +209,7 @@ fn combined_search_requires_a_target_and_a_positive_line() {
             .unwrap()
     };
     for args in [
+        &["main", "--cache", "--line", "2"][..],
         &["main", "--line", "2"][..],
         &["--module", "main", "--line", "2"],
         &["outside.ac", "--line", "2"],

@@ -154,25 +154,32 @@ impl VerificationArgs {
         line: u32,
     ) -> Result<crate::searcher::Searcher, String> {
         use crate::searcher::Searcher;
+        let mode = self.mode();
         match self.module {
-            Some(name) => Ok(Searcher::new(start, name, line).named_module()),
+            Some(name) => Ok(Searcher::new(start, name, line)
+                .named_module()
+                .with_mode(mode)),
             None => {
                 let target = self
                     .target
                     .ok_or("--line requires a target module or file")?;
-                Ok(Searcher::new(start, target, line))
+                Ok(Searcher::new(start, target, line).with_mode(mode))
             }
         }
     }
 
-    pub fn verifier(self) -> Verifier {
-        let mode = if self.filtered {
+    fn mode(&self) -> VerifierMode {
+        if self.filtered {
             VerifierMode::Filtered
         } else if self.cache {
             VerifierMode::Standard
         } else {
             VerifierMode::Full
-        };
+        }
+    }
+
+    pub fn verifier(self) -> Verifier {
+        let mode = self.mode();
         match self.module {
             Some(module) => Verifier::for_module(mode, module, self.dataset),
             None => Verifier::new(mode, self.target, self.dataset),
