@@ -84,5 +84,34 @@ class ReleaseEntrypoints(unittest.TestCase):
             self.assertEqual((root / "VERSION").read_text(), "1.2.10\n")
 
 
+    def test_release_build_and_draft_are_separate_and_stop_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts").mkdir()
+            (root / "python").mkdir()
+            (root / "python/version.py").write_text("print('1.2.3')\n")
+            entry = root / "scripts/release.sh"
+            shutil.copy2(ROOT / "scripts/release.sh", entry)
+            for script in ("scripts/crossbuild.sh", "package.sh", "scripts/upload.sh"):
+                path = root / script
+                path.write_text('#!/bin/sh\necho "$(basename "$0") $*" >> steps\nexit "$RESULT"\n')
+                path.chmod(0o755)
+
+            def run(*args, result=0):
+                return subprocess.run([entry, *args], cwd=directory, capture_output=True,
+                                      env=dict(os.environ, RESULT=str(result))).returncode
+
+            log = root / "steps"
+            self.assertNotEqual(run("--prepare", "--create-draft"), 0)
+            self.assertFalse(log.exists())
+            self.assertEqual(run("--prepare", result=4), 4)
+            self.assertEqual(run("--prepare"), 0)
+            self.assertEqual(run("--create-draft", result=5), 5)
+            self.assertEqual(log.read_text().splitlines(), [
+                "crossbuild.sh ", "crossbuild.sh ", "package.sh ",
+                "upload.sh --create-draft",
+            ])
+
+
 if __name__ == "__main__":
     unittest.main()
