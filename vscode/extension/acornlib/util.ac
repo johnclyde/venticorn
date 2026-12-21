@@ -1,3 +1,4 @@
+// Modified for Venticorn to integrate the bundled proofs.
 // Utilities for functions that are generally independent of types.
 
 // Composing two functions.

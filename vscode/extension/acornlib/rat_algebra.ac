@@ -1,0 +1,79 @@
+// Modified for Venticorn to keep the algebra instances out of unrelated proofs.
+from rat import Rat
+
+// Demonstrating that Rat is a ring.
+
+from add_semigroup import AddSemigroup
+
+instance Rat: AddSemigroup {
+    let add: (Rat, Rat) -> Rat = Rat.add
+}
+
+from add_comm_semigroup import AddCommSemigroup
+
+instance Rat: AddCommSemigroup {
+}
+
+from add_monoid import AddMonoid
+
+instance Rat: AddMonoid {
+    let zero: Rat = Rat.0
+}
+
+from add_comm_monoid import AddCommMonoid
+
+instance Rat: AddCommMonoid {
+}
+
+from semigroup import Semigroup
+
+instance Rat: Semigroup {
+    let mul: (Rat, Rat) -> Rat = Rat.mul
+}
+
+from monoid import Monoid
+
+instance Rat: Monoid {
+    let e: Rat = Rat.1
+}
+
+from semiring import Semiring
+
+instance Rat: Semiring {
+}
+
+from add_group import AddGroup
+
+instance Rat: AddGroup {
+    let neg: Rat -> Rat = Rat.neg
+}
+
+from add_comm_group import AddCommGroup
+
+instance Rat: AddCommGroup {
+}
+
+from ring import Ring
+
+instance Rat: Ring {
+}
+
+from comm_ring import CommRing
+
+instance Rat: CommRing {
+}
+
+from field import Field
+
+instance Rat: Field {
+    let inverse: Rat -> Rat = Rat.reciprocal
+} by {
+    AddMonoid.zero<Rat> = Rat.0
+    Monoid.e<Rat> = Rat.1
+    forall(x: Rat) {
+        Semigroup.mul<Rat>(x, x.reciprocal) = x * x.reciprocal
+        if x != Rat.0 {
+            x * x.reciprocal = Rat.1
+        }
+    }
+}

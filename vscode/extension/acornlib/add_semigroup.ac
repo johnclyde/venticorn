@@ -1,0 +1,9 @@
+// Modified for Venticorn to integrate the bundled proofs.
+// An additive semigroup is associative, and that's about it.
+typeclass A: AddSemigroup {
+    add: (A, A) -> A
+
+    add_associative(a: A, b: A, c: A) {
+        a + (b + c) = (a + b) + c
+    }
+}
