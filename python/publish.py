@@ -84,7 +84,12 @@ def publish(root, mode):
         finally:
             temporary.unlink(missing_ok=True)
         paths.append(destination)
-    if mode == "upload":
+    if mode == "create-draft":
+        # Give gh the assets at creation so there is no second upload racing the draft.
+        subprocess.run(["gh", "release", "create", tag, "--repo", REPOSITORY,
+                        "--verify-tag", "--draft", "--title", tag,
+                        "--notes", f"Venticorn {tag}", *map(str, paths)], check=True)
+    elif mode == "upload":
         subprocess.run(["gh", "release", "upload", tag, "--repo", REPOSITORY, *map(str, paths)], check=True)
     else:
         print(f"Staged {len(paths)} release assets in {staging}")
@@ -95,9 +100,17 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--dry-run", action="store_true", help="validate and print the plan (default)")
     group.add_argument("--stage", action="store_true", help="copy assets into files/release without network access")
+    group.add_argument("--create-draft", action="store_true",
+                       help="create a draft with all assets for an existing tag")
     group.add_argument("--upload", action="store_true", help="upload to an existing GitHub release; requires gh authentication")
     args = parser.parse_args()
-    mode = "upload" if args.upload else "stage" if args.stage else "dry-run"
+    mode = "dry-run"
+    if args.create_draft:
+        mode = "create-draft"
+    elif args.upload:
+        mode = "upload"
+    elif args.stage:
+        mode = "stage"
     try:
         publish(Path(__file__).resolve().parent.parent, mode)
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
