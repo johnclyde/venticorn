@@ -2062,12 +2062,29 @@ mod tests {
     #[test]
     fn test_circular_imports() {
         let mut p = Project::new_mock();
+        // Each mock edit starts discovery at the last file written. Load
+        // from a explicitly to check the intended c -> a closing edge.
         p.mock("/mock/a.ac", "import b");
         p.mock("/mock/b.ac", "import c");
         p.mock("/mock/c.ac", "import a");
+        p.drop_modules();
         p.expect_module_err("a");
-        // The error should show up in c.ac, not in a.ac
-        assert!(p.errors().len() > 0);
+        let cycles: Vec<_> = p
+            .errors()
+            .into_iter()
+            .filter(|(_, e)| e.circular.is_some())
+            .collect();
+        assert_eq!(cycles.len(), 1);
+        let (origin, error) = cycles[0];
+        assert_eq!(
+            p.modules[origin as usize].descriptor,
+            ModuleRef::Name("c".into())
+        );
+        assert_eq!(
+            p.modules[error.circular.unwrap() as usize].descriptor,
+            ModuleRef::Name("a".into())
+        );
+        assert!(error.message().contains("circular import of 'a'"));
     }
 
     #[test]
