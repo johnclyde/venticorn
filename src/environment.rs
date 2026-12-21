@@ -1584,8 +1584,8 @@ impl Environment {
         Ok(())
     }
 
-    fn evaluator<'a>(&'a self, project: &'a Project) -> Evaluator<'a> {
-        Evaluator::new(&self.bindings, project)
+    fn evaluator<'a>(&'a mut self, project: &'a Project) -> Evaluator<'a> {
+        Evaluator::with_token_map(&self.bindings, project, &mut self.token_map)
     }
 
     fn typeclass_scope(
@@ -2365,6 +2365,22 @@ impl Environment {
     /// If the statement has a body, this call creates a sub-environment and adds the body
     /// to that sub-environment.
     pub fn add_statement(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+    ) -> compilation::Result<()> {
+        // Failed statements must not leak partially resolved references. Move
+        // the index aside so rollback never copies the module's earlier tokens.
+        let previous = std::mem::take(&mut self.token_map);
+        let result = self.admit_statement(project, statement);
+        let pending = std::mem::replace(&mut self.token_map, previous);
+        if result.is_ok() {
+            self.token_map.commit(pending);
+        }
+        result
+    }
+
+    fn admit_statement(
         &mut self,
         project: &mut Project,
         statement: &Statement,
@@ -3241,5 +3257,24 @@ mod declaration_owner_tests {
                 .get_constant_value("State.Marked.flag")
                 .is_some());
         }
+    }
+}
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+
+    #[test]
+    fn rejected_statement_does_not_publish_partial_references() {
+        let mut env = Environment::test();
+        env.add("let p: Bool = axiom\nlet q: Bool = p");
+        let reference = env.get_token_info(1, 14).unwrap();
+        assert_eq!(reference.text, "p");
+        let child = env.child(2, false);
+        assert!(child.get_token_info(1, 14).is_none());
+        let tokens = Token::scan("\n\nlet r: Bool = q and missing");
+        assert!(env.add_tokens(&mut Project::new_mock(), tokens).is_err());
+        assert!(env.get_token_info(2, 14).is_none());
+        assert_eq!(env.get_token_info(1, 14).unwrap().text, "p");
     }
 }
