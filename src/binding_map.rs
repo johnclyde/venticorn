@@ -18,6 +18,7 @@ use crate::proof_scope::ProofScope;
 use crate::proposition::Proposition;
 use crate::termination_checker::TerminationChecker;
 use crate::token::{self, Token, TokenIter, TokenType};
+use crate::token_map::{TokenInfo, TokenMap};
 use crate::type_unifier::TypeUnifier;
 
 // Preserve the existing public path while the checked representation has its own module.
@@ -2235,6 +2236,35 @@ impl BindingMap {
         Option<AcornValue>,
         AcornType,
     )> {
+        self.evaluate_scoped_with_tokens(
+            type_params,
+            args,
+            value_type_expr,
+            value_expr,
+            class_type,
+            function_name,
+            project,
+            None,
+        )
+    }
+
+    pub(crate) fn evaluate_scoped_with_tokens(
+        &mut self,
+        type_params: &[TypeParamExpr],
+        args: &[Declaration],
+        value_type_expr: Option<&Expression>,
+        value_expr: &Expression,
+        class_type: Option<&AcornType>,
+        function_name: Option<&LocalName>,
+        project: &Project,
+        tokens: Option<&mut TokenMap<TokenInfo>>,
+    ) -> compilation::Result<(
+        Vec<TypeParam>,
+        Vec<String>,
+        Vec<AcornType>,
+        Option<AcornValue>,
+        AcornType,
+    )> {
         let mut scope = self.clone();
         scope.evaluate_scoped_value_in_scope(
             type_params,
@@ -2244,6 +2274,7 @@ impl BindingMap {
             class_type,
             function_name.map(|name| GlobalName::new(self.module_id, name.clone())),
             project,
+            tokens,
         )
     }
 
@@ -2256,6 +2287,7 @@ impl BindingMap {
         class_type: Option<&AcornType>,
         function_name: Option<GlobalName>,
         project: &Project,
+        mut tokens: Option<&mut TokenMap<TokenInfo>>,
     ) -> compilation::Result<(
         Vec<TypeParam>,
         Vec<String>,
@@ -2269,7 +2301,8 @@ impl BindingMap {
             self.add_type_variable(&param.name, param.typeclass.clone());
         }
         let mut stack = Stack::new();
-        let (arg_names, arg_types) = self.bind_args(&mut stack, project, args, class_type)?;
+        let (arg_names, arg_types) = Evaluator::for_scope(self, project, tokens.as_deref_mut())
+            .bind_args(&mut stack, args, class_type)?;
 
         if let Some(name) = &function_name {
             if self.constant_name_in_use(&name.local_name) {
@@ -2279,7 +2312,9 @@ impl BindingMap {
 
         // Evaluate the inner value using our modified bindings
         let value_type = match value_type_expr {
-            Some(e) => self.evaluate_type(project, e)?,
+            Some(e) => {
+                Evaluator::for_scope(self, project, tokens.as_deref_mut()).evaluate_type(e)?
+            }
             None => AcornType::Bool,
         };
         if !type_param_names.is_empty()
@@ -2302,8 +2337,11 @@ impl BindingMap {
         let value = if value_expr.is_axiom() {
             None
         } else {
-            let value =
-                self.evaluate_value_with_stack(&mut stack, value_expr, Some(&value_type), project)?;
+            let value = Evaluator::for_scope(self, project, tokens).evaluate_value_with_stack(
+                &mut stack,
+                value_expr,
+                Some(&value_type),
+            )?;
             if let Some(name) = function_name {
                 let mut checker = TerminationChecker::new_named(name, arg_types.len());
                 if !checker.check(&value) {

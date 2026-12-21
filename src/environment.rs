@@ -486,7 +486,7 @@ impl Environment {
             }
             // A constant cannot refer to itself. Evaluate without a recursive function binding.
             let (params, value, ty) = if let Some(annotation) = &ls.type_expr {
-                let (params, _, _, value, ty) = self.bindings.evaluate_scoped_value_named(
+                let (params, _, _, value, ty) = self.bindings.evaluate_scoped_with_tokens(
                     &ls.type_params,
                     &[],
                     Some(annotation),
@@ -494,6 +494,7 @@ impl Environment {
                     None,
                     None,
                     project,
+                    Some(&mut self.token_map),
                 )?;
                 (params, value, ty)
             } else {
@@ -639,7 +640,7 @@ impl Environment {
 
         // Calculate the function value
         let (param_names, _, arg_types, unbound_value, value_type) =
-            self.bindings.evaluate_scoped_value_named(
+            self.bindings.evaluate_scoped_with_tokens(
                 &ds.type_params,
                 &ds.args,
                 Some(&ds.return_type),
@@ -647,6 +648,7 @@ impl Environment {
                 self_type,
                 allow_recursive_binding.then_some(&constant_name),
                 project,
+                Some(&mut self.token_map),
             )?;
 
         if let Some(class_type) = self_type {
@@ -743,7 +745,7 @@ impl Environment {
         };
 
         let (type_params, arg_names, arg_types, value, _) =
-            self.bindings.evaluate_scoped_value_named(
+            self.bindings.evaluate_scoped_with_tokens(
                 &ts.type_params,
                 &ts.args,
                 None,
@@ -751,6 +753,7 @@ impl Environment {
                 None,
                 None,
                 project,
+                Some(&mut self.token_map),
             )?;
 
         let unbound_claim = value.ok_or_else(|| ts.claim.error("theorems must have values"))?;
@@ -904,7 +907,7 @@ impl Environment {
             .insert(LocalName::unqualified(&fss.name), definition_range);
 
         let (_, mut arg_names, mut arg_types, condition, _) =
-            self.bindings.evaluate_scoped_value_named(
+            self.bindings.evaluate_scoped_with_tokens(
                 &[],
                 &fss.declarations,
                 None,
@@ -912,6 +915,7 @@ impl Environment {
                 None,
                 None,
                 project,
+                Some(&mut self.token_map),
             )?;
 
         let unbound_condition = condition.ok_or_else(|| statement.error("missing condition"))?;
@@ -1846,7 +1850,7 @@ impl Environment {
                 start: condition.name.start_pos(),
                 end: condition.claim.last_token().end_pos(),
             };
-            let (_, _, arg_types, value, _) = staged.bindings.evaluate_scoped_value_named(
+            let (_, _, arg_types, value, _) = staged.bindings.evaluate_scoped_with_tokens(
                 &[],
                 &condition.args,
                 None,
@@ -1854,6 +1858,7 @@ impl Environment {
                 None,
                 None,
                 project,
+                Some(&mut self.token_map),
             )?;
             let unbound_claim = value.ok_or_else(|| {
                 condition
@@ -3314,6 +3319,16 @@ mod reference_tests {
         for column in [14, 18, 22, 26, 28, 30] {
             assert!(env.get_token_info(6, column).is_none());
         }
+    }
+
+    #[test]
+    fn scoped_function_body_records_locals_and_qualified_calls() {
+        let mut env = Environment::test();
+        env.add("inductive Nat {\n 0\n suc(Nat)\n}\nlet one: Nat = Nat.suc(Nat.0)\ndefine make_nat(odd: Bool) -> Nat {\n if odd {\n  one\n } else {\n  Nat.suc(one)\n }\n}");
+        assert_eq!(env.get_token_info(6, 4).unwrap().to_string(), "odd: Bool");
+        assert_eq!(env.get_token_info(7, 2).unwrap().text, "one");
+        assert_eq!(env.get_token_info(9, 6).unwrap().text, "suc");
+        assert_eq!(env.get_token_info(9, 10).unwrap().text, "one");
     }
 
     #[test]

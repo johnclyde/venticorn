@@ -43,6 +43,17 @@ impl<'ctx> Evaluator<'ctx> {
         }
     }
 
+    pub(crate) fn for_scope(
+        bindings: &'ctx BindingMap,
+        project: &'ctx Project,
+        tokens: Option<&'ctx mut TokenMap<TokenInfo>>,
+    ) -> Self {
+        match tokens {
+            Some(map) => Self::with_token_map(bindings, project, map),
+            None => Self::new(bindings, project),
+        }
+    }
+
     fn track_token(&self, token: &Token, entity: &NamedEntity) {
         if let Some(map) = &self.token_map {
             let _ = map
