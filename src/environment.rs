@@ -1685,7 +1685,7 @@ impl Environment {
                         .check_extension(family, &ls.name, project, &ls.name_token)?;
                     self.add_let_statement(
                         project,
-                        DefinedName::attribute(&cs.name, &ls.name),
+                        GlobalName::class_attribute(self.module_id, family, &ls.name).into(),
                         &params,
                         ls,
                         substatement.range(),
@@ -1696,7 +1696,7 @@ impl Environment {
                         .check_extension(family, &ds.name, project, &ds.name_token)?;
                     self.add_define_statement(
                         project,
-                        DefinedName::attribute(&cs.name, &ds.name),
+                        GlobalName::class_attribute(self.module_id, family, &ds.name).into(),
                         Some(&class_type),
                         &params,
                         ds,
@@ -2717,7 +2717,7 @@ impl Environment {
                 self.add_other_lines(statement);
                 self.add_let_statement(
                     project,
-                    DefinedName::unqualified(&ls.name),
+                    GlobalName::unqualified(self.module_id, ls.name.clone()).into(),
                     &[],
                     ls,
                     statement.range(),
@@ -2728,7 +2728,7 @@ impl Environment {
                 self.add_other_lines(statement);
                 self.add_define_statement(
                     project,
-                    DefinedName::unqualified(&ds.name),
+                    GlobalName::unqualified(self.module_id, ds.name.clone()).into(),
                     None,
                     &[],
                     ds,
@@ -3134,6 +3134,18 @@ mod definition_range_tests {
 #[cfg(test)]
 mod declaration_owner_tests {
     use super::*;
+
+    #[test]
+    fn a_foreign_ordinary_definition_cannot_capture_a_local_spelling() {
+        let env = Environment::new_test();
+        let owned = GlobalName::unqualified(env.module_id, "flag".into());
+        let other = GlobalName::unqualified(env.module_id + 1, "flag".into());
+        assert!(env.declaration_identity(other.into()).is_err());
+        assert_eq!(
+            env.declaration_identity(owned.into()),
+            Ok(LocalName::unqualified("flag"))
+        );
+    }
 
     #[test]
     fn foreign_instance_descriptors_fail_before_let_or_define_publication() {
