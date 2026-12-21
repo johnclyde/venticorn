@@ -264,6 +264,20 @@ fn filtered_line_search_requires_advice_and_reproves_the_goal() {
         text(&warm)
     );
     fs::write(&file, format!("{facts}theorem goal {{ not p }}")).unwrap();
+    // A canonical file target must use the same enclosing theorem as its module.
+    let file_run = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .current_dir(&fixture.0)
+        .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+        .args(["library/main.ac", "--filtered", "--line", "3"])
+        .output()
+        .unwrap();
+    assert!(
+        !file_run.status.success()
+            && text(&file_run).contains("proving")
+            && !text(&file_run).contains("no usable"),
+        "{}",
+        text(&file_run)
+    );
     let changed = run();
     assert!(
         !changed.status.success() && !text(&changed).contains("panicked"),
