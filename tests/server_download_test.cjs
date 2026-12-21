@@ -45,7 +45,7 @@ function fixture(t, responses) {
   const context = { extension: { packageJSON: { version: "0.1.0" } }, globalStorageUri: { fsPath: directory } };
   return { directory, requests, download, server, context };
 }
-const releaseUrl = "https://github.com/johnclyde/venticorn/releases/download/v0.1.0/venticornserver-v0.1.0-linux-x64";
+const releaseUrl = "https://github.com/johnclyde/venticorn/releases/download/v0.1.0/venticorn-v0.1.0-linux-x64";
 
 test("release redirects install one complete file and the versioned cache avoids repeat downloads", async (t) => {
   const f = fixture(t, [
@@ -133,7 +133,7 @@ test("download progress handles known and unknown sizes without duplicate transf
     let windows = 0;
     const progress = async (asset, download) => {
       windows++;
-      assert.equal(asset, "venticornserver-v0.1.0-linux-x64");
+      assert.equal(asset, "venticorn-v0.1.0-linux-x64");
       await download((received, total) => reports.push({ received, total }));
     };
     const [first, second] = await Promise.all([

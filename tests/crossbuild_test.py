@@ -22,9 +22,9 @@ class CrossbuildTest(unittest.TestCase):
             command, env, output = build.build_plan(LINUX, LINUX)
             self.assertNotIn('CARGO_ENCODED_RUSTFLAGS', os.environ)
         self.assertEqual(command, ['cargo', 'build', '--locked', '--release', '--bin',
-                                   'venticornserver', '--target', LINUX])
+                                   'venticorn', '--target', LINUX])
         self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'], '-C\x1fdebuginfo=1\x1f-C\x1ftarget-feature=+crt-static')
-        self.assertEqual(output, ROOT / 'target' / LINUX / 'release/venticornserver')
+        self.assertEqual(output, ROOT / 'target' / LINUX / 'release/venticorn')
         self.assertEqual(env['CARGO_TARGET_DIR'], str(ROOT / 'target'))
 
     def test_heuristic_build_is_explicit(self):
@@ -44,7 +44,7 @@ class CrossbuildTest(unittest.TestCase):
         with patch.dict(os.environ, {"XWIN_ROOT": "/sdk with spaces"}, clear=True):
             command, env, output = build.build_plan('x86_64-pc-windows-msvc', LINUX)
         self.assertEqual(command[-1], 'x86_64-pc-windows-msvc')
-        self.assertEqual(output.name, 'venticornserver.exe')
+        self.assertEqual(output.name, 'venticorn.exe')
         self.assertEqual(env['CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER'], 'lld-link')
         self.assertIn('-Lnative=/sdk with spaces/crt/lib/x86_64', env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'))
 
@@ -55,7 +55,7 @@ class CrossbuildTest(unittest.TestCase):
 
     def test_windows_artifact_must_be_x64_pe(self):
         with tempfile.TemporaryDirectory() as folder:
-            executable = Path(folder) / 'venticornserver.exe'
+            executable = Path(folder) / 'venticorn.exe'
             data = bytearray(70)
             data[:2] = b'MZ'
             struct.pack_into('<I', data, 60, 64)
@@ -134,7 +134,7 @@ class CrossbuildTest(unittest.TestCase):
 
     def test_macos_artifact_architecture_and_dependencies(self):
         with tempfile.TemporaryDirectory() as folder:
-            executable = Path(folder) / 'venticornserver'
+            executable = Path(folder) / 'venticorn'
             for name, valid in [(b'/usr/lib/libSystem.B.dylib', True),
                                 (b'@rpath/libonnxruntime.dylib', False)]:
                 command = struct.pack('<IIIIII', 0xC, 25 + len(name), 24, 0, 0, 0) + name + b'\0'

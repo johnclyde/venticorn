@@ -52,10 +52,10 @@ def release_plan(root):
     tag = "v" + version
     artifacts = []
     for platform, target, suffix in PLATFORMS:
-        source = root / "target" / target / "release" / ("venticornserver" + suffix)
+        source = root / "target" / target / "release" / ("venticorn" + suffix)
         if not source.is_file() or source.stat().st_size == 0:
             raise ValueError(f"Missing or empty server: {source}. Build this target with crossbuild.sh first.")
-        artifacts.append((source, f"venticornserver-{tag}-{platform}{suffix}"))
+        artifacts.append((source, f"venticorn-{tag}-{platform}{suffix}"))
     artifacts.append(extension_asset(root, version))
     return tag, artifacts
 

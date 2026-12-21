@@ -29,6 +29,7 @@ def check_vsix(filename):
         ]
         for name in names:
             assert not any(name.startswith(prefix) for prefix in excluded), f"Unexpected development file: {name}"
+            assert Path(name).name not in ("venticorn", "venticorn.exe") and not Path(name).name.startswith("venticorn-v"), f"Unexpected bundled executable: {name}"
             assert "venticornserver" not in Path(name).name and "acornserver" not in Path(name).name, f"Unexpected bundled server: {name}"
             assert not Path(name).is_absolute() and ".." not in Path(name).parts, f"Invalid archive path: {name}"
         library_root = Path(__file__).resolve().parents[1] / "vscode/extension/acornlib"

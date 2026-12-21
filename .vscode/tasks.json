@@ -46,7 +46,7 @@
         "build",
         "--locked",
         "--bin",
-        "venticornserver",
+        "venticorn",
         "--profile=fastdev"
       ],
       "group": {

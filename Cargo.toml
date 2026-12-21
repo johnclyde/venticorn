@@ -39,6 +39,10 @@ name = "verify"
 test = false
 
 [[bin]]
+name = "venticorn"
+test = false
+
+[[bin]]
 name = "venticornserver"
 test = false
 
