@@ -29,6 +29,13 @@ fn a_diamond_uses_the_shared_original_declarations() {
     let child = b.get_typeclass_for_name("Child").unwrap();
     let info = b.get_typeclass_info(child).unwrap();
     assert_eq!(info.direct_bases().len(), 2);
+    assert!(info.direct_bases().iter().all(|base| info.extends(base)));
+    assert!(info.extends(info.member_origin("flag").unwrap()));
+    assert!(!info.extends(child));
+    assert!(!info.extends(&venticorn::acorn_type::Typeclass {
+        module_id: main,
+        name: "Base".into()
+    }));
     assert_eq!(info.member_origin("flag").unwrap().module_id, base);
     assert_eq!(info.member_origin("holds").unwrap().module_id, base);
     assert_eq!(info.member_origin("own"), Some(child));
