@@ -1249,7 +1249,26 @@ impl BindingMap {
         definition: Option<AcornValue>,
         constructor: Option<(AcornType, usize, usize)>,
     ) -> &PotentialValue {
-        let local_name = name;
+        self.insert_declaration(
+            GlobalName::new(self.module_id, name),
+            params,
+            constant_type,
+            definition,
+            constructor,
+        )
+    }
+
+    /// Install an owned declaration only in the module introducing it.
+    pub(crate) fn insert_declaration(
+        &mut self,
+        global_name: GlobalName,
+        params: Vec<TypeParam>,
+        constant_type: AcornType,
+        definition: Option<AcornValue>,
+        constructor: Option<(AcornType, usize, usize)>,
+    ) -> &PotentialValue {
+        assert_eq!(global_name.declaring_module(), self.module_id);
+        let local_name = global_name.local_name.clone();
         let string_name = local_name.to_string();
         let name = string_name.as_str();
         if self.name_in_use(name) {
@@ -1280,7 +1299,6 @@ impl BindingMap {
             );
         }
         self.record_constant_name(&local_name, name);
-        let global_name = GlobalName::new(self.module_id, local_name.clone());
         let value = PotentialValue::constant_named(global_name, constant_type, params);
 
         let info = ConstantInfo {
