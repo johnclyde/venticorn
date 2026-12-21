@@ -385,6 +385,15 @@ fn manifest_cache_is_outside_the_source_tree() {
             .verify_from(&library)
             .unwrap(),
     );
+    let (status, metrics) = Verifier::for_module(VerifierMode::Standard, "main".into(), false)
+        .verify_from(&library)
+        .unwrap();
+    assert!(status.is_good());
+    assert_eq!(
+        (metrics.goals_total, metrics.goals_done, metrics.num_cached),
+        (1, 1, 1)
+    );
+    assert_eq!(metrics.searches_total, 0);
     let cache = library.join(".venticorn-cache");
     assert!(fs::read_dir(cache).unwrap().next().is_some());
     assert!(!src.join(".venticorn-cache").exists());
