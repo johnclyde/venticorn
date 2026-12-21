@@ -5,9 +5,8 @@ use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Range};
 
 use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass, UnresolvedType};
 use crate::acorn_value::{AcornValue, ConstantInstance};
-#[path = "code_generator.rs"]
-pub mod code_generator;
 use crate::code_gen_error::CodeGenError;
+use crate::code_generator::CodeGenerator;
 use crate::compilation::{self, ErrorSource};
 use crate::evaluator::Evaluator;
 use crate::expression::{Declaration, Expression, Terminator, TypeParamExpr};
@@ -20,7 +19,6 @@ use crate::proposition::Proposition;
 use crate::termination_checker::TerminationChecker;
 use crate::token::{self, Token, TokenIter, TokenType};
 use crate::type_unifier::TypeUnifier;
-use code_generator::CodeGenerator;
 
 // Preserve the existing public path while the checked representation has its own module.
 pub use crate::potential_value::PotentialValue;
@@ -1690,6 +1688,29 @@ impl BindingMap {
     pub(crate) fn alias_matches(&self, alias: &str, name: &GlobalName) -> bool {
         self.constant_info_by_spelling(alias)
             .is_none_or(|info| Self::value_name(&info.value) == Some(name))
+    }
+
+    pub(crate) fn module_name(&self, module: ModuleId) -> Option<&str> {
+        self.module_to_name.get(&module).map(String::as_str)
+    }
+
+    pub(crate) fn family_alias(&self, key: &(ModuleId, String, usize)) -> Option<&str> {
+        self.generic_type_aliases.get(key).map(String::as_str)
+    }
+
+    pub(crate) fn hidden_at_goal(&self, name: &str) -> bool {
+        self.hidden_codegen_names.contains(name)
+    }
+
+    pub(crate) fn imported_instance_matches(
+        &self,
+        module: ModuleId,
+        spelling: &str,
+        class: &Typeclass,
+    ) -> bool {
+        self.imported_instance_members
+            .get(&(module, spelling.to_owned()))
+            == Some(class)
     }
 
     /// The lexical module, even while the project is still loading it.
