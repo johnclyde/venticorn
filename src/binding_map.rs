@@ -966,7 +966,8 @@ impl BindingMap {
         }
         let info = self.stored_info(name)?;
         if info.canonical
-            && Self::value_name(&info.value) != Some(&GlobalName::new(self.module_id, name.clone()))
+            && !matches!(Self::value_name(&info.value), Some(owner)
+            if owner.declaring_module() == self.module_id && &owner.local_name == name)
         {
             return None;
         }
@@ -986,6 +987,18 @@ impl BindingMap {
             PotentialValue::Unresolved(value) => Some(value.global_name()),
             PotentialValue::Resolved(value) => value.constant_name(),
         }
+    }
+
+    /// Bare tokens can only denote an unqualified declaration in this scope.
+    pub(crate) fn checked_identifier(
+        &self,
+        spelling: &str,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<PotentialValue> {
+        if let Some(name @ LocalName::Unqualified(_)) = self.stored_constant_name(spelling) {
+            return self.checked_constant_value(name, source);
+        }
+        Err(source.error(&format!("unknown identifier '{}'", spelling)))
     }
 
     /// Admission callers report absence at the requesting source location, while
