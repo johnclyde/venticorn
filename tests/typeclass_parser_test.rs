@@ -66,6 +66,7 @@ fn constant_members_round_trip_with_source_ranges_and_following_statements() {
     };
     assert_eq!(tc.instance_name.text(), "F");
     assert_eq!(tc.typeclass_name.text(), "Foo");
+    assert!(tc.extends.is_empty());
     assert_eq!(tc.constants.len(), 3);
     assert!(tc.conditions.is_empty());
     assert_eq!(
