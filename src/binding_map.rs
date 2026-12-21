@@ -1993,15 +1993,22 @@ impl BindingMap {
         }
     }
 
-    /// An interface member always belongs to the module declaring the typeclass.
+    /// Resolve the original declaration directly, even for a re-exported interface.
     fn evaluate_typeclass_attribute(
         &self,
         class: &Typeclass,
         member: &str,
         project: &Project,
     ) -> Option<PotentialValue> {
-        self.bindings_for_module(class.module_id, project)?
-            .get_constant_value_named(&LocalName::attribute(&class.name, member))
+        let bindings = self.bindings_for_module(class.module_id, project)?;
+        // While checking a declaration, its own earlier members are already
+        // bound but its completed interface has not been published yet.
+        let owner = bindings
+            .get_typeclass_info(class)
+            .and_then(|info| info.member_origin(member))
+            .unwrap_or(class);
+        self.bindings_for_module(owner.module_id, project)?
+            .get_constant_value_named(&LocalName::attribute(&owner.name, member))
     }
 
     fn extension(&self, class: &Class, member: &str) -> Option<&Extension> {
