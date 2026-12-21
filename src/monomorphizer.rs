@@ -250,7 +250,10 @@ impl Monomorphizer {
             .iter()
             .zip(monomorph_params.params.iter())
         {
-            if !unifier.match_instance(instance_type, monomorph_type) {
+            if unifier
+                .match_instance(instance_type, monomorph_type)
+                .is_err()
+            {
                 return;
             }
         }

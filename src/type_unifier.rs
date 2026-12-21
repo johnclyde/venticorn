@@ -1,8 +1,39 @@
 //! One-way type matching shared by call inference and proof specialization.
 use std::collections::HashMap;
 
-use crate::acorn_type::AcornType;
+use crate::acorn_type::{AcornType, Class, Typeclass};
 use crate::proof_scope::ProofScope;
+
+/// Borrow the exact failed relation so speculative matches do not copy class names.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum UnificationError<'t> {
+    MissingInstance(&'t Class, &'t Typeclass),
+    IncompatibleBounds(&'t Typeclass, &'t Typeclass),
+    ConflictingBinding,
+    Mismatch,
+}
+
+impl std::fmt::Display for UnificationError<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingInstance(data, bound) => write!(
+                f,
+                ". {} has no visible instance of {}",
+                data.name, bound.name
+            ),
+            Self::IncompatibleBounds(found, required) => write!(
+                f,
+                ". The bound {} does not satisfy {}",
+                found.name, required.name
+            ),
+            Self::ConflictingBinding => write!(
+                f,
+                ". An earlier use fixed this parameter to a different type"
+            ),
+            Self::Mismatch => Ok(()),
+        }
+    }
+}
 
 /// Accumulate bindings for one candidate under a fixed lexical scope.
 /// Drop the unifier on the first failure, including a failure in a nested type.
@@ -19,7 +50,11 @@ impl<'a> TypeUnifier<'a> {
         }
     }
 
-    pub(crate) fn match_instance(&mut self, generic: &AcornType, actual: &AcornType) -> bool {
+    pub(crate) fn match_instance<'t>(
+        &mut self,
+        generic: &'t AcornType,
+        actual: &'t AcornType,
+    ) -> Result<(), UnificationError<'t>> {
         match_instance(generic, actual, &mut self.mapping, self.scope)
     }
 
@@ -37,47 +72,88 @@ impl<'a> TypeUnifier<'a> {
 }
 
 /// Extend one substitution. The caller must discard it after a failed match.
-pub(crate) fn match_instance(
-    generic: &AcornType,
-    actual: &AcornType,
+pub(crate) fn match_instance<'t>(
+    generic: &'t AcornType,
+    actual: &'t AcornType,
     mapping: &mut HashMap<String, AcornType>,
     scope: &ProofScope,
-) -> bool {
-    match (generic, actual) {
+) -> Result<(), UnificationError<'t>> {
+    use UnificationError::*;
+    let (expected_args, actual_args) = match (generic, actual) {
         (AcornType::Variable(param), _) => {
             if !param.accepts_in_scope(actual, scope) {
-                return false;
+                return Err(match (&param.typeclass, actual) {
+                    (Some(required), AcornType::Data(data, args)) if args.is_empty() => {
+                        MissingInstance(data, required)
+                    }
+                    (Some(required), _) => match actual.as_typeclass_representative() {
+                        Some(found) => IncompatibleBounds(found, required),
+                        None => Mismatch,
+                    },
+                    _ => Mismatch,
+                });
             }
             if let Some(previous) = mapping.get(&param.name) {
-                return previous == actual;
+                return if previous == actual {
+                    Ok(())
+                } else {
+                    Err(ConflictingBinding)
+                };
             }
             mapping.insert(param.name.clone(), actual.clone());
-            true
+            return Ok(());
         }
-        (AcornType::Data(a, xs), AcornType::Data(b, ys)) => {
-            a == b
-                && xs.len() == ys.len()
-                && xs
-                    .iter()
-                    .zip(ys)
-                    .all(|(x, y)| match_instance(x, y, mapping, scope))
+        (AcornType::Data(a, xs), AcornType::Data(b, ys)) if a == b && xs.len() == ys.len() => {
+            (xs, ys)
         }
-        (AcornType::Function(f), AcornType::Function(g)) => {
-            f.arg_types.len() == g.arg_types.len()
-                && match_instance(&f.return_type, &g.return_type, mapping, scope)
-                && f.arg_types
-                    .iter()
-                    .zip(&g.arg_types)
-                    .all(|(x, y)| match_instance(x, y, mapping, scope))
+        (AcornType::Function(f), AcornType::Function(g))
+            if f.arg_types.len() == g.arg_types.len() =>
+        {
+            match_instance(&f.return_type, &g.return_type, mapping, scope)?;
+            (&f.arg_types, &g.arg_types)
         }
-        _ => generic == actual,
+        (AcornType::Data(..), _) | (AcornType::Function(_), _) => return Err(Mismatch),
+        _ if generic == actual => return Ok(()),
+        _ => return Err(Mismatch),
+    };
+    for (x, y) in expected_args.iter().zip(actual_args) {
+        match_instance(x, y, mapping, scope)?;
     }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::acorn_type::{Class, TypeParam, Typeclass};
+    use crate::acorn_type::TypeParam;
+
+    #[test]
+    fn distinguish_incompatible_bounds_from_missing_instances() {
+        let bound = Typeclass {
+            module_id: 1,
+            name: "Ordered".into(),
+        };
+        let other = Typeclass {
+            module_id: 2,
+            ..bound.clone()
+        };
+        let var = AcornType::Variable(TypeParam {
+            name: "T".into(),
+            typeclass: Some(bound.clone()),
+        });
+        let arbitrary = AcornType::Arbitrary(TypeParam {
+            name: "U".into(),
+            typeclass: Some(other.clone()),
+        });
+        let scope = ProofScope::default();
+        let check = |actual| TypeUnifier::new(&scope).match_instance(&var, actual);
+        assert_eq!(
+            check(&arbitrary),
+            Err(UnificationError::IncompatibleBounds(&other, &bound))
+        );
+        let family = AcornType::Data(Class::new(3, "Box".into()), vec![AcornType::Bool]);
+        assert_eq!(check(&family), Err(UnificationError::Mismatch));
+    }
 
     #[test]
     fn a_function_and_its_nested_result_share_one_binding() {
