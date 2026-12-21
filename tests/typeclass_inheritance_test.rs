@@ -152,3 +152,18 @@ fn an_identical_signature_cannot_override_an_inherited_method() {
     assert!(!env.bindings.name_in_use("Child"));
     env.add("typeclass C: Child extends Base {\n other: C -> Bool\n}");
 }
+
+#[test]
+fn empty_interfaces_require_multiple_compatible_bases() {
+    for suffix in ["", " extends Base"] {
+        assert!(Statement::parse_str(&format!("typeclass T: Empty{suffix} {{\n}}")).is_err());
+    }
+    let mut env = Environment::new_test();
+    env.add(BASE);
+    env.add("typeclass R: Rival {\n flag: R -> Bool\n}");
+    env.add("typeclass O: Other {\n second: O -> Bool\n}");
+    env.bad("typeclass C: Combined extends Base, Rival {\n}");
+    env.bad("typeclass C: Combined extends Base, Base {\n}");
+    env.add("typeclass C: Combined extends Base, Other {\n}");
+    env.add("define both<T: Combined>(x: T) -> Bool { x.flag and x.second }");
+}
