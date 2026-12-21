@@ -220,8 +220,8 @@ pub struct TypeclassStatement {
 pub struct InstanceStatement {
     pub type_name: Token,
     pub typeclass: Expression,
-    /// Implementations of the members required by the typeclass.
-    pub body: Body,
+    /// An omitted block supplies no implementations. Required members are still checked.
+    pub body: Option<Body>,
     /// Optional proof of the instance's laws, separate from its member definitions.
     pub proof: Option<Body>,
 }
@@ -982,15 +982,32 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
 fn parse_instance_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let type_name = tokens.expect_type_name()?;
     tokens.expect_type(TokenType::Colon)?;
-    let (typeclass, left_brace) =
-        Expression::parse_type(tokens, Terminator::Is(TokenType::LeftBrace))?;
-    let (statements, right_brace) = parse_block(tokens)?;
-    let body = Body {
-        left_brace,
-        statements,
-        right_brace: right_brace.clone(),
+    let (typeclass, mut left_brace) = Expression::parse_type(
+        tokens,
+        Terminator::Or(TokenType::LeftBrace, TokenType::NewLine),
+    )?;
+    // Keep accepting a block whose opening brace is on its own line.
+    if left_brace.token_type == TokenType::NewLine {
+        tokens.skip_newlines();
+        if tokens.peek_type() == Some(TokenType::LeftBrace) {
+            left_brace = tokens.expect_type(TokenType::LeftBrace)?;
+        }
+    }
+    let (body, proof, last_token) = if left_brace.token_type == TokenType::LeftBrace {
+        let (statements, right_brace) = parse_block(tokens)?;
+        let (proof, last_token) = parse_by_block(right_brace.clone(), tokens)?;
+        (
+            Some(Body {
+                left_brace,
+                statements,
+                right_brace,
+            }),
+            proof,
+            last_token,
+        )
+    } else {
+        (None, None, typeclass.last_token().clone())
     };
-    let (proof, last_token) = parse_by_block(right_brace, tokens)?;
     Ok(Statement {
         first_token: keyword,
         last_token,
@@ -1245,7 +1262,9 @@ impl Statement {
 
             StatementInfo::Instance(instance) => {
                 write!(f, "instance {}: {}", instance.type_name, instance.typeclass)?;
-                write_block(f, &instance.body.statements, indentation)?;
+                if let Some(body) = &instance.body {
+                    write_block(f, &body.statements, indentation)?;
+                }
                 if let Some(proof) = &instance.proof {
                     write!(f, " by")?;
                     write_block(f, &proof.statements, indentation)?;

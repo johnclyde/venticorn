@@ -52,16 +52,14 @@ fn instance_header_body_ranges_and_following_statement_are_preserved() {
         instance.typeclass.range(),
         Range::new(Position::new(0, 16), Position::new(0, 29))
     );
+    let body = instance.body.as_ref().expect("braced declaration");
     assert_eq!(
-        instance.body.range(),
+        body.range(),
         Range::new(Position::new(0, 30), Position::new(4, 1))
     );
-    assert_eq!(instance.body.statements.len(), 1);
-    assert_eq!(
-        instance.body.statements[0].range().start,
-        Position::new(1, 4)
-    );
-    assert_eq!(instance.body.statements[0].range().end, Position::new(3, 5));
+    assert_eq!(body.statements.len(), 1);
+    assert_eq!(body.statements[0].range().start, Position::new(1, 4));
+    assert_eq!(body.statements[0].range().end, Position::new(3, 5));
     let (second, _) = Statement::parse(&mut tokens, false).unwrap();
     assert!(matches!(
         second.unwrap().statement,
@@ -79,7 +77,6 @@ fn malformed_and_truncated_instance_declarations_return_diagnostics() {
         "instance State:",
         "instance state: Magma {}",
         "instance State Magma {}",
-        "instance State: Magma",
         "instance State: Magma {",
         "instance State: Magma { define mul(self, other: State) -> State { State.dirty }",
     ] {

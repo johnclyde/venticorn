@@ -2116,7 +2116,7 @@ impl Environment {
                     .error("invalid typeclass member metadata")
             })?;
         let mut checked_members = BTreeMap::new();
-        for member in &instance.body.statements {
+        for member in instance.body.iter().flat_map(|body| &body.statements) {
             let (member_name, member_token) = match &member.statement {
                 StatementInfo::Let(ls) => (&ls.name, &ls.name_token),
                 StatementInfo::Define(ds) => (&ds.name, &ds.name_token),
@@ -2217,7 +2217,10 @@ impl Environment {
                 .deny_instance(target_class.module_id, name, &class);
             let range = Range {
                 start: statement.first_token.start_pos(),
-                end: instance.body.right_brace.end_pos(),
+                end: instance.body.as_ref().map_or_else(
+                    || instance.typeclass.last_token().end_pos(),
+                    |body| body.right_brace.end_pos(),
+                ),
             };
             let block = Block::new(
                 project,

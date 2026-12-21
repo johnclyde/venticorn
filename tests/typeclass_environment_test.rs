@@ -131,3 +131,32 @@ fn inherited_only_interfaces_use_their_original_members_without_a_local_binder()
     assert!(env.bindings.get_typeclass_for_name("Qux").is_some());
     assert!(!env.bindings.has_constant_name("Qux.property"));
 }
+
+#[test]
+fn instance_without_members_still_requires_a_proof_of_its_law() {
+    let mut env = Environment::new_test();
+    env.add("type Nat: axiom\ntypeclass T: Trivial {\n reflexive(x: T) { x = x }\n}\ninstance Nat: Trivial");
+    assert_eq!(env.iter_goals().count(), 1);
+    let class = env.bindings.get_typeclass_for_name("Trivial").unwrap();
+    let node = env.nodes.last().unwrap();
+    assert!(!node
+        .proof_scope()
+        .has_membership(env.module_id, "Nat", class));
+    assert!(env
+        .bindings
+        .proof_scope()
+        .has_membership(env.module_id, "Nat", class));
+}
+
+#[test]
+fn omitted_implementations_fail_before_registering_an_instance() {
+    let mut env = Environment::new_test();
+    env.add("type Nat: axiom\ntypeclass T: Marked {\n flag: Bool\n}");
+    env.bad("instance Nat: Marked");
+    let class = env.bindings.get_typeclass_for_name("Marked").unwrap();
+    assert!(!env
+        .bindings
+        .proof_scope()
+        .has_membership(env.module_id, "Nat", class));
+    env.add("instance Nat: Marked {\n let flag: Bool = true\n}");
+}
