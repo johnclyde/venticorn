@@ -161,6 +161,8 @@ cargo run --locked --release --bin verify -- --dataset
 
 Use dotted module names for subdirectories, such as `algebra.groups`, or a relative or absolute `.ac` file path. The `--module hello` form remains supported. A file outside the library can import from the selected library. `verify` exits unsuccessfully when loading or verification fails. `search` prints its outcome and is intended for interactive investigation. Release builds are recommended for larger libraries. The `fastdev` profile uses release optimization while keeping debug symbols for local debugging and profiling; ordinary release builds omit those symbols. For example, run `cargo build --locked --profile fastdev --bin profile_prover`.
 
+Use `venticorn main --line 12` to search for one proof and print the generated steps. Lines start at 1. A source file or an explicit `--module` name works here too. Searching a single goal does not verify the whole module.
+
 The verifier rechecks every goal without a cache by default. Use `--full` or `--no-cache` to request this explicitly. Use `--cache` to reuse matching verified results and save completed builds. Use `--filtered` to recheck every goal with saved premise hints. A goal without usable hints may start with full search. A failed proof or a filtered attempt that needs a full retry causes a nonzero exit status. Run `--cache` first to populate hints. These cache modes are mutually exclusive. Dataset builds always perform fresh full searches.
 
 ## Run the VS Code extension from source
