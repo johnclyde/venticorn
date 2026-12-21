@@ -689,8 +689,8 @@ impl Normalizer {
     pub fn atom_str(&self, atom: &Atom) -> String {
         match atom {
             Atom::True => "true".to_string(),
-            Atom::GlobalConstant(i) => self.map.name_for_global_id(*i).local_name.to_string(),
-            Atom::LocalConstant(i) => self.map.name_for_local_id(*i).local_name.to_string(),
+            Atom::GlobalConstant(i) => self.map.name_for_global_id(*i).to_string(),
+            Atom::LocalConstant(i) => self.map.name_for_local_id(*i).to_string(),
             Atom::Monomorph(i) => self.map.get_monomorph(*i).to_string(),
             Atom::Variable(i) => format!("x{}", i),
             Atom::Skolem(i) => format!("s{}", i),

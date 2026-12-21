@@ -113,7 +113,7 @@ pub struct ConstantInstance {
 
 impl fmt::Display for ConstantInstance {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.name.local_name)?;
+        write!(f, "{}", self.name)?;
         if !self.params.is_empty() {
             let types: Vec<_> = self.type_arguments().map(ToString::to_string).collect();
             write!(f, "<{}>", types.join(", "))?;
