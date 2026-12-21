@@ -427,7 +427,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
         Some(())
     }
     fn proof_scope(&mut self, scope: &ProofScope) -> Option<()> {
-        self.text("venticorn:proof-scope:v2");
+        self.text("venticorn:proof-scope:v3");
         self.tag(0);
         self.memberships(&scope.memberships)?;
         self.tag(1);
@@ -464,6 +464,26 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
         self.number(imports.len() as u64);
         for module in imports {
             self.module_key_value(module);
+        }
+        self.tag(4);
+        // Sort by persistent module identity, independent of project load order.
+        let mut relations = BTreeSet::new();
+        for (child, bases) in scope.ancestors.iter() {
+            for base in bases {
+                relations.insert((
+                    self.module_key(child.module_id)?,
+                    &child.name,
+                    self.module_key(base.module_id)?,
+                    &base.name,
+                ));
+            }
+        }
+        self.number(relations.len() as u64);
+        for (child, name, base, parent) in relations {
+            self.module_key_value(child);
+            self.text(name);
+            self.module_key_value(base);
+            self.text(parent);
         }
         Some(())
     }
@@ -780,6 +800,7 @@ mod tests {
             .unwrap();
         let mut goal = env.iter_goals().next().unwrap().goal_context().unwrap();
         goal.proof_scope = ProofScope {
+            ancestors: Default::default(),
             implementations: Default::default(),
             memberships: Arc::new(BTreeSet::from([
                 MembershipKey {
@@ -807,6 +828,45 @@ mod tests {
             imports: Arc::new(vec![first, second]),
         };
         goal
+    }
+
+    #[test]
+    fn inheritance_changes_cache_identity_without_depending_on_load_order() {
+        use crate::acorn_type::Typeclass;
+        let key = |a, b| {
+            let mut goal = scope_goal(a, b);
+            goal.proof_scope.record_bases(
+                &Typeclass {
+                    module_id: a,
+                    name: "Child".into(),
+                },
+                &BTreeSet::from([Typeclass {
+                    module_id: b,
+                    name: "Base".into(),
+                }]),
+            );
+            goal
+        };
+        let resolve = |id| match id {
+            10 | 90 => Some(ModuleRef::Name("alpha".into())),
+            20 | 40 => Some(ModuleRef::Name("beta".into())),
+            _ => None,
+        };
+        let first = goal_policy(&[key(10, 20)], &resolve).unwrap();
+        assert_eq!(first, goal_policy(&[key(90, 40)], &resolve).unwrap());
+        assert_ne!(first, goal_policy(&[scope_goal(10, 20)], &resolve).unwrap());
+        let mut other = scope_goal(10, 20);
+        other.proof_scope.record_bases(
+            &Typeclass {
+                module_id: 10,
+                name: "Child".into(),
+            },
+            &BTreeSet::from([Typeclass {
+                module_id: 99,
+                name: "Base".into(),
+            }]),
+        );
+        assert!(goal_policy(&[other], &resolve).is_none());
     }
 
     #[test]
