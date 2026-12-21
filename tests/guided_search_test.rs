@@ -90,6 +90,18 @@ fn edited_theorem_tries_advisory_premises_and_reports_one_goal() {
     let fallback = run(&project, false);
     good(&fallback, 1);
     assert_eq!(fallback.counts, (2, 1, 0, 1, 1, 0, 1));
+    assert_eq!(
+        fallback
+            .events
+            .iter()
+            .filter(|event| {
+                event.log_message.as_deref().is_some_and(|s| {
+                    s.contains("main, line 7: filtered search required full search")
+                }) && event.verified.is_none()
+            })
+            .count(),
+        1
+    );
     let cache = fallback.cache.unwrap();
     let names = &cache.get(&main_ref()).unwrap().theorem_premises()["goal"][&main_ref()];
     assert!(names.contains("right") && !names.contains("left"));

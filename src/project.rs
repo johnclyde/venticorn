@@ -1335,9 +1335,18 @@ impl Project {
         theorem: Option<&str>,
         builder: &mut Builder,
     ) -> bool {
+        let previous_fallbacks = builder.hint_fallbacks;
         let Some(search) = self.search_goal(prover, guided, builder) else {
             return false;
         };
+        if builder.hint_fallbacks != previous_fallbacks {
+            // A retry is not evidence that either attempt proved the goal.
+            builder.log_info(format!(
+                "{}, line {}: filtered search required full search",
+                target,
+                goal_context.first_line + 1
+            ));
+        }
         let accepted = builder.finish_search(
             &search.prover,
             &goal_context,
