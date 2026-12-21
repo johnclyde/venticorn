@@ -1,2 +1,7 @@
-//! Start the language server using the same entry point as the legacy command.
-include!("venticornserver.rs");
+use clap::Parser;
+use venticorn::server::{run_server, ServerArgs};
+
+#[tokio::main]
+async fn main() -> std::process::ExitCode {
+    run_server(ServerArgs::parse()).await
+}
