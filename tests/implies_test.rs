@@ -108,3 +108,43 @@ fn implies_requires_boolean_operands_and_is_not_a_type_arrow() {
         );
     }
 }
+
+#[test]
+fn equivalence_is_boolean_and_has_its_own_precedence() {
+    let tokens = Token::scan("iff iff_value");
+    assert_eq!(tokens[0].lsp_type(), Some(SemanticTokenType::KEYWORD));
+    assert_eq!(tokens[1].token_type, TokenType::Identifier);
+    let mut env = Environment::new_test();
+    env.add("let a: Bool = axiom\nlet b: Bool = axiom\nlet c: Bool = axiom");
+    let project = Project::new_mock();
+    let eval = |s| {
+        env.bindings
+            .evaluate_value(&Expression::expect_value(s), None, &project)
+            .unwrap()
+    };
+    assert_eq!(eval("a iff b"), eval("a <-> b"));
+    assert_eq!(eval("a and b iff c"), eval("(a and b) = c"));
+    assert_eq!(eval("a implies b iff c"), eval("a implies (b = c)"));
+    env.add("type Item: axiom\nlet item: Item = axiom");
+    env.bad("let wrong = item iff item");
+    for (claim, success) in [
+        ("true iff true", true),
+        ("false iff false", true),
+        ("true iff false", false),
+        ("false iff true", false),
+    ] {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac", &format!("theorem {{ {claim} }}"));
+        let _ = p.expect_ok("main");
+        let report = p.sync_build_report();
+        assert_eq!(report.goals_total, 1);
+        assert_eq!(
+            report.status,
+            if success {
+                BuildStatus::Good
+            } else {
+                BuildStatus::Warning
+            }
+        );
+    }
+}
