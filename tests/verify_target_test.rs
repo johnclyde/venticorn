@@ -285,3 +285,37 @@ fn filtered_line_search_requires_advice_and_reproves_the_goal() {
         text(&changed)
     );
 }
+
+#[test]
+fn filtered_line_uses_the_enclosing_theorem_before_any_later_facts() {
+    let fixture = Fixture::new("nested_line");
+    let file = fixture.0.join("library/main.ac");
+    let prefix =
+        "let p: Bool = axiom\nlet q: Bool = axiom\naxiom premise { p }\ntheorem goal { p } by {\n";
+    let write = |claim: &str| {
+        fs::write(&file, format!("{prefix} {claim}\n}}\naxiom later {{ q }}")).unwrap()
+    };
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args(["main", "--filtered", "--line", "5"])
+            .output()
+            .unwrap()
+    };
+    write("p");
+    assert!(fixture.run(&["--cache", "main"]).status.success());
+    let warm = run();
+    assert!(
+        warm.status.success() && text(&warm).contains("Success!"),
+        "{}",
+        text(&warm)
+    );
+    write("q");
+    let invalid = run();
+    assert!(
+        !invalid.status.success() && text(&invalid).contains("search exhausted"),
+        "{}",
+        text(&invalid)
+    );
+}
