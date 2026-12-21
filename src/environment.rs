@@ -11,6 +11,7 @@ use crate::atom::AtomId;
 use crate::binding_map::{BindingMap, PotentialValue, Stack, TypeclassCondition, TypeclassInfo};
 use crate::block::{Block, BlockParams, Node, NodeCursor};
 use crate::compilation::{self, Error, ErrorSource};
+use crate::evaluator::Evaluator;
 use crate::fact::{DefinitionFact, Fact};
 use crate::module::ModuleId;
 use crate::names::{DefinedName, GlobalName, LocalName};
@@ -483,7 +484,7 @@ impl Environment {
             self.define_constant(project, constant_name, params, ty, value, range);
             return Ok(());
         }
-        let acorn_type = self.bindings.evaluate_type(project, &ls.type_expr)?;
+        let acorn_type = self.evaluator(project).evaluate_type(&ls.type_expr)?;
         if constant_name.is_qualified()
             && TokenType::from_magic_method_name(&ls.name).is_some()
             && !matches!(&acorn_type, AcornType::Function(_))
@@ -1560,6 +1561,10 @@ impl Environment {
             self.bindings.remove_data_type(&formal.name);
         }
         Ok(())
+    }
+
+    fn evaluator<'a>(&'a self, project: &'a Project) -> Evaluator<'a> {
+        Evaluator::new(&self.bindings, project)
     }
 
     fn typeclass_scope(
