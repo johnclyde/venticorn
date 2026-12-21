@@ -487,6 +487,22 @@ impl BindingMap {
         Ok(())
     }
 
+    /// Only the declaring interface can introduce a new member or law.
+    pub(crate) fn available_typeclass_member(
+        &self,
+        owner: &Typeclass,
+        token: &Token,
+    ) -> compilation::Result<LocalName> {
+        if owner.module_id != self.module_id
+            || self.get_typeclass_for_name(&owner.name) != Some(owner)
+        {
+            return Err(token.error("typeclass member belongs to a different interface"));
+        }
+        let name = LocalName::attribute(&owner.name, token.text());
+        self.check_constant_name_available(&name, token)?;
+        Ok(name)
+    }
+
     pub fn check_constant_name_available(
         &self,
         name: &LocalName,

@@ -1576,13 +1576,13 @@ impl Environment {
         ts: &TypeclassStatement,
     ) -> compilation::Result<(BindingMap, TypeParam, BTreeMap<String, AcornType>)> {
         let (scope, param) = self.typeclass_scope(ts)?;
+        let owner = param.typeclass.as_ref().expect("declared typeclass");
         let mut members = BTreeMap::new();
         for (name, expression) in &ts.constants {
-            let constant_name = LocalName::attribute(ts.typeclass_name.text(), name.text());
             if members.contains_key(name.text()) {
                 return Err(name.error("typeclass member already defined in this scope"));
             }
-            scope.check_local_name_available(&constant_name, name)?;
+            scope.available_typeclass_member(owner, name)?;
             let member_type = Evaluator::new(&scope, project)
                 .evaluate_type(expression)?
                 .genericize(std::slice::from_ref(&param));
@@ -1769,15 +1769,14 @@ impl Environment {
         }
         for condition in &ts.conditions {
             let name = condition.name.text();
-            let constant_name = LocalName::attribute(ts.typeclass_name.text(), name);
             if info.attributes.contains_key(name) || info.conditions.contains_key(name) {
                 return Err(condition
                     .name
                     .error("typeclass member already defined in this scope"));
             }
-            staged
+            let constant_name = staged
                 .bindings
-                .check_local_name_available(&constant_name, &condition.name)?;
+                .available_typeclass_member(&class, &condition.name)?;
             let full_name = constant_name.to_string();
             let range = Range {
                 start: condition.name.start_pos(),
