@@ -1708,13 +1708,15 @@ impl Project {
         output
     }
 
-    pub(crate) fn imported_facts_in_scope(
+    // An absent module in a supplied filter contributes no propositions.
+    // Only the absence of the entire filter requests every exported fact.
+    fn facts_from_dependencies(
         &self,
-        scope: &crate::proof_scope::ProofScope,
+        dependencies: impl IntoIterator<Item = ModuleId>,
         filter: Option<&ImportFilter>,
     ) -> Vec<Fact> {
-        let mut facts = vec![];
-        for dependency in self.dependencies_in_scope(scope) {
+        let mut facts = Vec::new();
+        for dependency in dependencies {
             let selected = match filter {
                 None => None,
                 Some(filter) => match filter.get(&self.modules[dependency as usize].descriptor) {
@@ -1727,6 +1729,14 @@ impl Project {
             }
         }
         facts
+    }
+
+    pub(crate) fn imported_facts_in_scope(
+        &self,
+        scope: &crate::proof_scope::ProofScope,
+        filter: Option<&ImportFilter>,
+    ) -> Vec<Fact> {
+        self.facts_from_dependencies(self.dependencies_in_scope(scope), filter)
     }
 
     // Fresh authority is installed before any fact can trigger specialization.
@@ -1767,19 +1777,7 @@ impl Project {
         module_id: ModuleId,
         filter: Option<&ImportFilter>,
     ) -> Vec<Fact> {
-        let mut facts = vec![];
-        for dependency in self.all_dependencies(module_id) {
-            let selected = match filter {
-                None => None,
-                Some(filter) => match filter.get(&self.modules[dependency as usize].descriptor) {
-                    Some(names) => Some(names),
-                    None => continue,
-                },
-            };
-            let env = self.get_env_by_id(dependency).unwrap();
-            facts.extend(env.importable_facts_filtered(selected));
-        }
-        facts
+        self.facts_from_dependencies(self.all_dependencies(module_id), filter)
     }
 
     // Complete against an already evaluated module. Unknown modules have no invented symbols.

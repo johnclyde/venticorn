@@ -90,6 +90,10 @@ fn resolver_never_loads_missing_self_or_future_facts_and_keeps_module_identity()
         panic!()
     };
     assert_eq!(self_hint.verification_search(), Outcome::Exhausted);
+    let (_, Some(mut empty), _) = pair(&project, &PremiseSet::new()) else {
+        panic!("an empty selection is a usable hint");
+    };
+    assert_eq!(empty.verification_search(), Outcome::Exhausted);
     let (_, Some(mut wrong), _) = pair(&project, &premise("left", &["same"])) else {
         panic!()
     };
