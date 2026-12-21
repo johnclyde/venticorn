@@ -197,6 +197,7 @@ impl Declaration {
             if last_token.token_type == TokenType::RightParen {
                 return Ok(declarations);
             }
+            tokens.skip_newlines();
         }
     }
 
