@@ -622,20 +622,19 @@ impl BuildMetrics {
         writer: &mut impl std::io::Write,
     ) -> std::io::Result<()> {
         writeln!(writer)?;
-        match status {
-            BuildStatus::Error => {
-                writeln!(writer, "Compilation failed.")?;
-                return Ok(());
-            }
-            BuildStatus::Warning => {
-                writeln!(writer, "Verification failed.")?;
-            }
-            BuildStatus::Good => {
-                writeln!(writer, "Verification succeeded.")?;
-            }
+        if status.is_error() {
+            return writeln!(writer, "Compilation failed.");
         }
+        self.write_search_stats(writer)?;
+        if status.is_good() {
+            writeln!(writer, "Verification succeeded.")
+        } else {
+            writeln!(writer, "Verification failed.")
+        }
+    }
+
+    fn write_search_stats(&self, writer: &mut impl std::io::Write) -> std::io::Result<()> {
         let verified = self.num_success + self.num_cached;
-        writeln!(writer, "{}/{} OK", verified, self.goals_total)?;
         let success_percent = if self.goals_total == 0 {
             100.0
         } else {
@@ -662,7 +661,7 @@ impl BuildMetrics {
             self.hint_fallbacks
         )?;
         if self.searches_total == 0 {
-            return Ok(());
+            return writeln!(writer, "{}/{} OK", verified, self.goals_total);
         }
         let num_activated = self.num_activated as f64 / self.searches_total as f64;
         writeln!(writer, "{:.2} average activations", num_activated)?;
@@ -676,7 +675,7 @@ impl BuildMetrics {
         writeln!(writer, "{:.2} average clauses", num_clauses)?;
         let proving_time_ms = 1000.0 * self.proving_time / self.searches_total as f64;
         writeln!(writer, "{:.1} ms average proving time", proving_time_ms)?;
-        Ok(())
+        writeln!(writer, "{}/{} OK", verified, self.goals_total)
     }
 }
 
@@ -796,6 +795,13 @@ mod tests {
         ] {
             assert!(text.contains(expected), "{text}");
         }
+    }
+
+    #[test]
+    fn finish_with_goal_count_and_final_status_even_without_searches() {
+        assert!(statistics(&Builder::new(|_| {})).ends_with("0/0 OK\nVerification succeeded.\n"));
+        let failed = simulate_result(Outcome::Exhausted, 1);
+        assert!(statistics(&failed).ends_with("0/1 OK\nVerification failed.\n"));
     }
 
     #[test]
