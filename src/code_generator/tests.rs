@@ -348,3 +348,33 @@ fn inherited_infix_uses_the_original_operator_through_two_bounds() {
         p.check_goal_code("main", name, "x * x = x");
     }
 }
+
+#[test]
+fn imported_base_exposes_infix_prefix_and_constant_syntax() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/foo.ac",
+        r#"
+        typeclass F: Foo {
+            zero: F
+            add: (F, F) -> F
+            neg: F -> F
+        }
+        "#,
+    );
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        from foo import Foo
+
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+
+        theorem goal<B: Bar>(x: B) {
+            x + -x = B.zero + B.zero
+        }
+        "#,
+    );
+    p.check_goal_code("main", "goal", "x + -x = B.zero + B.zero");
+}
