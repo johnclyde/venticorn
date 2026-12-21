@@ -4,13 +4,20 @@ use std::collections::BTreeMap;
 use tower_lsp::lsp_types::{Position, Range};
 
 /// The spelling in the source and the semantic entity it resolved to.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TokenInfo {
     pub text: String,
     pub(crate) entity: crate::named_entity::NamedEntity,
 }
 
 impl TokenInfo {
+    pub(crate) fn resolved(token: &Token, entity: crate::named_entity::NamedEntity) -> Self {
+        Self {
+            text: token.text().to_owned(),
+            entity,
+        }
+    }
+
     /// The resolved value, if this reference names a value.
     pub fn value(&self) -> Option<&crate::acorn_value::AcornValue> {
         match &self.entity {
@@ -63,6 +70,22 @@ impl<T> TokenMap<T> {
 mod tests {
     use super::*;
     use crate::token::TokenType;
+
+    #[test]
+    fn typed_entries_preserve_the_original_spelling() {
+        let token = TokenType::Identifier.new_token("Flag");
+        let info = TokenInfo::resolved(
+            &token,
+            crate::named_entity::NamedEntity::Type(crate::acorn_type::AcornType::Bool),
+        );
+        let mut map = TokenMap::default();
+        assert!(map.insert(&token, info.clone()));
+        let (range, saved) = map.get(Position::new(0, 1)).unwrap();
+        assert_eq!(range, token.range());
+        assert_eq!(saved, &info);
+        assert_eq!(saved.text, "Flag");
+        assert_eq!(saved.value(), None);
+    }
 
     #[test]
     fn lookup_obeys_editor_boundaries() {
