@@ -1,0 +1,110 @@
+//! Verification entry point shared by the command-line tools.
+use crate::persistent_cache::CachePolicy;
+use crate::project::Project;
+use std::path::Path;
+use std::process::ExitCode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerifierMode {
+    /// Bypass cached proofs and hints.
+    Full,
+    /// Reuse completed builds and save verified results.
+    Standard,
+    /// Reprove every goal with any available premise hints.
+    Filtered,
+}
+
+pub struct Verifier {
+    mode: VerifierMode,
+    target: Option<String>,
+    named_module: bool,
+    dataset: bool,
+}
+
+impl Verifier {
+    /// A target may be a module or file. An absent target selects the entire library.
+    pub fn new(mode: VerifierMode, target: Option<String>, dataset: bool) -> Self {
+        Self {
+            mode,
+            target,
+            named_module: false,
+            dataset,
+        }
+    }
+
+    /// Interpret the target as a module even if its last component is named ac.
+    pub fn for_module(mode: VerifierMode, module: String, dataset: bool) -> Self {
+        Self {
+            named_module: true,
+            ..Self::new(mode, Some(module), dataset)
+        }
+    }
+
+    pub fn run(self) -> ExitCode {
+        let mut project = match Project::new_local() {
+            Ok(project) => project,
+            Err(error) => {
+                eprintln!("error loading library: {}", error);
+                return ExitCode::FAILURE;
+            }
+        };
+        project.set_cache_policy(if self.mode != VerifierMode::Full {
+            CachePolicy::ReadWrite
+        } else {
+            CachePolicy::Disabled
+        });
+        project.check_hashes = self.mode != VerifierMode::Filtered;
+        if let Some(target) = self.target {
+            if !self.named_module && target.ends_with(".ac") {
+                if let Err(error) = project.add_target_by_path(Path::new(&target)) {
+                    eprintln!("error loading file: {}", error);
+                    return ExitCode::FAILURE;
+                }
+            } else {
+                project.add_target_by_name(&target);
+            }
+        } else {
+            if let Err(error) = project.add_all_targets() {
+                eprintln!("error loading project: {}", error);
+                return ExitCode::FAILURE;
+            }
+        }
+
+        let mut builder = project.builder(|event| {
+            if let Some(m) = event.log_message {
+                if let Some(diagnostic) = event.diagnostic {
+                    println!(
+                        "{}, line {}: {}",
+                        event.module,
+                        diagnostic.range.start.line + 1,
+                        m
+                    );
+                } else {
+                    println!("{}", m);
+                }
+            }
+        });
+        builder.log_when_slow = true;
+        if self.dataset {
+            builder.create_dataset();
+        }
+
+        project.build(&mut builder);
+        builder.print_stats();
+        let succeeded = builder.status.is_good();
+        let required_full_search =
+            self.mode == VerifierMode::Filtered && builder.full_searches() > 0;
+        if let Some(dataset) = builder.dataset {
+            dataset.save();
+        }
+        if required_full_search {
+            eprintln!("Filtered verification required full search for one or more goals.");
+            return ExitCode::FAILURE;
+        }
+        if succeeded {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
+    }
+}
