@@ -196,3 +196,41 @@ fn standalone_search_selects_a_line_and_reports_bad_targets() {
         );
     }
 }
+
+#[test]
+fn combined_search_requires_a_target_and_a_positive_line() {
+    let fixture = Fixture::new("line");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["main", "--line", "2"][..],
+        &["--module", "main", "--line", "2"],
+        &["outside.ac", "--line", "2"],
+    ] {
+        let result = run(args);
+        assert!(
+            result.status.success() && text(&result).contains("Success!"),
+            "{}",
+            text(&result)
+        );
+    }
+    for args in [
+        &["--line", "2"][..],
+        &["main", "--line", "0"],
+        &["main", "--line", "2", "--dataset"],
+        &["--extension-root", ".", "--line", "1"],
+    ] {
+        let result = run(args);
+        assert!(
+            !result.status.success() && !text(&result).contains("panicked"),
+            "{}",
+            text(&result)
+        );
+    }
+}

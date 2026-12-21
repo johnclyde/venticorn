@@ -147,6 +147,24 @@ pub struct VerificationArgs {
 }
 
 impl VerificationArgs {
+    /// Select the same module or file as verification for an interactive search.
+    pub fn searcher(
+        self,
+        start: std::path::PathBuf,
+        line: u32,
+    ) -> Result<crate::searcher::Searcher, String> {
+        use crate::searcher::Searcher;
+        match self.module {
+            Some(name) => Ok(Searcher::new(start, name, line).named_module()),
+            None => {
+                let target = self
+                    .target
+                    .ok_or("--line requires a target module or file")?;
+                Ok(Searcher::new(start, target, line))
+            }
+        }
+    }
+
     pub fn verifier(self) -> Verifier {
         let mode = if self.filtered {
             VerifierMode::Filtered
