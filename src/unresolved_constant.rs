@@ -2,7 +2,7 @@ use crate::acorn_type::{AcornType, TypeParam};
 use crate::acorn_value::AcornValue;
 use crate::compilation::{self, ErrorSource};
 use crate::names::GlobalName;
-use crate::proof_scope::ProofScope;
+use crate::type_unifier::TypeclassRegistry;
 
 /// A declaration awaiting a complete set of type arguments.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,7 +25,7 @@ impl UnresolvedConstant {
         &self,
         source: &dyn ErrorSource,
         actuals: Vec<AcornType>,
-        scope: &ProofScope,
+        registry: &dyn TypeclassRegistry,
     ) -> compilation::Result<AcornValue> {
         if actuals.len() != self.params.len() {
             return Err(source.error(&format!(
@@ -35,7 +35,7 @@ impl UnresolvedConstant {
             )));
         }
         for (formal, actual) in self.params.iter().zip(&actuals) {
-            if !formal.accepts_in_scope(actual, scope) {
+            if !formal.accepts_using(actual, registry) {
                 return Err(source.error(&format!(
                     "type argument {} does not satisfy the class bound on {}",
                     actual, formal.name

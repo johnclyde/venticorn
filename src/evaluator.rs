@@ -758,8 +758,7 @@ impl<'ctx> Evaluator<'ctx> {
             .iter()
             .map(|expr| self.evaluate_value_with_stack(stack, expr, None))
             .collect::<compilation::Result<Vec<_>>>()?;
-        TypeUnifier::resolve_with_inference(
-            self.bindings.proof_scope(),
+        TypeUnifier::new(self.bindings.proof_scope()).resolve_with_inference(
             unresolved,
             args,
             &arg_exprs,
@@ -779,8 +778,7 @@ impl<'ctx> Evaluator<'ctx> {
         let value = match (potential, expected_type) {
             // A standalone function has no supplied arguments. Match its entire signature.
             (PotentialValue::Unresolved(decl), Some(target)) => {
-                return TypeUnifier::resolve_with_inference(
-                    self.bindings.proof_scope(),
+                return TypeUnifier::new(self.bindings.proof_scope()).resolve_with_inference(
                     decl,
                     vec![],
                     &[],
