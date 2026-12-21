@@ -239,3 +239,26 @@ fn the_combined_command_reports_the_release_version_without_a_library() {
         );
     }
 }
+
+#[test]
+fn missing_library_reports_the_search_origin_and_how_to_override_it() {
+    let dir = TestDirectory::new();
+    for exe in [
+        env!("CARGO_BIN_EXE_verify"),
+        env!("CARGO_BIN_EXE_venticorn"),
+    ] {
+        let output = Command::new(exe)
+            .current_dir(&dir.0)
+            .env_remove("VENTICORN_LIBRARY")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains(&dir.0.canonicalize().unwrap().display().to_string())
+                && error.contains("VENTICORN_LIBRARY")
+                && !error.contains("panicked"),
+            "{error}"
+        );
+    }
+}

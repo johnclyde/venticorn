@@ -254,7 +254,7 @@ impl Project {
             Some(root) => root,
             None => Self::find_local_library(start)?.ok_or_else(|| {
                 LoadError(format!(
-                    "no library found from {}; set VENTICORN_LIBRARY to its directory",
+                    "no library found from {}. Run inside a project containing venticorn-library or acornlib, or set VENTICORN_LIBRARY to your library directory.",
                     start.display()
                 ))
             })?,
@@ -264,7 +264,7 @@ impl Project {
 
     // A project discovered from the process working directory.
     pub fn new_local() -> Result<Project, LoadError> {
-        Self::new_from_directory_search(Path::new("."))
+        Self::new_from_directory_search(&std::env::current_dir()?)
     }
 
     // A Project where nothing can be imported.
