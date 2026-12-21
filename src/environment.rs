@@ -1757,7 +1757,10 @@ impl Environment {
             .chain(ts.conditions.iter().map(|condition| &condition.name))
         {
             if info.member_origin(name.text()).is_some() {
-                return Err(name.error("typeclass member conflicts with an inherited declaration"));
+                return Err(name.error(&format!(
+                    "typeclass member conflicts with an inherited declaration of '{}'",
+                    name.text()
+                )));
             }
         }
         let class = info

@@ -138,3 +138,17 @@ fn an_empty_child_instance_still_needs_the_inherited_property() {
     env.add("instance Qux: Foo {\n define property(self) -> Bool { true }\n}");
     env.add("instance Qux: Bar {\n}");
 }
+
+#[test]
+fn an_identical_signature_cannot_override_an_inherited_method() {
+    let mut env = Environment::new_test();
+    env.add(BASE);
+    let statement =
+        Statement::parse_str("typeclass C: Child extends Base {\n flag: C -> Bool\n}").unwrap();
+    let error = env
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(error.message().contains("inherited declaration of 'flag'"));
+    assert!(!env.bindings.name_in_use("Child"));
+    env.add("typeclass C: Child extends Base {\n other: C -> Bool\n}");
+}
