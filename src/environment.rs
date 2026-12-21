@@ -3276,6 +3276,16 @@ mod reference_tests {
     use super::*;
 
     #[test]
+    fn constructor_reference_keeps_its_resolved_value() {
+        let mut env = Environment::test();
+        env.add("inductive Nat {\n 0\n suc(Nat)\n}\nlet one: Nat = Nat.suc(Nat.0)\nlet two: Nat = Nat.suc(one)");
+        let constructor = env.get_token_info(4, 19).unwrap();
+        assert_eq!(constructor.text, "suc");
+        assert!(constructor.value().is_some());
+        assert_eq!(env.get_token_info(5, 24).unwrap().text, "one");
+    }
+
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
