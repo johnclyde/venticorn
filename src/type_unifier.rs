@@ -7,9 +7,16 @@ use crate::proof_scope::ProofScope;
 /// Read-only evidence available to a single attempt at specialization.
 pub(crate) trait TypeclassRegistry {
     fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool;
+    fn extends(&self, child: &Typeclass, base: &Typeclass) -> bool;
 }
 
 impl TypeclassRegistry for ProofScope {
+    fn extends(&self, child: &Typeclass, base: &Typeclass) -> bool {
+        self.ancestors
+            .get(child)
+            .is_some_and(|parents| parents.contains(base))
+    }
+
     fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool {
         self.has_class_membership(data, bound)
     }

@@ -42,6 +42,11 @@ impl ProofScope {
         }
     }
 
+    /// Check strict ancestry by canonical class identity in this snapshot.
+    pub fn extends(&self, child: &Typeclass, base: &Typeclass) -> bool {
+        crate::type_unifier::TypeclassRegistry::extends(self, child, base)
+    }
+
     pub fn imports(&self) -> &[ModuleId] {
         &self.imports
     }
