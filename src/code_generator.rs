@@ -147,7 +147,10 @@ impl<'a> CodeGenerator<'a> {
                 }
             }
         }
-        let parts: Vec<&str> = match &name.local_name {
+        let instance;
+        let attribute;
+        let bare;
+        let parts: &[&str] = match &name.local_name {
             LocalName::Instance(class, member, target) => {
                 let registered = if module == self.bindings.module_id() {
                     self.bindings
@@ -169,12 +172,24 @@ impl<'a> CodeGenerator<'a> {
                         "unregistered canonical instance namespace".into(),
                     ));
                 }
-                vec![target, &class.name, member]
+                instance = [target.as_str(), class.name.as_str(), member.as_str()];
+                &instance
             }
-            _ => name
-                .local_name
-                .name_chain()
-                .ok_or_else(|| Error::UnhandledValue("invalid structured constant name".into()))?,
+            LocalName::Unqualified(word) if !word.contains('.') => {
+                bare = [word.as_str()];
+                &bare
+            }
+            LocalName::Attribute(owner, member)
+                if !owner.contains('.') && !member.contains('.') =>
+            {
+                attribute = [owner.as_str(), member.as_str()];
+                &attribute
+            }
+            _ => {
+                return Err(Error::UnhandledValue(
+                    "invalid structured constant name".into(),
+                ))
+            }
         };
         if let LocalName::Attribute(owner, member) = &name.local_name {
             if !member.is_empty() && member.chars().all(|ch| ch.is_ascii_digit()) {
@@ -200,7 +215,7 @@ impl<'a> CodeGenerator<'a> {
             }
         }
         if module == self.bindings.module_id() {
-            return Ok(Expression::generate_identifier_chain(&parts));
+            return Ok(Expression::generate_identifier_chain(parts));
         }
         if let Some(alias) = self.bindings.constant_alias(name) {
             if !self.bindings.alias_matches(alias, name) {
@@ -254,10 +269,10 @@ impl<'a> CodeGenerator<'a> {
             .bindings
             .module_name(module)
             .ok_or_else(|| Error::UnimportedModule(module, spelling))?;
-        let mut qualified = Vec::with_capacity(parts.len() + 1);
-        qualified.push(module_name);
-        qualified.extend(parts);
-        Ok(Expression::generate_identifier_chain(&qualified))
+        Ok(parts.iter().fold(
+            Expression::generate_identifier(module_name),
+            |left, part| Expression::generate_dot(left, Expression::generate_identifier(part)),
+        ))
     }
 
     /// If use_x is true we use x-variables; otherwise we use k-variables.
