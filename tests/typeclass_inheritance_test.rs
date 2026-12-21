@@ -185,3 +185,26 @@ fn a_diamond_without_local_members_shares_one_ancestor_and_law() {
     assert!(b.proof_scope().extends(diamond, root));
     assert!(!b.proof_scope().extends(root, diamond));
 }
+
+#[test]
+fn extension_nodes_preserve_provenance_without_adding_an_obligation() {
+    use venticorn::fact::Fact;
+    let mut env = Environment::new_test();
+    env.add(BASE);
+    let before = env.nodes.len();
+    env.add("typeclass C: Child extends Base {\n extra: Bool\n}");
+    assert_eq!(env.nodes.len(), before + 1);
+    let node = &env.nodes[before];
+    assert!(node.is_structural());
+    let fact = node.get_fact().unwrap();
+    assert!(fact.truthiness().is_none());
+    assert_eq!(fact.source().name().as_deref(), Some("Child.extends"));
+    assert_eq!(fact.to_string(), "Child extends Base");
+    let Fact::Extends(child, bases, source) = fact else {
+        panic!()
+    };
+    assert!(source.importable);
+    assert_eq!(source.module, child.module_id);
+    assert_eq!(bases.len(), 1);
+    assert!(bases.contains(env.bindings.get_typeclass_for_name("Base").unwrap()));
+}

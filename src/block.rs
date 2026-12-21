@@ -611,6 +611,11 @@ impl Node {
         )
     }
 
+    pub(crate) fn extension(project: &Project, env: &Environment, fact: Fact) -> Self {
+        assert!(matches!(fact, Fact::Extends(..)));
+        Self::from_parts(project, env, true, Some(fact), None)
+    }
+
     // Relation nodes share the same lexical metadata capture as propositions.
     pub fn instance(
         project: &Project,
@@ -685,6 +690,7 @@ impl Node {
                 Cow::Borrowed(name)
             }
             SourceType::TypeDefinition(name, member) => Cow::Owned(format!("{name}.{member}")),
+            SourceType::Extends(name) => Cow::Owned(format!("{name}.extends")),
             SourceType::Instance(name, class) => Cow::Owned(format!("{name}.instance.{class}")),
             // Preserve the one-based identity of anonymous theorems, including
             // those whose proof block starts below the declaration.

@@ -19,6 +19,9 @@ pub enum SourceType {
     // A type definition and the member or principle that contributes this fact.
     TypeDefinition(String, String),
 
+    /// A typeclass declaration that inherits from one or more bases.
+    Extends(String),
+
     // The relationship between a concrete type and its declared class.
     Instance(String, String),
 
@@ -190,6 +193,7 @@ impl Source {
             },
             SourceType::Anonymous => format!("line {}", self.user_visible_line()),
             SourceType::TypeDefinition(name, _) => format!("the '{}' definition", name),
+            SourceType::Extends(name) => format!("the '{}' definition", name),
             SourceType::Instance(name, class) => {
                 format!("the '{}: {}' relationship", name, class)
             }
@@ -210,6 +214,7 @@ impl Source {
             ),
             SourceType::Anonymous => Some(self.user_visible_line().to_string()),
             SourceType::TypeDefinition(type_name, member) => Some(format!("{type_name}.{member}")),
+            SourceType::Extends(name) => Some(format!("{name}.extends")),
             SourceType::Instance(name, class) => Some(format!("{name}.instance.{class}")),
             SourceType::ConstantDefinition(_, name) => Some(name.clone()),
             SourceType::Premise | SourceType::NegatedGoal => None,
