@@ -6,17 +6,21 @@ use venticorn::server::{run_server, ServerArgs};
 use venticorn::verifier::VerificationArgs;
 
 #[derive(Parser)]
+#[command(
+    about = "Verify Venticorn theorems and search for proofs",
+    long_about = "Verify a library, a module or an .ac file. With no target, Venticorn checks the entire library.\n\nUse --line with a target to search for a proof at a specific line."
+)]
 struct Args {
     /// Print the release version and exit before library discovery.
     #[arg(short, long)]
     version: bool,
 
     /// Start the language server with the installed extension directory.
-    #[arg(long, conflicts_with_all = ["target", "module", "dataset", "cache", "no_cache", "filtered"])]
+    #[arg(long, hide = true, conflicts_with_all = ["target", "module", "dataset", "cache", "no_cache", "filtered"])]
     extension_root: Option<PathBuf>,
 
     /// Workspace directory for language server discovery.
-    #[arg(long, requires = "extension_root")]
+    #[arg(long, hide = true, requires = "extension_root")]
     workspace_root: Option<PathBuf>,
 
     /// Search at a one-based line in a target module or file.
