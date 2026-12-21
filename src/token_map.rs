@@ -59,6 +59,11 @@ impl<T> TokenMap<T> {
         true
     }
 
+    // Only publish the references from a statement after admission succeeds.
+    pub(crate) fn commit(&mut self, pending: Self) {
+        self.entries.extend(pending.entries);
+    }
+
     /// Return the covering range and payload, excluding the position after the token.
     pub fn get(&self, position: Position) -> Option<(Range, &T)> {
         let (&start, (end, value)) = self.entries.range(..=position).next_back()?;
