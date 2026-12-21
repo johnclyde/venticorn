@@ -384,14 +384,9 @@ fn manifest_cache_is_outside_the_source_tree() {
     assert_success(directory.verify(&src).output().unwrap());
     assert!(!library.join(".venticorn-cache").exists());
     fs::write(src.join("acorn.toml"), "").unwrap();
-    assert_one_search(
-        Verifier::for_module(VerifierMode::Standard, "main".into(), false)
-            .verify_from(&library)
-            .unwrap(),
-    );
-    let (status, metrics) = Verifier::for_module(VerifierMode::Standard, "main".into(), false)
-        .verify_from(&library)
-        .unwrap();
+    let verifier = Verifier::for_module(VerifierMode::Standard, "main".into(), false);
+    assert_one_search(verifier.verify_from(&library).unwrap());
+    let (status, metrics) = verifier.verify_from(&library).unwrap();
     assert!(status.is_good());
     assert_eq!(
         (metrics.goals_total, metrics.goals_done, metrics.num_cached),
