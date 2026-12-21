@@ -3355,6 +3355,16 @@ mod reference_tests {
     }
 
     #[test]
+    fn match_constructor_and_arm_references_are_recorded_once() {
+        let mut env = Environment::test();
+        env.add("inductive Foo {\n bar(Bool)\n baz(Bool)\n}\ndefine extract(v: Foo) -> Bool {\n match v {\n  Foo.bar(b) { b }\n  Foo.baz(c) { c }\n }\n}");
+        assert_eq!(env.get_token_info(6, 6).unwrap().text, "bar");
+        assert_eq!(env.get_token_info(6, 15).unwrap().to_string(), "b: Bool");
+        assert_eq!(env.get_token_info(7, 6).unwrap().text, "baz");
+        assert_eq!(env.get_token_info(7, 15).unwrap().to_string(), "c: Bool");
+    }
+
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
