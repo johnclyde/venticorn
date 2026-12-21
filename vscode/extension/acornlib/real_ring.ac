@@ -46,7 +46,7 @@ theorem cauchy_gt_something(q: Nat -> Real) {
         cauchy_gt_rat(q, r)
     }
 } by {
-    let eps: Real = Real.1
+    let eps = Real.1
     eps.is_positive
     let n: Nat satisfy {
         cauchy_bound(q, n, eps)
@@ -74,7 +74,7 @@ theorem cauchy_gt_not_everything(q: Nat -> Real) {
         not cauchy_gt_rat(q, r)
     }
 } by {
-    let eps: Real = Real.1
+    let eps = Real.1
     eps.is_positive
     let n: Nat satisfy {
         cauchy_bound(q, n, eps)
@@ -392,7 +392,7 @@ theorem limit_lt_imp_ub(q: Nat -> Real, ub: Real) {
     let eps2: Rat satisfy {
         eps2.is_positive and Real.from_rat(eps2) < (ub - limit(q))
     }
-    let eps: Real = Real.from_rat(eps2 / Rat.2)
+    let eps = Real.from_rat(eps2 / Rat.2)
     (eps2 / Rat.2).is_positive
     eps.is_positive
     eps + eps = Real.from_rat(eps2)
@@ -463,7 +463,7 @@ define converges_to(q: Nat -> Real, a: Real) -> Bool {
 theorem lt_converges_to_imp_lb(q: Nat -> Real, a: Real, b: Real) {
     converges_to(q, b) and a < b implies eventual_lb(q, a)
 } by {
-    let eps: Real = b - a
+    let eps = b - a
     eps.is_positive
     eps + a = b
     a = b - eps
@@ -484,7 +484,7 @@ theorem lt_converges_to_imp_lb(q: Nat -> Real, a: Real, b: Real) {
 theorem gt_converges_to_imp_ub(q: Nat -> Real, a: Real, b: Real) {
     converges_to(q, b) and a > b implies eventual_ub(q, a)
 } by {
-    let eps: Real = a - b
+    let eps = a - b
     eps.is_positive
     a = b + eps
     let n: Nat satisfy {
@@ -510,7 +510,7 @@ theorem eps_lt_half(a: Real) {
     let c: Rat satisfy {
         Real.0 < Real.from_rat(c) and Real.from_rat(c) < a
     }
-    let b: Rat = c / Rat.2
+    let b = c / Rat.2
     b + b = c
     (Real.from_rat(c) - Real.0).is_positive
     Real.from_rat(c).gt_rat(Rat.0)
@@ -607,7 +607,7 @@ theorem converges_imp_converges_to(q: Nat -> Real) {
             }
 
             // Find a lower bound
-            let lb: Real = limit(q) - eps2
+            let lb = limit(q) - eps2
             lb < limit(q)
             limit(q) - eps2 > limit(q) - eps
             lb > limit(q) - eps
@@ -619,7 +619,7 @@ theorem converges_imp_converges_to(q: Nat -> Real) {
             }
 
             // Find an upper bound
-            let ub: Real = limit(q) + eps2
+            let ub = limit(q) + eps2
             ub > limit(q)
             limit(q) + eps2 < limit(q) + eps
             ub < limit(q) + eps
@@ -788,8 +788,8 @@ theorem limit_add_seq(a: Nat -> Real, b: Nat -> Real) {
     implies
     converges_to(add_seq(a, b), limit(a) + limit(b))
 } by {
-    let q: Nat -> Real = add_seq(a, b)
-    let ql: Real = limit(a) + limit(b)
+    let q = add_seq(a, b)
+    let ql = limit(a) + limit(b)
     forall(eps: Real) {
         if eps.is_positive {
             let eps2: Real satisfy {
@@ -968,7 +968,7 @@ theorem close_limit_imp_seqs_get_close(a: Nat -> Real, b: Nat -> Real, eps: Real
         seq_close(a, b, eps)
     } else {
         limit(a) != limit(b)
-        let diff: Real = (limit(a) - limit(b)).abs
+        let diff = (limit(a) - limit(b)).abs
         (limit(a) - limit(b)) != Real.0
         diff != Real.0
         diff.is_positive
@@ -1031,7 +1031,7 @@ theorem find_less_than_a_third(x: Real) {
     let r: Rat satisfy {
         r.is_positive and Real.from_rat(r) < x
     }
-    let reps: Rat = r / Rat.3
+    let reps = r / Rat.3
     reps + reps + reps = r
     Real.from_rat(reps) + Real.from_rat(reps) + Real.from_rat(reps) = Real.from_rat(r)
     Real.from_rat(reps) + Real.from_rat(reps) + Real.from_rat(reps) < x
@@ -1095,8 +1095,8 @@ theorem add_rat_seq_is_add(a: Nat -> Rat, b: Nat -> Rat) {
     implies
     converges_to(lift_seq(add_rat_seq(a, b)), limit_rat(a) + limit_rat(b))
 } by {
-    let seq: Nat -> Real = lift_seq(add_rat_seq(a, b))
-    let target: Real = limit_rat(a) + limit_rat(b)
+    let seq = lift_seq(add_rat_seq(a, b))
+    let target = limit_rat(a) + limit_rat(b)
     forall(eps: Real) {
         if eps.is_positive {
             let delta: Real satisfy {
@@ -1151,8 +1151,8 @@ theorem neg_seq_converges(a: Nat -> Rat) {
     converges(lift_seq(a)) implies
     converges_to(lift_seq(neg_rat_seq(a)), -limit_rat(a))
 } by {
-    let seq: Nat -> Real = lift_seq(neg_rat_seq(a))
-    let target: Real = -limit_rat(a)
+    let seq = lift_seq(neg_rat_seq(a))
+    let target = -limit_rat(a)
     forall(eps: Real) {
         if eps.is_positive {
             let delta: Real satisfy {
@@ -1294,16 +1294,16 @@ theorem mul_rat_seq_converges(a: Nat -> Rat, b: Nat -> Rat) {
         a_ub < ub and b_ub < ub
     }
     ub.is_positive
-    let seq: Nat -> Real = lift_seq(mul_rat_seq(a, b))
+    let seq = lift_seq(mul_rat_seq(a, b))
     forall(eps: Real) {
         if eps.is_positive {
             let reps: Rat satisfy {
                 reps.is_positive and Real.from_rat(reps) < eps
             }
-            let reps2: Rat = reps / (ub + ub)
+            let reps2 = reps / (ub + ub)
             (ub + ub).is_positive
             reps2.is_positive
-            let eps2: Real = Real.from_rat(reps2)
+            let eps2 = Real.from_rat(reps2)
             eps2.is_positive
             let n_a: Nat satisfy {
                 forall(i: Nat, j: Nat) {
@@ -1382,7 +1382,7 @@ theorem const_rat_converges_to_rat(a: Rat) {
     }
 }
 
-let zero_rat_seq: Nat -> Rat = const_rat_seq(Rat.0)
+let zero_rat_seq = const_rat_seq(Rat.0)
 
 theorem zero_rat_seq_is_zero {
     converges_to(lift_seq(zero_rat_seq), Real.0)
@@ -1541,16 +1541,16 @@ theorem mul_zero_rat_seq(a: Nat -> Rat, z: Nat -> Rat) {
             a(i).abs < ub
         }
     }
-    let mul_seq: Nat -> Real = lift_seq(mul_rat_seq(a, z))
+    let mul_seq = lift_seq(mul_rat_seq(a, z))
     forall(eps: Real) {
         if eps.is_positive {
             let reps: Rat satisfy {
                 reps.is_positive and Real.from_rat(reps) < eps
             }
-            let reps2: Rat = reps / ub
+            let reps2 = reps / ub
             ub.is_positive
             reps2.is_positive
-            let eps2: Real = Real.from_rat(reps2)
+            let eps2 = Real.from_rat(reps2)
             eps2.is_positive
             converges_to(lift_seq(z), Real.0)
             let n: Nat satisfy {
