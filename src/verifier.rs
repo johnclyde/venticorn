@@ -22,6 +22,16 @@ pub struct VerifierOutput {
     pub events: Vec<BuildEvent>,
 }
 
+impl VerifierOutput {
+    /// Count reported ranges independently of the number of searches.
+    pub fn num_verified(&self) -> usize {
+        self.events
+            .iter()
+            .filter(|event| event.verified.is_some())
+            .count()
+    }
+}
+
 pub struct Verifier {
     mode: VerifierMode,
     target: Option<String>,
