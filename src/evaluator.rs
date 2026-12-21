@@ -31,6 +31,18 @@ impl<'ctx> Evaluator<'ctx> {
         }
     }
 
+    /// Capture references for one source scope. Ordinary evaluation skips indexing.
+    pub fn with_token_map(
+        bindings: &'ctx BindingMap,
+        project: &'ctx Project,
+        token_map: &'ctx mut TokenMap<TokenInfo>,
+    ) -> Self {
+        Self {
+            token_map: Some(std::cell::RefCell::new(token_map)),
+            ..Self::new(bindings, project)
+        }
+    }
+
     fn track_token(&self, token: &Token, entity: &NamedEntity) {
         if let Some(map) = &self.token_map {
             let _ = map
@@ -1202,10 +1214,7 @@ mod tests {
         let mut tokens = TokenMap::default();
         let mut stack = Stack::new();
         stack.insert("local".into(), AcornType::Bool);
-        let evaluator = Evaluator {
-            token_map: Some(std::cell::RefCell::new(&mut tokens)),
-            ..Evaluator::new(&bindings, &project)
-        };
+        let evaluator = Evaluator::with_token_map(&bindings, &project, &mut tokens);
         let expr = Expression::expect_value("local and missing");
         assert!(evaluator
             .evaluate_value_with_stack(&mut stack, &expr, None)
