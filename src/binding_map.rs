@@ -1340,20 +1340,18 @@ impl BindingMap {
     /// Aliases carry canonical identity for naming, never declaration or instance authority.
     pub fn add_alias_named(
         &mut self,
-        local_name: &LocalName,
-        canonical_name: GlobalName,
+        alias: &LocalName,
+        canonical: GlobalName,
         value: PotentialValue,
     ) {
-        let name = local_name.to_string();
-        if self.name_in_use(&name) {
-            panic!("cannot alias name {} because it is already bound", name);
+        let spelling = alias.to_string();
+        if self.name_in_use(&spelling) {
+            panic!("cannot alias name {} because it is already bound", spelling);
         }
-        self.record_constant_name(local_name, &name);
-        if canonical_name.module_id != self.module_id {
+        self.record_constant_name(alias, &spelling);
+        if canonical.declaring_module() != self.module_id {
             // Prefer this alias locally to using the qualified, canonical name
-            self.constant_to_alias
-                .entry(canonical_name.clone())
-                .or_insert(name.to_string());
+            self.constant_to_alias.entry(canonical).or_insert(spelling);
         }
         let info = ConstantInfo {
             value,
@@ -1363,10 +1361,10 @@ impl BindingMap {
             definition: None,
             constructor: None,
         };
-        if let Some(key) = self.instance_key(local_name) {
+        if let Some(key) = self.instance_key(alias) {
             self.instance_info.insert(key, info);
         } else {
-            self.constant_info.insert(local_name.clone(), info);
+            self.constant_info.insert(alias.clone(), info);
         }
     }
 
