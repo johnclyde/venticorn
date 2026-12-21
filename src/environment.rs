@@ -2115,7 +2115,7 @@ impl Environment {
                     .error("invalid typeclass member metadata")
             })?;
         // Never admit membership by checking only the child's own obligations.
-        for base in info.direct_bases() {
+        for base in info.ancestors() {
             if !self
                 .bindings
                 .proof_scope()
