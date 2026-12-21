@@ -704,6 +704,14 @@ impl BindingMap {
         debug_assert!(staged.is_none_or(|previous| !previous.bases.is_empty()));
     }
 
+    pub(crate) fn typeclass_attribute_owner(
+        &self,
+        class: &Typeclass,
+        member: &str,
+    ) -> Option<&Typeclass> {
+        self.get_typeclass_info(class)?.member_origin(member)
+    }
+
     pub fn get_typeclass_info(&self, class: &Typeclass) -> Option<&TypeclassInfo> {
         self.typeclass_definitions.get(class)
     }
