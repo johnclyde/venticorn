@@ -406,3 +406,23 @@ fn an_explicit_specialization_checks_the_expected_function_signature() {
     assert_eq!(error.range(), expr.range());
     assert!(error.message().contains("expected type"), "{error}");
 }
+
+#[test]
+fn missing_parameter_diagnostics_point_to_explicit_arguments() {
+    use venticorn::expression::Expression;
+    let mut env = Environment::new_test();
+    env.add("define fixed<T>(x: Bool) -> Bool { x }");
+    let eval = |s| {
+        env.bindings
+            .evaluate_value(&Expression::expect_value(s), None, &Project::new_mock())
+    };
+    let error = eval("fixed(true)").unwrap_err();
+    assert!(
+        error
+            .message()
+            .contains("parameter T could not be inferred"),
+        "{error}"
+    );
+    assert!(error.message().contains("explicitly"));
+    eval("fixed<Bool>(true)").unwrap().validate().unwrap();
+}

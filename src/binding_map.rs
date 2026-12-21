@@ -2572,7 +2572,10 @@ impl BindingMap {
             .iter()
             .map(|formal| {
                 mapping.get(&formal.name).cloned().ok_or_else(|| {
-                    source.error(&format!("parameter {} could not be inferred", formal.name))
+                    source.error(&format!(
+                        "parameter {} could not be inferred. Specify the type arguments explicitly",
+                        formal.name
+                    ))
                 })
             })
             .collect::<compilation::Result<Vec<_>>>()?;
