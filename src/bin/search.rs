@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use venticorn::block::NodeCursor;
 use venticorn::project::Project;
 use venticorn::prover::Outcome;
+use venticorn::verifier::VerifierMode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -23,7 +24,7 @@ async fn main() -> ExitCode {
 
     let mut project = match std::env::current_dir()
         .map_err(venticorn::project::LoadError::from)
-        .and_then(|start| Project::new_from_directory_search(&start))
+        .and_then(|start| Project::local_with_mode(&start, VerifierMode::Full))
     {
         Ok(project) => project,
         Err(error) => {
