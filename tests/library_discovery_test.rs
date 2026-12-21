@@ -303,3 +303,17 @@ fn explicit_start_resolves_relative_file_arguments_without_changing_directories(
     assert_eq!(run().run_from(&directory.0), ExitCode::FAILURE);
     assert_eq!(std::env::current_dir().unwrap(), before);
 }
+
+#[test]
+fn verifier_returns_errors_and_can_run_again_from_the_same_directory() {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "theorem identity { true }");
+    let verify = |module: &str| {
+        Verifier::for_module(VerifierMode::Full, module.into(), false).verify_from(&library)
+    };
+    assert!(verify("missing").is_err());
+    assert!(verify("main").is_ok());
+    fs::write(library.join("main.ac"), "theorem wrong { false }").unwrap();
+    assert!(verify("main").is_err());
+}
