@@ -313,7 +313,7 @@ fn verifier_returns_errors_and_can_run_again_from_the_same_directory() {
         Verifier::for_module(VerifierMode::Full, module.into(), false).verify_from(&library)
     };
     assert!(verify("missing").is_err());
-    assert!(verify("main").is_ok());
+    assert_one_search(verify("main").unwrap());
     fs::write(library.join("main.ac"), "theorem wrong { false }").unwrap();
     assert!(verify("main").is_err());
 }
@@ -343,7 +343,27 @@ fn manifest_selects_src_for_discovery_and_explicit_libraries() {
             .output()
             .unwrap(),
     );
+    use venticorn::verifier::{Verifier, VerifierMode};
+    assert_one_search(
+        Verifier::for_module(VerifierMode::Full, "main".into(), false)
+            .verify_from(&library)
+            .unwrap(),
+    );
     let mut project = Project::from_library_root(library).unwrap();
     assert!(project.add_target_by_name("main"));
     assert_eq!(project.sync_build_report().num_success, 1);
+}
+
+fn assert_one_search(
+    (status, metrics): (
+        venticorn::builder::BuildStatus,
+        venticorn::builder::BuildMetrics,
+    ),
+) {
+    assert!(status.is_good());
+    assert_eq!(
+        (metrics.goals_total, metrics.goals_done, metrics.num_success),
+        (1, 1, 1)
+    );
+    assert_eq!((metrics.searches_total, metrics.num_cached), (1, 0));
 }
