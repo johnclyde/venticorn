@@ -3,6 +3,7 @@ use std::{collections::HashMap, fmt};
 use crate::compilation::{self, ErrorSource};
 use crate::module::ModuleId;
 use crate::proof_scope::ProofScope;
+use crate::type_unifier::TypeclassRegistry;
 
 /// Canonical identity of a data type or generic family.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -212,6 +213,14 @@ impl TypeParam {
 
     /// Check a parameter bound using the visible concrete instances and canonical class identities.
     pub fn accepts_in_scope(&self, actual: &AcornType, scope: &ProofScope) -> bool {
+        self.accepts_using(actual, scope)
+    }
+
+    pub(crate) fn accepts_using(
+        &self,
+        actual: &AcornType,
+        registry: &dyn TypeclassRegistry,
+    ) -> bool {
         match &self.typeclass {
             None => true,
             Some(class) => match actual {
@@ -219,7 +228,7 @@ impl TypeParam {
                     param.typeclass.as_ref() == Some(class)
                 }
                 AcornType::Data(data, actuals) if actuals.is_empty() => {
-                    scope.has_class_membership(data, class)
+                    registry.is_instance_of(data, class)
                 }
                 _ => false,
             },
