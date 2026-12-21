@@ -1231,7 +1231,13 @@ impl BindingMap {
         definition: Option<AcornValue>,
         constructor: Option<(AcornType, usize, usize)>,
     ) {
-        self.insert_constant_named(name.into(), params, constant_type, definition, constructor);
+        self.insert_declaration(
+            GlobalName::new(self.module_id, name.into()),
+            params,
+            constant_type,
+            definition,
+            constructor,
+        );
     }
 
     /// Return an independent value only when the caller needs the inserted declaration.
@@ -1243,25 +1249,14 @@ impl BindingMap {
         definition: Option<AcornValue>,
         constructor: Option<(AcornType, usize, usize)>,
     ) -> PotentialValue {
-        self.insert_constant_named(name.into(), params, constant_type, definition, constructor)
-            .clone()
-    }
-
-    fn insert_constant_named(
-        &mut self,
-        name: LocalName,
-        params: Vec<TypeParam>,
-        constant_type: AcornType,
-        definition: Option<AcornValue>,
-        constructor: Option<(AcornType, usize, usize)>,
-    ) -> &PotentialValue {
         self.insert_declaration(
-            GlobalName::new(self.module_id, name),
+            GlobalName::new(self.module_id, name.into()),
             params,
             constant_type,
             definition,
             constructor,
         )
+        .clone()
     }
 
     /// Install an owned declaration only in the module introducing it.
