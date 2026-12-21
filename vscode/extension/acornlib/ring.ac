@@ -2,5 +2,4 @@
 from add_comm_group import AddCommGroup
 from semiring import Semiring
 
-typeclass R: Ring extends Semiring, AddCommGroup {
-}
+typeclass Ring extends Semiring, AddCommGroup
