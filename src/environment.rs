@@ -3,7 +3,7 @@ use crate::acorn_type::Class;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use tower_lsp::lsp_types::{CompletionItem, Range};
+use tower_lsp::lsp_types::{CompletionItem, Position, Range};
 
 use crate::acorn_type::{AcornType, PotentialType, TypeParam, Typeclass};
 use crate::acorn_value::{AcornValue, BinaryOp};
@@ -24,6 +24,7 @@ use crate::statement::{
     TypeclassStatement, VariableSatisfyStatement,
 };
 use crate::token::{Token, TokenIter, TokenType};
+use crate::token_map::{TokenInfo, TokenMap};
 
 /// Each line has a LineType, to handle line-based user interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +65,9 @@ pub struct Environment {
     /// Each node depends only on the nodes before it.
     pub nodes: Vec<Node>,
 
+    // Source locations belong to this scope and must not follow cloned bindings.
+    token_map: TokenMap<TokenInfo>,
+
     /// The region in the source document where a name was defined
     definition_ranges: HashMap<LocalName, Range>,
 
@@ -94,6 +98,7 @@ impl Environment {
             module_id,
             bindings: BindingMap::new(module_id),
             nodes: Vec::new(),
+            token_map: TokenMap::default(),
             definition_ranges: HashMap::new(),
             includes_explicit_false: false,
             first_line: 0,
@@ -110,6 +115,7 @@ impl Environment {
             module_id: self.module_id,
             bindings: self.bindings.clone(),
             nodes: Vec::new(),
+            token_map: TokenMap::default(),
             definition_ranges: self.definition_ranges.clone(),
             includes_explicit_false: false,
             first_line,
@@ -118,6 +124,13 @@ impl Environment {
             top_level: false,
             depth: self.depth + 1,
         }
+    }
+
+    /// Look up a reference in this scope using zero-based UTF-16 coordinates.
+    pub fn get_token_info(&self, line: u32, character: u32) -> Option<&TokenInfo> {
+        self.token_map
+            .get(Position::new(line, character))
+            .map(|(_, info)| info)
     }
 
     fn next_line(&self) -> u32 {
