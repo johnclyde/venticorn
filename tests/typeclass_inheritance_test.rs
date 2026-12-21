@@ -167,3 +167,21 @@ fn empty_interfaces_require_multiple_compatible_bases() {
     env.add("typeclass C: Combined extends Base, Other {\n}");
     env.add("define both<T: Combined>(x: T) -> Bool { x.flag and x.second }");
 }
+
+#[test]
+fn a_diamond_without_local_members_shares_one_ancestor_and_law() {
+    let mut env = Environment::new_test();
+    env.add(BASE);
+    env.add("typeclass L: Left extends Base {\n left: L -> Bool\n}");
+    env.add("typeclass R: Right extends Base {\n right: R -> Bool\n}");
+    env.add("typeclass T: Diamond extends Left, Right {\n}");
+    let b = &env.bindings;
+    let root = b.get_typeclass_for_name("Base").unwrap();
+    let diamond = b.get_typeclass_for_name("Diamond").unwrap();
+    let info = b.get_typeclass_info(diamond).unwrap();
+    assert_eq!(info.ancestors().count(), 3);
+    assert_eq!(info.member_origin("flag"), Some(root));
+    assert_eq!(info.member_origin("holds"), Some(root));
+    assert!(b.proof_scope().extends(diamond, root));
+    assert!(!b.proof_scope().extends(root, diamond));
+}
