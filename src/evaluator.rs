@@ -348,8 +348,7 @@ impl<'ctx> Evaluator<'ctx> {
         // While checking a declaration, its own earlier members are already
         // bound but its completed interface has not been published yet.
         let owner = bindings
-            .get_typeclass_info(class)
-            .and_then(|info| info.member_origin(member))
+            .typeclass_attribute_owner(class, member)
             .unwrap_or(class);
         self.bindings
             .bindings_for_module(owner.module_id, self.project)?
