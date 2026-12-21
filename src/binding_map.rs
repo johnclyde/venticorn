@@ -523,7 +523,10 @@ impl BindingMap {
     }
 
     pub fn local_name_in_use(&self, name: &LocalName) -> bool {
-        self.name_in_use(&name.to_string())
+        match name {
+            LocalName::Unqualified(word) => self.name_in_use(word),
+            _ => self.stored_info(name).is_some() || self.name_in_use(&name.to_string()),
+        }
     }
 
     pub fn constant_name_in_use(&self, name: &LocalName) -> bool {
