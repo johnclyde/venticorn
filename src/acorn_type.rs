@@ -555,6 +555,18 @@ impl AcornType {
         }
     }
 
+    /// Show the required interface instead of a hidden inference variable.
+    /// Keep Display unchanged for source rendering and named parameters.
+    pub(crate) fn diagnostic_name(&self) -> String {
+        match self {
+            Self::Variable(param) => param
+                .typeclass
+                .as_ref()
+                .map_or_else(|| "*".to_owned(), |class| class.name.clone()),
+            _ => self.to_string(),
+        }
+    }
+
     /// A type is generic if it has any type variables within it.
     pub fn is_generic(&self) -> bool {
         match self {
