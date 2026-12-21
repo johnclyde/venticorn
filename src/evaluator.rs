@@ -775,19 +775,9 @@ impl<'ctx> Evaluator<'ctx> {
         expected_type: Option<&AcornType>,
     ) -> compilation::Result<AcornValue> {
         let potential = self.evaluate_potential_value(stack, expression, expected_type)?;
-        let value = match (potential, expected_type) {
-            // A standalone function has no supplied arguments. Match its entire signature.
-            (PotentialValue::Unresolved(decl), Some(target)) => {
-                return TypeUnifier::new(self.bindings.proof_scope()).resolve_with_inference(
-                    decl,
-                    vec![],
-                    &[],
-                    Some(target),
-                    expression,
-                );
-            }
-            (other, _) => other.value(expression)?,
-        };
+        let value = TypeUnifier::new(self.bindings.proof_scope())
+            .maybe_resolve_value(potential, expected_type, expression)?
+            .value(expression)?;
         value.check_type(expected_type, expression)?;
         Ok(value)
     }
