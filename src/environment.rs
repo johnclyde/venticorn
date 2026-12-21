@@ -978,11 +978,11 @@ impl Environment {
 
         // Parse the fields before adding the struct type so that we can't have
         // self-referential structs.
-        let mut member_fn_names = vec![];
+        let mut field_names = HashSet::with_capacity(ss.fields.len());
         let mut field_types = vec![];
         for (field_name_token, field_type_expr) in &ss.fields {
             let field_type = self.evaluator(project).evaluate_type(&field_type_expr)?;
-            field_types.push(field_type.clone());
+            field_types.push(field_type);
             if field_name_token.text() == "new"
                 || TokenType::from_magic_method_name(field_name_token.text()).is_some()
             {
@@ -991,11 +991,9 @@ impl Environment {
                     field_name_token.text()
                 )));
             }
-            let member_fn_name = LocalName::attribute(&ss.name, field_name_token.text());
-            if member_fn_names.contains(&member_fn_name) {
+            if !field_names.insert(field_name_token.text()) {
                 return Err(field_name_token.error("structure fields must have distinct names"));
             }
-            member_fn_names.push(member_fn_name);
         }
 
         if !formals.is_empty()
@@ -1055,18 +1053,22 @@ impl Environment {
             .resolve(arbitrary_params.clone(), &ss.name_token)?;
         self.definition_ranges
             .insert(LocalName::unqualified(&ss.name), statement.range());
-        let mut member_fns = vec![];
-        for (member_fn_name, field_type) in member_fn_names.into_iter().zip(&field_types) {
+        let AcornType::Data(owner, _) = &struct_type else {
+            return Err(ss.name_token.error("expected a structure type"));
+        };
+        let mut member_fns = Vec::with_capacity(field_types.len());
+        for ((field, _), field_type) in ss.fields.iter().zip(&field_types) {
             let member_fn_type =
                 AcornType::functional(vec![struct_type.clone()], field_type.clone());
-            let member = self.bindings.add_constant_value(
-                member_fn_name,
+            let member = self.bindings.add_class_attribute(
+                owner,
+                field.text(),
                 formals.clone(),
                 member_fn_type.genericize(&formals),
                 None,
                 None,
             );
-            member_fns.push(member);
+            member_fns.push(member.clone());
         }
 
         // A "new" function to create one of these struct types.
