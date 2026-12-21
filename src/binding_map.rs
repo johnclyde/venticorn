@@ -687,6 +687,17 @@ impl BindingMap {
             .or_insert_with(|| name.to_string());
     }
 
+    /// Reserve a new local interface separately from importing an existing name.
+    pub(crate) fn declare_typeclass(&mut self, name: &Token) -> compilation::Result<Typeclass> {
+        self.check_typename_available(name.text(), name)?;
+        let class = Typeclass {
+            module_id: self.module_id,
+            name: name.text().to_owned(),
+        };
+        self.add_typeclass(name.text(), class.clone());
+        Ok(class)
+    }
+
     pub(crate) fn add_typeclass_info(&mut self, class: Typeclass, info: TypeclassInfo) {
         assert_eq!(class.module_id, self.module_id);
         assert_eq!(info.instance_param.typeclass.as_ref(), Some(&class));
