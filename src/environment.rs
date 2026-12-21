@@ -3298,6 +3298,25 @@ mod reference_tests {
     }
 
     #[test]
+    fn comments_separators_and_end_positions_are_not_references() {
+        let mut env = Environment::test();
+        env.add("inductive Nat {\n 0\n suc(Nat)\n}\n// Nat.suc\n// padding\nlet one: Nat = Nat.suc(Nat.0)");
+        assert!(env.get_token_info(4, 7).is_none());
+        for (column, name) in [
+            (15, "Nat"),
+            (19, "suc"),
+            (21, "suc"),
+            (23, "Nat"),
+            (27, "0"),
+        ] {
+            assert_eq!(env.get_token_info(6, column).unwrap().text, name);
+        }
+        for column in [14, 18, 22, 26, 28, 30] {
+            assert!(env.get_token_info(6, column).is_none());
+        }
+    }
+
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
