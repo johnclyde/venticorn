@@ -1904,6 +1904,7 @@ impl BindingMap {
         }
     }
 
+    /// Apply a resolved function or infer missing arguments from the call.
     pub fn apply_potential(
         &self,
         source: &dyn ErrorSource,

@@ -5,6 +5,7 @@ use crate::acorn_type::{AcornType, Class, Typeclass};
 use crate::acorn_value::AcornValue;
 use crate::compilation::{self, ErrorSource};
 use crate::expression::Expression;
+use crate::potential_value::PotentialValue;
 use crate::proof_scope::ProofScope;
 use crate::unresolved_constant::UnresolvedConstant;
 
@@ -171,6 +172,22 @@ impl<'a> TypeUnifier<'a> {
             .collect::<compilation::Result<Vec<_>>>()?;
         let instance = unresolved.resolve(source, actuals, self.registry)?;
         instance.check_apply(args, expected_type, source)
+    }
+
+    /// A standalone function can use its expected signature to determine
+    /// pending formals. Leave unresolved heads alone until a type is known.
+    pub(crate) fn maybe_resolve_value(
+        self,
+        potential: PotentialValue,
+        expected: Option<&AcornType>,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<PotentialValue> {
+        match (potential, expected) {
+            (PotentialValue::Unresolved(declaration), Some(target)) => self
+                .resolve_with_inference(declaration, vec![], &[], Some(target), source)
+                .map(PotentialValue::Resolved),
+            (other, _) => Ok(other),
+        }
     }
 
     pub(crate) fn len(&self) -> usize {
