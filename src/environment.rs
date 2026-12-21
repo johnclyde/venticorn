@@ -917,18 +917,17 @@ impl Environment {
 
         // We define this function not with an equality, but via the condition.
         let function_type = AcornType::functional(arg_types.clone(), return_type);
-        self.bindings.add_constant_named(
-            LocalName::unqualified(&fss.name),
-            vec![],
-            function_type.clone(),
-            None,
-            None,
-        );
-        let function_constant = AcornValue::constant_named(
-            GlobalName::unqualified(self.module_id, fss.name.clone()),
-            vec![],
-            function_type,
-        );
+        let function_constant = self
+            .bindings
+            .add_constant_value(
+                LocalName::unqualified(&fss.name),
+                vec![],
+                function_type,
+                None,
+                None,
+            )
+            .resolved()
+            .expect("satisfy declarations are monomorphic");
         let function_term = AcornValue::apply(
             function_constant.clone(),
             arg_types
