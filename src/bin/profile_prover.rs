@@ -10,8 +10,15 @@ use std::process::ExitCode;
 use venticorn::project::Project;
 
 fn main() -> ExitCode {
+    let start = match std::env::current_dir() {
+        Ok(start) => start,
+        Err(error) => {
+            eprintln!("error loading library: {}", error);
+            return ExitCode::FAILURE;
+        }
+    };
     for _ in 0..10 {
-        let mut project = match Project::new_local() {
+        let mut project = match Project::new_from_directory_search(&start) {
             Ok(project) => project,
             Err(error) => {
                 eprintln!("error loading library: {}", error);

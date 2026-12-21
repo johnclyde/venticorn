@@ -262,7 +262,8 @@ impl Project {
         Self::from_library_root(root)
     }
 
-    // A project discovered from the process working directory.
+    /// Compatibility entry point for callers that want process-based discovery.
+    /// Use new_from_directory_search to specify a starting directory.
     pub fn new_local() -> Result<Project, LoadError> {
         Self::new_from_directory_search(&std::env::current_dir()?)
     }

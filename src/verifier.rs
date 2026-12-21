@@ -41,7 +41,18 @@ impl Verifier {
     }
 
     pub fn run(self) -> ExitCode {
-        let mut project = match Project::new_local() {
+        match std::env::current_dir() {
+            Ok(start) => self.run_from(&start),
+            Err(error) => {
+                eprintln!("error loading library: {}", error);
+                ExitCode::FAILURE
+            }
+        }
+    }
+
+    /// Start discovery and resolve relative file arguments at the supplied directory.
+    pub fn run_from(self, start: &Path) -> ExitCode {
+        let mut project = match Project::new_from_directory_search(start) {
             Ok(project) => project,
             Err(error) => {
                 eprintln!("error loading library: {}", error);
@@ -57,7 +68,7 @@ impl Verifier {
         let targeted = self.target.is_some();
         if let Some(target) = self.target {
             if !self.named_module && target.ends_with(".ac") {
-                if let Err(error) = project.add_target_by_path(Path::new(&target)) {
+                if let Err(error) = project.add_target_by_path(&start.join(&target)) {
                     eprintln!("error loading file: {}", error);
                     return ExitCode::FAILURE;
                 }
