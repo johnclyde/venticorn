@@ -925,7 +925,7 @@ impl Environment {
             None,
         );
         let function_constant = AcornValue::constant_named(
-            GlobalName::new(self.module_id, LocalName::unqualified(&fss.name)),
+            GlobalName::unqualified(self.module_id, fss.name.clone()),
             vec![],
             function_type,
         );

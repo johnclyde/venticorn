@@ -90,8 +90,8 @@ pub struct BindingMap {
 
     /// Whenever a name from some other scope has a local alias in this one,
     /// if we're generating code, we prefer to use the local name.
-    /// Type and typeclass names use unqualified keys. Constants retain their full identity.
-    canonical_to_alias: HashMap<GlobalName, String>,
+    /// Only value declarations appear here. Types have independent reverse indexes.
+    constant_to_alias: HashMap<GlobalName, String>,
 
     /// Names that refer to other modules.
     /// For example after "import foo", "foo" refers to a module.
@@ -272,7 +272,7 @@ impl BindingMap {
             constant_spellings: HashMap::new(),
             member_names: HashMap::new(),
             unqualified_names: BTreeMap::new(),
-            canonical_to_alias: HashMap::new(),
+            constant_to_alias: HashMap::new(),
             name_to_module: BTreeMap::new(),
             module_to_name: HashMap::new(),
             numerals: None,
@@ -388,7 +388,7 @@ impl BindingMap {
         result.type_to_typename.clear();
         result.class_aliases.clear();
         result.typeclass_aliases.clear();
-        result.canonical_to_alias.clear();
+        result.constant_to_alias.clear();
         result.module_to_name.clear();
         let mut names = result
             .name_positions
@@ -404,23 +404,12 @@ impl BindingMap {
                             .type_to_typename
                             .entry(ty.clone())
                             .or_insert_with(|| name.clone());
-                        if let AcornType::Data(
-                            Class {
-                                module_id: module,
-                                name: family,
-                            },
-                            actuals,
-                        ) = ty
-                        {
-                            if actuals.is_empty() {
+                        if let AcornType::Data(class, args) = ty {
+                            if args.is_empty() {
                                 result
                                     .class_aliases
-                                    .entry(Class::new(*module, family.clone()))
+                                    .entry(class.clone())
                                     .or_insert_with(|| (0, name.clone()));
-                                result
-                                    .canonical_to_alias
-                                    .entry(GlobalName::new(*module, LocalName::unqualified(family)))
-                                    .or_insert_with(|| name.clone());
                             }
                         }
                     }
@@ -429,13 +418,6 @@ impl BindingMap {
                             .class_aliases
                             .entry(ty.class.clone())
                             .or_insert_with(|| (ty.params.len(), name.clone()));
-                        result
-                            .canonical_to_alias
-                            .entry(GlobalName::new(
-                                ty.class.module_id,
-                                LocalName::unqualified(&ty.class.name),
-                            ))
-                            .or_insert_with(|| name.clone());
                     }
                 }
             }
@@ -443,10 +425,6 @@ impl BindingMap {
                 result
                     .typeclass_aliases
                     .entry(class.clone())
-                    .or_insert_with(|| name.clone());
-                result
-                    .canonical_to_alias
-                    .entry(Self::typeclass_key(class))
                     .or_insert_with(|| name.clone());
             }
             if let Some(info) = result
@@ -461,7 +439,7 @@ impl BindingMap {
                 if let Some(canonical) = canonical {
                     if canonical.module_id != result.module_id {
                         result
-                            .canonical_to_alias
+                            .constant_to_alias
                             .entry(canonical.clone())
                             .or_insert_with(|| name.clone());
                     }
@@ -645,32 +623,15 @@ impl BindingMap {
 
     /// Adds a new type name that's an alias for an existing type
     pub fn add_type_alias(&mut self, name: &str, acorn_type: AcornType) {
-        let canonical = match &acorn_type {
-            AcornType::Data(
-                Class {
-                    module_id: module,
-                    name: type_name,
-                },
-                actuals,
-            ) if actuals.is_empty() => {
-                Some(GlobalName::new(*module, LocalName::unqualified(type_name)))
-            }
+        let family = match &acorn_type {
+            AcornType::Data(class, args) if args.is_empty() => Some(class.clone()),
             _ => None,
         };
-        // Complete the checked forward insertion before updating preferred aliases.
-        self.insert_type_name(name.to_string(), PotentialType::Resolved(acorn_type));
-        if let Some(AcornType::Data(class, args)) = self.get_type_for_name(name) {
-            if args.is_empty() {
-                let class = class.clone();
-                self.class_aliases
-                    .entry(class)
-                    .or_insert_with(|| (0, name.to_owned()));
-            }
-        }
-        if let Some(canonical) = canonical {
-            self.canonical_to_alias
-                .entry(canonical)
-                .or_insert_with(|| name.to_string());
+        self.insert_type_name(name.to_owned(), PotentialType::Resolved(acorn_type));
+        if let Some(class) = family {
+            self.class_aliases
+                .entry(class)
+                .or_insert_with(|| (0, name.to_owned()));
         }
     }
 
@@ -684,12 +645,6 @@ impl BindingMap {
                 self.class_aliases
                     .entry(t.class.clone())
                     .or_insert_with(|| (t.params.len(), name.to_owned()));
-                self.canonical_to_alias
-                    .entry(GlobalName::new(
-                        t.class.module_id,
-                        LocalName::unqualified(&t.class.name),
-                    ))
-                    .or_insert_with(|| name.to_string());
                 self.typename_to_type
                     .insert(name.to_string(), PotentialType::Unresolved(t));
             }
@@ -709,10 +664,6 @@ impl BindingMap {
                 typeclass: typeclass,
             })),
         );
-    }
-
-    fn typeclass_key(class: &Typeclass) -> GlobalName {
-        GlobalName::unqualified(class.module_id, class.name.clone())
     }
 
     pub fn add_typeclass(&mut self, name: &str, typeclass: Typeclass) {
@@ -735,9 +686,6 @@ impl BindingMap {
         self.typeclass_aliases
             .entry(typeclass.clone())
             .or_insert_with(|| name.to_owned());
-        self.canonical_to_alias
-            .entry(Self::typeclass_key(&typeclass))
-            .or_insert_with(|| name.to_string());
     }
 
     /// Reserve a new local interface separately from importing an existing name.
@@ -1291,7 +1239,7 @@ impl BindingMap {
         self.record_constant_name(local_name, &name);
         if canonical_name.module_id != self.module_id {
             // Prefer this alias locally to using the qualified, canonical name
-            self.canonical_to_alias
+            self.constant_to_alias
                 .entry(canonical_name.clone())
                 .or_insert(name.to_string());
         }
@@ -1767,12 +1715,12 @@ impl BindingMap {
 
     /// Preferred visible spelling for a constant declaration.
     pub(crate) fn constant_alias(&self, name: &GlobalName) -> Option<&str> {
-        self.canonical_to_alias.get(name).map(String::as_str)
+        self.constant_to_alias.get(name).map(String::as_str)
     }
 
     pub(crate) fn alias_matches(&self, alias: &str, name: &GlobalName) -> bool {
         self.constant_info_by_spelling(alias)
-            .is_none_or(|info| Self::value_name(&info.value) == Some(name))
+            .is_some_and(|info| Self::value_name(&info.value) == Some(name))
     }
 
     pub(crate) fn module_name(&self, module: ModuleId) -> Option<&str> {
@@ -2784,7 +2732,7 @@ mod name_insertion_tests {
         let reverse = bindings.type_to_typename.clone();
         let class_aliases = bindings.class_aliases.clone();
         let typeclass_aliases = bindings.typeclass_aliases.clone();
-        let aliases = bindings.canonical_to_alias.clone();
+        let aliases = bindings.constant_to_alias.clone();
         let spellings = bindings.constant_spellings.clone();
         let members = bindings.member_names.clone();
         let unqualified = bindings.unqualified_names.clone();
@@ -2820,7 +2768,7 @@ mod name_insertion_tests {
         assert_eq!(bindings.type_to_typename, reverse);
         assert_eq!(bindings.class_aliases, class_aliases);
         assert_eq!(bindings.typeclass_aliases, typeclass_aliases);
-        assert_eq!(bindings.canonical_to_alias, aliases);
+        assert_eq!(bindings.constant_to_alias, aliases);
         assert_eq!(bindings.constant_spellings, spellings);
         assert_eq!(bindings.name_positions, positions);
         assert_eq!(bindings.member_names, members);
@@ -3598,25 +3546,25 @@ mod canonical_alias_inventory_tests {
             );
         }
         assert_eq!(
-            bindings.canonical_to_alias.get(&left).map(String::as_str),
+            bindings.constant_to_alias.get(&left).map(String::as_str),
             Some("left")
         );
         assert_eq!(
-            bindings.canonical_to_alias.get(&right).map(String::as_str),
+            bindings.constant_to_alias.get(&right).map(String::as_str),
             Some("right")
         );
         let position = bindings.name_positions["left"];
         let earlier = bindings.for_codegen_at(position, &ProofScope::default());
         assert_eq!(
-            earlier.canonical_to_alias.get(&left).map(String::as_str),
+            earlier.constant_to_alias.get(&left).map(String::as_str),
             Some("left")
         );
-        assert!(!earlier.canonical_to_alias.contains_key(&right));
+        assert!(!earlier.constant_to_alias.contains_key(&right));
         let full = bindings.for_codegen_at(bindings.codegen_position(), &ProofScope::default());
-        assert_eq!(full.canonical_to_alias, bindings.canonical_to_alias);
+        assert_eq!(full.constant_to_alias, bindings.constant_to_alias);
         let opaque =
             GlobalConstantName::new(10, LocalConstantName::unqualified("State.Marked.flag"));
-        assert!(!bindings.canonical_to_alias.contains_key(&opaque));
+        assert!(!bindings.constant_to_alias.contains_key(&opaque));
         assert!(bindings
             .get_constant_value_named(&left.local_name)
             .is_none());
@@ -3650,22 +3598,19 @@ mod canonical_alias_inventory_tests {
     }
 
     #[test]
-    fn type_alias_surrogates_retain_the_first_visible_name() {
+    fn class_aliases_retain_the_first_visible_name_without_occupying_a_constant_key() {
         let mut bindings = BindingMap::new(20);
         let ty = AcornType::Data(Class::new(10, "Shape".into()), vec![]);
         bindings.add_type_alias("First", ty.clone());
         let first = bindings.codegen_position();
         bindings.add_type_alias("Later", ty);
-        let key = GlobalConstantName::new(10, LocalConstantName::unqualified("Shape"));
-        assert_eq!(
-            bindings.canonical_to_alias.get(&key).map(String::as_str),
-            Some("First")
-        );
+        let data = Class::new(10, "Shape".into());
+        let key = GlobalName::unqualified(10, "Shape".into());
         let earlier = bindings.for_codegen_at(first, &ProofScope::default());
-        assert_eq!(
-            earlier.canonical_to_alias.get(&key).map(String::as_str),
-            Some("First")
-        );
+        for view in [&bindings, &earlier] {
+            assert_eq!(view.class_alias(&data), Some(("First", 0)));
+            assert_eq!(view.constant_alias(&key), None);
+        }
         assert!(!earlier.has_typename("Later"));
     }
 }

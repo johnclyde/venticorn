@@ -484,3 +484,13 @@ fn indirect_extensions_keep_each_operator_and_its_defining_module() {
     p.check_code("main", "Foo.foo.sub");
     p.check_code("main", "Foo.foo - Foo.foo");
 }
+
+#[test]
+fn numeric_qualification_uses_the_visible_class_alias() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/nat.ac", "inductive Nat {\n 0\n suc(Nat)\n}");
+    p.mock("/mock/main.ac", "import nat\ntype Count: nat.Nat");
+    p.check_code_into("main", "nat.Nat.0", "Count.0");
+    p.mock("/mock/other.ac", "import nat");
+    p.check_code("other", "nat.Nat.0");
+}
