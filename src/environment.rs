@@ -1980,10 +1980,7 @@ impl Environment {
                 );
             }
             value.validate().map_err(|error| source.error(&error))?;
-            implementations.insert(
-                GlobalName::new(class.module_id, LocalName::attribute(&class.name, member)),
-                value,
-            );
+            implementations.insert(GlobalName::typeclass_attribute(class, member), value);
         }
         let mut conditions = Vec::with_capacity(info.conditions.len());
         for condition in info.conditions.values() {

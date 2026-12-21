@@ -693,7 +693,7 @@ impl BindingMap {
     }
 
     fn typeclass_key(class: &Typeclass) -> GlobalName {
-        GlobalName::new(class.module_id, LocalName::unqualified(&class.name))
+        GlobalName::unqualified(class.module_id, class.name.clone())
     }
 
     pub fn add_typeclass(&mut self, name: &str, typeclass: Typeclass) {
@@ -1412,8 +1412,7 @@ impl BindingMap {
                     .iter()
                     .position(|ty| ty.has_type_variable(&info.instance_param.name))
                 {
-                    let name =
-                        GlobalName::new(class.module_id, LocalName::attribute(&class.name, member));
+                    let name = GlobalName::typeclass_attribute(class, member);
                     self.imported_inference_prefixes.insert(name, index + 1);
                 }
             }
