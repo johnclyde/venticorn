@@ -49,14 +49,14 @@ impl std::fmt::Display for UnificationError<'_> {
 /// Accumulate bindings for one candidate under a fixed lexical scope.
 /// Drop the unifier on the first failure, including a failure in a nested type.
 pub(crate) struct TypeUnifier<'a> {
-    scope: &'a ProofScope,
+    registry: &'a dyn TypeclassRegistry,
     mapping: HashMap<String, AcornType>,
 }
 
 impl<'a> TypeUnifier<'a> {
-    pub(crate) fn new(scope: &'a ProofScope) -> Self {
+    pub(crate) fn new(registry: &'a dyn TypeclassRegistry) -> Self {
         Self {
-            scope,
+            registry,
             mapping: HashMap::new(),
         }
     }
@@ -66,7 +66,7 @@ impl<'a> TypeUnifier<'a> {
         generic: &'t AcornType,
         actual: &'t AcornType,
     ) -> Result<(), UnificationError<'t>> {
-        match_instance(generic, actual, &mut self.mapping, self.scope)
+        match_instance(generic, actual, &mut self.mapping, self.registry)
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -87,12 +87,12 @@ pub(crate) fn match_instance<'t>(
     generic: &'t AcornType,
     actual: &'t AcornType,
     mapping: &mut HashMap<String, AcornType>,
-    scope: &ProofScope,
+    registry: &dyn TypeclassRegistry,
 ) -> Result<(), UnificationError<'t>> {
     use UnificationError::*;
     let (expected_args, actual_args) = match (generic, actual) {
         (AcornType::Variable(param), _) => {
-            if !param.accepts_in_scope(actual, scope) {
+            if !param.accepts_using(actual, registry) {
                 return Err(match (&param.typeclass, actual) {
                     (Some(required), AcornType::Data(data, args)) if args.is_empty() => {
                         MissingInstance(data, required)
@@ -120,7 +120,7 @@ pub(crate) fn match_instance<'t>(
         (AcornType::Function(f), AcornType::Function(g))
             if f.arg_types.len() == g.arg_types.len() =>
         {
-            match_instance(&f.return_type, &g.return_type, mapping, scope)?;
+            match_instance(&f.return_type, &g.return_type, mapping, registry)?;
             (&f.arg_types, &g.arg_types)
         }
         (AcornType::Data(..), _) | (AcornType::Function(_), _) => return Err(Mismatch),
@@ -128,7 +128,7 @@ pub(crate) fn match_instance<'t>(
         _ => return Err(Mismatch),
     };
     for (x, y) in expected_args.iter().zip(actual_args) {
-        match_instance(x, y, mapping, scope)?;
+        match_instance(x, y, mapping, registry)?;
     }
     Ok(())
 }
