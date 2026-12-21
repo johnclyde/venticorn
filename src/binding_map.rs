@@ -541,6 +541,11 @@ impl BindingMap {
         potential
     }
 
+    /// The visible spelling of a resolved type, including imported aliases.
+    pub(crate) fn typename_for_type(&self, ty: &AcornType) -> Option<&str> {
+        self.type_to_typename.get(ty).map(String::as_str)
+    }
+
     /// Look up a type name, including families that still require arguments.
     pub fn get_type_for_typename(&self, name: &str) -> Option<&PotentialType> {
         self.typename_to_type.get(name)

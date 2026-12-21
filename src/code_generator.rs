@@ -47,7 +47,7 @@ impl<'a> CodeGenerator<'a> {
             ));
         }
 
-        if let Some(name) = self.bindings.type_to_typename.get(acorn_type) {
+        if let Some(name) = self.bindings.typename_for_type(acorn_type) {
             return Ok(Expression::generate_identifier(name));
         }
         // A generic signature may refer to the fixed version of its formal
@@ -229,7 +229,7 @@ impl<'a> CodeGenerator<'a> {
                     })
                     .unwrap_or_else(|| Class::new(module, target.clone()));
                 let data_type = AcornType::Data(data, vec![]);
-                if let Some(alias) = self.bindings.type_to_typename.get(&data_type) {
+                if let Some(alias) = self.bindings.typename_for_type(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[
                         alias,
                         &class.name,
@@ -246,7 +246,7 @@ impl<'a> CodeGenerator<'a> {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
                 let data_type = AcornType::Data(Class::new(module, owner.clone()), vec![]);
-                if let Some(alias) = self.bindings.type_to_typename.get(&data_type) {
+                if let Some(alias) = self.bindings.typename_for_type(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
             }
