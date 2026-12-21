@@ -396,7 +396,7 @@ impl<'a> CodeGenerator<'a> {
             AcornValue::Constant(c) => {
                 if let [receiver] = c.params.as_slice() {
                     if let Some(class) = receiver.as_typeclass_representative() {
-                        if let Some(member) = c.name.as_typeclass_attribute(class) {
+                        if let Some(member) = self.bindings.bound_member(class, &c.name) {
                             return Ok(Expression::generate_binary(
                                 self.type_to_expr(receiver)?,
                                 TokenType::Dot,
