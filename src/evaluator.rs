@@ -602,21 +602,15 @@ impl<'ctx> Evaluator<'ctx> {
             None => {
                 match name_token.token_type {
                     TokenType::Identifier => {
-                        if self.bindings.is_module(name) {
-                            match self.bindings.module_named(name) {
-                                Some(module) => Ok(NamedEntity::Module(*module)),
-                                None => Err(name_token.error("unknown module")),
-                            }
-                        } else if self.bindings.has_type_name(name) {
-                            match self.bindings.get_potential_type_for_name(name) {
-                                Some(PotentialType::Resolved(t)) => {
-                                    Ok(NamedEntity::Type(t.clone()))
+                        if let Some(module) = self.bindings.module_named(name) {
+                            Ok(NamedEntity::Module(*module))
+                        } else if let Some(ty) = self.bindings.get_potential_type_for_name(name) {
+                            Ok(match ty {
+                                PotentialType::Resolved(t) => NamedEntity::Type(t.clone()),
+                                PotentialType::Unresolved(t) => {
+                                    NamedEntity::UnresolvedType(t.clone())
                                 }
-                                Some(PotentialType::Unresolved(t)) => {
-                                    Ok(NamedEntity::UnresolvedType(t.clone()))
-                                }
-                                None => Err(name_token.error("unknown type")),
-                            }
+                            })
                         } else if let Some(class) = self.bindings.get_typeclass_for_name(name) {
                             Ok(NamedEntity::Typeclass(class.clone()))
                         } else if let Some((i, t)) = stack.get(name) {
@@ -629,13 +623,9 @@ impl<'ctx> Evaluator<'ctx> {
                         }
                     }
                     TokenType::Numeral => {
-                        let class = match self.bindings.default_numerals() {
-                            Some(class) => class,
-                            None => {
-                                return Err(name_token
-                                    .error("you must set a default type for numeric literals"));
-                            }
-                        };
+                        let class = self.bindings.default_numerals().ok_or_else(|| {
+                            name_token.error("you must set a default type for numeric literals")
+                        })?;
                         let value =
                             self.evaluate_number_with_class(name_token, class, name_token.text())?;
                         Ok(NamedEntity::Value(value))
