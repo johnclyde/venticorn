@@ -515,7 +515,9 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn log_proving_info(&mut self, goal_context: &GoalContext, message: &str) {
+    /// Report an informational message and mark the goal range as verified.
+    /// Call only after the prover has established the goal.
+    pub fn log_proving_info(&mut self, goal_context: &GoalContext, message: &str) {
         let mut event = self.make_event(goal_context, message, DiagnosticSeverity::INFORMATION);
         event.verified = Some((goal_context.first_line, goal_context.last_line));
         (self.event_handler)(event);
