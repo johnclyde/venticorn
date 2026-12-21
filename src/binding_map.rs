@@ -1087,10 +1087,7 @@ impl BindingMap {
     /// Returns the defined value, if there is a defined value.
     /// If there isn't, returns None.
     pub fn get_definition(&self, name: &str) -> Option<&AcornValue> {
-        self.stored_info(self.stored_constant_name(name)?)
-            .filter(|info| info.canonical)?
-            .definition
-            .as_ref()
+        self.get_definition_named(self.stored_constant_name(name)?)
     }
 
     /// A prepared definition needs its own value even before instance publication.
@@ -1112,18 +1109,13 @@ impl BindingMap {
     /// Read definition metadata only for this exact canonical declaration identity.
     /// Prepared instance definitions do not require published membership here.
     pub fn get_definition_named(&self, name: &LocalName) -> Option<&AcornValue> {
-        if !self.canonical_name_matches(&GlobalName::new(self.module_id, name.clone())) {
-            return None;
-        }
-        self.stored_info(name)?.definition.as_ref()
+        self.definition_entry(name)
+            .map(|(_, definition)| definition)
     }
 
     /// Returns the defined value and its parameters in declaration order.
     pub fn get_definition_and_params(&self, name: &str) -> Option<(&AcornValue, &[TypeParam])> {
-        let info = self
-            .stored_info(self.stored_constant_name(name)?)
-            .filter(|info| info.canonical)?;
-        Some((info.definition.as_ref()?, info.value.unresolved_params()))
+        self.get_definition_and_params_named(self.stored_constant_name(name)?)
     }
 
     /// Read the complete declared formal order together with the canonical definition.
@@ -1131,11 +1123,8 @@ impl BindingMap {
         &self,
         name: &LocalName,
     ) -> Option<(&AcornValue, &[TypeParam])> {
-        if !self.canonical_name_matches(&GlobalName::new(self.module_id, name.clone())) {
-            return None;
-        }
-        let info = self.stored_info(name)?;
-        Some((info.definition.as_ref()?, info.value.unresolved_params()))
+        let (value, definition) = self.definition_entry(name)?;
+        Some((definition, value.unresolved_params()))
     }
 
     /// All other modules that we directly depend on, besides this one.
