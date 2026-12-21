@@ -996,12 +996,17 @@ impl BindingMap {
         Some(info.value.clone())
     }
 
-    /// Transitional raw indexes may only return metadata for the exact typed identity.
+    /// Return metadata only when the stored value owns the requested declaration.
+    fn canonical_info(&self, name: &GlobalName) -> Option<&ConstantInfo> {
+        if name.declaring_module() != self.module_id {
+            return None;
+        }
+        self.stored_info(&name.local_name)
+            .filter(|info| info.canonical && Self::value_name(&info.value) == Some(name))
+    }
+
     pub(crate) fn canonical_name_matches(&self, name: &GlobalName) -> bool {
-        name.module_id == self.module_id
-            && self
-                .stored_info(&name.local_name)
-                .is_some_and(|info| info.canonical && Self::value_name(&info.value) == Some(name))
+        self.canonical_info(name).is_some()
     }
 
     fn value_name(value: &PotentialValue) -> Option<&GlobalName> {
@@ -1543,7 +1548,8 @@ impl BindingMap {
             return false;
         };
         self.bindings_for_module(name.module_id, project)
-            .is_some_and(|bindings| bindings.is_theorem_named(&name.local_name))
+            .and_then(|bindings| bindings.canonical_info(name))
+            .is_some_and(|info| info.theorem)
     }
 
     /// Only data receivers have extensions. Interface members belong to their typeclass.
@@ -2389,11 +2395,11 @@ impl BindingMap {
                     .expect("missing module during add_proposition")
                     .bindings
             };
-            if !bindings.is_theorem_named(&c.global_name().local_name) {
-                return None;
-            }
-            let (definition, params) =
-                bindings.get_definition_and_params_named(&c.global_name().local_name)?;
+            let info = bindings
+                .canonical_info(c.global_name())
+                .filter(|info| info.theorem)?;
+            let definition = info.definition.as_ref()?;
+            let params = info.value.unresolved_params();
             let pairs: Vec<_> = params
                 .iter()
                 .map(|param| param.name.clone())
