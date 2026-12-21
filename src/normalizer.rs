@@ -301,16 +301,30 @@ impl Normalizer {
                 for argument in &c.params {
                     check_normalized_type(argument)?;
                 }
-                if c.params.is_empty() {
-                    if c.global_name().declaring_module() != SKOLEM {
-                        return self.map.term_from_constant(c, local);
+                if c.global_name().declaring_module() == SKOLEM {
+                    if !c.params.is_empty() {
+                        return Err("skolem witnesses cannot have type arguments".into());
+                    }
+                    let LocalName::Unqualified(name) = &c.global_name().local_name else {
+                        return Err("invalid structured skolem name".into());
+                    };
+                    let index = name
+                        .strip_prefix('s')
+                        .filter(|s| {
+                            !s.is_empty()
+                                && (s.len() == 1 || !s.starts_with('0'))
+                                && s.bytes().all(|digit| digit.is_ascii_digit())
+                        })
+                        .and_then(|s| s.parse::<AtomId>().ok())
+                        .ok_or_else(|| "invalid skolem identifier".to_owned())?;
+                    if self.skolem_types.get(usize::from(index)) != Some(&c.instance_type) {
+                        return Err("unknown skolem identifier or mismatched type".into());
                     }
                     let type_id = self.map.add_type(&c.instance_type);
-                    let constant_atom = match &c.global_name().local_name {
-                        LocalName::Unqualified(name) => Atom::Skolem(name[1..].parse().unwrap()),
-                        _ => return Err("invalid structured skolem name".into()),
-                    };
+                    let constant_atom = Atom::Skolem(index);
                     Ok(Term::new(type_id, type_id, constant_atom, vec![]))
+                } else if c.params.is_empty() {
+                    self.map.term_from_constant(c, local)
                 } else {
                     Ok(self.map.term_from_monomorph(c))
                 }
@@ -622,11 +636,7 @@ impl Normalizer {
             }
             Atom::Skolem(i) => {
                 let acorn_type = self.skolem_types[*i as usize].clone();
-                AcornValue::constant_named(
-                    GlobalName::new(SKOLEM, LocalName::Unqualified(format!("s{}", i))),
-                    vec![],
-                    acorn_type,
-                )
+                Self::skolem_value(*i, acorn_type)
             }
         }
     }
@@ -1575,6 +1585,34 @@ mod prepared_instance_normalization_tests {
 mod skolemization_error_tests {
     use super::*;
     use crate::acorn_type::TypeParam;
+
+    #[test]
+    fn only_allocated_canonical_witnesses_of_the_right_type_round_trip() {
+        let mut n = Normalizer::new();
+        let valid = n.new_skolem_value(AcornType::Bool).unwrap();
+        for raw in ["", "s", "x0", "s00", "s+0", "s-1", "s65536", "λ", "s1"] {
+            let value = AcornValue::constant_named(
+                GlobalName::unqualified(SKOLEM, raw.to_owned()),
+                vec![],
+                AcornType::Bool,
+            );
+            assert!(n.term_from_value(&value, false).is_err(), "{raw}");
+        }
+        let wrong = Normalizer::skolem_value(
+            0,
+            AcornType::functional(vec![AcornType::Bool], AcornType::Bool),
+        );
+        assert!(n.term_from_value(&wrong, false).is_err());
+        let parameterized = AcornValue::constant_named(
+            valid.constant_name().unwrap().clone(),
+            vec![AcornType::Bool],
+            AcornType::Bool,
+        );
+        assert!(n.term_from_value(&parameterized, false).is_err());
+        let term = n.term_from_value(&valid, false).unwrap();
+        assert_eq!(term.head, Atom::Skolem(0));
+        assert_eq!(n.denormalize_term(&term, &mut vec![]), valid);
+    }
 
     #[test]
     fn running_out_of_witness_ids_rolls_back_the_whole_quantifier() {
