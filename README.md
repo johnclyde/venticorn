@@ -114,6 +114,8 @@ Passing the termination and type checks does not guarantee that proof search wil
 
 ## Operators
 
+Write Boolean implications as `p implies q` and equivalences as `p iff q`. An expression such as `if p { q }` also means `p implies q` when both operands are Boolean. Use `->` in function types. Its older use for implication is deprecated and remains readable so existing proofs can be replayed.
+
 Prefix minus uses the operand type's `neg` member, so `-a` has the same meaning as `a.neg`. A type supports arithmetic negation by defining `neg(self)`; the bundled `Int` type provides it. Subtraction remains a separate `sub` member, including expressions such as `a - -b`.
 
 Member access and function application bind before prefix minus, which binds before multiplication and addition. Thus `-a.suc` negates the successor, while `(-a).suc` takes the successor of a negative value. Use `-(a * b)` to negate an entire product. Boolean `not` binds below comparisons and above `and` and `or`; use `not (b and c)` to negate the conjunction. Generated proof expressions preserve these groupings.

@@ -1125,9 +1125,9 @@ mod tests {
 
     #[test]
     fn test_value_parsing() {
-        check_value("p -> (q -> p)");
-        check_value("(p -> (q -> r)) -> ((p -> q) -> (p -> r))");
-        check_value("(p iff q) = ((p -> q) and (q -> p))");
+        check_value("p implies (q implies p)");
+        check_value("(p implies (q implies r)) implies ((p implies q) implies (p implies r))");
+        check_value("(p iff q) = ((p implies q) and (q implies p))");
         check_value("p and q iff q and p");
         check_value("(p and q) and r iff p and (q and r)");
         check_value("p or q iff q or p");
@@ -1180,7 +1180,7 @@ mod tests {
 
     #[test]
     fn test_block_inside_binary() {
-        check_value("p -> forall(x: Nat) { x = x }");
+        check_value("p implies forall(x: Nat) { x = x }");
         check_value("f(forall(x: Nat) { x = x }, forall(y: Nat) { y = y })");
     }
 
