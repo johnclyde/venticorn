@@ -4,6 +4,17 @@ use std::collections::HashMap;
 use crate::acorn_type::{AcornType, Class, Typeclass};
 use crate::proof_scope::ProofScope;
 
+/// Read-only evidence available to a single attempt at specialization.
+pub(crate) trait TypeclassRegistry {
+    fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool;
+}
+
+impl TypeclassRegistry for ProofScope {
+    fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool {
+        self.has_class_membership(data, bound)
+    }
+}
+
 /// Borrow the exact failed relation so speculative matches do not copy class names.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum UnificationError<'t> {
