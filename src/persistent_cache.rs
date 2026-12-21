@@ -188,8 +188,14 @@ impl PersistentCache {
         let root = root.canonicalize().ok()?;
         let mut hash = Sha256::new();
         frame(&mut hash, root.as_os_str().as_encoded_bytes());
+        // Keep the cache beside a manifest's src tree. Identity still
+        // follows the canonical source directory, including for flat libraries.
+        let cache_root = root
+            .parent()
+            .filter(|parent| root.ends_with("src") && parent.join("acorn.toml").is_file())
+            .unwrap_or(&root);
         Some(Self {
-            directory: root.join(".venticorn-cache"),
+            directory: cache_root.join(".venticorn-cache"),
             root: hash.finalize().into(),
             writable,
         })

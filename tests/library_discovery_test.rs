@@ -367,3 +367,23 @@ fn assert_one_search(
     );
     assert_eq!((metrics.searches_total, metrics.num_cached), (1, 0));
 }
+
+#[test]
+fn manifest_cache_is_outside_the_source_tree() {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "theorem wrong { false }");
+    let src = library.join("src");
+    fs::create_dir_all(src.join("src")).unwrap();
+    fs::write(library.join("acorn.toml"), "").unwrap();
+    fs::write(src.join("acorn.toml"), "").unwrap();
+    fs::write(src.join("main.ac"), "theorem truth { true }").unwrap();
+    assert_one_search(
+        Verifier::for_module(VerifierMode::Standard, "main".into(), false)
+            .verify_from(&library)
+            .unwrap(),
+    );
+    let cache = library.join(".venticorn-cache");
+    assert!(fs::read_dir(cache).unwrap().next().is_some());
+    assert!(!src.join(".venticorn-cache").exists());
+}

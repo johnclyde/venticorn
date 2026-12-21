@@ -891,8 +891,7 @@ impl LanguageServer for LazyBackend {
             .get_or_try_init(|| async {
                 let (library_root, cache_policy) = select_library(&self.args, root_uri)?;
                 log(&format!("using library at {}", library_root.display()));
-                let mut project = Project::from_library_root(library_root)
-                    .map_err(|error| jsonrpc::Error::invalid_params(error.to_string()))?;
+                let mut project = Project::with_library_root(library_root);
                 project.set_cache_policy(cache_policy);
                 Ok::<_, jsonrpc::Error>(Backend::new(self.client.clone(), project))
             })

@@ -197,7 +197,7 @@ impl Project {
         Self::with_library_root(root)
     }
 
-    fn with_library_root(library_root: PathBuf) -> Project {
+    pub(crate) fn with_library_root(library_root: PathBuf) -> Project {
         Project {
             library_root,
             use_filesystem: true,
@@ -276,7 +276,8 @@ impl Project {
                 ))
             })?,
         };
-        Self::from_library_root(root)
+        // Both discovery paths already selected and canonicalized the source tree.
+        Ok(Self::with_library_root(root))
     }
 
     /// Compatibility entry point for callers that want process-based discovery.
