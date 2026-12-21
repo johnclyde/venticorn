@@ -138,18 +138,19 @@ impl ConstantInstance {
         }
     }
 
+    /// Rewrite every type slot in order while retaining the declaration.
+    fn map_types(&self, transform: impl Fn(&AcornType) -> AcornType) -> Self {
+        Self {
+            name: self.key(),
+            params: self.params.iter().map(&transform).collect(),
+            instance_type: transform(&self.instance_type),
+        }
+    }
+
     /// Substitute types from the surrounding scope. The declaration's formal names
     /// belong to a separate namespace from the actual arguments of a polymorphic instance.
     pub fn instantiate(&self, substitutions: &[(String, AcornType)]) -> Self {
-        Self {
-            name: self.name.clone(),
-            params: self
-                .params
-                .iter()
-                .map(|actual| actual.instantiate(substitutions))
-                .collect(),
-            instance_type: self.instance_type.instantiate(substitutions),
-        }
+        self.map_types(|t| t.instantiate(substitutions))
     }
 
     pub fn is_generic(&self) -> bool {
@@ -174,15 +175,7 @@ impl ConstantInstance {
     }
 
     fn genericize_selected(&self, params: Option<&[TypeParam]>) -> Self {
-        Self {
-            name: self.name.clone(),
-            params: self
-                .params
-                .iter()
-                .map(|t| t.genericize_selected(params))
-                .collect(),
-            instance_type: self.instance_type.genericize_selected(params),
-        }
+        self.map_types(|t| t.genericize_selected(params))
     }
 
     /// Borrow the defining identity without copying a name on each lookup.
@@ -1904,16 +1897,7 @@ impl AcornValue {
             }
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.parametrize(module, type_names))),
             AcornValue::Constant(c) => {
-                let out_params = c
-                    .params
-                    .iter()
-                    .map(|t| t.parametrize(module, type_names))
-                    .collect();
-                AcornValue::Constant(ConstantInstance {
-                    name: c.name.clone(),
-                    params: out_params,
-                    instance_type: c.instance_type.parametrize(module, type_names),
-                })
+                AcornValue::Constant(c.map_types(|t| t.parametrize(module, type_names)))
             }
             AcornValue::Bool(_) => self.clone(),
         }
@@ -2070,14 +2054,7 @@ impl AcornValue {
                 AcornValue::Match(Box::new(new_scrutinee), new_cases)
             }
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.to_arbitrary())),
-            AcornValue::Constant(c) => {
-                let output_params = c.params.iter().map(AcornType::to_arbitrary).collect();
-                AcornValue::Constant(ConstantInstance {
-                    name: c.name.clone(),
-                    params: output_params,
-                    instance_type: c.instance_type.to_arbitrary(),
-                })
-            }
+            AcornValue::Constant(c) => AcornValue::Constant(c.map_types(AcornType::to_arbitrary)),
             AcornValue::Bool(_) => self.clone(),
         }
     }
