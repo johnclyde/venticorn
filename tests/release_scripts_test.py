@@ -1,6 +1,7 @@
 """Check the local release entry points without building or uploading assets."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -59,6 +60,28 @@ class ReleaseEntrypoints(unittest.TestCase):
             command, option, path = record.read_text().splitlines()
             self.assertEqual((command, option), ("publish", "--packagePath"))
             self.assertTrue(archive.samefile(path))
+
+
+    def test_release_version_commands_only_edit_the_fixture_on_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "release fixture"
+            for path in ("scripts/release.sh", "python/version.py", "VERSION", "Cargo.toml",
+                         "Cargo.lock", "vscode/extension/package.json", "vscode/extension/package-lock.json"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / path, root / path)
+
+            def run(*args):
+                return subprocess.run([root / "scripts/release.sh", *args], cwd=directory,
+                                      text=True, capture_output=True)
+
+            original = (root / "VERSION").read_text()
+            self.assertEqual(run().stdout.strip(), "Release version " + original.strip())
+            for args in ([""], ["--help"], ["01.2.3"], ["bump", "1.0.0"]):
+                self.assertNotEqual(run(*args).returncode, 0)
+            self.assertEqual((root / "VERSION").read_text(), original)
+            self.assertEqual(run("1.2.9").stdout.strip(), "Release version 1.2.9")
+            self.assertEqual(run("bump").stdout.strip(), "Release version 1.2.10")
+            self.assertEqual((root / "VERSION").read_text(), "1.2.10\n")
 
 
 if __name__ == "__main__":
