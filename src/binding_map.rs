@@ -1795,6 +1795,18 @@ impl BindingMap {
         }
     }
 
+    /// Resolve methods through the same extension table as the evaluator.
+    pub(crate) fn data_member<'a>(&self, class: &Class, name: &'a GlobalName) -> Option<&'a str> {
+        let (module, family, member) = name.attribute_parts()?;
+        if family != class.name {
+            return None;
+        }
+        let owner = self
+            .extension_owner(class, member)
+            .unwrap_or(class.module_id);
+        (module == owner).then_some(member)
+    }
+
     pub(crate) fn extension_owner(&self, class: &Class, member: &str) -> Option<ModuleId> {
         self.extension(class, member).map(|ext| ext.owner)
     }

@@ -292,7 +292,13 @@ impl<'a> CodeGenerator<'a> {
 
                 let receiver = fa.args[0].get_type();
                 let member = match fa.function.as_ref() {
-                    AcornValue::Constant(c) if c.params.is_empty() => c.as_attribute(&receiver),
+                    AcornValue::Constant(c) if c.params.is_empty() => {
+                        let data = match &receiver {
+                            AcornType::Data(data, _) => Some(data),
+                            _ => None,
+                        };
+                        data.and_then(|class| self.bindings.data_member(class, &c.name))
+                    }
                     AcornValue::Constant(c)
                         if c.params.as_slice() == std::slice::from_ref(&receiver) =>
                     {

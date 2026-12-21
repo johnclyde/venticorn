@@ -428,3 +428,59 @@ fn quantified_goals_preserve_concrete_and_bounded_type_arguments() {
     p.check_goal_code("main", "goal3", "exists(k0: List<F>) { true }");
     p.check_goal_code("main", "goal4", "exists(k0: Bool) { k0 }");
 }
+
+#[test]
+fn indirect_extensions_keep_each_operator_and_its_defining_module() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/foo_base.ac",
+        r#"
+        inductive Foo {
+            foo
+        }
+
+        class Foo {
+            define add(self, other: Foo) -> Foo {
+                Foo.foo
+            }
+        }
+    "#,
+    );
+    p.mock(
+        "/mock/foo_middle.ac",
+        r#"
+        from foo_base import Foo
+        class Foo {
+            define mul(self, other: Foo) -> Foo {
+                Foo.foo
+            }
+        }
+        "#,
+    );
+    p.mock(
+        "/mock/foo.ac",
+        r#"
+        from foo_middle import Foo
+        class Foo {
+            define sub(self, other: Foo) -> Foo {
+                Foo.foo
+            }
+        }
+        "#,
+    );
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        from foo import Foo
+        "#,
+    );
+    p.check_code("main", "Foo.add");
+    p.check_code("main", "Foo.foo.add");
+    p.check_code("main", "Foo.foo + Foo.foo");
+    p.check_code("main", "Foo.mul");
+    p.check_code("main", "Foo.foo.mul");
+    p.check_code("main", "Foo.foo * Foo.foo");
+    p.check_code("main", "Foo.sub");
+    p.check_code("main", "Foo.foo.sub");
+    p.check_code("main", "Foo.foo - Foo.foo");
+}
