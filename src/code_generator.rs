@@ -11,11 +11,19 @@ use crate::token::TokenType;
 /// Render proof terms with the aliases and visibility of one source position.
 pub struct CodeGenerator<'a> {
     bindings: &'a BindingMap,
+    var_names: Vec<String>,
+    next_x: u32,
+    next_k: u32,
 }
 
 impl<'a> CodeGenerator<'a> {
     pub fn new(bindings: &'a BindingMap) -> Self {
-        Self { bindings }
+        Self {
+            bindings,
+            var_names: Vec::new(),
+            next_x: 0,
+            next_k: 0,
+        }
     }
 
     /// Returns an error if this type can't be encoded. For example, it could be a type that
@@ -96,24 +104,24 @@ impl<'a> CodeGenerator<'a> {
     }
 
     /// Find an unused generated variable or witness name across every namespace.
-    fn next_indexed_var(&self, prefix: char, next_index: &mut u32) -> String {
+    fn next_indexed_var(&mut self, use_x: bool) -> String {
+        let (prefix, index) = if use_x {
+            ('x', &mut self.next_x)
+        } else {
+            ('k', &mut self.next_k)
+        };
         loop {
-            let name = format!("{}{}", prefix, next_index);
-            *next_index += 1;
+            let name = format!("{prefix}{index}");
+            *index += 1;
             if !self.bindings.name_in_use(&name) {
                 return name;
             }
         }
     }
 
-    /// Render a single expression with fresh variable and witness names.
-    /// Return an error when a required type or constant is unavailable in this scope.
-    pub fn value_to_code(&self, value: &AcornValue) -> Result<String, CodeGenError> {
-        let mut var_names = vec![];
-        let mut next_x = 0;
-        let mut next_k = 0;
-        let expr = self.value_to_expr(value, &mut var_names, &mut next_x, &mut next_k)?;
-        Ok(expr.to_string())
+    /// Consume the generator so even a failed render cannot leak a binder.
+    pub fn value_to_code(mut self, value: &AcornValue) -> Result<String, CodeGenError> {
+        Ok(self.value_to_expr(value)?.to_string())
     }
 
     /// Render a canonical name without reconstructing its identity from display text.
@@ -257,32 +265,23 @@ impl<'a> CodeGenerator<'a> {
 
     /// If use_x is true we use x-variables; otherwise we use k-variables.
     fn generate_quantifier_expr(
-        &self,
+        &mut self,
         token_type: TokenType,
-        quants: &Vec<AcornType>,
+        quants: &[AcornType],
         value: &AcornValue,
-        var_names: &mut Vec<String>,
         use_x: bool,
-        next_x: &mut u32,
-        next_k: &mut u32,
     ) -> Result<Expression, CodeGenError> {
-        let initial_var_names_len = var_names.len();
+        let initial_var_names_len = self.var_names.len();
         let mut decls = vec![];
         for arg_type in quants {
-            let var_name = if use_x {
-                self.next_indexed_var('x', next_x)
-            } else {
-                self.next_indexed_var('k', next_k)
-            };
+            let var_name = self.next_indexed_var(use_x);
             let name_token = TokenType::Identifier.new_token(&var_name);
-            var_names.push(var_name);
+            self.var_names.push(var_name);
             let type_expr = self.type_to_expr(arg_type)?;
-            let var_name = Declaration::Typed(name_token, type_expr);
-            let decl = var_name;
-            decls.push(decl);
+            decls.push(Declaration::Typed(name_token, type_expr));
         }
-        let subresult = self.value_to_expr(value, var_names, next_x, next_k)?;
-        var_names.truncate(initial_var_names_len);
+        let subresult = self.value_to_expr(value)?;
+        self.var_names.truncate(initial_var_names_len);
         Ok(Expression::Binder(
             token_type.generate(),
             decls,
@@ -352,21 +351,20 @@ impl<'a> CodeGenerator<'a> {
     }
 
     /// Convert an AcornValue to an Expression.
-    fn value_to_expr(
-        &self,
-        value: &AcornValue,
-        var_names: &mut Vec<String>,
-        next_x: &mut u32,
-        next_k: &mut u32,
-    ) -> Result<Expression, CodeGenError> {
+    fn value_to_expr(&mut self, value: &AcornValue) -> Result<Expression, CodeGenError> {
         match value {
             AcornValue::Variable(i, _) => {
-                Ok(Expression::generate_identifier(&var_names[*i as usize]))
+                let name = self.var_names.get(*i as usize).ok_or_else(|| {
+                    CodeGenError::InternalError(format!(
+                        "unbound variable {i} in generated expression"
+                    ))
+                })?;
+                Ok(Expression::generate_identifier(name))
             }
             AcornValue::Application(fa) => {
                 let mut args = vec![];
                 for arg in &fa.args {
-                    args.push(self.value_to_expr(arg, var_names, next_x, next_k)?);
+                    args.push(self.value_to_expr(arg)?);
                 }
 
                 // A bound fixes the class argument. A generic data method may
@@ -432,47 +430,29 @@ impl<'a> CodeGenerator<'a> {
                     {
                         self.name_to_expr(&c.name)?
                     }
-                    _ => self.value_to_expr(&fa.function, var_names, next_x, next_k)?,
+                    _ => self.value_to_expr(&fa.function)?,
                 };
                 let grouped_args = Expression::generate_grouping(args);
                 Ok(Expression::Apply(Box::new(f), Box::new(grouped_args)))
             }
             AcornValue::Binary(op, left, right) => {
-                let left = self.value_to_expr(left, var_names, next_x, next_k)?;
-                let right = self.value_to_expr(right, var_names, next_x, next_k)?;
+                let left = self.value_to_expr(left)?;
+                let right = self.value_to_expr(right)?;
                 Ok(Expression::generate_binary(left, op.token_type(), right))
             }
             AcornValue::Not(x) => {
-                let x = self.value_to_expr(x, var_names, next_x, next_k)?;
+                let x = self.value_to_expr(x)?;
                 Ok(Expression::generate_unary(TokenType::Not, x))
             }
-            AcornValue::ForAll(quants, value) => self.generate_quantifier_expr(
-                TokenType::ForAll,
-                quants,
-                value,
-                var_names,
-                true,
-                next_x,
-                next_k,
-            ),
-            AcornValue::Exists(quants, value) => self.generate_quantifier_expr(
-                TokenType::Exists,
-                quants,
-                value,
-                var_names,
-                false,
-                next_x,
-                next_k,
-            ),
-            AcornValue::Lambda(quants, value) => self.generate_quantifier_expr(
-                TokenType::Function,
-                quants,
-                value,
-                var_names,
-                true,
-                next_x,
-                next_k,
-            ),
+            AcornValue::ForAll(quants, value) => {
+                self.generate_quantifier_expr(TokenType::ForAll, quants, value, true)
+            }
+            AcornValue::Exists(quants, value) => {
+                self.generate_quantifier_expr(TokenType::Exists, quants, value, false)
+            }
+            AcornValue::Lambda(quants, value) => {
+                self.generate_quantifier_expr(TokenType::Function, quants, value, true)
+            }
             AcornValue::Bool(b) => {
                 let token = if *b {
                     TokenType::True.generate()
@@ -497,9 +477,9 @@ impl<'a> CodeGenerator<'a> {
                 self.parametrize_type_expr(self.name_to_expr(&c.name)?, &c.params)
             }
             AcornValue::IfThenElse(condition, if_value, else_value) => {
-                let condition = self.value_to_expr(condition, var_names, next_x, next_k)?;
-                let if_value = self.value_to_expr(if_value, var_names, next_x, next_k)?;
-                let else_value = self.value_to_expr(else_value, var_names, next_x, next_k)?;
+                let condition = self.value_to_expr(condition)?;
+                let if_value = self.value_to_expr(if_value)?;
+                let else_value = self.value_to_expr(else_value)?;
                 Ok(Expression::IfThenElse(
                     TokenType::If.generate(),
                     Box::new(condition),
