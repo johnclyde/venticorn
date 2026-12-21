@@ -37,10 +37,10 @@ The update command changes local files only. Review its diff and run `bash scrip
 The local build script supports the three release targets with the platform setup below. With no target arguments, it chooses the Rust host target; unsupported hosts fail clearly. Linux x64 builds require a native Linux x64 Rust host. It builds only the server, uses locked dependencies, and puts the result in `target/x86_64-unknown-linux-gnu/release/venticorn`. An explicit target build scopes the static C runtime flags to that target. The script checks its ELF headers with `readelf` and rejects a Linux executable with an interpreter or shared-library dependencies.
 
 ```sh
-./crossbuild.sh --plan x86_64-unknown-linux-gnu
-./crossbuild.sh x86_64-unknown-linux-gnu
+./scripts/crossbuild.sh --plan x86_64-unknown-linux-gnu
+./scripts/crossbuild.sh x86_64-unknown-linux-gnu
 # Optional heuristic scorer; it uses the same artifact path.
-./crossbuild.sh --no-default-features x86_64-unknown-linux-gnu
+./scripts/crossbuild.sh --no-default-features x86_64-unknown-linux-gnu
 ```
 
 `--plan` prints commands and paths without building. A real build requires Cargo, the target's Rust standard library, native development/linker tools, and `readelf` from binutils. Dependencies must already be cached for an offline build; otherwise Cargo and the ONNX runtime build may need network access. Set `CARGO_NET_OFFLINE=true` to require cached dependencies. The script never installs toolchains, downloads SDKs, or publishes. Unconfigured host/target combinations fail with a configuration error.
@@ -76,8 +76,8 @@ For a cross-build, first provision an xwin-compatible SDK yourself and review it
 
 ```sh
 export XWIN_ROOT=/absolute/path/to/your/windows-sdk
-./crossbuild.sh --plan x86_64-pc-windows-msvc
-./crossbuild.sh x86_64-pc-windows-msvc
+./scripts/crossbuild.sh --plan x86_64-pc-windows-msvc
+./scripts/crossbuild.sh x86_64-pc-windows-msvc
 ```
 
 The output is `target/x86_64-pc-windows-msvc/release/venticorn.exe`. The build requests a static C runtime, verifies x64 PE format, and inspects normal and delay-load imports. It rejects ONNX Runtime and C/C++ runtime DLL dependencies, while allowing Windows system DLLs. Missing dependency inspection is an error. This checks direct imports, not DLLs loaded indirectly at runtime. Test the resulting server on Windows before release. Cross SDKs and ONNX runtime compatibility require platform validation and are not installed or repaired by this script.
@@ -87,10 +87,10 @@ The output is `target/x86_64-pc-windows-msvc/release/venticorn.exe`. The build r
 On macOS with Xcode Command Line Tools installed, build the ARM64 server with:
 
 ```sh
-./crossbuild.sh --plan aarch64-apple-darwin
-./crossbuild.sh aarch64-apple-darwin
+./scripts/crossbuild.sh --plan aarch64-apple-darwin
+./scripts/crossbuild.sh aarch64-apple-darwin
 # On an Apple silicon Rust host, this selects the same target:
-./crossbuild.sh
+./scripts/crossbuild.sh
 ```
 
 For a cross-build from another operating system, install `cargo-zigbuild` and Zig explicitly, supply a macOS SDK you are licensed to use, and set `SDKROOT` to its absolute path. The script requires SDK libraries and frameworks and the target Rust standard library before invoking `cargo zigbuild`. It never obtains or redistributes an SDK.
@@ -128,11 +128,11 @@ This opt-in command contacts the configured push destination, requires remote `m
 Build all three server targets and the local VSIX with `package.sh` first. The upload helper checks the complete set before doing anything, and uses the exact versioned asset names expected by the extension:
 
 ```sh
-./publish.sh --dry-run   # Default: validate paths and print the upload plan.
-./publish.sh --stage     # Copy the servers and VSIX into files/release/vVERSION.
+./scripts/upload.sh --dry-run   # Default: validate paths and print the upload plan.
+./scripts/upload.sh --stage     # Copy the servers and VSIX into files/release/vVERSION.
 ```
 
-After deliberately creating a release with the matching tag, `./publish.sh --upload` uploads the staged assets to `johnclyde/venticorn` using authenticated GitHub CLI access. It does not create releases or replace existing assets. Version checks, missing or empty artifacts, corrupt VSIX archives, and mismatched extension identities stop the command before any upload. The VSIX is included as a GitHub release asset; these commands do not publish it to the VS Code Marketplace.
+After deliberately creating a release with the matching tag, `./scripts/upload.sh --upload` uploads the staged assets to `johnclyde/venticorn` using authenticated GitHub CLI access. It does not create releases or replace existing assets. Version checks, missing or empty artifacts, corrupt VSIX archives, and mismatched extension identities stop the command before any upload. The VSIX is included as a GitHub release asset; these commands do not publish it to the VS Code Marketplace.
 
 Build a local VSIX with Node.js 22 and the pinned packaging tool:
 
@@ -146,14 +146,19 @@ VSCE="$VSCE_TOOLS/node_modules/.bin/vsce" ./package.sh
 
 ## Publish the inspected extension package
 
-After publishing and verifying all matching server assets, publish the inspected VSIX to the VS Code Marketplace with the same pinned packaging tool:
+Run the package checks again on the versioned archive. With no arguments the script checks the archive locally and exits.
 
 ```sh
-"$VSCE_TOOLS/node_modules/.bin/vsce" publish --packagePath \
-  "files/release/venticorn-extension-$(python3 python/version.py).vsix"
+./scripts/publish.sh --dry-run
 ```
 
-This is a separate, explicit upload. It requires Marketplace credentials authorized for the publisher configured in the extension manifest. Reuse the `VSCE_TOOLS` installation from the packaging step above and the package that was inspected for this release; the command publishes that archive without rebuilding it. Local packaging and the GitHub upload helper do not run this command.
+After verifying the matching server assets, use the same packaging tool and credentials authorized for the publisher in the extension manifest.
+
+```sh
+VSCE="$VSCE_TOOLS/node_modules/.bin/vsce" ./scripts/publish.sh --publish
+```
+
+This command submits the checked archive to the VS Code Marketplace without rebuilding it or removing other packages. The root commands `./crossbuild.sh` and `./publish.sh` still forward to `./scripts/crossbuild.sh` and `./scripts/upload.sh` respectively. The latter handles GitHub release assets only.
 
 ## Install a local build
 

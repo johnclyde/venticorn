@@ -25,5 +25,41 @@ class ReleaseEntrypoints(unittest.TestCase):
                     self.assertEqual(*outputs)
 
 
+    def test_marketplace_requires_explicit_publish_and_a_valid_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for sub in ["scripts", "python", "tests", "files/release"]:
+                (root / sub).mkdir(parents=True)
+            entry = root / "scripts/publish.sh"
+            entry.write_bytes((ROOT / "scripts/publish.sh").read_bytes())
+            (root / "python/version.py").write_text("print('1.2.3')\n")
+            (root / "python/publish.py").write_text(
+                'def extension_asset(root, version):\n'
+                '    return root / "files/release" / f"venticorn-extension-{version}.vsix", None\n'
+            )
+            check = root / "tests/vsix_test.py"
+            check.write_text("import sys, pathlib\nassert pathlib.Path(sys.argv[1]).is_file()\n")
+            archive = root / "files/release/venticorn-extension-1.2.3.vsix"
+            fake = root / "mock vsce"
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > invocation\n')
+            fake.chmod(0o755)
+            record = root / "invocation"
+
+            def run(*args):
+                return subprocess.run(["bash", entry, *args], cwd=root, capture_output=True,
+                                      env=dict(os.environ, VSCE=str(fake))).returncode
+
+            self.assertNotEqual(run("--publish"), 0)
+            archive.write_bytes(b"fixture")
+            self.assertEqual(run(), 0)
+            self.assertEqual(run("--dry-run"), 0)
+            self.assertNotEqual(run("--upload"), 0)
+            self.assertFalse(record.exists())
+            self.assertEqual(run("--publish"), 0)
+            command, option, path = record.read_text().splitlines()
+            self.assertEqual((command, option), ("publish", "--packagePath"))
+            self.assertTrue(archive.samefile(path))
+
+
 if __name__ == "__main__":
     unittest.main()
