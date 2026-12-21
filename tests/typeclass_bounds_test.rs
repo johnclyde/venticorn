@@ -320,3 +320,19 @@ fn unused_theorem_bounds_require_a_proof_and_cannot_escape_as_ground_facts() {
         assert_eq!(prover.quick_shallow_search(), Outcome::Exhausted);
     }
 }
+
+#[test]
+fn generic_argument_diagnostics_locate_the_bound_that_failed() {
+    use venticorn::statement::Statement;
+    let mut env = venticorn::environment::Environment::new_test();
+    env.add("typeclass T: Marked {\n flag: Bool\n}\ndefine accepts<X: Marked>(b: Bool, x: X) -> Bool { b }");
+    let statement = Statement::parse_str("let bad: Bool = accepts(true, false)").unwrap();
+    let err = env
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(
+        err.message()
+            .contains("argument 2 expected type Marked, but got Bool"),
+        "{err}"
+    );
+}

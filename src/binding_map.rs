@@ -2585,8 +2585,9 @@ impl BindingMap {
                     let arg_source: &dyn ErrorSource =
                         arg_sources.get(i).map_or(source, |expr| *expr);
                     return Err(arg_source.error(&format!(
-                        "expected type {}, but got {}",
-                        expected,
+                        "argument {} expected type {}, but got {}",
+                        i + 1,
+                        expected.diagnostic_name(),
                         arg.get_type()
                     )));
                 }
@@ -2604,9 +2605,11 @@ impl BindingMap {
                 ty => ty,
             };
             if !remaining.match_instance_in_scope(target, &mut mapping, &self.proof_scope) {
-                return Err(
-                    source.error(&format!("expected type {}, but got {}", target, remaining))
-                );
+                return Err(source.error(&format!(
+                    "return value expected type {}, but got {}",
+                    target,
+                    remaining.diagnostic_name()
+                )));
             }
         }
         let actuals = unresolved
