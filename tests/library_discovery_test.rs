@@ -465,3 +465,15 @@ fn filtered_proof_uses_imported_transitive_inheritance() {
 fn filtered_proof_uses_local_transitive_inheritance() {
     filtered_inheritance(false);
 }
+
+#[test]
+fn a_cyclic_import_cannot_pass_targeted_verification() {
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "import other");
+    fs::write(library.join("other.ac"), "import main").unwrap();
+    let result = directory.verify(&library).output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(output.contains("Compilation failed."), "{output}");
+    assert!(!output.contains("Verification succeeded."));
+}
