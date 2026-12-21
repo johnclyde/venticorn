@@ -177,6 +177,10 @@ impl Source {
     }
 
     // The line the user sees, starting from 1.
+    pub fn module_id(&self) -> ModuleId {
+        self.module
+    }
+
     pub fn user_visible_line(&self) -> u32 {
         self.range.start.line + 1
     }
@@ -229,7 +233,7 @@ impl Source {
     // Identity within this loaded project. Convert the module ID to its canonical
     // ModuleRef before retaining this identity across project reloads.
     pub fn qualified_name(&self) -> Option<(ModuleId, String)> {
-        self.name().map(|name| (self.module, name))
+        self.name().map(|name| (self.module_id(), name))
     }
 
     // Compatibility name for a module-qualified source identity.
