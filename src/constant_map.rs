@@ -45,7 +45,8 @@ impl ConstantMap {
     /// Intern a complete canonical name without reparsing its display spelling.
     pub fn add_constant_named(&mut self, name: GlobalName, local: bool) -> Atom {
         assert_ne!(
-            name.module_id, SKOLEM,
+            name.declaring_module(),
+            SKOLEM,
             "skolem constants should not be stored in the ConstantMap"
         );
         if let Some(&atom) = self.name_to_atom.get(&name) {

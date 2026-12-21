@@ -49,20 +49,20 @@ impl NormalizationMap {
         constant: &ConstantInstance,
         local: bool,
     ) -> Result<Term, String> {
-        if !constant.params.is_empty() || constant.name.module_id == SKOLEM {
+        if !constant.params.is_empty() || constant.global_name().declaring_module() == SKOLEM {
             return Err("expected a non-parameterized ordinary constant".into());
         }
         if !constant.instance_type.is_normalized() {
             return Err("constant type is not normalized".into());
         }
-        if let Some(id) = self.constant_types.get(&constant.name) {
+        if let Some(id) = self.constant_types.get(constant.global_name()) {
             if self.get_type(*id) != &constant.instance_type {
                 return Err("constant identity already has a different type".into());
             }
         }
         let type_id = self.add_type(&constant.instance_type);
-        let atom = self.add_constant_named(constant.name.clone(), local);
-        self.constant_types.insert(constant.name.clone(), type_id);
+        let atom = self.add_constant_named(constant.key(), local);
+        self.constant_types.insert(constant.key(), type_id);
         Ok(Term::atom(type_id, atom))
     }
 
@@ -96,8 +96,8 @@ impl NormalizationMap {
         constant_type: &AcornType,
     ) -> Result<(), String> {
         if instance.params.is_empty()
-            || instance.name.module_id == SKOLEM
-            || target.module_id == SKOLEM
+            || instance.global_name().declaring_module() == SKOLEM
+            || target.declaring_module() == SKOLEM
             || &instance.instance_type != constant_type
             || !constant_type.is_normalized()
             || instance.params.iter().any(|actual| !actual.is_normalized())
@@ -114,19 +114,19 @@ impl NormalizationMap {
         instance: ConstantInstance,
         target: &ConstantInstance,
     ) -> Result<(), String> {
-        Self::check_alias_metadata(&instance, &target.name, &target.instance_type)?;
+        Self::check_alias_metadata(&instance, target.global_name(), &target.instance_type)?;
         if !target.params.is_empty() {
             return Err("alias target must be a non-parameterized constant".into());
         }
         if let Some((atom, type_id)) = self.types.monomorph_mapping(&instance) {
-            if self.constants.atom_for_name(&target.name) != Some(atom)
+            if self.constants.atom_for_name(target.global_name()) != Some(atom)
                 || self.get_type(type_id) != &target.instance_type
             {
                 return Err("instantiated constant already has a different atom".into());
             }
         }
         self.term_from_constant(target, false)?;
-        self.alias_monomorph(instance, &target.name, &target.instance_type)
+        self.alias_monomorph(instance, target.global_name(), &target.instance_type)
     }
 
     pub fn has_constant_named(&self, name: &GlobalName) -> bool {

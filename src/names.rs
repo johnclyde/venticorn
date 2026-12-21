@@ -92,6 +92,11 @@ pub struct GlobalName {
 }
 
 impl GlobalName {
+    /// The module that declared the constant, including an extension's own module.
+    pub(crate) fn declaring_module(&self) -> ModuleId {
+        self.module_id
+    }
+
     /// Name an ordinary declaration without interpreting its spelling as a path.
     pub(crate) fn unqualified(module_id: ModuleId, name: String) -> Self {
         Self::new(module_id, LocalName::Unqualified(name))
