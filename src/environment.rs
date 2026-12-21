@@ -1566,20 +1566,15 @@ impl Environment {
         &self,
         ts: &TypeclassStatement,
     ) -> compilation::Result<(BindingMap, TypeParam)> {
-        for name in [&ts.instance_name, &ts.typeclass_name] {
-            self.bindings.check_typename_available(name.text(), name)?;
-        }
+        self.bindings
+            .check_typename_available(ts.instance_name.text(), &ts.instance_name)?;
         if ts.instance_name.text() == ts.typeclass_name.text() {
             return Err(ts
                 .typeclass_name
                 .error("instance and typeclass names must be distinct"));
         }
         let mut scope = self.bindings.clone();
-        let class = Typeclass {
-            module_id: self.module_id,
-            name: ts.typeclass_name.text().to_string(),
-        };
-        scope.add_typeclass(ts.typeclass_name.text(), class.clone());
+        let class = scope.declare_typeclass(&ts.typeclass_name)?;
         let param = TypeParam {
             name: ts.instance_name.text().to_string(),
             typeclass: Some(class),
@@ -1850,10 +1845,11 @@ impl Environment {
                 .insert(constant_name.clone(), range);
             staged.push_node(node);
         }
-        let class = Typeclass {
-            module_id: self.module_id,
-            name: ts.typeclass_name.text().to_string(),
-        };
+        let class = info
+            .instance_param
+            .typeclass
+            .clone()
+            .expect("declared interface");
         for name in info.attributes.keys().chain(info.conditions.keys()) {
             info.origins.insert(name.clone(), class.clone());
         }
