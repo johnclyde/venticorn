@@ -442,15 +442,8 @@ impl Environment {
                 name
             )));
         }
-        if ls.type_expr.is_none() {
-            if ls.name_token.token_type == TokenType::Numeral {
-                return Err(ls
-                    .name_token
-                    .error("numeric literals require an explicit type"));
-            }
-            if ls.value.is_axiom() {
-                return Err(ls.value.error("axiom constants require an explicit type"));
-            }
+        if ls.type_expr.is_none() && ls.value.is_axiom() {
+            return Err(ls.value.error("axiom constants require an explicit type"));
         }
         if !ls.type_params.is_empty() {
             if self.depth > 0 || constant_name.is_qualified() {

@@ -187,3 +187,15 @@ fn instance_numerals_must_implement_the_declared_member_for_the_target() {
     env.add("instance State: Foo {\n let 0: State = State.only\n}");
     env.add("theorem specialized { State.Foo.0 = State.only }");
 }
+
+#[test]
+fn inferred_numerals_still_belong_to_their_owner() {
+    let mut env = Environment::new_test();
+    env.add("typeclass F: Foo {\n 0: F\n}\ninductive State {\n only\n}");
+    env.bad("let 2 = State.only");
+    env.bad("class State {\n let 2 = false\n}");
+    env.bad("instance State: Foo {\n let 0 = false\n}");
+    env.add("class State {\n let 1 = State.only\n}");
+    env.add("instance State: Foo {\n let 0 = State.only\n}");
+    env.add("theorem specialized { State.Foo.0 = State.1 }");
+}
