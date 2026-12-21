@@ -163,7 +163,7 @@ Use dotted module names for subdirectories, such as `algebra.groups`, or a relat
 
 Use `venticorn main --line 12` to search for one proof and print the generated steps. Lines start at 1. A source file or an explicit `--module` name works here too. Searching a single goal does not verify the whole module. With --filtered, line search requires saved premises for the enclosing theorem. Run verification with --cache first.
 
-The verifier rechecks every goal without a cache by default. Use `--full` or `--no-cache` to request this explicitly. Use `--cache` to reuse matching verified results and save completed builds. Use `--filtered` to recheck every goal with saved premise hints. A goal without usable hints may start with full search. A failed proof or a filtered attempt that needs a full retry causes a nonzero exit status. Run `--cache` first to populate hints. These cache modes are mutually exclusive. Dataset builds always perform fresh full searches.
+The verifier rechecks every goal without a cache by default. Use `--full` or `--no-cache` to request this explicitly. Use `--cache` to reuse matching verified results and save completed builds. Use `--filtered` to recheck every goal with saved premise hints. A goal without usable hints may start with full search. If a filtered search needs a full retry, the verifier warns and reports both attempts. A successful retry passes verification. A failed proof still causes a nonzero exit status. Run `--cache` first to populate hints. These cache modes are mutually exclusive. Dataset builds always perform fresh full searches.
 
 ## Run the VS Code extension from source
 

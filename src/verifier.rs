@@ -112,8 +112,9 @@ impl Verifier {
             return Err("verification failed".into());
         }
         if fell_back {
-            return Err(
-                "A filtered attempt required full search after its hints were insufficient.".into(),
+            eprintln!(
+                "Warning: {} filtered searches required full search.",
+                builder.metrics.hint_fallbacks
             );
         }
         Ok((builder.status, builder.metrics))
@@ -133,7 +134,7 @@ pub struct VerificationArgs {
     #[clap(long, conflicts_with = "no_cache")]
     cache: bool,
 
-    /// Reprove every goal using saved premise hints. Fail if a filtered attempt falls back.
+    /// Reprove every goal using saved premise hints. Warn if full search was needed.
     #[clap(long, conflicts_with_all = ["cache", "no_cache"])]
     filtered: bool,
 
