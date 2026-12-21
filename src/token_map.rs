@@ -3,6 +3,23 @@ use crate::token::Token;
 use std::collections::BTreeMap;
 use tower_lsp::lsp_types::{Position, Range};
 
+/// The spelling in the source and the semantic entity it resolved to.
+#[derive(Debug, Clone)]
+pub struct TokenInfo {
+    pub text: String,
+    pub(crate) entity: crate::named_entity::NamedEntity,
+}
+
+impl TokenInfo {
+    /// The resolved value, if this reference names a value.
+    pub fn value(&self) -> Option<&crate::acorn_value::AcornValue> {
+        match &self.entity {
+            crate::named_entity::NamedEntity::Value(value) => Some(value),
+            _ => None,
+        }
+    }
+}
+
 /// Index token payloads by their half-open UTF-16 editor ranges.
 #[derive(Debug)]
 pub struct TokenMap<T> {
