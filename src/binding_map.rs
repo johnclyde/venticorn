@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Range};
 
 use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass, UnresolvedType};
-use crate::acorn_value::{AcornValue, BinaryOp, ConstantInstance};
-use crate::atom::AtomId;
+use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::code_gen_error::CodeGenError;
 use crate::compilation::{self, ErrorSource};
+use crate::evaluator::Evaluator;
 use crate::expression::{Declaration, Expression, Terminator, TypeParamExpr};
 use crate::module::{ModuleId, FIRST_NORMAL};
 use crate::named_entity::NamedEntity;
@@ -23,48 +23,7 @@ use crate::type_unifier::TypeUnifier;
 pub use crate::potential_value::PotentialValue;
 pub use crate::unresolved_constant::UnresolvedConstant;
 
-/// A representation of the variables on the stack.
-pub struct Stack {
-    /// Maps the name of the variable to their depth and their type.
-    vars: HashMap<String, (AtomId, AcornType)>,
-}
-
-impl Stack {
-    pub fn new() -> Self {
-        Stack {
-            vars: HashMap::new(),
-        }
-    }
-
-    pub fn names(&self) -> Vec<&str> {
-        let mut answer: Vec<&str> = vec![""; self.vars.len()];
-        for (name, (i, _)) in &self.vars {
-            answer[*i as usize] = name;
-        }
-        answer
-    }
-
-    pub fn insert(&mut self, name: String, acorn_type: AcornType) -> AtomId {
-        let i = self.vars.len() as AtomId;
-        self.vars.insert(name, (i, acorn_type));
-        i
-    }
-
-    fn remove(&mut self, name: &str) {
-        self.vars.remove(name);
-    }
-
-    pub fn remove_all(&mut self, names: &[String]) {
-        for name in names {
-            self.remove(name);
-        }
-    }
-
-    /// Returns the depth and type of the variable with this name.
-    fn get(&self, name: &str) -> Option<&(AtomId, AcornType)> {
-        self.vars.get(name)
-    }
-}
+pub use crate::stack::Stack;
 
 /// In order to convert an Expression to an AcornValue, we need to convert the string representation
 /// of types, variable names, and constant names into numeric identifiers, detect name collisions,
@@ -1702,14 +1661,7 @@ impl BindingMap {
         project: &Project,
         expression: &Expression,
     ) -> compilation::Result<AcornType> {
-        match self.evaluate_potential_type(project, expression)? {
-            PotentialType::Resolved(t) => Ok(t),
-            PotentialType::Unresolved(t) => Err(expression.error(&format!(
-                "type {} requires {} type parameters",
-                t.class.name,
-                t.params.len()
-            ))),
-        }
+        Evaluator::new(self, project).evaluate_type(expression)
     }
 
     pub fn evaluate_potential_type(
@@ -1717,71 +1669,7 @@ impl BindingMap {
         project: &Project,
         expression: &Expression,
     ) -> compilation::Result<PotentialType> {
-        match expression {
-            Expression::Singleton(token) => {
-                if token.token_type == TokenType::Axiom {
-                    return Err(token.error("axiomatic types can only be created at the top level"));
-                }
-                if let Some(acorn_type) = self.typename_to_type.get(token.text()) {
-                    Ok(acorn_type.clone())
-                } else if self.name_to_typeclass.contains_key(token.text()) {
-                    Err(token.error("name refers to a typeclass but we expected a type"))
-                } else {
-                    Err(token.error("expected type name"))
-                }
-            }
-            Expression::Unary(token, _) => {
-                Err(token.error("unexpected unary operator in type expression"))
-            }
-            Expression::Binary(left, token, right) => match token.token_type {
-                TokenType::RightArrow => {
-                    let arg_exprs = left.flatten_list(true)?;
-                    let mut arg_types = vec![];
-                    for arg_expr in arg_exprs {
-                        arg_types.push(self.evaluate_type(project, arg_expr)?);
-                    }
-                    let return_type = self.evaluate_type(project, right)?;
-                    Ok(PotentialType::Resolved(AcornType::functional(
-                        arg_types,
-                        return_type,
-                    )))
-                }
-                TokenType::Dot => {
-                    let entity = self.evaluate_entity(&mut Stack::new(), project, expression)?;
-                    match entity {
-                        NamedEntity::UnresolvedType(t) => Ok(PotentialType::Unresolved(t)),
-                        other => Ok(PotentialType::Resolved(other.expect_type(token)?)),
-                    }
-                }
-                _ => Err(token.error("unexpected binary operator in type expression")),
-            },
-            Expression::Apply(left, params) => {
-                let Expression::Grouping(opening, inner, _) = params.as_ref() else {
-                    return Err(params.error("expected type parameters in type application"));
-                };
-                if opening.token_type != TokenType::LessThan {
-                    return Err(opening.error("expected '<' for type parameters"));
-                }
-                let actuals = inner
-                    .flatten_comma_separated_list()
-                    .into_iter()
-                    .map(|arg| self.evaluate_type(project, arg))
-                    .collect::<compilation::Result<Vec<_>>>()?;
-                let potential = self.evaluate_potential_type(project, left)?;
-                Ok(PotentialType::Resolved(potential.resolve_in_scope(
-                    actuals,
-                    expression,
-                    &self.proof_scope,
-                )?))
-            }
-            Expression::Grouping(_, e, _) => self.evaluate_potential_type(project, e),
-            Expression::Binder(token, _, _, _) | Expression::IfThenElse(token, _, _, _, _) => {
-                Err(token.error("unexpected token in type expression"))
-            }
-            Expression::Match(token, _, _, _) => {
-                Err(token.error("unexpected match token in type expression"))
-            }
-        }
+        Evaluator::new(self, project).evaluate_potential_type(expression)
     }
 
     /// Evaluates a list of types.
@@ -1791,17 +1679,7 @@ impl BindingMap {
         expression: &Expression,
         output: &mut Vec<AcornType>,
     ) -> compilation::Result<()> {
-        match expression {
-            Expression::Grouping(_, e, _) => self.evaluate_type_list(project, e, output),
-            Expression::Binary(left, token, right) if token.token_type == TokenType::Comma => {
-                self.evaluate_type_list(project, left, output)?;
-                self.evaluate_type_list(project, right, output)
-            }
-            e => {
-                output.push(self.evaluate_type(project, e)?);
-                Ok(())
-            }
-        }
+        Evaluator::new(self, project).evaluate_type_list(expression, output)
     }
 
     /// Evaluates a variable declaration in this context.
@@ -1811,15 +1689,7 @@ impl BindingMap {
         project: &Project,
         declaration: &Declaration,
     ) -> compilation::Result<(String, AcornType)> {
-        match declaration {
-            Declaration::Typed(name_token, type_expr) => {
-                let acorn_type = self.evaluate_type(project, &type_expr)?;
-                return Ok((name_token.to_string(), acorn_type));
-            }
-            Declaration::SelfToken(name_token) => {
-                return Err(name_token.error("cannot use 'self' as an argument here"));
-            }
-        };
+        Evaluator::new(self, project).evaluate_declaration(declaration)
     }
 
     /// Parses a list of named argument declarations and adds them to the stack.
@@ -1834,42 +1704,12 @@ impl BindingMap {
     where
         I: IntoIterator<Item = &'a Declaration>,
     {
-        let mut names = Vec::new();
-        let mut types = Vec::new();
-        for (i, declaration) in declarations.into_iter().enumerate() {
-            if class_type.is_some() && i == 0 {
-                match declaration {
-                    Declaration::SelfToken(_) => {
-                        names.push("self".to_string());
-                        types.push(class_type.unwrap().clone());
-                        continue;
-                    }
-                    _ => {
-                        return Err(declaration
-                            .token()
-                            .error("first argument of a member function must be 'self'"));
-                    }
-                }
-            }
-            let (name, acorn_type) = self.evaluate_declaration(project, declaration)?;
-            self.check_unqualified_name_available(&name, declaration.token())?;
-            if names.contains(&name) {
-                return Err(declaration
-                    .token()
-                    .error("cannot declare a name twice in one argument list"));
-            }
-            names.push(name);
-            types.push(acorn_type);
-        }
-        for (name, acorn_type) in names.iter().zip(types.iter()) {
-            stack.insert(name.to_string(), acorn_type.clone());
-        }
-        Ok((names, types))
+        Evaluator::new(self, project).bind_args(stack, declarations, class_type)
     }
 
     /// Errors if the value is not a constructor of the expected type.
     /// Returns the index of which constructor this is, and the total number of constructors.
-    fn expect_constructor(
+    pub(crate) fn expect_constructor(
         &self,
         project: &Project,
         expected_type: &AcornType,
@@ -1918,112 +1758,7 @@ impl BindingMap {
         expected_type: &AcornType,
         pattern: &Expression,
     ) -> compilation::Result<(AcornValue, Vec<(String, AcornType)>, usize, usize)> {
-        let (fn_exp, args) = match pattern {
-            Expression::Apply(function, args) if !args.is_type_argument_list() => {
-                (function.as_ref(), Some(args.as_ref()))
-            }
-            _ => (pattern, None),
-        };
-        let potential = self.evaluate_potential_value(&mut Stack::new(), fn_exp, None, project)?;
-        let constructor = match (&potential, expected_type) {
-            (PotentialValue::Unresolved(decl), AcornType::Data(class, actuals))
-                if decl.name.is_attribute_of(class) =>
-            {
-                potential.resolve_constant(fn_exp, actuals.clone(), &self.proof_scope)?
-            }
-            _ => potential.value(fn_exp)?,
-        };
-        let (i, total) = self.expect_constructor(project, expected_type, &constructor, pattern)?;
-        let Some(args) = args else {
-            let ty = constructor.get_type();
-            if ty.is_functional() {
-                return Err(pattern.error("constructor requires arguments"));
-            }
-            ty.check_eq(Some(expected_type), pattern)?;
-            return Ok((constructor, vec![], i, total));
-        };
-        let fn_type = constructor.get_type();
-        let arg_types = match fn_type {
-            AcornType::Function(f) => {
-                if &*f.return_type != expected_type {
-                    return Err(pattern.error(&format!(
-                        "the pattern has type {} but we are matching type {}",
-                        &*f.return_type, expected_type
-                    )));
-                }
-                f.arg_types
-            }
-            _ => return Err(fn_exp.error("expected a function")),
-        };
-        let name_exps = args.flatten_list(false)?;
-        if name_exps.len() != arg_types.len() {
-            return Err(args.error(&format!(
-                "expected {} arguments but got {}",
-                arg_types.len(),
-                name_exps.len()
-            )));
-        }
-        let mut args = vec![];
-        for (name_exp, arg_type) in name_exps.into_iter().zip(arg_types) {
-            let name = match name_exp {
-                Expression::Singleton(token) if token.token_type == TokenType::Identifier => {
-                    token.text().to_string()
-                }
-                _ => return Err(name_exp.error("expected a simple name in pattern")),
-            };
-            self.check_unqualified_name_available(&name, name_exp)?;
-            if args.iter().any(|(existing, _)| existing == &name) {
-                return Err(name_exp.error("cannot use a name twice in one pattern"));
-            }
-            args.push((name, arg_type));
-        }
-        Ok((constructor, args, i, total))
-    }
-
-    /// This function evaluates numbers when we already know what type they are.
-    /// token is the token to report errors with.
-    /// s is the string to parse.
-    fn evaluate_number_with_class(
-        &self,
-        token: &Token,
-        project: &Project,
-        class: &Class,
-        s: &str,
-    ) -> compilation::Result<AcornValue> {
-        if let Some(potential) = self.evaluate_type_attribute(class, s, project) {
-            return match potential {
-                PotentialValue::Resolved(value) => Ok(value),
-                PotentialValue::Unresolved(_) => {
-                    Err(token.error(&format!("number {}.{} has unresolved type", class.name, s)))
-                }
-            };
-        }
-
-        if s.len() == 1 {
-            return Err(token.error(&format!("digit {}.{} is not defined", class.name, s)));
-        }
-
-        let last_str = &s[s.len() - 1..];
-        let last_num = self.evaluate_number_with_class(token, project, class, last_str)?;
-        let initial_str = &s[..s.len() - 1];
-        let initial_num = self.evaluate_number_with_class(token, project, class, initial_str)?;
-        let read_fn = match self.evaluate_type_attribute(class, "read", project) {
-            Some(PotentialValue::Resolved(value)) => value,
-            Some(PotentialValue::Unresolved(_)) => {
-                return Err(token.error(&format!(
-                    "read function {}.read requires type arguments",
-                    class.name
-                )))
-            }
-            None => {
-                return Err(token.error(&format!(
-                    "{}.read must be defined to read numeric literals",
-                    class.name
-                )))
-            }
-        };
-        let value = AcornValue::apply(read_fn, vec![initial_num, last_num]);
-        Ok(value)
+        Evaluator::new(self, project).evaluate_pattern(expected_type, pattern)
     }
 
     /// Resolve canonical ownership without assuming that every loaded module has bindings.
@@ -2039,22 +1774,27 @@ impl BindingMap {
         }
     }
 
-    /// Resolve the original declaration directly, even for a re-exported interface.
-    fn evaluate_typeclass_attribute(
-        &self,
-        class: &Typeclass,
-        member: &str,
-        project: &Project,
-    ) -> Option<PotentialValue> {
-        let bindings = self.bindings_for_module(class.module_id, project)?;
-        // While checking a declaration, its own earlier members are already
-        // bound but its completed interface has not been published yet.
-        let owner = bindings
-            .get_typeclass_info(class)
-            .and_then(|info| info.member_origin(member))
-            .unwrap_or(class);
-        self.bindings_for_module(owner.module_id, project)?
-            .get_constant_value_named(&LocalName::attribute(&owner.name, member))
+    pub(crate) fn extension_owner(&self, class: &Class, member: &str) -> Option<ModuleId> {
+        self.extension(class, member).map(|ext| ext.owner)
+    }
+
+    pub(crate) fn is_alias(&self, name: &LocalName) -> bool {
+        self.stored_info(name).is_some_and(|info| !info.canonical)
+    }
+
+    pub(crate) fn module_named(&self, name: &str) -> Option<&ModuleId> {
+        self.name_to_module.get(name)
+    }
+
+    pub(crate) fn default_numerals(&self) -> Option<&Class> {
+        self.numerals.as_ref()
+    }
+
+    pub(crate) fn instance_for_scope(&self, scope: &str) -> Option<(&str, &Typeclass)> {
+        self.instance_scopes
+            .iter()
+            .find(|(_, registered)| *registered == scope)
+            .map(|((target, class), _)| (target.as_str(), class))
     }
 
     fn extension(&self, class: &Class, member: &str) -> Option<&Extension> {
@@ -2085,11 +1825,7 @@ impl BindingMap {
         member: &str,
         project: &Project,
     ) -> Option<PotentialValue> {
-        let owner = self
-            .extension(class, member)
-            .map_or(class.module_id, |extension| extension.owner);
-        self.bindings_for_module(owner, project)?
-            .get_constant_value_named(&LocalName::attribute(&class.name, member))
+        Evaluator::new(self, project).evaluate_type_attribute(class, member)
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
@@ -2099,13 +1835,7 @@ impl BindingMap {
         expected_type: Option<&AcornType>,
         project: &Project,
     ) -> compilation::Result<AcornValue> {
-        let value =
-            self.evaluate_value_with_stack(&mut Stack::new(), expression, expected_type, project)?;
-        value.check_type(expected_type, expression)?;
-        value
-            .validate()
-            .map_err(|message| expression.error(&message))?;
-        Ok(value)
+        Evaluator::new(self, project).evaluate_value(expression, expected_type)
     }
 
     /// Resolve an instance attribute using the canonical data or class identity.
@@ -2116,41 +1846,7 @@ impl BindingMap {
         instance: AcornValue,
         name: &str,
     ) -> compilation::Result<AcornValue> {
-        let base_type = instance.get_type();
-        let (module, owner, function) = match &base_type {
-            AcornType::Data(class, _) => (
-                class.module_id,
-                &class.name,
-                self.evaluate_type_attribute(class, name, project),
-            ),
-            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                let class = param.typeclass.as_ref().ok_or_else(|| {
-                    source.error(&format!(
-                        "unqualified type {} has no attributes",
-                        param.name
-                    ))
-                })?;
-                (
-                    class.module_id,
-                    &class.name,
-                    self.evaluate_typeclass_attribute(class, name, project),
-                )
-            }
-            _ => {
-                return Err(source.error(&format!(
-                    "objects of type {:?} have no attributes",
-                    base_type
-                )))
-            }
-        };
-        let function = function.ok_or_else(|| {
-            if self.bindings_for_module(module, project).is_none() {
-                source.error("could not load bindings for attribute module")
-            } else {
-                source.error(&format!("unknown attribute '{}.{}'", owner, name))
-            }
-        })?;
-        self.apply_potential(source, function, vec![instance], None)
+        Evaluator::new(self, project).evaluate_instance_attribute(source, instance, name)
     }
 
     /// Evaluates a single name, which may be namespaced to another named entity.
@@ -2163,324 +1859,7 @@ impl BindingMap {
         stack: &Stack,
         namespace: Option<NamedEntity>,
     ) -> compilation::Result<NamedEntity> {
-        let name = name_token.text();
-        match namespace {
-            Some(NamedEntity::Unresolved(_)) => {
-                Err(name_token.error("cannot access members of unresolved types"))
-            }
-            Some(NamedEntity::Value(instance)) => {
-                let value =
-                    self.evaluate_instance_attribute(name_token, project, instance, name)?;
-                Ok(NamedEntity::Value(value))
-            }
-            Some(NamedEntity::Type(t)) => {
-                if let AcornType::Variable(param) | AcornType::Arbitrary(param) = &t {
-                    if let Some(class) = &param.typeclass {
-                        let member = self
-                            .evaluate_typeclass_attribute(class, name, project)
-                            .ok_or_else(|| {
-                                name_token.error(&format!(
-                                    "{} has no attribute named '{}'",
-                                    class.name, name
-                                ))
-                            })?;
-                        return match member {
-                            PotentialValue::Resolved(value) => Ok(NamedEntity::Value(value)),
-                            PotentialValue::Unresolved(unresolved) => Ok(NamedEntity::Value(
-                                unresolved.resolve(name_token, vec![t], &self.proof_scope)?,
-                            )),
-                        };
-                    }
-                }
-                if let AcornType::Data(data_class, actuals) = t {
-                    if name_token.token_type == TokenType::Numeral {
-                        if !actuals.is_empty() {
-                            return Err(
-                                name_token.error("numeric literals cannot have type parameters")
-                            );
-                        }
-                        let value = self.evaluate_number_with_class(
-                            name_token,
-                            project,
-                            &data_class,
-                            name_token.text(),
-                        )?;
-                        return Ok(NamedEntity::Value(value));
-                    }
-                    let attribute = self.evaluate_type_attribute(&data_class, name, project);
-                    let mut scopes = self
-                        .proof_scope
-                        .implementations
-                        .iter()
-                        .filter(|(key, _)| key.data == data_class && key.class.name == name);
-                    if let Some((key, owner)) = scopes.next() {
-                        if scopes.next().is_some() {
-                            return Err(name_token.error("ambiguous instance namespace"));
-                        }
-                        let scope = self
-                            .bindings_for_module(*owner, project)
-                            .and_then(|bindings| {
-                                bindings.instance_scope(&data_class.name, &key.class)
-                            })
-                            .ok_or_else(|| {
-                                name_token.error("instance implementation is unavailable")
-                            })?;
-                        if attribute.is_some() {
-                            return Err(
-                                name_token.error("ambiguous type attribute and instance namespace")
-                            );
-                        }
-                        if !actuals.is_empty() {
-                            return Err(name_token
-                                .error("concrete instance namespace cannot have type parameters"));
-                        }
-                        return Ok(NamedEntity::Instance(*owner, scope.to_owned()));
-                    }
-                    match attribute {
-                        Some(PotentialValue::Resolved(value)) => {
-                            // The type arguments specialize the receiver family. A fixed
-                            // alias still denotes the same closed constant for every receiver.
-                            if !actuals.is_empty() {
-                                let owner = self
-                                    .extension(&data_class, name)
-                                    .map_or(data_class.module_id, |ext| ext.owner);
-                                let local = LocalName::attribute(&data_class.name, name);
-                                let alias = self
-                                    .bindings_for_module(owner, project)
-                                    .and_then(|b| b.stored_info(&local))
-                                    .is_some_and(|info| !info.canonical);
-                                if !alias {
-                                    return Err(
-                                        name_token.error("member does not accept type parameters")
-                                    );
-                                }
-                            }
-                            Ok(NamedEntity::Value(value))
-                        }
-                        Some(PotentialValue::Unresolved(unresolved)) => {
-                            if actuals.is_empty() {
-                                Ok(NamedEntity::Unresolved(unresolved))
-                            } else {
-                                Ok(NamedEntity::Value(unresolved.resolve(
-                                    name_token,
-                                    actuals,
-                                    &self.proof_scope,
-                                )?))
-                            }
-                        }
-                        None => Err(name_token.error(&format!(
-                            "{} has no member named '{}'",
-                            data_class.name, name
-                        ))),
-                    }
-                } else {
-                    Err(name_token.error("expected a data type"))
-                }
-            }
-            Some(NamedEntity::UnresolvedType(t)) => self
-                .evaluate_type_attribute(&t.class, name, project)
-                .map(NamedEntity::new)
-                .ok_or_else(|| {
-                    name_token.error(&format!("{} has no member named '{}'", t.class.name, name))
-                }),
-            Some(NamedEntity::Typeclass(class)) => self
-                .evaluate_typeclass_attribute(&class, name, project)
-                .map(NamedEntity::new)
-                .ok_or_else(|| {
-                    name_token.error(&format!("{} has no attribute named '{}'", class.name, name))
-                }),
-            Some(NamedEntity::Instance(module, scope)) => self
-                .bindings_for_module(module, project)
-                .and_then(|bindings| {
-                    let ((target, class), _) = bindings
-                        .instance_scopes
-                        .iter()
-                        .find(|(_, registered)| *registered == &scope)?;
-                    bindings.get_constant_value_named(&LocalName::instance(class, name, target))
-                })
-                .map(NamedEntity::new)
-                .ok_or_else(|| {
-                    name_token.error(&format!(
-                        "instance {} has no member named '{}'",
-                        scope, name
-                    ))
-                }),
-            Some(NamedEntity::Module(module)) => {
-                if let Some(bindings) = project.get_bindings(module) {
-                    bindings.evaluate_name(name_token, project, &Stack::new(), None)
-                } else {
-                    Err(name_token.error("could not load bindings for module"))
-                }
-            }
-            None => {
-                match name_token.token_type {
-                    TokenType::Identifier => {
-                        if self.is_module(name) {
-                            match self.name_to_module.get(name) {
-                                Some(module) => Ok(NamedEntity::Module(*module)),
-                                None => Err(name_token.error("unknown module")),
-                            }
-                        } else if self.has_type_name(name) {
-                            match self.get_potential_type_for_name(name) {
-                                Some(PotentialType::Resolved(t)) => {
-                                    Ok(NamedEntity::Type(t.clone()))
-                                }
-                                Some(PotentialType::Unresolved(t)) => {
-                                    Ok(NamedEntity::UnresolvedType(t.clone()))
-                                }
-                                None => Err(name_token.error("unknown type")),
-                            }
-                        } else if let Some(class) = self.get_typeclass_for_name(name) {
-                            Ok(NamedEntity::Typeclass(class.clone()))
-                        } else if let Some((i, t)) = stack.get(name) {
-                            // This is a stack variable
-                            Ok(NamedEntity::Value(AcornValue::Variable(*i, t.clone())))
-                        } else {
-                            Ok(NamedEntity::new(self.checked_constant_value(
-                                &LocalName::unqualified(name),
-                                name_token,
-                            )?))
-                        }
-                    }
-                    TokenType::Numeral => {
-                        let class = match &self.numerals {
-                            Some(class) => class,
-                            None => {
-                                return Err(name_token
-                                    .error("you must set a default type for numeric literals"));
-                            }
-                        };
-                        let value = self.evaluate_number_with_class(
-                            name_token,
-                            project,
-                            class,
-                            name_token.text(),
-                        )?;
-                        Ok(NamedEntity::Value(value))
-                    }
-                    TokenType::SelfToken => {
-                        if let Some((i, t)) = stack.get(name) {
-                            // This is a stack variable
-                            Ok(NamedEntity::Value(AcornValue::Variable(*i, t.clone())))
-                        } else {
-                            Err(name_token.error("unexpected location for 'self'"))
-                        }
-                    }
-                    t => Err(name_token.error(&format!("unexpected {:?} token", t))),
-                }
-            }
-        }
-    }
-
-    /// Evaluates a single dot operator.
-    fn evaluate_dot_expression(
-        &self,
-        stack: &mut Stack,
-        project: &Project,
-        left: &Expression,
-        right: &Expression,
-    ) -> compilation::Result<NamedEntity> {
-        let right_token = match right {
-            Expression::Singleton(token) => token,
-            _ => return Err(right.error("expected an identifier after a dot")),
-        };
-        let left_entity = self.evaluate_entity(stack, project, left)?;
-
-        self.evaluate_name(right_token, project, stack, Some(left_entity))
-    }
-
-    /// Evaluates an expression that could represent any sort of named entity.
-    /// It could be a type, a value, or a module.
-    fn evaluate_entity(
-        &self,
-        stack: &mut Stack,
-        project: &Project,
-        expression: &Expression,
-    ) -> compilation::Result<NamedEntity> {
-        // Handle a plain old name
-        if let Expression::Singleton(token) = expression {
-            return self.evaluate_name(token, project, stack, None);
-        }
-
-        if let Expression::Binary(left, token, right) = expression {
-            if token.token_type == TokenType::Dot {
-                return self.evaluate_dot_expression(stack, project, left, right);
-            }
-        }
-
-        // Resolve the head by its binding, rather than guessing from capitalization.
-        // A type application can be the namespace of a subsequent member lookup.
-        if let Expression::Apply(head, arguments) = expression {
-            if let Expression::Grouping(opening, inner, _) = arguments.as_ref() {
-                if opening.token_type == TokenType::LessThan {
-                    let potential = match self.evaluate_entity(stack, project, head)? {
-                        NamedEntity::Type(t) => Some(PotentialType::Resolved(t)),
-                        NamedEntity::UnresolvedType(t) => Some(PotentialType::Unresolved(t)),
-                        _ => None,
-                    };
-                    if let Some(potential) = potential {
-                        let actuals = inner
-                            .flatten_comma_separated_list()
-                            .into_iter()
-                            .map(|arg| self.evaluate_type(project, arg))
-                            .collect::<compilation::Result<Vec<_>>>()?;
-                        return Ok(NamedEntity::Type(potential.resolve_in_scope(
-                            actuals,
-                            expression,
-                            &self.proof_scope,
-                        )?));
-                    }
-                }
-            }
-        }
-
-        // All remaining expressions must be values.
-        let value = self.evaluate_value_with_stack(stack, expression, None, project)?;
-        Ok(NamedEntity::Value(value))
-    }
-
-    /// Evaluates an infix operator.
-    /// name is the special alphanumeric name that corresponds to the operator, like "+" expands to "add".
-    fn evaluate_infix(
-        &self,
-        stack: &mut Stack,
-        project: &Project,
-        expression: &Expression,
-        left: &Expression,
-        token: &Token,
-        right: &Expression,
-        name: &str,
-        expected_type: Option<&AcornType>,
-    ) -> compilation::Result<AcornValue> {
-        let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
-        let right_value = self.evaluate_value_with_stack(stack, right, None, project)?;
-
-        // Get the partial application to the left
-        let partial = self.evaluate_instance_attribute(expression, project, left_value, name)?;
-        let mut fa = match partial {
-            AcornValue::Application(fa) => fa,
-            _ => {
-                return Err(expression.error(&format!(
-                    "the '{}' operator requires a method named '{}'",
-                    token, name
-                )))
-            }
-        };
-        match fa.function.get_type() {
-            AcornType::Function(f) => {
-                if f.arg_types.len() != 2 {
-                    return Err(expression
-                        .error(&format!("expected a binary function for '{}' method", name)));
-                }
-                right_value.check_type(Some(&f.arg_types[1]), expression)?;
-            }
-            _ => return Err(expression.error(&format!("unexpected type for '{}' method", name))),
-        };
-
-        fa.args.push(right_value);
-        let value = AcornValue::apply(*fa.function, fa.args);
-        value.check_type(expected_type, expression)?;
-        Ok(value)
+        Evaluator::new(self, project).evaluate_name(name_token, stack, namespace)
     }
 
     /// Imports a name from another module.
@@ -2572,7 +1951,7 @@ impl BindingMap {
     }
 
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
-    fn resolve_with_inference(
+    pub(crate) fn resolve_with_inference(
         &self,
         unresolved: UnresolvedConstant,
         args: Vec<AcornValue>,
@@ -2646,32 +2025,6 @@ impl BindingMap {
         instance.check_apply(args, expected_type, source)
     }
 
-    fn infer_and_apply(
-        &self,
-        stack: &mut Stack,
-        unresolved: UnresolvedConstant,
-        arg_exprs: Vec<&Expression>,
-        expected_type: Option<&AcornType>,
-        project: &Project,
-        source: &dyn ErrorSource,
-    ) -> compilation::Result<AcornValue> {
-        let AcornType::Function(ft) = &unresolved.generic_type else {
-            return Err(source.error("expected a function"));
-        };
-        if arg_exprs.len() > ft.arg_types.len() {
-            return Err(source.error(&format!(
-                "expected <= {} arguments, but got {}",
-                ft.arg_types.len(),
-                arg_exprs.len()
-            )));
-        }
-        let args = arg_exprs
-            .iter()
-            .map(|expr| self.evaluate_value_with_stack(stack, expr, None, project))
-            .collect::<compilation::Result<Vec<_>>>()?;
-        self.resolve_with_inference(unresolved, args, &arg_exprs, expected_type, source)
-    }
-
     /// Evaluate a completed value; unresolved declarations cannot enter nested proof expressions.
     pub fn evaluate_value_with_stack(
         &self,
@@ -2680,377 +2033,7 @@ impl BindingMap {
         expected_type: Option<&AcornType>,
         project: &Project,
     ) -> compilation::Result<AcornValue> {
-        let potential = self.evaluate_potential_value(stack, expression, expected_type, project)?;
-        let value = match (potential, expected_type) {
-            // A standalone function has no supplied arguments. Match its entire signature.
-            (PotentialValue::Unresolved(decl), Some(target)) => {
-                return self.resolve_with_inference(decl, vec![], &[], Some(target), expression);
-            }
-            (other, _) => other.value(expression)?,
-        };
-        value.check_type(expected_type, expression)?;
-        Ok(value)
-    }
-
-    /// Evaluates an expression that describes a value, with a stack given as context.
-    /// Only function heads may carry pending generic arguments.
-    fn evaluate_potential_value(
-        &self,
-        stack: &mut Stack,
-        expression: &Expression,
-        expected_type: Option<&AcornType>,
-        project: &Project,
-    ) -> compilation::Result<PotentialValue> {
-        let value = match expression {
-            Expression::Singleton(token) => match token.token_type {
-                TokenType::Axiom => {
-                    Err(token.error("axiom is only allowed as a complete declaration value"))
-                }
-                TokenType::ForAll | TokenType::Exists | TokenType::Function => {
-                    return Err(token.error("binder keywords cannot be used as values"));
-                }
-                TokenType::True | TokenType::False => {
-                    AcornType::Bool.check_eq(expected_type, token)?;
-                    Ok(AcornValue::Bool(token.token_type == TokenType::True))
-                }
-                TokenType::Identifier | TokenType::Numeral | TokenType::SelfToken => {
-                    let entity = self.evaluate_name(token, project, stack, None)?;
-                    return entity.expect_potential_value(expected_type, expression);
-                }
-                token_type => Err(token.error(&format!(
-                    "identifier expression has token type {:?}",
-                    token_type
-                ))),
-            },
-            Expression::Unary(token, expr) => match token.token_type {
-                TokenType::Not => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let value = self.evaluate_value_with_stack(
-                        stack,
-                        expr,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    Ok(AcornValue::Not(Box::new(value)))
-                }
-
-                operator => {
-                    let name = operator.to_prefix_magic_method_name().ok_or_else(|| {
-                        token.error("unexpected unary operator in value expression")
-                    })?;
-                    let operand = self.evaluate_value_with_stack(stack, expr, None, project)?;
-                    let value = self.evaluate_instance_attribute(token, project, operand, name)?;
-                    value.check_type(expected_type, token)?;
-                    Ok(value)
-                }
-            },
-            Expression::Binary(left, token, right) => match token.token_type {
-                // Older libraries use arrows in propositions. Accept both spellings
-                // on input while reserving arrows for types in generated code.
-                TokenType::RightArrow | TokenType::Implies => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(
-                        stack,
-                        left,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    let right_value = self.evaluate_value_with_stack(
-                        stack,
-                        right,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-
-                    Ok(AcornValue::Binary(
-                        BinaryOp::Implies,
-                        Box::new(left_value),
-                        Box::new(right_value),
-                    ))
-                }
-                TokenType::Equals => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
-                    let right_value = self.evaluate_value_with_stack(
-                        stack,
-                        right,
-                        Some(&left_value.get_type()),
-                        project,
-                    )?;
-                    Ok(AcornValue::Binary(
-                        BinaryOp::Equals,
-                        Box::new(left_value),
-                        Box::new(right_value),
-                    ))
-                }
-                TokenType::NotEquals => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(stack, left, None, project)?;
-                    let right_value = self.evaluate_value_with_stack(
-                        stack,
-                        right,
-                        Some(&left_value.get_type()),
-                        project,
-                    )?;
-                    Ok(AcornValue::Binary(
-                        BinaryOp::NotEquals,
-                        Box::new(left_value),
-                        Box::new(right_value),
-                    ))
-                }
-                TokenType::And => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(
-                        stack,
-                        left,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    let right_value = self.evaluate_value_with_stack(
-                        stack,
-                        right,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    Ok(AcornValue::Binary(
-                        BinaryOp::And,
-                        Box::new(left_value),
-                        Box::new(right_value),
-                    ))
-                }
-                TokenType::Or => {
-                    AcornType::Bool.check_eq(expected_type, expression)?;
-                    let left_value = self.evaluate_value_with_stack(
-                        stack,
-                        left,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    let right_value = self.evaluate_value_with_stack(
-                        stack,
-                        right,
-                        Some(&AcornType::Bool),
-                        project,
-                    )?;
-                    Ok(AcornValue::Binary(
-                        BinaryOp::Or,
-                        Box::new(left_value),
-                        Box::new(right_value),
-                    ))
-                }
-                TokenType::Dot => {
-                    let entity = self.evaluate_dot_expression(stack, project, left, right)?;
-                    return entity.expect_potential_value(expected_type, expression);
-                }
-                token_type => match token_type.to_infix_magic_method_name() {
-                    Some(name) => self.evaluate_infix(
-                        stack,
-                        project,
-                        expression,
-                        left,
-                        token,
-                        right,
-                        name,
-                        expected_type,
-                    ),
-                    None => Err(expression.error(&format!(
-                        "unexpected operator '{}' in value expression",
-                        token
-                    ))),
-                },
-            },
-            Expression::Apply(function_expr, args_expr) => {
-                let function =
-                    self.evaluate_potential_value(stack, function_expr, None, project)?;
-                let arg_exprs = match args_expr.as_ref() {
-                    Expression::Grouping(_, arguments, _) => {
-                        let arguments = arguments.flatten_comma_separated_list();
-                        if args_expr.is_type_argument_list() {
-                            let PotentialValue::Unresolved(unresolved) = function else {
-                                return Err(args_expr.error("unexpected type argument list"));
-                            };
-                            if arguments.len() != unresolved.params.len() {
-                                return Err(args_expr.error(&format!(
-                                    "expected {} type arguments, but got {}",
-                                    unresolved.params.len(),
-                                    arguments.len()
-                                )));
-                            }
-                            let actual_arguments = arguments
-                                .into_iter()
-                                .map(|argument| self.evaluate_type(project, argument))
-                                .collect::<compilation::Result<Vec<_>>>()?;
-                            let instance = unresolved.resolve(
-                                args_expr.as_ref(),
-                                actual_arguments,
-                                &self.proof_scope,
-                            )?;
-                            instance.check_type(expected_type, expression)?;
-                            return Ok(PotentialValue::Resolved(instance));
-                        }
-                        arguments
-                    }
-                    _ => return Err(args_expr.error("expected a grouped argument list")),
-                };
-                let function_type = match function.get_type() {
-                    AcornType::Function(function) => function,
-                    _ => return Err(function_expr.error("expected a function")),
-                };
-
-                if function_type.arg_types.len() < arg_exprs.len() {
-                    return Err(args_expr.error(&format!(
-                        "expected <= {} arguments, but got {}",
-                        function_type.arg_types.len(),
-                        arg_exprs.len()
-                    )));
-                }
-
-                let function = match function {
-                    PotentialValue::Unresolved(unresolved) => {
-                        return self
-                            .infer_and_apply(
-                                stack,
-                                unresolved,
-                                arg_exprs,
-                                expected_type,
-                                project,
-                                &**function_expr,
-                            )
-                            .map(PotentialValue::Resolved);
-                    }
-                    PotentialValue::Resolved(function) => function,
-                };
-
-                // Ordinary functions keep the types declared in their current scope.
-                let mut args = vec![];
-                for (i, arg_expr) in arg_exprs.iter().enumerate() {
-                    let arg_type = &function_type.arg_types[i];
-                    let arg =
-                        self.evaluate_value_with_stack(stack, arg_expr, Some(arg_type), project)?;
-                    // Some expression forms do not use the expectation while evaluating.
-                    // Enforce the argument type at the application boundary as well.
-                    arg.check_type(Some(arg_type), *arg_expr)?;
-                    args.push(arg);
-                }
-                check_type(
-                    &**function_expr,
-                    expected_type,
-                    &function_type.applied_type(args.len()),
-                )?;
-                Ok(AcornValue::apply(function, args))
-            }
-            Expression::Grouping(_, e, _) => {
-                return self.evaluate_potential_value(stack, e, expected_type, project);
-            }
-            Expression::Binder(token, args, body, _) => {
-                if args.len() < 1 {
-                    return Err(token.error("binders must have at least one argument"));
-                }
-                let (arg_names, arg_types) = self.bind_args(stack, project, args, None)?;
-                let body_type = match token.token_type {
-                    TokenType::ForAll => Some(&AcornType::Bool),
-                    TokenType::Exists => Some(&AcornType::Bool),
-                    _ => None,
-                };
-                let ret_val = match self.evaluate_value_with_stack(stack, body, body_type, project)
-                {
-                    Ok(value) => match token.token_type {
-                        TokenType::ForAll => Ok(AcornValue::ForAll(arg_types, Box::new(value))),
-                        TokenType::Exists => Ok(AcornValue::Exists(arg_types, Box::new(value))),
-                        TokenType::Function => Ok(AcornValue::Lambda(arg_types, Box::new(value))),
-                        _ => Err(token.error("expected a binder identifier token")),
-                    },
-                    Err(e) => Err(e),
-                };
-                stack.remove_all(&arg_names);
-                if ret_val.is_ok()
-                    && token.token_type == TokenType::Function
-                    && expected_type.is_some()
-                {
-                    // We could check this before creating the value rather than afterwards.
-                    // It seems theoretically faster but I'm not sure if there's any reason to.
-                    ret_val.as_ref().unwrap().check_type(expected_type, token)?;
-                }
-                ret_val
-            }
-            Expression::IfThenElse(_, cond_exp, if_exp, else_exp, _) => {
-                let cond = self.evaluate_value_with_stack(
-                    stack,
-                    cond_exp,
-                    Some(&AcornType::Bool),
-                    project,
-                )?;
-                let if_value =
-                    self.evaluate_value_with_stack(stack, if_exp, expected_type, project)?;
-                let else_value = self.evaluate_value_with_stack(
-                    stack,
-                    else_exp,
-                    Some(&if_value.get_type()),
-                    project,
-                )?;
-                Ok(AcornValue::IfThenElse(
-                    Box::new(cond),
-                    Box::new(if_value),
-                    Box::new(else_value),
-                ))
-            }
-            Expression::Match(_, scrutinee_exp, case_exps, _) => {
-                let scrutinee =
-                    self.evaluate_value_with_stack(stack, scrutinee_exp, None, project)?;
-                let scrutinee_type = scrutinee.get_type();
-                let mut cases = vec![];
-                let mut result_type = expected_type.cloned();
-                let mut indices = vec![];
-                let mut all_cases = false;
-                for (pattern_exp, result_exp) in case_exps {
-                    let (constructor, args, i, total) =
-                        self.evaluate_pattern(project, &scrutinee_type, pattern_exp)?;
-                    // Check every outer-scope conflict before binding any case locals.
-                    for (name, _) in &args {
-                        if stack.get(name).is_some() {
-                            return Err(pattern_exp.error(&format!("name {} already bound", name)));
-                        }
-                    }
-                    if indices.contains(&i) {
-                        return Err(pattern_exp
-                            .error("cannot have multiple cases for the same constructor"));
-                    }
-                    indices.push(i);
-                    if total == indices.len() {
-                        all_cases = true;
-                    }
-                    // Build the pattern from the checked constructor and freshly
-                    // bound variables. Re-evaluating the syntax loses inferred types.
-                    let mut variables = Vec::with_capacity(args.len());
-                    for (name, arg_type) in &args {
-                        let index = stack.insert(name.clone(), arg_type.clone());
-                        variables.push(AcornValue::Variable(index, arg_type.clone()));
-                    }
-                    let pattern = AcornValue::apply(constructor, variables);
-                    let result = self.evaluate_value_with_stack(
-                        stack,
-                        result_exp,
-                        result_type.as_ref(),
-                        project,
-                    );
-                    let mut arg_types = Vec::with_capacity(args.len());
-                    for (name, arg_type) in args {
-                        stack.remove(&name);
-                        arg_types.push(arg_type);
-                    }
-                    let result = result?;
-                    if result_type.is_none() {
-                        result_type = Some(result.get_type());
-                    }
-                    cases.push((arg_types, pattern, result));
-                }
-                if !all_cases {
-                    return Err(expression.error("not all constructors are covered in this match"));
-                }
-                Ok(AcornValue::Match(Box::new(scrutinee), cases))
-            }
-        }?;
-        Ok(PotentialValue::Resolved(value))
+        Evaluator::new(self, project).evaluate_value_with_stack(stack, expression, expected_type)
     }
 
     pub(crate) fn evaluate_typeclass(
@@ -3058,10 +2041,7 @@ impl BindingMap {
         project: &Project,
         expression: &Expression,
     ) -> compilation::Result<Typeclass> {
-        match self.evaluate_entity(&mut Stack::new(), project, expression)? {
-            NamedEntity::Typeclass(class) => Ok(class),
-            _ => Err(expression.error("expected a typeclass")),
-        }
+        Evaluator::new(self, project).evaluate_typeclass(expression)
     }
 
     /// Validate a complete parameter list before introducing any temporary bindings.
@@ -3071,25 +2051,7 @@ impl BindingMap {
         expressions: &[TypeParamExpr],
         project: &Project,
     ) -> compilation::Result<Vec<TypeParam>> {
-        let mut seen = HashSet::with_capacity(expressions.len());
-        let mut params = Vec::with_capacity(expressions.len());
-        for expression in expressions {
-            let name = expression.name.text();
-            self.check_typename_available(name, &expression.name)?;
-            if !seen.insert(name) {
-                return Err(expression.name.error("duplicate type parameter"));
-            }
-            let typeclass = expression
-                .typeclass
-                .as_ref()
-                .map(|bound| self.evaluate_typeclass(project, bound))
-                .transpose()?;
-            params.push(TypeParam {
-                name: name.to_string(),
-                typeclass,
-            });
-        }
-        Ok(params)
+        Evaluator::new(self, project).evaluate_type_params(expressions)
     }
 
     /// Evaluate an expression that creates a new scope for the value inside it.
