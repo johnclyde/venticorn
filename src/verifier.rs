@@ -108,3 +108,45 @@ impl Verifier {
         }
     }
 }
+
+#[derive(clap::Args)]
+pub struct VerificationArgs {
+    /// Verify one module name or .ac file; omit to verify the library.
+    target: Option<String>,
+
+    /// Verify one module (compatible with the positional module argument).
+    #[clap(long, conflicts_with = "target")]
+    module: Option<String>,
+
+    /// Reuse validated proof results and save completed builds for future runs.
+    #[clap(long, conflicts_with = "no_cache")]
+    cache: bool,
+
+    /// Reprove every goal using saved premise hints. Fail if any full search is needed.
+    #[clap(long, conflicts_with_all = ["cache", "no_cache"])]
+    filtered: bool,
+
+    /// Verify without cached results (the default; retained for compatibility).
+    #[clap(long, visible_alias = "full")]
+    no_cache: bool,
+
+    /// Create a dataset from the prover logs.
+    #[clap(long)]
+    dataset: bool,
+}
+
+impl VerificationArgs {
+    pub fn verifier(self) -> Verifier {
+        let mode = if self.filtered {
+            VerifierMode::Filtered
+        } else if self.cache {
+            VerifierMode::Standard
+        } else {
+            VerifierMode::Full
+        };
+        match self.module {
+            Some(module) => Verifier::for_module(mode, module, self.dataset),
+            None => Verifier::new(mode, self.target, self.dataset),
+        }
+    }
+}

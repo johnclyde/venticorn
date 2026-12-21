@@ -209,6 +209,15 @@ class LanguageServerTest(unittest.TestCase):
         self.server_args = ["--extension-root", str(extension)]
         return bundled
 
+    def test_combined_binary_serves_the_installed_extension(self):
+        from unittest.mock import patch
+        self.environment.pop("VENTICORN_LIBRARY")
+        bundled = self.bundle()
+        binary = BINARY.with_name("venticorn" + BINARY.suffix)
+        with patch(__name__ + ".BINARY", binary):
+            stderr = self.initialize_and_shutdown(None)
+        self.assertIn(f"using library at {bundled.resolve()}", stderr)
+
     def test_bundled_library_supports_a_window_without_a_workspace(self):
         self.environment.pop("VENTICORN_LIBRARY")
         bundled = self.bundle()

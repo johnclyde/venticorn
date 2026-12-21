@@ -3,7 +3,7 @@
 name = "venticorn"
 version = "0.1.0"
 edition = "2021"
-default-run = "verify"
+default-run = "venticorn"
 license = "Apache-2.0"
 repository = "https://github.com/johnclyde/venticorn"
 description = "An automated theorem prover and mathematical programming language"

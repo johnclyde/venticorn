@@ -122,3 +122,37 @@ fn symlink_targets_keep_the_canonical_library_module_identity() {
         .is_some());
     assert!(fixture.run(&["link.ac"]).status.success());
 }
+
+#[test]
+fn combined_command_separates_verification_and_editor_options() {
+    let fixture = Fixture::new("combined");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["--full", "main"][..],
+        &["--module", "main"],
+        &["outside.ac"],
+    ] {
+        let output = run(args);
+        assert!(
+            output.status.success() && text(&output).contains("1/1 OK"),
+            "{}",
+            text(&output)
+        );
+    }
+    assert_eq!(run(&["broken"]).status.code(), Some(1));
+    assert_eq!(run(&["--workspace-root", "."]).status.code(), Some(2));
+    for arg in ["main", "--dataset", "--cache", "--full", "--filtered"] {
+        assert_eq!(
+            run(&["--extension-root", ".", arg]).status.code(),
+            Some(2),
+            "{arg}"
+        );
+    }
+}

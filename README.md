@@ -202,4 +202,6 @@ The extension includes its compiled code and proof-search webview under `vscode/
 
 License and attribution information is retained in [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
+The default `cargo run` command verifies the library. It accepts the same arguments as `verify`. Passing `--extension-root DIR` selects the language server and optionally accepts `--workspace-root DIR`. Verification flags cannot be combined with server options.
+
 The editor and release tools use the `venticorn` executable. The `venticornserver` command remains available for existing local server launchers.
