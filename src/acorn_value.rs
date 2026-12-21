@@ -568,10 +568,7 @@ impl AcornValue {
     /// Construct a generic member specialization from its complete relationship name.
     pub fn instance_constant_named(name: InstanceName, instance_type: AcornType) -> Self {
         Self::constant_named(
-            GlobalName::new(
-                name.typeclass.module_id,
-                LocalName::Attribute(name.typeclass.name, name.attribute),
-            ),
+            GlobalName::owned_typeclass_attribute(name.typeclass, name.attribute),
             vec![AcornType::Data(name.class, vec![])],
             instance_type,
         )

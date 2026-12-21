@@ -108,7 +108,12 @@ impl GlobalName {
     }
 
     pub(crate) fn typeclass_attribute(class: &Typeclass, member: &str) -> Self {
-        Self::new(class.module_id, LocalName::attribute(&class.name, member))
+        Self::owned_typeclass_attribute(class.clone(), member.to_owned())
+    }
+
+    /// Move the owner and member into a specialization without cloning either string.
+    pub(crate) fn owned_typeclass_attribute(class: Typeclass, member: String) -> Self {
+        Self::new(class.module_id, LocalName::Attribute(class.name, member))
     }
 
     /// Borrow the full identity without constructing a second qualified name.
