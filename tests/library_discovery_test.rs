@@ -460,3 +460,8 @@ fn filtered_inheritance(imported: bool) {
 fn filtered_proof_uses_imported_transitive_inheritance() {
     filtered_inheritance(true);
 }
+
+#[test]
+fn filtered_proof_uses_local_transitive_inheritance() {
+    filtered_inheritance(false);
+}
