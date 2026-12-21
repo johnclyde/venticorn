@@ -292,7 +292,7 @@ fn extends_is_a_keyword_only_at_an_identifier_boundary() {
 
 #[test]
 fn typeclass_bases_round_trip_in_source_order() {
-    for bases in ["Left", "Left, Right"] {
+    for bases in ["Left", "Left, Right", "foo.Left, bar.Right"] {
         let text = format!("typeclass F: Child extends {bases} {{\n    flag: Bool\n}}");
         let statement = Statement::parse_str(&text).unwrap();
         assert_eq!(statement.to_string(), text);
