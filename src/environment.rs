@@ -1721,9 +1721,6 @@ impl Environment {
                 .first_token
                 .error("typeclass declarations are only supported at the top level"));
         }
-        if let Some(base) = ts.extends.first() {
-            return Err(base.error("typeclass inheritance is not available in this scope"));
-        }
         let (scope, param, members) = self.prepare_typeclass(project, ts)?;
         let mut staged = self.child(statement.first_line(), true);
         // This transaction stays in the caller's lexical scope. Actual proof
@@ -1742,7 +1739,42 @@ impl Environment {
                 .collect(),
             conditions: Default::default(),
             origins: BTreeMap::new(),
+            bases: Vec::with_capacity(ts.extends.len()),
         };
+        for expression in &ts.extends {
+            let base = self.bindings.evaluate_typeclass(project, expression)?;
+            let inherited = self
+                .bindings
+                .bindings_for_module(base.module_id, project)
+                .and_then(|bindings| bindings.get_typeclass_info(&base))
+                .ok_or_else(|| expression.error("missing base typeclass declaration"))?;
+            if info.bases.contains(&base) {
+                return Err(expression.error("duplicate base typeclass"));
+            }
+            for (name, origin) in &inherited.origins {
+                let existing = info
+                    .origins
+                    .entry(name.clone())
+                    .or_insert_with(|| origin.clone());
+                if existing != origin {
+                    return Err(expression.error(&format!(
+                        "conflicting inherited member '{}' from {} and {}",
+                        name, existing.name, origin.name
+                    )));
+                }
+            }
+            info.bases.push(base);
+        }
+        for name in ts
+            .constants
+            .iter()
+            .map(|(token, _)| token)
+            .chain(ts.conditions.iter().map(|condition| &condition.name))
+        {
+            if info.origins.contains_key(name.text()) {
+                return Err(name.error("typeclass member conflicts with an inherited declaration"));
+            }
+        }
         for (name, member_type) in members {
             staged
                 .bindings
@@ -2075,6 +2107,19 @@ impl Environment {
                     .typeclass
                     .error("invalid typeclass member metadata")
             })?;
+        // Never admit membership by checking only the child's own obligations.
+        for base in info.direct_bases() {
+            if !self
+                .bindings
+                .proof_scope()
+                .has_class_membership(target_class, base)
+            {
+                return Err(instance.typeclass.error(&format!(
+                    "instance requires an implementation of {}",
+                    base.name
+                )));
+            }
+        }
         let mut required = class_bindings
             .instance_member_types(&class, &target)
             .ok_or_else(|| {

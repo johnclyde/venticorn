@@ -1,0 +1,104 @@
+use venticorn::environment::Environment;
+use venticorn::project::Project;
+use venticorn::statement::Statement;
+
+const BASE: &str = "typeclass T: Base {\n flag: T -> Bool\n holds(x: T) { x.flag }\n}";
+const CHILD: &str = "typeclass C: Child extends left.Left, right.Right {\n own: C -> Bool\n}";
+
+#[test]
+fn a_diamond_uses_the_shared_original_declarations() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", BASE);
+    p.mock(
+        "/mock/left.ac",
+        "from base import Base\ntypeclass L: Left extends Base {\n left_flag: Bool\n}",
+    );
+    p.mock(
+        "/mock/right.ac",
+        "from base import Base\ntypeclass R: Right extends Base {\n right_flag: Bool\n}",
+    );
+    p.mock(
+        "/mock/main.ac",
+        &format!("import left\nimport right\n{CHILD}"),
+    );
+    // Finish editing before resolving module IDs for this project snapshot.
+    p.mock("/mock/usecase.ac","from main import Child\nfrom base import Base\ndefine call<T: Base>(x: T) -> Bool { Child.flag(x) }");
+    let base = p.expect_ok("base");
+    let main = p.expect_ok("main");
+    let b = &p.get_env_by_id(main).unwrap().bindings;
+    let child = b.get_typeclass_for_name("Child").unwrap();
+    let info = b.get_typeclass_info(child).unwrap();
+    assert_eq!(info.direct_bases().len(), 2);
+    assert_eq!(info.member_origin("flag").unwrap().module_id, base);
+    assert_eq!(info.member_origin("holds").unwrap().module_id, base);
+    assert_eq!(info.member_origin("own"), Some(child));
+    let labels = b
+        .get_completions("Child.", false, &p)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.label)
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["flag", "holds", "left_flag", "own", "right_flag"]);
+    let id = p.expect_ok("usecase");
+    let b = &p.get_env_by_id(id).unwrap().bindings;
+    let mut members = vec![];
+    b.get_definition("call").unwrap().find_constants(
+        &|c| c.name.local_name.to_string() == "Base.flag",
+        &mut members,
+    );
+    assert_eq!(members.len(), 1);
+    assert_eq!(members[0].name.module_id, base);
+}
+
+#[test]
+fn conflicting_origins_and_invalid_bases_leave_no_partial_declaration() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/other.ac", BASE);
+    p.mock("/mock/local.ac", "");
+    let local = p.expect_ok("local");
+    assert_ne!(local, p.expect_ok("other"));
+    let mut env = Environment::new(local);
+    for text in [BASE, "import other", "type Plain: axiom"] {
+        env.add_statement(&mut p, &Statement::parse_str(text).unwrap())
+            .unwrap();
+    }
+    let before = env.nodes.len();
+    for bases in [
+        "Base, other.Base",
+        "other.Base, Base",
+        "Base, Base",
+        "Missing",
+        "Plain",
+        "Child",
+    ] {
+        let text = format!("typeclass C: Child extends {bases} {{\n own: Bool\n}}");
+        let err = env
+            .add_statement(&mut p, &Statement::parse_str(&text).unwrap())
+            .unwrap_err();
+        if bases.contains("other.") {
+            assert!(
+                err.message().contains("conflicting inherited member"),
+                "{err}"
+            );
+        }
+        assert!(!env.bindings.name_in_use("Child"));
+        assert_eq!(env.nodes.len(), before);
+    }
+    for member in ["flag: Bool", "holds: Bool", "flag { true }"] {
+        let text = format!("typeclass C: Child extends Base {{\n {member}\n}}");
+        assert!(env
+            .add_statement(&mut p, &Statement::parse_str(&text).unwrap())
+            .is_err());
+        assert!(env.bindings.get_typeclass_for_name("Child").is_none());
+    }
+}
+
+#[test]
+fn declaring_a_child_instance_requires_each_base_implementation() {
+    let mut env = Environment::new_test();
+    env.add("inductive Item {\n item\n}\ntypeclass A: Parent {\n key: A\n}\ntypeclass B: Child extends Parent {\n value: B\n}");
+    let child = "instance Item: Child {\n let value: Item = Item.item\n}";
+    env.bad(child);
+    env.add("instance Item: Parent {\n let key: Item = Item.item\n}");
+    env.add(child);
+}
