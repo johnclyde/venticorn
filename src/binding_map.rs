@@ -17,6 +17,7 @@ use crate::proof_scope::ProofScope;
 use crate::proposition::Proposition;
 use crate::termination_checker::TerminationChecker;
 use crate::token::{self, Token, TokenIter, TokenType};
+use crate::type_unifier::TypeUnifier;
 
 // Preserve the existing public path while the checked representation has its own module.
 pub use crate::potential_value::PotentialValue;
@@ -2570,7 +2571,7 @@ impl BindingMap {
         if unresolved.generic_type.has_arbitrary() {
             return Err(source.error("generic function cannot capture arbitrary types"));
         }
-        let mut mapping = HashMap::new();
+        let mut unifier = TypeUnifier::new(&self.proof_scope);
         if !args.is_empty() {
             let AcornType::Function(ft) = &unresolved.generic_type else {
                 return Err(source.error("expected a function"));
@@ -2583,11 +2584,7 @@ impl BindingMap {
                 )));
             }
             for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
-                if !expected.match_instance_in_scope(
-                    &arg.get_type(),
-                    &mut mapping,
-                    &self.proof_scope,
-                ) {
+                if !unifier.match_instance(expected, &arg.get_type()) {
                     let arg_source: &dyn ErrorSource =
                         arg_sources.get(i).map_or(source, |expr| *expr);
                     return Err(arg_source.error(&format!(
@@ -2601,7 +2598,7 @@ impl BindingMap {
         }
         // Infer missing formals from the remaining signature of a partial call.
         // Fully inferred calls still receive the normal result type check below.
-        if let Some(target) = expected_type.filter(|_| mapping.len() < unresolved.params.len()) {
+        if let Some(target) = expected_type.filter(|_| unifier.len() < unresolved.params.len()) {
             let applied;
             let remaining = match &unresolved.generic_type {
                 AcornType::Function(ft) if !args.is_empty() => {
@@ -2610,7 +2607,7 @@ impl BindingMap {
                 }
                 ty => ty,
             };
-            if !remaining.match_instance_in_scope(target, &mut mapping, &self.proof_scope) {
+            if !unifier.match_instance(remaining, target) {
                 return Err(source.error(&format!(
                     "return value expected type {}, but got {}",
                     target,
@@ -2622,7 +2619,7 @@ impl BindingMap {
             .params
             .iter()
             .map(|formal| {
-                mapping.get(&formal.name).cloned().ok_or_else(|| {
+                unifier.get(&formal.name).cloned().ok_or_else(|| {
                     source.error(&format!(
                         "parameter {} could not be inferred. Specify the type arguments explicitly",
                         formal.name
