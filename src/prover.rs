@@ -894,7 +894,7 @@ impl Prover {
         let (rule, location) = match &step.rule {
             Rule::Assumption(info) => {
                 let location = project
-                    .path_from_module_id(info.source.module)
+                    .path_from_module_id(info.source.module_id())
                     .and_then(|path| Url::from_file_path(path).ok())
                     .map(|uri| Location {
                         uri,

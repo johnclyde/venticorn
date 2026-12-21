@@ -204,7 +204,7 @@ fn extension_nodes_preserve_provenance_without_adding_an_obligation() {
         panic!()
     };
     assert!(source.importable);
-    assert_eq!(source.module, child.module_id);
+    assert_eq!(source.module_id(), child.module_id);
     assert_eq!(bases.len(), 1);
     assert!(bases.contains(env.bindings.get_typeclass_for_name("Base").unwrap()));
 }
