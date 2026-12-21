@@ -1,5 +1,5 @@
 //! Reconstruct source expressions from checked types and values.
-use crate::acorn_type::{AcornType, Class, PotentialType};
+use crate::acorn_type::{AcornType, Class, PotentialType, Typeclass};
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
 
@@ -197,7 +197,7 @@ impl<'a> CodeGenerator<'a> {
         if module == self.bindings.module_id() {
             return Ok(Expression::generate_identifier_chain(&parts));
         }
-        if let Some(alias) = self.bindings.get_alias(name) {
+        if let Some(alias) = self.bindings.constant_alias(name) {
             if !self.bindings.alias_matches(alias, name) {
                 return Err(Error::UnhandledValue(
                     "alias refers to a different canonical constant".into(),
@@ -231,10 +231,11 @@ impl<'a> CodeGenerator<'a> {
                 if let Some((alias, _)) = self.bindings.class_alias(&class) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
-                if let Some(alias) = self
-                    .bindings
-                    .get_alias(&GlobalName::new(module, LocalName::unqualified(owner)))
-                {
+                let interface = Typeclass {
+                    module_id: module,
+                    name: owner.clone(),
+                };
+                if let Some(alias) = self.bindings.get_name_for_typeclass(&interface) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
                 let data_type = AcornType::Data(class, vec![]);

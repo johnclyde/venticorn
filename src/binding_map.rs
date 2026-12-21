@@ -1765,8 +1765,8 @@ impl BindingMap {
     // Lexical queries shared by evaluation and source generation.
     ////////////////////////////////////////////////////////////////////////////////
 
-    /// Preferred visible spelling for a canonical declaration.
-    pub(crate) fn get_alias(&self, name: &GlobalName) -> Option<&str> {
+    /// Preferred visible spelling for a constant declaration.
+    pub(crate) fn constant_alias(&self, name: &GlobalName) -> Option<&str> {
         self.canonical_to_alias.get(name).map(String::as_str)
     }
 
@@ -2376,7 +2376,7 @@ impl BindingMap {
             };
             (info.value.unresolved_params(), signature)
         } else {
-            let Some(alias) = self.get_alias(&constant.name) else {
+            let Some(alias) = self.constant_alias(&constant.name) else {
                 return false;
             };
             let Some(info) = self
