@@ -343,3 +343,33 @@ fn bounded_member_typechecking_rejects_value_function_equality() {
     assert!(!env.bindings.name_in_use("Q"));
     env.add("define partial<Q: Magma>(a: Q) -> (Q -> Q) { a.mul }");
 }
+
+#[test]
+fn an_occupied_typeclass_member_rejects_both_signatures_and_laws() {
+    use venticorn::acorn_type::AcornType;
+    use venticorn::names::LocalName;
+    use venticorn::project::Project;
+    use venticorn::statement::Statement;
+
+    for declaration in ["flag: T", "flag(x: T) { x = x }"] {
+        let mut env = Environment::new_test();
+        let key = LocalName::attribute("Marked", "flag");
+        let original = env
+            .bindings
+            .add_constant_value(&key, vec![], AcornType::Bool, None, None);
+        let statement =
+            Statement::parse_str(&format!("typeclass T: Marked {{\n {declaration}\n}}")).unwrap();
+        let error = env
+            .add_statement(&mut Project::new_mock(), &statement)
+            .unwrap_err();
+        assert!(
+            error.message().contains("Marked.flag is already in use"),
+            "{error}"
+        );
+        assert_eq!(error.range().start.line, 1);
+        assert!(!env.bindings.name_in_use("Marked"));
+        assert!(!env.bindings.name_in_use("T"));
+        assert_eq!(env.bindings.get_constant_value_named(&key), Some(original));
+        env.add("typeclass T: Marked {\n other: T\n}");
+    }
+}
