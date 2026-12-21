@@ -1558,20 +1558,34 @@ impl Environment {
         &self,
         ts: &TypeclassStatement,
     ) -> compilation::Result<(BindingMap, TypeParam)> {
-        self.bindings
-            .check_typename_available(ts.instance_name.text(), &ts.instance_name)?;
-        if ts.instance_name.text() == ts.typeclass_name.text() {
+        if let Some(name) = &ts.instance_name {
+            self.bindings.check_typename_available(name.text(), name)?;
+            if name.text() == ts.typeclass_name.text() {
+                return Err(ts
+                    .typeclass_name
+                    .error("instance and typeclass names must be distinct"));
+            }
+        } else if ts.extends.is_empty() || !ts.constants.is_empty() || !ts.conditions.is_empty() {
             return Err(ts
                 .typeclass_name
-                .error("instance and typeclass names must be distinct"));
+                .error("a typeclass without a body requires only base interfaces"));
         }
         let mut scope = self.bindings.clone();
         let class = scope.declare_typeclass(&ts.typeclass_name)?;
+        // An inherited-only interface has no local templates to specialize.
+        // Its metadata still identifies the class, without reserving a source name.
         let param = TypeParam {
-            name: ts.instance_name.text().to_string(),
+            name: ts
+                .instance_name
+                .as_ref()
+                .unwrap_or(&ts.typeclass_name)
+                .text()
+                .to_owned(),
             typeclass: Some(class),
         };
-        scope.add_arbitrary_type_param(param.clone());
+        if ts.instance_name.is_some() {
+            scope.add_arbitrary_type_param(param.clone());
+        }
         Ok((scope, param))
     }
 
@@ -1870,7 +1884,9 @@ impl Environment {
         }
         info.record_local_members(&class);
         staged.bindings.add_typeclass_info(class, info);
-        staged.bindings.remove_data_type(ts.instance_name.text());
+        if let Some(name) = &ts.instance_name {
+            staged.bindings.remove_data_type(name.text());
+        }
         self.bindings = staged.bindings;
         self.definition_ranges = staged.definition_ranges;
         self.nodes.extend(staged.nodes);

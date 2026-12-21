@@ -116,3 +116,18 @@ fn bounded_member_expression_round_trips_in_the_proof_scope() {
     );
     assert_eq!(code, "F.bar.inverse");
 }
+
+#[test]
+fn inherited_only_interfaces_use_their_original_members_without_a_local_binder() {
+    let mut env = Environment::new_test();
+    env.add("type T: axiom\ntypeclass F: Foo {\n property: F -> Bool\n}\ntypeclass B: Bar {\n other_property: B -> Bool\n}");
+    env.bad("typeclass Qux extends Foo, Foo");
+    env.bad("typeclass Qux extends Foo, Missing");
+    assert!(!env.bindings.name_in_use("Qux"));
+    env.add("typeclass Qux extends Foo, Bar\ntypeclass Child extends Qux");
+    env.add("define both<X: Child>(x: X) -> Bool { x.property and x.other_property }");
+    assert!(env.bindings.has_type_name("T"));
+    assert!(!env.bindings.has_type_name("Qux"));
+    assert!(env.bindings.get_typeclass_for_name("Qux").is_some());
+    assert!(!env.bindings.has_constant_name("Qux.property"));
+}

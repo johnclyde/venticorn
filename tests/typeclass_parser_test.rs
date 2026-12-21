@@ -64,7 +64,7 @@ fn constant_members_round_trip_with_source_ranges_and_following_statements() {
     let StatementInfo::Typeclass(ref tc) = statement.statement else {
         panic!("expected typeclass")
     };
-    assert_eq!(tc.instance_name.text(), "F");
+    assert_eq!(tc.instance_name.as_ref().unwrap().text(), "F");
     assert_eq!(tc.typeclass_name.text(), "Foo");
     assert!(tc.extends.is_empty());
     assert_eq!(tc.constants.len(), 3);
@@ -317,5 +317,39 @@ fn typeclass_bases_round_trip_in_source_order() {
             "typeclass F: Child extends {invalid} {{\n flag: Bool\n}}"
         ))
         .is_err());
+    }
+}
+
+#[test]
+fn inherited_only_interfaces_end_at_the_last_base() {
+    for header in [
+        "typeclass Child extends Parent",
+        "typeclass Child extends left.Left, right.Right",
+    ] {
+        let statement = Statement::parse_str(header).unwrap();
+        assert_eq!(statement.to_string(), header);
+        let StatementInfo::Typeclass(tc) = &statement.statement else {
+            panic!()
+        };
+        assert!(tc.instance_name.is_none());
+        assert!(tc.constants.is_empty() && tc.conditions.is_empty());
+        assert_eq!(statement.range().end, Position::new(0, header.len() as u32));
+        let mut tokens = TokenIter::new(Token::scan(&format!("{header}\ntheorem next {{ true }}")));
+        let (first, _) = Statement::parse(&mut tokens, false).unwrap();
+        assert_eq!(first.unwrap().to_string(), header);
+        let (next, _) = Statement::parse(&mut tokens, false).unwrap();
+        assert!(matches!(next.unwrap().statement, StatementInfo::Theorem(_)));
+    }
+    for invalid in [
+        "Child",
+        "Child extends",
+        "Child extends Base,",
+        "Child extends , Base",
+        "Child extends Base { flag: Bool }",
+    ] {
+        assert!(
+            Statement::parse_str(&format!("typeclass {invalid}")).is_err(),
+            "{invalid}"
+        );
     }
 }

@@ -207,7 +207,8 @@ pub struct TypeclassCondition {
 
 /// A typeclass names an instance type and the constants and claims it requires.
 pub struct TypeclassStatement {
-    pub instance_name: Token,
+    /// Only braced declarations bind a representative in the source.
+    pub instance_name: Option<Token>,
     pub typeclass_name: Token,
     /// Direct base interfaces in source order.
     pub extends: Vec<Expression>,
@@ -871,7 +872,33 @@ fn parse_match_statement(keyword: Token, tokens: &mut TokenIter) -> Result<State
 }
 
 fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
-    let instance_name = tokens.expect_type_name()?;
+    let first = tokens.expect_type_name()?;
+    if tokens.peek_type() == Some(TokenType::Extends) {
+        tokens.next();
+        let mut extends = vec![];
+        loop {
+            let (base, end) = Expression::parse_type(
+                tokens,
+                Terminator::Or(TokenType::Comma, TokenType::NewLine),
+            )?;
+            let last_token = base.last_token().clone();
+            extends.push(base);
+            if end.token_type == TokenType::NewLine {
+                return Ok(Statement {
+                    first_token: keyword,
+                    last_token,
+                    statement: StatementInfo::Typeclass(TypeclassStatement {
+                        instance_name: None,
+                        typeclass_name: first,
+                        extends,
+                        constants: vec![],
+                        conditions: vec![],
+                    }),
+                });
+            }
+        }
+    }
+    let instance_name = Some(first);
     tokens.expect_type(TokenType::Colon)?;
     let typeclass_name = tokens.expect_type_name()?;
     let mut extends = vec![];
@@ -1191,12 +1218,19 @@ impl Statement {
             }
 
             StatementInfo::Typeclass(ts) => {
-                let member_indent = add_indent(indentation);
-                write!(f, "typeclass {}: {}", ts.instance_name, ts.typeclass_name)?;
+                write!(f, "typeclass ")?;
+                if let Some(name) = &ts.instance_name {
+                    write!(f, "{}: ", name)?;
+                }
+                write!(f, "{}", ts.typeclass_name)?;
                 for (i, base) in ts.extends.iter().enumerate() {
                     let separator = if i == 0 { " extends " } else { ", " };
                     write!(f, "{}{}", separator, base)?;
                 }
+                if ts.instance_name.is_none() {
+                    return Ok(());
+                }
+                let member_indent = add_indent(indentation);
                 writeln!(f, " {{")?;
                 for (name, type_expr) in &ts.constants {
                     writeln!(f, "{}{}: {}", member_indent, name, type_expr)?;
