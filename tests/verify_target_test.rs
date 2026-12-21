@@ -319,3 +319,27 @@ fn filtered_line_uses_the_enclosing_theorem_before_any_later_facts() {
         text(&invalid)
     );
 }
+
+#[test]
+fn filtered_line_search_retains_the_current_hypothesis() {
+    let fixture = Fixture::new("hypothesis");
+    let file = fixture.0.join("library/main.ac");
+    fs::write(
+        &file,
+        "theorem goal(a: Bool) { a implies a } by {\n if a {\n  a\n }\n}",
+    )
+    .unwrap();
+    let cached = fixture.run(&["--cache", "main"]);
+    assert!(cached.status.success(), "{}", text(&cached));
+    let result = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .current_dir(&fixture.0)
+        .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+        .args(["main", "--filtered", "--line", "3"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success() && text(&result).contains("Success!"),
+        "{}",
+        text(&result)
+    );
+}
