@@ -187,14 +187,12 @@ impl std::fmt::Display for Fact {
             Fact::Proposition(prop) => write!(f, "{prop}"),
             Fact::Definition(definition) => write!(f, "definition {}", definition.proposition()),
             Fact::Extends(child, bases, _) => {
-                write!(f, "{} extends ", child.name)?;
-                for (i, base) in bases.iter().enumerate() {
-                    if i > 0 {
-                        write!(f, ", ")?;
-                    }
-                    write!(f, "{}", base.name)?;
+                if bases.is_empty() {
+                    return write!(f, "{} extends nothing", child.name);
                 }
-                Ok(())
+                let mut names: Vec<_> = bases.iter().map(|base| base.name.as_str()).collect();
+                names.sort_unstable();
+                write!(f, "{} extends {}", child.name, names.join(", "))
             }
             Fact::Instance(data, class, _) => write!(f, "instance {}: {}", data.name, class.name),
         }
@@ -395,5 +393,24 @@ mod definition_tests {
             AcornValue::ForAll(..)
         ));
         definition.proposition().value.validate().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+
+    #[test]
+    fn extends_displays_names_in_lexical_order_even_across_modules() {
+        let class = |module_id, name: &str| Typeclass {
+            module_id,
+            name: name.into(),
+        };
+        let display = |bases| Fact::Extends(class(3, "Child"), bases, Source::mock()).to_string();
+        assert_eq!(display(Default::default()), "Child extends nothing");
+        assert_eq!(
+            display([class(1, "Zed"), class(2, "Alpha")].into()),
+            "Child extends Alpha, Zed"
+        );
     }
 }
