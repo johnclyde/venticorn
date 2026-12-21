@@ -1127,6 +1127,26 @@ impl BindingMap {
         self.insert_constant_named(LocalName::unqualified(name), params, ty, definition, None)
     }
 
+    /// Generated members belong to the data family declared in this module.
+    pub(crate) fn add_class_attribute(
+        &mut self,
+        owner: &Class,
+        member: &str,
+        params: Vec<TypeParam>,
+        ty: AcornType,
+        definition: Option<AcornValue>,
+        constructor: Option<(AcornType, usize, usize)>,
+    ) -> &PotentialValue {
+        assert_eq!(owner.module_id, self.module_id);
+        self.insert_constant_named(
+            LocalName::attribute(&owner.name, member),
+            params,
+            ty,
+            definition,
+            constructor,
+        )
+    }
+
     /// Structured declaration names do not by themselves grant instance membership.
     pub fn add_constant_named(
         &mut self,
