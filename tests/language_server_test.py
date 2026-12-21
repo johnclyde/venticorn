@@ -228,6 +228,17 @@ class LanguageServerTest(unittest.TestCase):
         stderr = self.initialize_and_shutdown(None)
         self.assertIn(f"using library at {bundled.resolve()}", stderr)
 
+    def test_manifest_in_bundled_library_selects_source_directory(self):
+        self.environment.pop("VENTICORN_LIBRARY")
+        bundled = self.bundle()
+        (bundled / "acorn.toml").touch()
+        source = bundled / "src"
+        source.mkdir()
+        (bundled / "example.ac").rename(source / "example.ac")
+        stderr = self.initialize_and_shutdown(None)
+        self.assertIn(f"using library at {source.resolve()}", stderr)
+        self.assertFalse((bundled / "build").exists())
+
     def test_bundled_library_is_used_after_unsuccessful_workspace_discovery(self):
         self.environment.pop("VENTICORN_LIBRARY")
         bundled = self.bundle()
