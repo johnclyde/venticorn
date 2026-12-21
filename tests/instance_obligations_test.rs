@@ -453,3 +453,27 @@ fn a_derived_bound_supplies_the_base_law_but_no_unrelated_conclusion() {
     assert_success(&source.replace("T: Child", "T: Bar"));
     assert_rejected_goal(&source.replace("T.property", "T.bar_property"));
 }
+
+#[test]
+fn a_grandparent_law_proves_commutativity_for_a_derived_operator() {
+    let source = r#"
+        typeclass F: Foo {
+            add: (F, F) -> F
+            comm(a: F, b: F) {
+                a + b = b + a
+            }
+        }
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+        typeclass C: Baz extends Bar {
+            baz_property: Bool
+        }
+        theorem goal<T: Baz>(a: T, b: T) {
+            a + b = b + a
+        }
+    "#;
+    assert_success(source);
+    let without_comm = source.replacen("a + b = b + a", "a + b = a + b", 1);
+    assert_rejected_goal(&without_comm);
+}
