@@ -1019,6 +1019,19 @@ impl Project {
         self.make_guided_prover_in_scope(node, premises, scope, include_children)
     }
 
+    /// Only consult hints for the selected theorem. Never treat a cached
+    /// success as evidence for the interactive goal.
+    pub(crate) fn filtered_prover_for_node(
+        &self,
+        target: &ModuleRef,
+        node: &NodeCursor,
+    ) -> Option<Prover> {
+        let mut builder = Builder::with_cache(BuildCache::default(), |_| {});
+        self.seed_persistent_advice(&mut builder);
+        let premises = Self::cached_premises(&builder, target, node)?;
+        self.make_guided_prover_in_scope(node, premises, node.goal_scope(), true)
+    }
+
     fn make_guided_prover(
         &self,
         _env: &Environment,

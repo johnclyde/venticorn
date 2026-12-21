@@ -20,7 +20,7 @@ struct Args {
     workspace_root: Option<PathBuf>,
 
     /// Search at a one-based line in a target module or file.
-    #[arg(long, conflicts_with_all = ["dataset", "extension_root", "filtered"])]
+    #[arg(long, conflicts_with_all = ["dataset", "extension_root"])]
     line: Option<u32>,
 
     #[command(flatten)]

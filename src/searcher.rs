@@ -72,7 +72,13 @@ impl Searcher {
         let node = NodeCursor::from_path(env, &path);
         let goal = node.goal_context()?;
         println!("proving {} ...", goal.description());
-        let mut prover = project.prover_for_node(&node, true);
+        let mut prover = if self.mode == VerifierMode::Filtered {
+            project.filtered_prover_for_node(&module, &node).ok_or_else(|| format!(
+                "no usable cached premises for {target} at line {}. Run verification with --cache first.", self.line
+            ))?
+        } else {
+            project.prover_for_node(&node, true)
+        };
         prover.set_goal(&goal);
         loop {
             match prover.partial_search() {

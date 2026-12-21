@@ -235,3 +235,39 @@ fn combined_search_requires_a_target_and_a_positive_line() {
         );
     }
 }
+
+#[test]
+fn filtered_line_search_requires_advice_and_reproves_the_goal() {
+    let fixture = Fixture::new("filtered_line");
+    let file = fixture.0.join("library/main.ac");
+    let facts = "let p: Bool = axiom\naxiom premise { p }\n";
+    fs::write(&file, format!("{facts}theorem goal {{ p }}")).unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args(["main", "--filtered", "--line", "3"])
+            .output()
+            .unwrap()
+    };
+    let cold = run();
+    assert!(
+        !cold.status.success() && text(&cold).contains("--cache"),
+        "{}",
+        text(&cold)
+    );
+    assert!(fixture.run(&["--cache", "main"]).status.success());
+    let warm = run();
+    assert!(
+        warm.status.success() && text(&warm).contains("Success!"),
+        "{}",
+        text(&warm)
+    );
+    fs::write(&file, format!("{facts}theorem goal {{ not p }}")).unwrap();
+    let changed = run();
+    assert!(
+        !changed.status.success() && !text(&changed).contains("panicked"),
+        "{}",
+        text(&changed)
+    );
+}
