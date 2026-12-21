@@ -1955,11 +1955,10 @@ impl Environment {
         let (quant_names, quant_types) =
             self.evaluator(project)
                 .bind_args(&mut stack, &vss.declarations, None)?;
-        let general_claim_value = self.evaluator(project).evaluate_value_with_stack(
-            &mut stack,
-            &vss.condition,
-            Some(&AcornType::Bool),
-        )?;
+        // The existential uses temporary stack variables. Only the second pass
+        // resolves the chosen constants that are visible in the source.
+        let general_claim_value = Evaluator::new(&self.bindings, project)
+            .evaluate_value_with_stack(&mut stack, &vss.condition, Some(&AcornType::Bool))?;
         let general_claim = AcornValue::Exists(quant_types.clone(), Box::new(general_claim_value));
         let index = self.push_node(Node::claim(
             project,
@@ -3340,6 +3339,19 @@ mod reference_tests {
         assert!(env.get_token_info(2, 14).is_none());
         assert_eq!(env.get_token_info(4, 14).unwrap().text, "q");
         assert_eq!(env.last_line(), 4);
+    }
+
+    #[test]
+    fn witness_references_use_the_named_constant() {
+        let mut env = Environment::test();
+        let source = "let chosen: Bool satisfy { chosen = true }";
+        env.add(source);
+        let info = env
+            .get_token_info(0, source.rfind("chosen").unwrap() as u32)
+            .unwrap();
+        let name = info.value().unwrap().constant_name().unwrap();
+        assert_eq!(name.to_string(), "chosen");
+        assert_eq!(name.module_id, env.module_id);
     }
 
     #[test]
