@@ -653,9 +653,9 @@ impl Environment {
                 value
                     .genericize(class_params)
                     .replace_constants(0, &|constant, _| {
-                        if constant.name == recursive_name && constant.params.is_empty() {
+                        if constant.global_name() == &recursive_name && constant.params.is_empty() {
                             Some(AcornValue::constant_named(
-                                constant.name.clone(),
+                                constant.key(),
                                 class_params
                                     .iter()
                                     .cloned()
@@ -1988,8 +1988,8 @@ impl Environment {
             let mut references = vec![];
             specialized.find_constants(
                 &|constant| {
-                    constant.name.module_id == class.module_id
-                        && implementations.contains_key(&constant.name)
+                    constant.global_name().module_id == class.module_id
+                        && implementations.contains_key(constant.global_name())
                         && constant.params.len() == 1
                         && constant.params[0] == *target
                 },
@@ -2002,12 +2002,12 @@ impl Environment {
                 }
             }
             let lowered = specialized.replace_constants(0, &|constant, depth| {
-                if constant.name.module_id == class.module_id
+                if constant.global_name().module_id == class.module_id
                     && constant.params.len() == 1
                     && constant.params[0] == *target
                 {
                     implementations
-                        .get(&constant.name)
+                        .get(constant.global_name())
                         .map(|value| value.clone().insert_stack(0, depth))
                 } else {
                     None

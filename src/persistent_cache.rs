@@ -578,7 +578,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
             }
             AcornValue::Constant(constant) => {
                 self.tag(7);
-                self.constant_name(&constant.name)?;
+                self.constant_name(constant.global_name())?;
                 self.types(&constant.params)?;
                 self.ty(&constant.instance_type)?;
             }

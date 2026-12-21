@@ -182,7 +182,7 @@ impl Monomorphizer {
 
         // Store a reference to our generic instances in the index
         for c in &instances {
-            let constant_key = c.name.clone();
+            let constant_key = c.key();
             let params = ConstantParams::new(c.type_arguments().cloned().collect());
             self.constant_info
                 .entry(constant_key)
@@ -193,9 +193,8 @@ impl Monomorphizer {
 
         // Check how this new generic fact should be monomorphized
         for c in instances {
-            let constant_key = c.name.clone();
-            let instance_params = ConstantParams::new(c.type_arguments().cloned().collect());
-            if let Some(info) = self.constant_info.get(&constant_key) {
+            if let Some(info) = self.constant_info.get(c.global_name()) {
+                let instance_params = ConstantParams::new(c.type_arguments().cloned().collect());
                 for monomorph_params in info.instantiations.clone() {
                     self.try_to_monomorphize_prop(i, &instance_params, &monomorph_params);
                 }
@@ -312,7 +311,7 @@ impl Monomorphizer {
         );
         for c in monomorphs {
             self.monomorphize_matching_props(
-                &c.name,
+                c.global_name(),
                 &ConstantParams::new(c.type_arguments().cloned().collect()),
             );
         }

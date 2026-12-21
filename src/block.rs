@@ -356,8 +356,8 @@ impl Block {
         let replaced = inner_value.clone().insert_stack(0, shift_amount);
         let replaced = replaced.replace_constants(0, &|c, _depth| {
             // These variables already refer to the enclosing exported quantifiers.
-            if c.name.module_id == outer_env.module_id {
-                let LocalName::Unqualified(name) = &c.name.local_name else {
+            if c.global_name().module_id == outer_env.module_id {
+                let LocalName::Unqualified(name) = &c.global_name().local_name else {
                     return None;
                 };
                 map.get(name)

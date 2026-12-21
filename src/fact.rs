@@ -69,7 +69,7 @@ impl DefinitionFact {
         let AcornValue::Constant(implementation) = &definition else {
             return Err("instance alias requires a checked implementation constant".into());
         };
-        if generic.name != generic_name
+        if generic.global_name() != &generic_name
             || generic.params != [AcornType::Data(data.clone(), vec![])]
             || !implementation.params.is_empty()
             || generic.instance_type != implementation.instance_type
