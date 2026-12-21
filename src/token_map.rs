@@ -27,6 +27,19 @@ impl TokenInfo {
     }
 }
 
+impl std::fmt::Display for TokenInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use crate::named_entity::NamedEntity;
+        match &self.entity {
+            NamedEntity::Module(_) => write!(f, "module {}", self.text),
+            NamedEntity::Value(crate::acorn_value::AcornValue::Variable(_, ty)) => {
+                write!(f, "{}: {ty}", self.text)
+            }
+            entity => entity.fmt(f),
+        }
+    }
+}
+
 /// Index token payloads by their half-open UTF-16 editor ranges.
 #[derive(Debug)]
 pub struct TokenMap<T> {
@@ -89,6 +102,7 @@ mod tests {
         assert_eq!(range, token.range());
         assert_eq!(saved, &info);
         assert_eq!(saved.text, "Flag");
+        assert_eq!(saved.to_string(), "type Bool");
         assert_eq!(saved.value(), None);
     }
 

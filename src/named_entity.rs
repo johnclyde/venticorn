@@ -90,3 +90,17 @@ impl NamedEntity {
         }
     }
 }
+
+impl std::fmt::Display for NamedEntity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Value(value) => write!(f, "{value}: {}", value.get_type()),
+            Self::Type(ty) => write!(f, "type {ty}"),
+            Self::Module(_) => f.write_str("module"),
+            Self::Typeclass(class) => write!(f, "typeclass {}", class.name),
+            Self::Instance(_, scope) => write!(f, "instance {scope}"),
+            Self::Unresolved(decl) => write!(f, "{}: {}", decl.global_name(), decl.generic_type),
+            Self::UnresolvedType(ty) => write!(f, "type {}", ty.class.name),
+        }
+    }
+}
