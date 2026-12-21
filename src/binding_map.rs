@@ -139,6 +139,11 @@ impl TypeclassInfo {
         self.ancestors.contains(base)
     }
 
+    /// All distinct bases, including transitive ancestors in a diamond.
+    pub fn ancestors(&self) -> impl Iterator<Item = &Typeclass> {
+        self.ancestors.iter()
+    }
+
     pub fn direct_bases(&self) -> &[Typeclass] {
         &self.bases
     }

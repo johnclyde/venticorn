@@ -127,3 +127,14 @@ fn a_derived_bound_supports_inherited_receivers_but_not_the_reverse() {
     env.bad("define reverse<T: Foo>(x: T) -> Bool { direct(x) }");
     env.bad("define unconstrained<T>(x: T) -> Bool { check(x) }");
 }
+
+#[test]
+fn an_empty_child_instance_still_needs_the_inherited_property() {
+    let mut env = Environment::new_test();
+    env.add("typeclass F: Foo {\n property: F -> Bool\n}");
+    env.add("typeclass B: Bar extends Foo {\n property_true(b: B) { b.property }\n}");
+    env.add("inductive Qux {\n qux\n}");
+    env.bad("instance Qux: Bar {\n}");
+    env.add("instance Qux: Foo {\n define property(self) -> Bool { true }\n}");
+    env.add("instance Qux: Bar {\n}");
+}
