@@ -262,3 +262,31 @@ fn missing_library_reports_the_search_origin_and_how_to_override_it() {
         );
     }
 }
+
+#[test]
+fn whole_library_verification_reports_a_broken_dependency_once() {
+    let directory = TestDirectory::new();
+    let library = directory.library("acornlib", "import broken");
+    fs::write(library.join("broken.ac"), "theorem invalid { missing }").unwrap();
+    fs::write(library.join("another.ac"), "import broken").unwrap();
+    for args in [&[][..], &["main"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_verify"))
+            .env("VENTICORN_LIBRARY", &library)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert_eq!(
+            text.matches("import error:").count(),
+            usize::from(!args.is_empty()),
+            "{text}"
+        );
+        assert_eq!(
+            text.matches("compilation error:").count(),
+            usize::from(args.is_empty()),
+            "{text}"
+        );
+        assert!(!text.contains("\n\n\n"), "{text}");
+    }
+}
