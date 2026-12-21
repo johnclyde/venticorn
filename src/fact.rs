@@ -1,6 +1,6 @@
 use crate::acorn_type::{AcornType, Class, Typeclass};
 use crate::acorn_value::{AcornValue, ConstantInstance};
-use crate::names::{GlobalName, LocalName};
+use crate::names::GlobalName;
 use crate::potential_value::PotentialValue;
 use crate::proof_scope::ProofScope;
 use crate::proof_step::Truthiness;
@@ -61,8 +61,7 @@ impl DefinitionFact {
         member: &str,
         scope: &ProofScope,
     ) -> Result<Self, String> {
-        let generic_name =
-            GlobalName::new(class.module_id, LocalName::attribute(&class.name, member));
+        let generic_name = GlobalName::typeclass_attribute(&class, member);
         let PotentialValue::Resolved(AcornValue::Constant(generic)) = &potential else {
             return Err("instance alias requires a fixed generic member".into());
         };
