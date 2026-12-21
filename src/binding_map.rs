@@ -1173,7 +1173,13 @@ impl BindingMap {
         ty: AcornType,
         definition: Option<AcornValue>,
     ) -> &PotentialValue {
-        self.insert_constant_named(LocalName::unqualified(name), params, ty, definition, None)
+        self.insert_declaration(
+            GlobalName::unqualified(self.module_id, name.to_owned()),
+            params,
+            ty,
+            definition,
+            None,
+        )
     }
 
     /// Generated members belong to the data family declared in this module.
@@ -1187,8 +1193,8 @@ impl BindingMap {
         constructor: Option<(AcornType, usize, usize)>,
     ) -> &PotentialValue {
         assert_eq!(owner.module_id, self.module_id);
-        self.insert_constant_named(
-            LocalName::attribute(&owner.name, member),
+        self.insert_declaration(
+            GlobalName::class_attribute(self.module_id, owner, member),
             params,
             ty,
             definition,
@@ -1207,8 +1213,8 @@ impl BindingMap {
     ) {
         assert_eq!(owner.module_id, self.module_id);
         assert_eq!(param.typeclass.as_ref(), Some(owner));
-        self.insert_constant_named(
-            LocalName::attribute(&owner.name, member),
+        self.insert_declaration(
+            GlobalName::typeclass_attribute(owner, member),
             vec![param.clone()],
             ty,
             definition,
@@ -2267,8 +2273,8 @@ impl BindingMap {
         }
         if let Some(name) = &function_name {
             let function_type = AcornType::functional(arg_types.clone(), value_type.clone());
-            self.add_constant_named(
-                &name.local_name,
+            self.insert_declaration(
+                name.clone(),
                 type_param_names.clone(),
                 function_type,
                 None,
