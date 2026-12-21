@@ -194,22 +194,28 @@ impl Environment {
     /// Adds a proposition, or multiple propositions, to represent the definition of the provided
     /// constant.
     pub fn add_definition(&mut self, project: &Project, name: &str) {
-        let Some(definition) = self.bindings.get_definition(name).cloned() else {
-            return;
-        };
-        let stored_name = self
-            .bindings
-            .stored_constant_name(name)
-            .expect("a canonical definition must have a stored name")
-            .clone();
-        self.add_definition_identity_props(project, &stored_name, definition);
+        if let Some(stored) = self.bindings.stored_constant_name(name).cloned() {
+            self.add_definition_named(project, &stored);
+        }
     }
 
     pub fn add_definition_named(&mut self, project: &Project, name: &LocalName) {
-        let Some(definition) = self.bindings.get_definition_named(name).cloned() else {
+        let Some((potential, definition)) = self.bindings.definition_entry(name) else {
             return;
         };
-        self.add_definition_identity_props(project, name, definition);
+        let potential = potential.clone();
+        let definition = definition.clone();
+        let range = self.definition_ranges.get(name).unwrap().clone();
+        let source = Source::constant_definition(
+            self.module_id,
+            range,
+            self.depth,
+            potential.clone().to_generic_value(),
+            name.to_string(),
+        );
+        let definition = DefinitionFact::new(potential, definition, source)
+            .expect("a validated declaration must have a consistent defining equation");
+        self.push_node(Node::definition(project, self, definition));
     }
 
     // Compatibility entry points retain the existing public signatures.
@@ -227,30 +233,6 @@ impl Environment {
 
     pub fn add_identity_props_named(&mut self, project: &Project, name: &LocalName) {
         self.add_identity_named(project, name);
-    }
-
-    fn add_definition_identity_props(
-        &mut self,
-        project: &Project,
-        name: &LocalName,
-        definition: AcornValue,
-    ) {
-        // A canonical definition may be prepared before its instance scope is published.
-        let potential = self
-            .bindings
-            .get_constant_value(&name.to_string())
-            .expect("a stored definition must have a declaration value");
-        let range = self.definition_ranges.get(name).unwrap().clone();
-        let source = Source::constant_definition(
-            self.module_id,
-            range,
-            self.depth,
-            potential.clone().to_generic_value(),
-            name.to_string(),
-        );
-        let definition = DefinitionFact::new(potential, definition, source)
-            .expect("a validated declaration must have a consistent defining equation");
-        self.push_node(Node::definition(project, self, definition));
     }
 
     /// Store a validated declaration, its source range, and its defining equations.
