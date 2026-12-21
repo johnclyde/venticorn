@@ -188,6 +188,37 @@ impl<'ctx> Evaluator<'ctx> {
         Ok((names, types))
     }
 
+    /// Errors if the value is not a constructor of the expected type.
+    /// Returns the index of which constructor this is, and the total number of constructors.
+    fn expect_constructor(
+        &self,
+        expected_type: &AcornType,
+        value: &AcornValue,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<(usize, usize)> {
+        let name = value
+            .constant_name()
+            .ok_or_else(|| source.error("invalid pattern"))?;
+        let owner = self
+            .bindings
+            .bindings_for_module(name.module_id, self.project)
+            .ok_or_else(|| source.error("constructor module is unavailable"))?;
+        let info = owner.constructor_info(name, source)?;
+        // The caller checks the full specialized result (including all actuals).
+        // Coverage needs the canonical family and ordinal, not a second inference pass.
+        match (info.family, expected_type) {
+            (AcornType::Data(declared, _), AcornType::Data(expected, _))
+                if declared == expected =>
+            {
+                Ok((info.index, info.total))
+            }
+            _ => Err(source.error(&format!(
+                "expected type {}, but got {}",
+                expected_type, info.family
+            ))),
+        }
+    }
+
     /// Evaluates a pattern match. Infers their types from the pattern.
     /// Returns an error if the pattern is not a constructor of the expected type.
     /// Returns:
@@ -215,9 +246,7 @@ impl<'ctx> Evaluator<'ctx> {
             }
             _ => potential.value(fn_exp)?,
         };
-        let (i, total) =
-            self.bindings
-                .expect_constructor(self.project, expected_type, &constructor, pattern)?;
+        let (i, total) = self.expect_constructor(expected_type, &constructor, pattern)?;
         let Some(args) = args else {
             let ty = constructor.get_type();
             if ty.is_functional() {

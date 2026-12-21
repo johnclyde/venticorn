@@ -195,6 +195,13 @@ fn keys_with_prefix<'a, T>(
         .map(|(key, _)| key)
 }
 
+/// Coverage data borrowed from a canonical declaration.
+pub(crate) struct ConstructorInfo<'a> {
+    pub(crate) family: &'a AcornType,
+    pub(crate) index: usize,
+    pub(crate) total: usize,
+}
+
 impl BindingMap {
     pub fn new(module: ModuleId) -> Self {
         assert!(module >= FIRST_NORMAL);
@@ -1757,42 +1764,28 @@ impl BindingMap {
         Evaluator::new(self, project).bind_args(stack, declarations, class_type)
     }
 
-    /// Errors if the value is not a constructor of the expected type.
-    /// Returns the index of which constructor this is, and the total number of constructors.
-    pub(crate) fn expect_constructor(
+    pub(crate) fn constructor_info(
         &self,
-        project: &Project,
-        expected_type: &AcornType,
-        value: &AcornValue,
+        name: &GlobalName,
         source: &dyn ErrorSource,
-    ) -> compilation::Result<(usize, usize)> {
-        let name = value
-            .constant_name()
-            .ok_or_else(|| source.error("invalid pattern"))?;
-        let owner = self
-            .bindings_for_module(name.module_id, project)
-            .ok_or_else(|| source.error("constructor module is unavailable"))?;
-        let info = owner
+    ) -> compilation::Result<ConstructorInfo<'_>> {
+        let info = self
             .stored_info(&name.local_name)
-            .filter(|info| info.canonical && owner.canonical_name_matches(name))
+            .filter(|info| {
+                name.module_id == self.module_id
+                    && info.canonical
+                    && Self::value_name(&info.value) == Some(name)
+            })
             .ok_or_else(|| source.error("constructor metadata is unavailable"))?;
         let (family, index, total) = info
             .constructor
             .as_ref()
             .ok_or_else(|| source.error("expected a constructor"))?;
-        // The caller checks the full specialized result (including all actuals).
-        // Coverage needs the canonical family and ordinal, not a second inference pass.
-        match (family, expected_type) {
-            (AcornType::Data(declared, _), AcornType::Data(expected, _))
-                if declared == expected =>
-            {
-                Ok((*index, *total))
-            }
-            _ => Err(source.error(&format!(
-                "expected type {}, but got {}",
-                expected_type, family
-            ))),
-        }
+        Ok(ConstructorInfo {
+            family,
+            index: *index,
+            total: *total,
+        })
     }
 
     /// Evaluates a pattern match. Infers their types from the pattern.
