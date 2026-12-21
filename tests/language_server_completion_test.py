@@ -23,6 +23,7 @@ class CompletionTest(unittest.TestCase):
         self.session = LspSession(BINARY, dict(os.environ, VENTICORN_LIBRARY=str(self.library)))
         self.addCleanup(self.session.close)
         response = self.session.request("initialize", {"processId": None, "rootUri": None, "capabilities": {}})
+        self.assertTrue(response["result"]["capabilities"]["hoverProvider"])
         self.assertEqual(response["result"]["capabilities"]["completionProvider"]["triggerCharacters"], ["."])
         self.session.notify("initialized", {})
 
@@ -30,6 +31,27 @@ class CompletionTest(unittest.TestCase):
         self.session.notify("textDocument/didOpen", {"textDocument": {
             "uri": self.uri, "languageId": "acorn", "version": version, "text": text,
         }})
+
+    def hover(self, line, character, uri=None):
+        response = self.session.request("textDocument/hover", {
+            "textDocument": {"uri": uri or self.uri},
+            "position": {"line": line, "character": character},
+        })
+        self.assertNotIn("error", response)
+        return response["result"]
+
+    def test_hover_is_limited_to_saved_document_positions(self):
+        self.open("from nat import Nat, saved\nlet alias: Nat = saved\n")
+        self.assertEqual(self.hover(1, 19), {
+            "contents": {"kind": "plaintext", "value": "saved: Nat"},
+            "range": {"start": {"line": 1, "character": 17},
+                      "end": {"line": 1, "character": 22}},
+        })
+        self.assertIsNone(self.hover(1, 16))
+        self.assertIsNone(self.hover(1, 22))
+        self.assertIsNone(self.hover(1, 17, "untitled:unknown"))
+        self.change(2, (1, 17), (1, 22), "other")
+        self.assertIsNone(self.hover(1, 19))
 
     def complete(self, line, character, uri=None):
         response = self.session.request("textDocument/completion", {
