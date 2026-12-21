@@ -17,7 +17,7 @@
       "name": "keyword.operator"
     },
     {
-      "match": "\\b(let|axiom|define|theorem|type|structure|constraint|satisfy|inductive|class|numerals|typeclass|instance)\\b",
+      "match": "\\b(let|axiom|define|theorem|type|structure|constraint|satisfy|inductive|class|numerals|typeclass|extends|instance)\\b",
       "name": "keyword.declaration"
     },
     {
