@@ -433,3 +433,23 @@ fn a_child_instance_proves_only_its_own_laws_against_the_existing_parent() {
     assert_success(declarations);
     assert_rejected_goal(&declarations.replace("{ true }", "{ false }"));
 }
+
+#[test]
+fn a_derived_bound_supplies_the_base_law_but_no_unrelated_conclusion() {
+    let source = r#"
+        typeclass F: Foo {
+            property: Bool
+            property_true { F.property }
+        }
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+        typeclass C: Child extends Bar {
+            own: Bool
+        }
+        theorem goal<T: Child> { T.property }
+    "#;
+    assert_success(source);
+    assert_success(&source.replace("T: Child", "T: Bar"));
+    assert_rejected_goal(&source.replace("T.property", "T.bar_property"));
+}
