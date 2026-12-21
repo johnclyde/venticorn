@@ -1939,7 +1939,7 @@ impl Environment {
         source: &dyn ErrorSource,
         class: &Typeclass,
         target: &AcornType,
-        scope_name: &str,
+        checked: &BTreeMap<String, (AcornValue, AcornValue)>,
         info: &TypeclassInfo,
     ) -> compilation::Result<Vec<AcornValue>> {
         if info.instance_param.typeclass.as_ref() != Some(class) {
@@ -1948,17 +1948,14 @@ impl Environment {
         let substitution = [(info.instance_param.name.clone(), target.clone())];
         let mut implementations = HashMap::new();
         for (member, template_type) in &info.attributes {
-            let value = self
-                .bindings
-                .get_constant_value(&format!("{}.{}", scope_name, member))
-                .and_then(PotentialValue::resolved)
+            let (_, value) = checked
+                .get(member)
                 .ok_or_else(|| source.error("invalid instance implementation metadata"))?;
             if value.get_type() != template_type.instantiate(&substitution) {
                 return Err(
                     source.error("instance implementation does not match its class signature")
                 );
             }
-            value.validate().map_err(|error| source.error(&error))?;
             implementations.insert(GlobalName::typeclass_attribute(class, member), value);
         }
         let mut conditions = Vec::with_capacity(info.conditions.len());
@@ -1975,7 +1972,7 @@ impl Environment {
                 &mut references,
             );
             for reference in references {
-                let implementation = &implementations[&reference.name];
+                let implementation = implementations[reference.global_name()];
                 if reference.instance_type != implementation.get_type() {
                     return Err(source.error("invalid class member in instance condition"));
                 }
@@ -1987,7 +1984,7 @@ impl Environment {
                 {
                     implementations
                         .get(constant.global_name())
-                        .map(|value| value.clone().insert_stack(0, depth))
+                        .map(|value| (*value).clone().insert_stack(0, depth))
                 } else {
                     None
                 }
@@ -2153,7 +2150,6 @@ impl Environment {
                 owner,
                 &class,
                 &target,
-                &scope_name,
                 member_name,
                 member_token,
             )?;
@@ -2169,7 +2165,7 @@ impl Environment {
             &instance.typeclass,
             &class,
             &target,
-            &scope_name,
+            &checked_members,
             &info,
         )?;
         // Every validated declaration has a source node, including law-free instances.
