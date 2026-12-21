@@ -294,13 +294,18 @@ impl<'a> CodeGenerator<'a> {
                     args.push(self.value_to_expr(arg)?);
                 }
 
-                // A bound fixes the class argument. A generic data method may
-                // still require explicit arguments beyond its receiver.
                 let receiver = fa.args[0].get_type();
-                let member = fa.function.as_attribute(&receiver).filter(|_| {
-                    !matches!(&receiver, AcornType::Data(..))
-                        || matches!(fa.function.as_ref(), AcornValue::Constant(c) if c.params.is_empty())
-                });
+                let member = match fa.function.as_ref() {
+                    AcornValue::Constant(c) if c.params.is_empty() => c.as_attribute(&receiver),
+                    AcornValue::Constant(c)
+                        if c.params.as_slice() == std::slice::from_ref(&receiver) =>
+                    {
+                        receiver
+                            .as_typeclass_representative()
+                            .and_then(|bound| self.bindings.bound_member(bound, &c.name))
+                    }
+                    _ => None,
+                };
                 if let Some(name) = member {
                     // Keep partial or function-valued methods in member notation so
                     // subsequent application cannot change the prefix grouping.

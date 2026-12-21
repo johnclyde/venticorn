@@ -747,6 +747,25 @@ impl BindingMap {
         debug_assert!(staged.is_none_or(|previous| !previous.bases.is_empty()));
     }
 
+    /// Match the declaring interface in the exact scope used to render a proof.
+    /// Imported bounds can have visible ancestry without a local definition.
+    pub(crate) fn bound_member<'a>(
+        &self,
+        bound: &Typeclass,
+        name: &'a GlobalName,
+    ) -> Option<&'a str> {
+        let (module, owner, member) = name.attribute_parts()?;
+        let matches = |class: &Typeclass| class.module_id == module && class.name == owner;
+        if matches(bound) {
+            return Some(member);
+        }
+        let ancestors = self.proof_scope().ancestors.get(bound)?;
+        if let Some(origin) = self.typeclass_attribute_owner(bound, member) {
+            return (matches(origin) && ancestors.contains(origin)).then_some(member);
+        }
+        ancestors.iter().any(matches).then_some(member)
+    }
+
     pub(crate) fn typeclass_attribute_owner(
         &self,
         class: &Typeclass,

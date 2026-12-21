@@ -324,3 +324,27 @@ fn a_goal_uses_the_infix_operator_of_its_bound() {
     );
     p.check_goal_code("main", "goal", "x * x = x");
 }
+
+#[test]
+fn inherited_infix_uses_the_original_operator_through_two_bounds() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass M: Magma {
+            mul: (M, M) -> M
+        }
+        typeclass T: Thing extends Magma {
+            property: Bool
+        }
+        typeclass C: Child extends Thing {
+            other: Bool
+        }
+        theorem direct<T: Thing>(x: T) { x * x = x }
+        theorem inherited<C: Child>(x: C) { x * x = x }
+    "#,
+    );
+    for name in ["direct", "inherited"] {
+        p.check_goal_code("main", name, "x * x = x");
+    }
+}
