@@ -68,7 +68,10 @@ impl<'a> CodeGenerator<'a> {
     }
 
     fn class_to_expr(&self, class: &Class, arity: usize) -> Option<Expression> {
-        if let Some(alias) = self.bindings.class_alias(class, arity) {
+        if let Some((alias, expected)) = self.bindings.class_alias(class) {
+            if arity != expected {
+                return None;
+            }
             return Some(Expression::generate_identifier(alias));
         }
         if class.module_id == self.bindings.module_id() && self.bindings.has_type_name(&class.name)
@@ -224,13 +227,17 @@ impl<'a> CodeGenerator<'a> {
                 }
             }
             LocalName::Attribute(owner, member) => {
+                let class = Class::new(module, owner.clone());
+                if let Some((alias, _)) = self.bindings.class_alias(&class) {
+                    return Ok(Expression::generate_identifier_chain(&[alias, member]));
+                }
                 if let Some(alias) = self
                     .bindings
                     .get_alias(&GlobalName::new(module, LocalName::unqualified(owner)))
                 {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
-                let data_type = AcornType::Data(Class::new(module, owner.clone()), vec![]);
+                let data_type = AcornType::Data(class, vec![]);
                 if let Some(alias) = self.bindings.typename_for_type(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }

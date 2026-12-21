@@ -1779,9 +1779,9 @@ impl BindingMap {
         self.module_to_name.get(&module).map(String::as_str)
     }
 
-    pub(crate) fn class_alias(&self, class: &Class, arity: usize) -> Option<&str> {
-        let (expected, alias) = self.class_aliases.get(class)?;
-        (*expected == arity).then_some(alias)
+    pub(crate) fn class_alias(&self, class: &Class) -> Option<(&str, usize)> {
+        let (arity, alias) = self.class_aliases.get(class)?;
+        Some((alias, *arity))
     }
 
     pub(crate) fn hidden_at_goal(&self, name: &str) -> bool {
@@ -3620,6 +3620,33 @@ mod canonical_alias_inventory_tests {
         assert!(bindings
             .get_constant_value_named(&left.local_name)
             .is_none());
+    }
+
+    #[test]
+    fn a_family_alias_never_consumes_a_specialized_type_name() {
+        let mut bindings = BindingMap::new(20);
+        let class = Class::new(10, "Shape".into());
+        bindings.add_type_alias(
+            "Concrete",
+            AcornType::Data(class.clone(), vec![AcornType::Bool]),
+        );
+        assert_eq!(bindings.class_alias(&class), None);
+        bindings.add_potential_type_alias(
+            "Shapes",
+            PotentialType::Unresolved(UnresolvedType {
+                class: class.clone(),
+                params: vec![TypeParam::unconstrained("T")],
+            }),
+        );
+        let later = bindings.for_codegen_at(bindings.codegen_position(), bindings.proof_scope());
+        for view in [&bindings, &later] {
+            assert_eq!(view.class_alias(&class), Some(("Shapes", 1)));
+            let member = GlobalName::class_attribute(10, &class, "new");
+            assert_eq!(
+                view.name_to_expr(&member).unwrap().to_string(),
+                "Shapes.new"
+            );
+        }
     }
 
     #[test]
