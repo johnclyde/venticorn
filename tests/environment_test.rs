@@ -1376,3 +1376,17 @@ fn test_class_attribute_codegen() {
     env.add("structure BoolPair {\n first: Bool\n second: Bool\n}\nlet bp: BoolPair = axiom");
     env.bindings.expect_good_code("bp.first");
 }
+
+#[test]
+fn one_armed_boolean_expressions_are_implications() {
+    let mut env = Environment::new_test();
+    env.add("let a: Bool = forall(b: Bool, c: Bool) { if b { c } }\nlet implication: Bool = forall(b: Bool, c: Bool) { b implies c }");
+    assert_eq!(
+        env.bindings.get_definition("a").unwrap(),
+        env.bindings.get_definition("implication").unwrap()
+    );
+    env.add("type State: axiom\nlet item: State = axiom");
+    env.bad("let bad: Bool = if true { item }");
+    env.bad("let bad: State = if true { true }");
+    env.add("let kept: State = if true { item } else { item }");
+}

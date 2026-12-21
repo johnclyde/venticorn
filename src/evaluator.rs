@@ -1050,6 +1050,15 @@ impl<'ctx> Evaluator<'ctx> {
             Expression::IfThenElse(_, cond_exp, if_exp, else_exp, _) => {
                 let cond =
                     self.evaluate_value_with_stack(stack, cond_exp, Some(&AcornType::Bool))?;
+                let Some(else_exp) = else_exp else {
+                    AcornType::Bool.check_eq(expected_type, expression)?;
+                    let consequence =
+                        self.evaluate_value_with_stack(stack, if_exp, Some(&AcornType::Bool))?;
+                    return Ok(PotentialValue::Resolved(AcornValue::implies(
+                        cond,
+                        consequence,
+                    )));
+                };
                 let if_value = self.evaluate_value_with_stack(stack, if_exp, expected_type)?;
                 let else_value =
                     self.evaluate_value_with_stack(stack, else_exp, Some(&if_value.get_type()))?;
