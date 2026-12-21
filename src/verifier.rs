@@ -86,7 +86,7 @@ impl Verifier {
                 }
             }
         });
-        builder.log_when_slow = true;
+        builder.log_when_slow = self.mode == VerifierMode::Filtered;
         builder.log_secondary_errors = targeted;
         if self.dataset {
             builder.create_dataset();

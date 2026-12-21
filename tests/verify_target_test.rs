@@ -64,6 +64,11 @@ fn file_and_module_targets_verify_only_the_selected_module() {
         vec!["outside.ac"],
     ] {
         let output = fixture.run(&args);
+        assert!(
+            text(&output).contains("Verification succeeded."),
+            "{}",
+            text(&output)
+        );
         assert!(output.status.success(), "{}", text(&output));
         assert!(text(&output).contains("1/1 OK"), "{}", text(&output));
     }

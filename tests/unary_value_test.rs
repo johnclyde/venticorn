@@ -103,13 +103,13 @@ fn actual_verifier_proves_negation_and_rejects_a_false_negative_equation() {
             assert!(text.contains("1/1 OK"), "{text}");
         } else {
             assert_eq!(output.status.code(), Some(1), "{text}");
-            assert!(text.contains("Build completed with warnings."), "{text}");
+            assert!(text.contains("Verification failed."), "{text}");
             assert!(text.contains("0/1 OK"), "{text}");
             assert!(
                 [
-                    "could not be verified",
-                    "stopped after hitting constraints",
-                    "timed out after"
+                    "could not be verified (exhaustion)",
+                    "could not be verified (constraints)",
+                    "could not be verified (timeout after"
                 ]
                 .iter()
                 .any(|reason| text.contains(&format!("false_equation {reason}"))),

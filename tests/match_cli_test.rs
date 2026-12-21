@@ -33,15 +33,15 @@ impl TestLibrary {
         if !succeeds {
             assert_eq!(output.status.code(), Some(1), "{stdout}\n{stderr}");
             assert!(
-                stdout.contains("Build completed with warnings."),
+                stdout.contains("Verification failed."),
                 "{stdout}\n{stderr}"
             );
             assert!(!stdout.contains("internal error"), "{stdout}\n{stderr}");
             assert!(
                 [
-                    "could not be verified",
-                    "stopped after hitting constraints",
-                    "timed out after"
+                    "could not be verified (exhaustion)",
+                    "could not be verified (constraints)",
+                    "could not be verified (timeout after"
                 ]
                 .iter()
                 .any(|reason| stdout.contains(&format!("claim {reason}"))),
