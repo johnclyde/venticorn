@@ -1830,12 +1830,12 @@ impl Environment {
             definition
                 .validate()
                 .map_err(|error| condition.claim.error(&error))?;
-            staged.bindings.add_constant_named(
-                &constant_name,
-                params.clone(),
+            staged.bindings.add_typeclass_attribute(
+                &class,
+                name,
+                &info.instance_param,
                 definition.get_type(),
                 Some(definition.clone()),
-                None,
             );
             let node = Node::structural(
                 project,
