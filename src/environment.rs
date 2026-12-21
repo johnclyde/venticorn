@@ -245,8 +245,13 @@ impl Environment {
         definition: Option<AcornValue>,
         range: Range,
     ) {
-        self.bindings
-            .add_constant_named(&name, params, constant_type, definition, None);
+        self.bindings.insert_declaration(
+            GlobalName::new(self.module_id, name.clone()),
+            params,
+            constant_type,
+            definition,
+            None,
+        );
         self.definition_ranges.insert(name.clone(), range);
         self.add_definition_named(project, &name);
     }
