@@ -7,7 +7,7 @@ use crate::fact::Fact;
 use crate::names::GlobalName;
 use crate::proof_step::Truthiness;
 use crate::proposition::{MonomorphicProposition, Proposition};
-use crate::type_unifier::TypeUnifier;
+use crate::type_unifier::{TypeUnifier, UnificationError};
 
 /// A sorted substitution of type variables belonging to one fact.
 #[derive(PartialEq, Eq, Clone)]
@@ -44,6 +44,32 @@ impl fmt::Display for ConstantParams {
 impl ConstantParams {
     fn new(params: Vec<AcornType>) -> Self {
         Self { params }
+    }
+
+    /// Match a single demand. In particular, preserve the exact missing
+    /// instance even when the constrained parameter is nested in a family.
+    fn match_demand<'t>(
+        &'t self,
+        demand: &'t Self,
+        scope: &crate::proof_scope::ProofScope,
+        formals: &[crate::acorn_type::TypeParam],
+    ) -> Result<PropParams, UnificationError<'t>> {
+        if self.params.len() != demand.params.len() {
+            return Err(UnificationError::Mismatch);
+        }
+        let mut unifier = TypeUnifier::new(scope);
+        for (pattern, actual) in self.params.iter().zip(&demand.params) {
+            unifier.match_instance(pattern, actual)?;
+        }
+        // A single constant may mention only a subset of the formals, or
+        // encode several of them inside a single nested argument.
+        if formals
+            .iter()
+            .any(|formal| unifier.get(&formal.name).is_none())
+        {
+            return Err(UnificationError::Mismatch);
+        }
+        Ok(PropParams::new(unifier.into_mapping()))
     }
 
     /// Every replacement type must be fixed before it can drive proof search.
@@ -239,35 +265,13 @@ impl Monomorphizer {
         instance_params: &ConstantParams,
         monomorph_params: &ConstantParams,
     ) {
-        // Our goal is to find the "fact params", a way in which we can parametrize
-        // the whole fact so that the instance params become the monomorph params.
-        if instance_params.params.len() != monomorph_params.params.len() {
-            return;
-        }
-        let mut unifier = TypeUnifier::new(&self.scope);
-        for (instance_type, monomorph_type) in instance_params
-            .params
-            .iter()
-            .zip(monomorph_params.params.iter())
-        {
-            if unifier
-                .match_instance(instance_type, monomorph_type)
-                .is_err()
-            {
-                return;
-            }
-        }
-
-        // A constant can mention only part of a fact, or encode several
-        // formals in a single nested actual. Count bindings, not arguments.
         let formals = &self.prop_info[prop_id].proposition.params;
-        if formals
-            .iter()
-            .any(|formal| unifier.get(&formal.name).is_none())
-        {
+        // A missing instance is final for this scope. Adding a reflected
+        // relation later cannot make the substitution admissible.
+        let Ok(prop_params) = instance_params.match_demand(monomorph_params, &self.scope, formals)
+        else {
             return;
-        }
-        let prop_params = PropParams::new(unifier.into_mapping());
+        };
 
         if self.prop_info[prop_id]
             .instantiations
@@ -320,6 +324,47 @@ mod membership_fact_tests {
     use crate::proof_scope::ProofScope;
     use crate::proposition::{Source, SourceType};
     use crate::prover::{Outcome, Prover};
+
+    #[test]
+    fn nested_demands_report_the_missing_instance_and_discard_partial_bindings() {
+        let bound = Typeclass {
+            module_id: 2,
+            name: "Marked".into(),
+        };
+        let data = Class::new(3, "Item".into());
+        let wrap = |x| AcornType::Data(Class::new(4, "Box".into()), vec![x]);
+        let formals = [
+            TypeParam::unconstrained("T"),
+            TypeParam {
+                name: "U".into(),
+                typeclass: Some(bound.clone()),
+            },
+        ];
+        let pattern = ConstantParams::new(vec![
+            AcornType::Variable(formals[0].clone()),
+            wrap(AcornType::Variable(formals[1].clone())),
+        ]);
+        let demand = ConstantParams::new(vec![
+            AcornType::Bool,
+            wrap(AcornType::Data(data.clone(), vec![])),
+        ]);
+        let mut allowed = ProofScope::default();
+        allowed.record_instance(data.module_id, &data.name, &bound);
+        let mut denied = allowed.clone();
+        denied.deny_instance(data.module_id, &data.name, &bound);
+        assert_eq!(
+            pattern.match_demand(&demand, &denied, &formals).err(),
+            Some(UnificationError::MissingInstance(&data, &bound))
+        );
+        let result = pattern.match_demand(&demand, &allowed, &formals).unwrap();
+        assert_eq!(
+            result.params,
+            vec![
+                ("T".into(), AcornType::Bool),
+                ("U".into(), AcornType::Data(data, vec![]))
+            ]
+        );
+    }
 
     #[test]
     fn reflected_membership_cannot_grant_or_revive_bounded_proof_authority() {
