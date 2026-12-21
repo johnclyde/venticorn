@@ -186,8 +186,13 @@ impl<'a> CodeGenerator<'a> {
                 {
                     return Ok(Expression::Singleton(numeral));
                 }
-                let numeric_type =
-                    self.name_to_expr(&GlobalName::new(module, LocalName::unqualified(owner)))?;
+                let class = Class::new(module, owner.clone());
+                let numeric_type = if module == self.bindings.module_id() {
+                    Expression::generate_identifier(owner)
+                } else {
+                    self.class_to_expr(&class, 0)
+                        .ok_or_else(|| Error::UnimportedModule(module, spelling.clone()))?
+                };
                 return Ok(Expression::generate_dot(
                     numeric_type,
                     Expression::Singleton(numeral),
