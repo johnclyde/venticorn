@@ -8,7 +8,7 @@ use crate::compilation::ErrorSource;
 use crate::expression::Expression;
 use crate::expression::{Declaration, TypeParamExpr};
 use crate::named_entity::NamedEntity;
-use crate::names::LocalName;
+use crate::names::{GlobalName, LocalName};
 use crate::project::Project;
 use crate::token::{Token, TokenType};
 use crate::type_unifier::TypeUnifier;
@@ -364,9 +364,10 @@ impl<'ctx> Evaluator<'ctx> {
             .bindings
             .extension_owner(class, member)
             .unwrap_or(class.module_id);
+        let name = GlobalName::class_attribute(owner, class, member);
         self.bindings
-            .bindings_for_module(owner, self.project)?
-            .get_constant_value_named(&LocalName::attribute(&class.name, member))
+            .bindings_for_module(name.module_id, self.project)?
+            .get_constant_value_named(&name.local_name)
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.

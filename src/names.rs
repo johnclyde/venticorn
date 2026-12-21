@@ -92,6 +92,20 @@ pub struct GlobalName {
 }
 
 impl GlobalName {
+    /// Name an ordinary declaration without interpreting its spelling as a path.
+    pub(crate) fn unqualified(module_id: ModuleId, name: String) -> Self {
+        Self::new(module_id, LocalName::Unqualified(name))
+    }
+
+    /// The declaring module of a data member may differ from its receiver's module.
+    pub(crate) fn class_attribute(module: ModuleId, class: &Class, member: &str) -> Self {
+        Self::new(module, LocalName::attribute(&class.name, member))
+    }
+
+    pub(crate) fn typeclass_attribute(class: &Typeclass, member: &str) -> Self {
+        Self::new(class.module_id, LocalName::attribute(&class.name, member))
+    }
+
     /// Borrow the full identity without constructing a second qualified name.
     pub(crate) fn attribute_parts(&self) -> Option<(ModuleId, &str, &str)> {
         let (owner, member) = self.local_name.as_attribute()?;
@@ -218,6 +232,19 @@ impl DefinedName {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn member_constructors_preserve_the_declaration_module() {
+        let data = Class::new(12, "Thing".into());
+        let bound = Typeclass {
+            module_id: 14,
+            name: "Thing".into(),
+        };
+        let extension = GlobalName::class_attribute(13, &data, "step");
+        assert_eq!(extension.attribute_parts(), Some((13, "Thing", "step")));
+        assert_ne!(extension, GlobalName::typeclass_attribute(&bound, "step"));
+        assert_ne!(extension, GlobalName::unqualified(13, "Thing.step".into()));
+    }
 
     #[test]
     fn declaration_forms_preserve_exact_value_identities() {
