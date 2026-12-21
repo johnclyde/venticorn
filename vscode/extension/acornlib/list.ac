@@ -1,4 +1,4 @@
-// Modified for Venticorn to make both membership induction steps explicit.
+// Modified for Venticorn to make the membership and empty-list proofs explicit.
 from nat import Nat
 numerals Nat
 
@@ -244,7 +244,7 @@ define map<T, U>(items: List<T>, f: T -> U) -> List<U> {
     }
 }
 
-from monoid import AddComm
+from add_comm import AddComm
 
 define sum<A: AddComm>(items: List<A>) -> A {
     match items {
@@ -257,8 +257,50 @@ define sum<A: AddComm>(items: List<A>) -> A {
     }
 }
 
-define sum_range<A: AddComm>(f: Nat -> A, n: Nat) -> A {
+// The partial sums of an infinite series.
+// partials(a) gives a new infinite sequence, where the nth
+// element is the sum of the first n elements of a.
+define partials<A: AddComm>(f: Nat -> A, n: Nat) -> A {
     sum(map(List.range(n), f))
+}
+
+theorem sum_add<A: AddComm>(left: List<A>, right: List<A>) {
+    sum(left + right) = sum(left) + sum(right)
+} by {
+    define p(x: List<A>) -> Bool {
+        sum(x + right) = sum(x) + sum(right)
+    }
+
+    // Base case: sum(nil + right) = sum(nil) + sum(right)
+    sum(List.nil<A> + right) = sum(right)
+    sum(List.nil<A>) = A.zero
+    A.zero + sum(right) = sum(right)
+    p(List.nil)
+
+    // Inductive step
+    forall(head: A, tail: List<A>) {
+        if p(tail) {
+            // Induction hypothesis: sum(tail + right) = sum(tail) + sum(right)
+
+            // Left side: sum(List.cons(head, tail) + right)
+            sum(List.cons(head, tail) + right) = sum(List.cons(head, tail + right))
+            sum(List.cons(head, tail + right)) = head + sum(tail + right)
+
+            // Use induction hypothesis
+            head + sum(tail + right) = head + (sum(tail) + sum(right))
+
+            // Right side: sum(List.cons(head, tail)) + sum(right)
+            sum(List.cons(head, tail)) = head + sum(tail)
+            sum(List.cons(head, tail)) + sum(right) = (head + sum(tail)) + sum(right)
+
+            // Use associativity
+            (head + sum(tail)) + sum(right) = head + (sum(tail) + sum(right))
+
+            // Therefore
+            sum(List.cons(head, tail) + right) = sum(List.cons(head, tail)) + sum(right)
+            p(List.cons(head, tail))
+        }
+    }
 }
 
 theorem map_add<T, U>(left: List<T>, right: List<T>, f: T -> U) {
@@ -330,4 +372,25 @@ theorem add_assoc<T>(a: List<T>, b: List<T>, c: List<T>) {
             p(List.cons(head, tail))
         }
     }
+}
+
+theorem map_singleton<T, U>(f: T -> U, x: T) {
+    map(List.singleton(x), f) = List.singleton(f(x))
+}
+
+theorem length_zero_imp_nil<T>(list: List<T>) {
+    list.length = Nat.0 implies list = List.nil<T>
+}
+
+theorem add_to_nil<T>(a: List<T>, b: List<T>) {
+    a + b = List.nil<T> implies a = List.nil<T> and b = List.nil<T>
+} by {
+    (a + b).length = a.length + b.length
+    a.length + b.length = Nat.0
+    a.length = Nat.0
+    b.length = Nat.0
+}
+
+theorem append_not_nil<T>(a: List<T>, t: T) {
+    a.append(t) != List.nil<T>
 }
