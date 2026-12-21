@@ -72,6 +72,19 @@ impl<T> TokenMap<T> {
         true
     }
 
+    pub(crate) fn record(&mut self, token: &Token, info: T) {
+        let inserted = self.insert(token, info);
+        #[cfg(test)]
+        assert!(
+            inserted,
+            "duplicate reference {} at {:?}",
+            token.text(),
+            token.range()
+        );
+        #[cfg(not(test))]
+        let _ = inserted;
+    }
+
     // Only publish the references from a statement after admission succeeds.
     pub(crate) fn commit(&mut self, pending: Self) {
         self.entries.extend(pending.entries);
@@ -88,6 +101,19 @@ impl<T> TokenMap<T> {
 mod tests {
     use super::*;
     use crate::token::TokenType;
+
+    #[test]
+    #[should_panic(expected = "duplicate reference Flag")]
+    fn evaluation_cannot_publish_a_reference_twice() {
+        let token = TokenType::Identifier.new_token("Flag");
+        let info = TokenInfo::resolved(
+            &token,
+            crate::named_entity::NamedEntity::Type(crate::acorn_type::AcornType::Bool),
+        );
+        let mut map = TokenMap::default();
+        map.record(&token, info.clone());
+        map.record(&token, info);
+    }
 
     #[test]
     fn typed_entries_preserve_the_original_spelling() {

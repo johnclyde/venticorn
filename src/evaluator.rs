@@ -56,9 +56,8 @@ impl<'ctx> Evaluator<'ctx> {
 
     fn track_token(&self, token: &Token, entity: &NamedEntity) {
         if let Some(map) = &self.token_map {
-            let _ = map
-                .borrow_mut()
-                .insert(token, TokenInfo::resolved(token, entity.clone()));
+            map.borrow_mut()
+                .record(token, TokenInfo::resolved(token, entity.clone()));
         }
     }
 
