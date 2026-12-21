@@ -220,7 +220,9 @@ fn argument_free_bounded_and_condition_only_classes_keep_their_actual_metadata()
 #[test]
 fn law_bearing_instances_create_a_real_obligation_before_membership_is_usable() {
     let mut env = Environment::new_test();
-    env.add(&format!("{SINGLETON}\ninductive State {{\n clean\n}}"));
+    let prefix = format!("{SINGLETON}\ninductive State {{\n clean\n}}");
+    let start = prefix.lines().count() as u32;
+    env.add(&prefix);
     env.add("instance State: Singleton {\n let value: State = State.clean\n}");
     assert_eq!(env.iter_goals().count(), 1);
     let class = env.bindings.get_typeclass_for_name("Singleton").unwrap();
@@ -257,7 +259,7 @@ fn law_bearing_instances_create_a_real_obligation_before_membership_is_usable() 
     assert_eq!(source.depth, 0);
     assert_eq!(
         source.range,
-        Range::new(Position::new(0, 0), Position::new(2, 1))
+        Range::new(Position::new(start, 0), Position::new(start + 2, 1))
     );
     assert!(source.importable);
     assert!(!block.goal.as_ref().unwrap().value().is_generic());

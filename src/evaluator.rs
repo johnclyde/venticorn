@@ -54,10 +54,10 @@ impl<'ctx> Evaluator<'ctx> {
         }
     }
 
-    fn track_token(&self, token: &Token, entity: &NamedEntity) {
+    fn track_token(&self, token: &Token, entity: impl FnOnce() -> NamedEntity) {
         if let Some(map) = &self.token_map {
             map.borrow_mut()
-                .record(token, TokenInfo::resolved(token, entity.clone()));
+                .record(token, TokenInfo::resolved(token, entity()));
         }
     }
 
@@ -83,6 +83,9 @@ impl<'ctx> Evaluator<'ctx> {
                     return Err(token.error("axiomatic types can only be created at the top level"));
                 }
                 if let Some(acorn_type) = self.bindings.get_type_for_typename(token.text()) {
+                    // Annotations bypass value-name resolution. Record the type
+                    // constructor before applying any explicit arguments.
+                    self.track_token(token, || acorn_type.clone().into());
                     Ok(acorn_type.clone())
                 } else if self.bindings.get_typeclass_for_name(token.text()).is_some() {
                     Err(token.error("name refers to a typeclass but we expected a type"))
@@ -483,7 +486,7 @@ impl<'ctx> Evaluator<'ctx> {
         namespace: Option<NamedEntity>,
     ) -> compilation::Result<NamedEntity> {
         let entity = self.resolve_name(name_token, stack, namespace)?;
-        self.track_token(name_token, &entity);
+        self.track_token(name_token, || entity.clone());
         Ok(entity)
     }
 
@@ -656,12 +659,7 @@ impl<'ctx> Evaluator<'ctx> {
                         if let Some(module) = self.bindings.module_named(name) {
                             Ok(NamedEntity::Module(*module))
                         } else if let Some(ty) = self.bindings.get_potential_type_for_name(name) {
-                            Ok(match ty {
-                                PotentialType::Resolved(t) => NamedEntity::Type(t.clone()),
-                                PotentialType::Unresolved(t) => {
-                                    NamedEntity::UnresolvedType(t.clone())
-                                }
-                            })
+                            Ok(ty.clone().into())
                         } else if let Some(class) = self.bindings.get_typeclass_for_name(name) {
                             Ok(NamedEntity::Typeclass(class.clone()))
                         } else if let Some((i, t)) = stack.get(name) {
