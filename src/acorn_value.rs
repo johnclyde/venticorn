@@ -125,19 +125,17 @@ impl fmt::Display for ConstantInstance {
 impl ConstantInstance {
     /// Return the member only when its declaring module and receiver agree.
     pub fn as_attribute(&self, receiver: &AcornType) -> Option<&str> {
-        let (module, name) = match receiver {
-            AcornType::Data(class, _) => (class.module_id, &class.name),
-            AcornType::Variable(param) | AcornType::Arbitrary(param) => {
-                let class = param.typeclass.as_ref()?;
-                if self.params.as_slice() != std::slice::from_ref(receiver) {
-                    return None;
-                }
-                return self.name.as_typeclass_attribute(class);
-            }
-            _ => return None,
-        };
-        let (owner, member) = self.name.local_name.as_attribute()?;
-        (module == self.name.module_id && owner == name).then_some(member)
+        match receiver {
+            AcornType::Data(class, _) if self.name.is_attribute_of(class) => self
+                .name
+                .local_name
+                .as_attribute()
+                .map(|(_, member)| member),
+            _ if self.params.as_slice() == std::slice::from_ref(receiver) => self
+                .name
+                .as_typeclass_attribute(receiver.as_typeclass_representative()?),
+            _ => None,
+        }
     }
 
     /// Substitute types from the surrounding scope. The declaration's formal names
