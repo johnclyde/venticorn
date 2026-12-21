@@ -194,3 +194,14 @@ fn class_definition_metadata_keeps_canonical_bounds_and_phantom_attributes() {
     let other = env.bindings.get_typeclass_for_name("Broken").unwrap();
     assert!(env.bindings.get_typeclass_info(other).is_some());
 }
+
+#[test]
+fn signatures_and_conditions_keep_the_original_interface() {
+    let mut env = venticorn::environment::Environment::new_test();
+    env.add("typeclass F: Flagged {\n property: F -> Bool\n holds(x: F) { x.property }\n}");
+    let class = env.bindings.get_typeclass_for_name("Flagged").unwrap();
+    let info = env.bindings.get_typeclass_info(class).unwrap();
+    assert_eq!(info.member_origin("property"), Some(class));
+    assert_eq!(info.member_origin("holds"), Some(class));
+    assert!(info.member_origin("missing").is_none());
+}

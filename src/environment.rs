@@ -1746,6 +1746,7 @@ impl Environment {
                 .map(|((name, _), (_, member_type))| (name.text().to_string(), member_type.clone()))
                 .collect(),
             conditions: Default::default(),
+            origins: BTreeMap::new(),
         };
         for (name, member_type) in members {
             staged
@@ -1849,13 +1850,14 @@ impl Environment {
                 .insert(constant_name.clone(), range);
             staged.push_node(node);
         }
-        staged.bindings.add_typeclass_info(
-            Typeclass {
-                module_id: self.module_id,
-                name: ts.typeclass_name.text().to_string(),
-            },
-            info,
-        );
+        let class = Typeclass {
+            module_id: self.module_id,
+            name: ts.typeclass_name.text().to_string(),
+        };
+        for name in info.attributes.keys().chain(info.conditions.keys()) {
+            info.origins.insert(name.clone(), class.clone());
+        }
+        staged.bindings.add_typeclass_info(class, info);
         staged.bindings.remove_data_type(ts.instance_name.text());
         self.bindings = staged.bindings;
         self.definition_ranges = staged.definition_ranges;

@@ -167,6 +167,14 @@ pub struct TypeclassInfo {
     pub instance_param: TypeParam,
     pub attributes: BTreeMap<String, AcornType>,
     pub conditions: BTreeMap<String, TypeclassCondition>,
+    /// Original declaring interface for every visible signature and law.
+    pub(crate) origins: BTreeMap<String, Typeclass>,
+}
+
+impl TypeclassInfo {
+    pub fn member_origin(&self, name: &str) -> Option<&Typeclass> {
+        self.origins.get(name)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
