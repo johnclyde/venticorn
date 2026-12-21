@@ -175,7 +175,7 @@ theorem neg_or_pos(a: Int) {
 }
 
 theorem from_eq_neg_from(p: Nat, q: Nat) {
-    Int.from_nat(p) = -(Int.from_nat(q)) implies p = nat.0 and q = nat.0
+    Int.from_nat(p) = -(Int.from_nat(q)) implies p = Nat.0 and q = Nat.0
 } by {
     abs(Int.from_nat(p)) = abs(-(Int.from_nat(q)))
     abs(Int.from_nat(p)) = abs(Int.from_nat(q))
@@ -184,10 +184,10 @@ theorem from_eq_neg_from(p: Nat, q: Nat) {
     Int.from_nat(p) = 0
 }
 
-theorem abs_zero { abs(0) = nat.0 }
+theorem abs_zero { abs(0) = Nat.0 }
 
 theorem one_neq_zero { 1 != 0 } by {
-    abs(Int.from_nat(nat.1)) != nat.0
+    abs(Int.from_nat(Nat.1)) != Nat.0
 }
 
 // Subtraction that goes from naturals into integers.
@@ -202,19 +202,19 @@ define sub_nat(m: Nat, n: Nat) -> Int {
 }
 
 theorem sub_nat_zero_right(n: Nat) {
-    sub_nat(n, nat.0) = Int.from_nat(n)
+    sub_nat(n, Nat.0) = Int.from_nat(n)
 } by {
     Nat.0 <= n
     Int.from_nat(n - Nat.0) = sub_nat(n, Nat.0)
 }
 
-theorem sub_nat_zero_left(n: Nat) { sub_nat(nat.0, n) = -(Int.from_nat(n)) } by {
-    if n = nat.0 {
-        sub_nat(nat.0, n) = 0
-        sub_nat(nat.0, n) = -(0)
-        sub_nat(nat.0, n) = -(Int.from_nat(n))
+theorem sub_nat_zero_left(n: Nat) { sub_nat(Nat.0, n) = -(Int.from_nat(n)) } by {
+    if n = Nat.0 {
+        sub_nat(Nat.0, n) = 0
+        sub_nat(Nat.0, n) = -(0)
+        sub_nat(Nat.0, n) = -(Int.from_nat(n))
     } else {
-        sub_nat(nat.0, n) = -(Int.from_nat(n))
+        sub_nat(Nat.0, n) = -(Int.from_nat(n))
     }
 }
 
@@ -286,8 +286,8 @@ theorem sub_nat_imp_add(i: Nat, j: Nat, k: Nat) {
         let (d: Nat) satisfy { i + d = j }
         sub_nat(i, j) = -(Int.from_nat(d))
         Int.from_nat(k) = -(Int.from_nat(d))
-        k = nat.0
-        d = nat.0
+        k = Nat.0
+        d = Nat.0
         i = j
         false
     }
@@ -300,8 +300,8 @@ theorem sub_nat_negate_imp_add(i: Nat, j: Nat, k: Nat) {
         let (d: Nat) satisfy { j + d = i }
         sub_nat(i, j) = Int.from_nat(d)
         Int.from_nat(d) = -(Int.from_nat(k))
-        d = nat.0
-        k = nat.0
+        d = Nat.0
+        k = Nat.0
         i = j
         i + k = j
     } else {
@@ -412,7 +412,7 @@ theorem zero_not_pos {
 }
 
 theorem one_pos { 1.is_positive } by {
-    (-Int.from_nat(nat.1)).is_negative
+    (-Int.from_nat(Nat.1)).is_negative
     (-1).is_negative
 }
 
@@ -442,13 +442,13 @@ define pos_part(a: Int) -> Nat {
     if a.is_positive {
         abs(a)
     } else {
-        nat.0
+        Nat.0
     }
 }
 
 define neg_part(a: Int) -> Nat {
     if a.is_positive {
-        nat.0
+        Nat.0
     } else {
         abs(a)
     }
@@ -456,19 +456,19 @@ define neg_part(a: Int) -> Nat {
 
 theorem sub_nat_parts(a: Int) { sub_nat(pos_part(a), neg_part(a)) = a } by {
     if a.is_positive {
-        sub_nat(abs(a), nat.0) = a
+        sub_nat(abs(a), Nat.0) = a
         sub_nat(pos_part(a), neg_part(a)) = a
     } else {
-        sub_nat(nat.0, abs(a)) = a
+        sub_nat(Nat.0, abs(a)) = a
         sub_nat(pos_part(a), neg_part(a)) = a
     }
 }
 
 theorem pos_part_neg(a: Int) { pos_part(-a) = neg_part(a) } by {
     if a.is_positive {
-        neg_part(a) = nat.0
+        neg_part(a) = Nat.0
         not (-a).is_positive
-        pos_part(-a) = nat.0
+        pos_part(-a) = Nat.0
         pos_part(-a) = neg_part(a)
     } else {
         neg_part(a) = abs(a)
@@ -480,7 +480,7 @@ theorem pos_part_neg(a: Int) { pos_part(-a) = neg_part(a) } by {
 }
 
 theorem pos_part_from(n: Nat) { pos_part(Int.from_nat(n)) = n } by {
-    if n = nat.0 {
+    if n = Nat.0 {
         pos_part(Int.from_nat(n)) = n
     } else {
         pos_part(Int.from_nat(n)) = abs(Int.from_nat(n))
@@ -489,13 +489,13 @@ theorem pos_part_from(n: Nat) { pos_part(Int.from_nat(n)) = n } by {
 }
 
 theorem neg_part_from(n: Nat) {
-    neg_part(Int.from_nat(n)) = nat.0
+    neg_part(Int.from_nat(n)) = Nat.0
 } by {
     if Int.from_nat(n).is_positive {
-        neg_part(Int.from_nat(n)) = nat.0
+        neg_part(Int.from_nat(n)) = Nat.0
     } else {
         neg_part(Int.from_nat(n)) = abs(Int.from_nat(n))
-        neg_part(Int.from_nat(n)) = nat.0
+        neg_part(Int.from_nat(n)) = Nat.0
     }
 }
 
@@ -514,16 +514,16 @@ class Int {
 }
 
 theorem add_zero_left(a: Int) { (0 + a) = a } by {
-    pos_part(0) = nat.0
-    neg_part(0) = nat.0
+    pos_part(0) = Nat.0
+    neg_part(0) = Nat.0
     pos_part(0) + pos_part(a) = pos_part(a)
     neg_part(0) + neg_part(a) = neg_part(a)
     (0 + a) = sub_nat(pos_part(a), neg_part(a))
 }
 
 theorem add_zero_right(a: Int) { a + 0 = a } by {
-    pos_part(0) = nat.0
-    neg_part(0) = nat.0
+    pos_part(0) = Nat.0
+    neg_part(0) = Nat.0
     pos_part(a) + pos_part(0) = pos_part(a)
     neg_part(a) + neg_part(0) = neg_part(a)
     a + 0 = sub_nat(pos_part(a), neg_part(a))
@@ -569,7 +569,7 @@ theorem add_neg(a: Int) { a + -a = 0 } by {
 
 theorem add_eq_zero(a: Int, b: Int) { a + b = 0 implies a = -b } by {
     sub_nat(pos_part(a) + pos_part(b), neg_part(a) + neg_part(b)) = 0
-    neg_part(a) + neg_part(b) + nat.0 = pos_part(a) + pos_part(b)
+    neg_part(a) + neg_part(b) + Nat.0 = pos_part(a) + pos_part(b)
     pos_part(a) + pos_part(b) = neg_part(a) + neg_part(b)
     pos_part(a) + neg_part(-b) = neg_part(a) + pos_part(-b)
     sub_nat(pos_part(a), neg_part(a)) = sub_nat(pos_part(-b), neg_part(-b))
@@ -595,7 +595,7 @@ theorem add_sub_nat_left_pos(p: Nat, q: Nat, r: Nat) {
     (sub_nat(p, q) + Int.from_nat(r)) = sub_nat(pos_part(sub_nat(p, q)) + r,
                                                 neg_part(sub_nat(p, q)) + neg_part(Int.from_nat(r)))
     (sub_nat(p, q) + Int.from_nat(r)) = sub_nat(pos_part(sub_nat(p, q)) + r,
-                                                neg_part(sub_nat(p, q)) + nat.0)
+                                                neg_part(sub_nat(p, q)) + Nat.0)
     (sub_nat(p, q) + Int.from_nat(r)) = sub_nat(pos_part(sub_nat(p, q)) + r,
                                                 neg_part(sub_nat(p, q)))
     p + r + neg_part(sub_nat(p, q)) = q + (pos_part(sub_nat(p, q)) + r)
@@ -702,7 +702,7 @@ theorem add_pos_nonneg(a: Int, b: Int) {
         a = Int.from_nat(abs(a))
         b = Int.from_nat(abs(b))
         a + b = Int.from_nat(abs(a) + abs(b))
-        abs(a) + abs(b) != nat.0
+        abs(a) + abs(b) != Nat.0
         (Int.from_nat(abs(a) + abs(b))).is_positive
         (a + b).is_positive
     }
@@ -883,12 +883,12 @@ theorem mul_nat_distrib_right(a: Int, b: Int, n: Nat) {
     Nat.induction(f)
 
     // Prove the base case
-    mul_nat(a + b, nat.0) = 0
-    mul_nat(a, nat.0) = 0
-    mul_nat(b, nat.0) = 0
-    mul_nat(a, nat.0) + mul_nat(b, nat.0) = 0
-    mul_nat(a + b, nat.0) = mul_nat(a, nat.0) + mul_nat(b, nat.0)
-    f(nat.0)
+    mul_nat(a + b, Nat.0) = 0
+    mul_nat(a, Nat.0) = 0
+    mul_nat(b, Nat.0) = 0
+    mul_nat(a, Nat.0) + mul_nat(b, Nat.0) = 0
+    mul_nat(a + b, Nat.0) = mul_nat(a, Nat.0) + mul_nat(b, Nat.0)
+    f(Nat.0)
 
     // Induct
     forall(x: Nat) {
@@ -903,7 +903,7 @@ theorem mul_nat_distrib_right(a: Int, b: Int, n: Nat) {
 }
 
 theorem mul_nat_from_nat_left(a: Nat, b: Nat) { mul_nat(Int.from_nat(a), b) = Int.from_nat(a * b) } by {
-    if a = nat.0 {
+    if a = Nat.0 {
         mul_nat(Int.from_nat(a), b) = Int.from_nat(a * b)
     } else {
         Int.from_nat(a).is_positive
@@ -929,12 +929,12 @@ class Int {
 
 theorem mul_zero_right(a: Int) { a * 0 = 0 } by {
     not 0.is_positive
-    a * 0 = -(mul_nat(a, nat.0))
+    a * 0 = -(mul_nat(a, Nat.0))
     a * 0 = -(0)
 }
 
 theorem mul_nat_from_nat_right(a: Int, n: Nat) { mul_nat(a, n) = (a * Int.from_nat(n)) } by {
-    if n = nat.0 {
+    if n = Nat.0 {
         a * Int.from_nat(n) = mul_nat(a, abs(Int.from_nat(n)))
     } else {
         a * Int.from_nat(n) = mul_nat(a, abs(Int.from_nat(n)))
@@ -1041,15 +1041,15 @@ theorem mul_comm(a: Int, b: Int) { a * b = b * a } by {
 
 theorem mul_one_right(a: Int) { a * 1 = a } by {
     1.is_positive
-    a * 1 = mul_nat(a, nat.1)
+    a * 1 = mul_nat(a, Nat.1)
     if a.is_positive {
-        a * 1 = Int.from_nat(abs(a) * nat.1)
+        a * 1 = Int.from_nat(abs(a) * Nat.1)
         a * 1 = Int.from_nat(abs(a))
         a * 1 = a
     } else {
-        a * 1 = -(Int.from_nat(abs(a) * nat.1))
+        a * 1 = -(Int.from_nat(abs(a) * Nat.1))
         -(Int.from_nat(abs(a))) = 0 + a
-        mul_nat(a, nat.0) + a = -(Int.from_nat(abs(a)))
+        mul_nat(a, Nat.0) + a = -(Int.from_nat(abs(a)))
         a * 1 = -(Int.from_nat(abs(a)))
         a * 1 = a
     }
@@ -1153,7 +1153,7 @@ theorem mul_from_nat(j: Nat, k: Nat) { Int.from_nat(j) * Int.from_nat(k) = Int.f
 }
 
 theorem abs_zero_imp_zero(a: Int) {
-    abs(a) = nat.0 implies a = 0
+    abs(a) = Nat.0 implies a = 0
 } by {
     if a.is_negative {
         Int.from_nat(abs(a)) != a
@@ -1170,9 +1170,9 @@ theorem abs_zero_imp_zero(a: Int) {
 }
 
 theorem mul_zero_imp_factor_zero(a: Int, b: Int) { a * b = 0 implies a = 0 or b = 0 } by {
-    abs(a) * abs(b) = nat.0
-    abs(a) = nat.0 or abs(b) = nat.0
-    if abs(a) = nat.0 {
+    abs(a) * abs(b) = Nat.0
+    abs(a) = Nat.0 or abs(b) = Nat.0
+    if abs(a) = Nat.0 {
         a = 0
     } else {
         b = 0
@@ -1488,7 +1488,7 @@ theorem lte_and_lt(a: Int, b: Int, c: Int) { a <= b and b < c implies a < c } by
 theorem lt_from_nat(j: Nat, k: Nat) {
     j < k implies Int.from_nat(j) < Int.from_nat(k)
 } by {
-    let (d: Nat) satisfy { j + d = k and d != nat.0 }
+    let (d: Nat) satisfy { j + d = k and d != Nat.0 }
     Int.from_nat(d) + Int.from_nat(j) = Int.from_nat(k)
     Int.from_nat(k) - Int.from_nat(j) = Int.from_nat(d)
     Int.from_nat(d).is_positive
@@ -1507,7 +1507,7 @@ theorem lte_from_nat(j: Nat, k: Nat) { j <= k implies Int.from_nat(j) <= Int.fro
 
 // Units and dividing
 
-define is_unit(a: Int) -> Bool { abs(a) = nat.1 }
+define is_unit(a: Int) -> Bool { abs(a) = Nat.1 }
 
 theorem two_units(u: Int) { is_unit(u) implies u = 1 or u = -(1) } by {
     abs(u) = Nat.1
@@ -1528,9 +1528,9 @@ theorem unit_squared(u: Int) { is_unit(u) implies u * u = 1 } by {
 
 theorem mul_units(u: Int, v: Int) { is_unit(u) and is_unit(v) implies is_unit(u * v) } by {
     abs(u * v) = abs(u) * abs(v)
-    abs(u) = nat.1
-    abs(v) = nat.1
-    abs(u * v) = nat.1
+    abs(u) = Nat.1
+    abs(v) = Nat.1
+    abs(u * v) = Nat.1
 }
 
 // Like the sign function, but we force it to be a unit, by considering 0 to have sign 1
@@ -1545,11 +1545,11 @@ define unit_sign(a: Int) -> Int {
 theorem unit_sign_is_unit(a: Int) { is_unit(unit_sign(a)) } by {
     if a.is_negative {
         unit_sign(a) = -(1)
-        abs(-(1)) = nat.1
+        abs(-(1)) = Nat.1
         is_unit(unit_sign(a))
     } else {
         unit_sign(a) = 1
-        abs(1) = nat.1
+        abs(1) = Nat.1
         is_unit(unit_sign(a))
     }
 }
@@ -1675,9 +1675,9 @@ theorem divides_gcd(a: Int, b: Int, d: Int) { divides(d, a) and divides(d, b) im
 theorem gcd_pos(a: Int, b: Int) {
     a != 0 and b != 0 implies gcd(a, b).is_positive
 } by {
-    abs(a) != nat.0
-    abs(b) != nat.0
-    nat_gcd.gcd(abs(a), abs(b)) != nat.0
+    abs(a) != Nat.0
+    abs(b) != Nat.0
+    nat_gcd.gcd(abs(a), abs(b)) != Nat.0
     gcd(a, b) != 0
 }
 
@@ -1813,8 +1813,8 @@ theorem cofactor(a: Int, b: Int, af: Int, bf: Int) {
 theorem gcd_nonzero_left(a: Int, b: Int) {
     a != 0 implies gcd(a, b) != 0
 } by {
-    abs(a) != nat.0
-    nat_gcd.gcd(abs(a), abs(b)) != nat.0
+    abs(a) != Nat.0
+    nat_gcd.gcd(abs(a), abs(b)) != Nat.0
     gcd(a, b) != 0
 }
 

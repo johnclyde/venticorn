@@ -119,6 +119,7 @@ theorem sup_cut_not_has_greatest(s: Real -> Bool, ub: Real) {
             s(z) and z > Real.from_rat(q)
         }
 
+        Real.from_rat(q) < z
         z.gt_rat(q)
         let q_prime: Rat satisfy {
             z.gt_rat(q_prime) and q < q_prime
