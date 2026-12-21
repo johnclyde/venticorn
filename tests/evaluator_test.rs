@@ -65,5 +65,10 @@ fn qualified_references_use_the_importing_source_positions() {
     assert!(tokens.get(Position::new(0, 5)).is_none());
     let member = tokens.get(Position::new(0, 8)).unwrap().1;
     assert_eq!(member.text, "flag");
+    assert_eq!(
+        tokens.get(Position::new(0, 0)).unwrap().1.to_string(),
+        "module other"
+    );
+    assert_eq!(member.to_string(), "flag: Bool");
     assert_eq!(member.value(), Some(&flag));
 }
