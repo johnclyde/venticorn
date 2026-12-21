@@ -121,6 +121,28 @@ impl fmt::Display for LoadError {
     }
 }
 
+/// An import can fail before there is a compiled module to inspect.
+#[derive(Debug)]
+pub enum ImportError {
+    Unavailable(LoadError),
+    Circular(ModuleId),
+}
+
+impl From<LoadError> for ImportError {
+    fn from(error: LoadError) -> Self {
+        Self::Unavailable(error)
+    }
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Unavailable(error) => error.fmt(f),
+            Self::Circular(id) => write!(f, "circular import of module {id}"),
+        }
+    }
+}
+
 // Preserve the established public fingerprint path.
 pub use crate::module::ModuleFingerprint;
 
@@ -1575,26 +1597,20 @@ impl Project {
     // If there is an error in the file, the load will return a module id, but the module
     // for the id will have an error.
     // If "open" is passed, then we cache this file's content in open files.
-    fn load_module_by_ref(&mut self, module_ref: &ModuleRef) -> Result<ModuleId, LoadError> {
+    fn load_module_by_ref(&mut self, module_ref: &ModuleRef) -> Result<ModuleId, ImportError> {
         if let Some(module_id) = self.module_map.get(&module_ref) {
             if *module_id < FIRST_NORMAL {
                 panic!("module {} should not be loadable", module_id);
             }
             if let Module::Loading = self.get_module_by_id(*module_id) {
-                return Err(LoadError(format!("circular import of {}", module_ref)));
+                return Err(ImportError::Circular(*module_id));
             }
             return Ok(*module_id);
         }
 
-        let path = match self.path_from_module_ref(module_ref) {
-            Some(path) => path,
-            None => {
-                return Err(LoadError(format!(
-                    "unloadable module ref: {:?}",
-                    module_ref
-                )))
-            }
-        };
+        let path = self
+            .path_from_module_ref(module_ref)
+            .ok_or_else(|| LoadError(format!("unloadable module ref: {module_ref:?}")))?;
         let text = self.read_file(&path)?;
 
         // Give this module an id before parsing it, so that we can catch circular imports.
@@ -1636,7 +1652,7 @@ impl Project {
         Ok(module_id)
     }
 
-    pub fn load_module_by_name(&mut self, module_name: &str) -> Result<ModuleId, LoadError> {
+    pub fn load_module_by_name(&mut self, module_name: &str) -> Result<ModuleId, ImportError> {
         let module_ref = ModuleRef::Name(module_name.to_string());
         self.load_module_by_ref(&module_ref)
     }
@@ -1862,7 +1878,10 @@ impl Project {
     // This expects there to be an error during loading itself.
     #[cfg(test)]
     fn expect_load_err(&mut self, module_name: &str) {
-        assert!(self.load_module_by_name(module_name).is_err());
+        assert!(matches!(
+            self.load_module_by_name(module_name),
+            Err(ImportError::Unavailable(_))
+        ));
     }
 
     // This expects the module to load, but for there to be an error in the loaded module.
