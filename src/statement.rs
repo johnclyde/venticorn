@@ -878,14 +878,18 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     if tokens.peek_type() == Some(TokenType::Extends) {
         tokens.next();
         loop {
-            extends.push(Expression::Singleton(tokens.expect_type_name()?));
-            if tokens.peek_type() != Some(TokenType::Comma) {
+            let (base, end) = Expression::parse_type(
+                tokens,
+                Terminator::Or(TokenType::Comma, TokenType::LeftBrace),
+            )?;
+            extends.push(base);
+            if end.token_type == TokenType::LeftBrace {
                 break;
             }
-            tokens.next();
         }
+    } else {
+        tokens.expect_type(TokenType::LeftBrace)?;
     }
-    tokens.expect_type(TokenType::LeftBrace)?;
     let mut constants = vec![];
     let mut conditions = vec![];
     while let Some(token) = tokens.next() {
