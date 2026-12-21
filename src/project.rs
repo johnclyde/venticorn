@@ -23,6 +23,7 @@ use crate::module::{
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
 use crate::prover::{Outcome, Prover};
 use crate::token::{Token, TokenType};
+use crate::verifier::VerifierMode;
 
 // Per-module build state is separate from compatibility traversal callbacks.
 struct ModuleVerification<'a> {
@@ -264,6 +265,17 @@ impl Project {
         Ok(Self::with_library_root(
             source_directory(&root).canonicalize()?,
         ))
+    }
+
+    /// Discover a library and use the requested proof reuse and hint policy.
+    pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
+        let mut project = Self::new_from_directory_search(start)?;
+        project.set_cache_policy(match mode {
+            VerifierMode::Full => CachePolicy::Disabled,
+            VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
+        });
+        project.check_hashes = mode != VerifierMode::Filtered;
+        Ok(project)
     }
 
     // An explicit library takes precedence. Relative overrides use the process directory.

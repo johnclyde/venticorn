@@ -1,6 +1,5 @@
 //! Verification entry point shared by the command-line tools.
 use crate::builder::{BuildMetrics, BuildStatus};
-use crate::persistent_cache::CachePolicy;
 use crate::project::Project;
 use std::path::Path;
 use std::process::ExitCode;
@@ -64,14 +63,8 @@ impl Verifier {
 
     /// Run a verification from an explicit directory without terminating the process.
     pub fn verify_from(self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
-        let mut project = Project::new_from_directory_search(start)
+        let mut project = Project::local_with_mode(start, self.mode)
             .map_err(|error| format!("error loading library: {}", error))?;
-        project.set_cache_policy(if self.mode != VerifierMode::Full {
-            CachePolicy::ReadWrite
-        } else {
-            CachePolicy::Disabled
-        });
-        project.check_hashes = self.mode != VerifierMode::Filtered;
         let targeted = self.target.is_some();
         if let Some(target) = self.target {
             if !self.named_module && target.ends_with(".ac") {
