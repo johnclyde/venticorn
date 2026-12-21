@@ -511,14 +511,12 @@ impl Normalizer {
 
     // Refused optimizations still lower their original equality with its provenance.
     fn register_definition_alias(&mut self, fact: &Fact) {
-        if let Fact::Definition(definition) = fact {
-            if let Some((generic, implementation)) =
-                definition.instance_alias_in_scope(self.monomorphizer.proof_scope())
-            {
-                let _ = self
-                    .map
-                    .alias_monomorph_to_constant(generic.clone(), implementation);
-            }
+        if let Some((generic, implementation)) =
+            fact.normalization_alias(self.monomorphizer.proof_scope())
+        {
+            let _ = self
+                .map
+                .alias_monomorph_to_constant(generic.clone(), implementation);
         }
     }
 

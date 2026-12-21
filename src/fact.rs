@@ -206,6 +206,18 @@ impl Fact {
         Fact::Proposition(Proposition::new(value, source))
     }
 
+    /// The only defining equations that can identify atoms during normalization
+    /// are checked instance aliases visible in this exact proof scope.
+    pub(crate) fn normalization_alias(
+        &self,
+        scope: &ProofScope,
+    ) -> Option<(&ConstantInstance, &ConstantInstance)> {
+        match self {
+            Fact::Definition(definition) => definition.instance_alias_in_scope(scope),
+            _ => None,
+        }
+    }
+
     pub fn is_instance(&self) -> bool {
         matches!(self, Fact::Instance(..))
     }
