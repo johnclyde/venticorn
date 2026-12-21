@@ -92,13 +92,12 @@ impl Verifier {
         project.build(&mut builder);
         builder.print_stats();
         let succeeded = builder.status.is_good();
-        let required_full_search =
-            self.mode == VerifierMode::Filtered && builder.full_searches() > 0;
+        let fell_back = self.mode == VerifierMode::Filtered && builder.hint_fallbacks > 0;
         if let Some(dataset) = builder.dataset {
             dataset.save();
         }
-        if required_full_search {
-            eprintln!("Filtered verification required full search for one or more goals.");
+        if fell_back {
+            eprintln!("A filtered attempt required full search after its hints were insufficient.");
             return ExitCode::FAILURE;
         }
         if succeeded {
@@ -122,7 +121,7 @@ pub struct VerificationArgs {
     #[clap(long, conflicts_with = "no_cache")]
     cache: bool,
 
-    /// Reprove every goal using saved premise hints. Fail if any full search is needed.
+    /// Reprove every goal using saved premise hints. Fail if a filtered attempt falls back.
     #[clap(long, conflicts_with_all = ["cache", "no_cache"])]
     filtered: bool,
 

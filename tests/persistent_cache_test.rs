@@ -461,9 +461,28 @@ fn filtered_cli_distinguishes_missing_hints_from_a_failed_proof() {
         "let p: Bool = axiom\nlet q: Bool = axiom\naxiom given { p }\naxiom step { p implies q }\ntheorem goal { q }",
     );
     let cold = library.cli(&["--filtered"]);
-    assert_eq!(cold.status.code(), Some(1), "{cold:?}");
-    assert!(String::from_utf8_lossy(&cold.stderr).contains("required full search"));
+    assert!(cold.status.success(), "{cold:?}");
+    let text = String::from_utf8_lossy(&cold.stdout);
+    assert!(
+        text.contains("1 full searches, 0 filtered searches"),
+        "{text}"
+    );
+    assert!(text.contains("0 filtered searches fell back"), "{text}");
+    assert!(cold.stderr.is_empty(), "{cold:?}");
     assert!(String::from_utf8_lossy(&cold.stdout).contains("1/1 OK"));
     assert!(library.cli(&["--no-cache"]).status.success());
     assert!(library.cli(&["--filtered"]).status.success());
+}
+
+#[test]
+fn a_cold_filtered_failure_cannot_pass_just_because_there_was_no_retry() {
+    let library = Library::new();
+    library.write("main.ac", "theorem impossible { false }");
+    let output = library.cli(&["--filtered"]);
+    assert_eq!(output.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains("0/1 OK") && text.contains("0 filtered searches fell back"),
+        "{text}"
+    );
 }
