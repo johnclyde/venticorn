@@ -510,6 +510,7 @@ fn verifier_captures_verified_source_ranges_without_replaying_search() {
         .verify_with_events(&library)
         .unwrap();
     assert!(output.status.is_good());
+    assert_eq!(output.num_verified(), 1);
     assert_eq!(output.metrics.searches_total, 1);
     assert_eq!(
         output
