@@ -92,6 +92,12 @@ pub struct GlobalName {
 }
 
 impl GlobalName {
+    /// Borrow the full identity without constructing a second qualified name.
+    pub(crate) fn attribute_parts(&self) -> Option<(ModuleId, &str, &str)> {
+        let (owner, member) = self.local_name.as_attribute()?;
+        Some((self.module_id, owner, member))
+    }
+
     /// A constructor can only take its arguments from the family that owns it.
     pub fn is_attribute_of(&self, class: &Class) -> bool {
         self.module_id == class.module_id
