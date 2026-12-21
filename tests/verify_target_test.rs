@@ -161,3 +161,38 @@ fn combined_command_separates_verification_and_editor_options() {
         );
     }
 }
+
+#[test]
+fn standalone_search_selects_a_line_and_reports_bad_targets() {
+    let fixture = Fixture::new("search");
+    let run = |target: &str, line: &str| {
+        Command::new(env!("CARGO_BIN_EXE_search"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args([target, line])
+            .output()
+            .unwrap()
+    };
+    for target in ["main", "library/main.ac", "outside.ac"] {
+        let result = run(target, "2");
+        assert!(
+            result.status.success() && text(&result).contains("Success!"),
+            "{}",
+            text(&result)
+        );
+    }
+    for (target, line) in [
+        ("main", "0"),
+        ("main", "300"),
+        ("missing", "1"),
+        ("absent.ac", "2"),
+        ("broken", "1"),
+    ] {
+        let result = run(target, line);
+        assert!(
+            !result.status.success() && !text(&result).contains("panicked"),
+            "{}",
+            text(&result)
+        );
+    }
+}
