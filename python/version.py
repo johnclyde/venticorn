@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check release versions, set a version, or bump the patch version locally."""
 
+import sys
 import argparse
 import json
 import os
@@ -123,10 +124,10 @@ def update_version(root, new_version=None):
     return new_version
 
 
-def main():
+def main(args=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("new_version", nargs="?", help="new major.minor.patch release version, or bump the patch version")
-    args = parser.parse_args()
+    args = parser.parse_args([] if args is None else args)
     try:
         print(update_version(ROOT, args.new_version))
     except (OSError, KeyError, TypeError, ValueError) as error:
@@ -134,4 +135,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

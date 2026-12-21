@@ -28,6 +28,15 @@ class VersionTest(unittest.TestCase):
     def contents(self):
         return {p.relative_to(self.root): p.read_bytes() for p in version.release_files(self.root)}
 
+    def test_imported_entry_point_ignores_the_callers_arguments(self):
+        with patch.object(version, "ROOT", self.root), patch("sys.argv", ["tool", "bump"]), patch("builtins.print") as output:
+            current = version.update_version(self.root)
+            version.main()
+            output.assert_called_once_with(current)
+            self.assertEqual(version.update_version(self.root), current)
+            version.main(["12.34.56"])
+            self.assertEqual(version.update_version(self.root), "12.34.56")
+
     def test_check_is_read_only(self):
         before = self.contents()
         self.assertRegex(version.update_version(self.root), r'^\d+\.\d+\.\d+$')
