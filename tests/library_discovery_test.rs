@@ -539,5 +539,16 @@ fn captured_declarations_are_separate_from_proof_counts() {
         .iter()
         .filter_map(|e| e.verified)
         .collect::<Vec<_>>();
+    let warm = verifier.verify_with_events(&library).unwrap();
+    assert_eq!(warm.metrics.num_cached, 1);
+    assert_eq!(warm.metrics.searches_total, 0);
+    assert_eq!(warm.num_verified(), output.num_verified());
+    assert_eq!(
+        warm.events
+            .iter()
+            .filter_map(|e| e.verified)
+            .collect::<Vec<_>>(),
+        ranges
+    );
     assert_eq!(ranges, [(1, 1), (2, 2)]);
 }
