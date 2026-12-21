@@ -48,6 +48,11 @@ fn a_diamond_uses_the_shared_original_declarations() {
     assert_eq!(labels, ["flag", "holds", "left_flag", "own", "right_flag"]);
     let id = p.expect_ok("usecase");
     let b = &p.get_env_by_id(id).unwrap().bindings;
+    let parent = b.get_typeclass_for_name("Base").unwrap();
+    let descendant = b.get_typeclass_for_name("Child").unwrap();
+    assert!(b.proof_scope().extends(descendant, parent));
+    assert!(!b.proof_scope().extends(parent, descendant));
+    assert!(!b.proof_scope().extends(descendant, descendant));
     let mut members = vec![];
     b.get_definition("call").unwrap().find_constants(
         &|c| c.name.local_name.to_string() == "Base.flag",
