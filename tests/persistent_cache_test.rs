@@ -441,8 +441,10 @@ fn cli_reports_an_actual_filtered_fallback_once() {
     assert!(library.cli(&["--cache"]).status.success());
     library.write("main.ac", &format!("{facts}theorem goal {{ second }}"));
     let result = library.cli(&["--filtered"]);
-    assert_eq!(result.status.code(), Some(1), "{result:?}");
-    assert!(String::from_utf8_lossy(&result.stderr).contains("required full search"));
+    assert!(result.status.success(), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(stderr.matches("Warning:").count(), 1);
+    assert!(stderr.contains("required full search"));
     assert!(String::from_utf8_lossy(&result.stdout).contains("1/1 OK"));
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(
