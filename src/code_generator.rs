@@ -1,6 +1,6 @@
 //! Reconstruct source expressions from checked types and values.
 use crate::acorn_type::{AcornType, Class, PotentialType, Typeclass};
-use crate::acorn_value::AcornValue;
+use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::binding_map::BindingMap;
 
 use crate::expression::{Declaration, Expression};
@@ -287,6 +287,29 @@ impl<'a> CodeGenerator<'a> {
         ))
     }
 
+    /// Keep the supplied argument count with the decision to omit actual types.
+    fn constant_to_expr(&self, c: &ConstantInstance, supplied: usize) -> Result<Expression, Error> {
+        if supplied > 0
+            && !c.params.is_empty()
+            && self.bindings.can_infer_type_arguments(c, supplied)
+        {
+            return self.name_to_expr(&c.name);
+        }
+        if let [receiver] = c.params.as_slice() {
+            if let Some(class) = receiver.as_typeclass_representative() {
+                if let Some(member) = self.bindings.bound_member(class, &c.name) {
+                    return Ok(Expression::generate_binary(
+                        self.type_to_expr(receiver)?,
+                        TokenType::Dot,
+                        Expression::generate_identifier(member),
+                    ));
+                }
+            }
+        }
+        // Only an application with enough typed arguments can omit these.
+        self.parametrize_type_expr(self.name_to_expr(&c.name)?, &c.params)
+    }
+
     /// Convert an AcornValue to an Expression.
     fn value_to_expr(&mut self, value: &AcornValue) -> Result<Expression, Error> {
         match value {
@@ -370,12 +393,7 @@ impl<'a> CodeGenerator<'a> {
                 }
 
                 let f = match fa.function.as_ref() {
-                    AcornValue::Constant(c)
-                        if !c.params.is_empty()
-                            && self.bindings.can_infer_type_arguments(c, fa.args.len()) =>
-                    {
-                        self.name_to_expr(&c.name)?
-                    }
+                    AcornValue::Constant(c) => self.constant_to_expr(c, fa.args.len())?,
                     _ => self.value_to_expr(&fa.function)?,
                 };
                 let grouped_args = Expression::generate_grouping(args);
@@ -407,21 +425,7 @@ impl<'a> CodeGenerator<'a> {
                 };
                 Ok(Expression::Singleton(token))
             }
-            AcornValue::Constant(c) => {
-                if let [receiver] = c.params.as_slice() {
-                    if let Some(class) = receiver.as_typeclass_representative() {
-                        if let Some(member) = self.bindings.bound_member(class, &c.name) {
-                            return Ok(Expression::generate_binary(
-                                self.type_to_expr(receiver)?,
-                                TokenType::Dot,
-                                Expression::generate_identifier(member),
-                            ));
-                        }
-                    }
-                }
-                // Only an application with enough typed arguments can omit these.
-                self.parametrize_type_expr(self.name_to_expr(&c.name)?, &c.params)
-            }
+            AcornValue::Constant(c) => self.constant_to_expr(c, 0),
             AcornValue::IfThenElse(condition, if_value, else_value) => {
                 let condition = self.value_to_expr(condition)?;
                 let if_value = self.value_to_expr(if_value)?;
