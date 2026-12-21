@@ -185,9 +185,14 @@ impl ConstantInstance {
         }
     }
 
+    /// Borrow the defining identity without copying a name on each lookup.
+    pub(crate) fn global_name(&self) -> &GlobalName {
+        &self.name
+    }
+
     /// Compatibility accessor for callers that need an owned canonical identity.
     pub fn key(&self) -> GlobalName {
-        self.name.clone()
+        self.global_name().clone()
     }
 
     /// Actual arguments in declaration order.
@@ -2194,7 +2199,7 @@ impl AcornValue {
     /// Borrow the complete canonical identity of a constant, including its class owner.
     pub fn constant_name(&self) -> Option<&GlobalName> {
         match self {
-            Self::Constant(c) => Some(&c.name),
+            Self::Constant(c) => Some(c.global_name()),
             _ => None,
         }
     }
@@ -2202,7 +2207,7 @@ impl AcornValue {
     /// Borrow the identity only when the constant has no type arguments.
     pub fn simple_constant_name(&self) -> Option<&GlobalName> {
         match self {
-            Self::Constant(c) if c.params.is_empty() => Some(&c.name),
+            Self::Constant(c) if c.params.is_empty() => Some(c.global_name()),
             _ => None,
         }
     }

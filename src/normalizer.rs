@@ -302,11 +302,11 @@ impl Normalizer {
                     check_normalized_type(argument)?;
                 }
                 if c.params.is_empty() {
-                    if c.name.module_id != SKOLEM {
+                    if c.global_name().module_id != SKOLEM {
                         return self.map.term_from_constant(c, local);
                     }
                     let type_id = self.map.add_type(&c.instance_type);
-                    let constant_atom = match &c.name.local_name {
+                    let constant_atom = match &c.global_name().local_name {
                         LocalName::Unqualified(name) => Atom::Skolem(name[1..].parse().unwrap()),
                         _ => return Err("invalid structured skolem name".into()),
                     };

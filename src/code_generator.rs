@@ -293,11 +293,11 @@ impl<'a> CodeGenerator<'a> {
             && !c.params.is_empty()
             && self.bindings.can_infer_type_arguments(c, supplied)
         {
-            return self.name_to_expr(&c.name);
+            return self.name_to_expr(c.global_name());
         }
         if let [receiver] = c.params.as_slice() {
             if let Some(class) = receiver.as_typeclass_representative() {
-                if let Some(member) = self.bindings.bound_member(class, &c.name) {
+                if let Some(member) = self.bindings.bound_member(class, c.global_name()) {
                     return Ok(Expression::generate_binary(
                         self.type_to_expr(receiver)?,
                         TokenType::Dot,
@@ -307,7 +307,7 @@ impl<'a> CodeGenerator<'a> {
             }
         }
         // Only an application with enough typed arguments can omit these.
-        self.parametrize_type_expr(self.name_to_expr(&c.name)?, &c.params)
+        self.parametrize_type_expr(self.name_to_expr(c.global_name())?, &c.params)
     }
 
     /// Convert an AcornValue to an Expression.
@@ -332,14 +332,14 @@ impl<'a> CodeGenerator<'a> {
                             AcornType::Data(data, _) => Some(data),
                             _ => None,
                         };
-                        data.and_then(|class| self.bindings.data_member(class, &c.name))
+                        data.and_then(|class| self.bindings.data_member(class, c.global_name()))
                     }
                     AcornValue::Constant(c)
                         if c.params.as_slice() == std::slice::from_ref(&receiver) =>
                     {
                         receiver
                             .as_typeclass_representative()
-                            .and_then(|bound| self.bindings.bound_member(bound, &c.name))
+                            .and_then(|bound| self.bindings.bound_member(bound, c.global_name()))
                     }
                     _ => None,
                 };

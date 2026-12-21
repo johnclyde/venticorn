@@ -2204,17 +2204,19 @@ impl BindingMap {
         match value {
             AcornValue::Variable(_, _) | AcornValue::Bool(_) => {}
             AcornValue::Constant(c) => {
-                if c.name.module_id == self.module_id && !self.canonical_name_matches(&c.name) {
+                if c.global_name().module_id == self.module_id
+                    && !self.canonical_name_matches(c.global_name())
+                {
                     if !c.params.is_empty() {
                         return Err(format!(
                             "cannot export scoped generic constant '{}' from this block",
-                            c.name.local_name
+                            c.global_name().local_name
                         ));
                     }
-                    let LocalName::Unqualified(name) = &c.name.local_name else {
+                    let LocalName::Unqualified(name) = &c.global_name().local_name else {
                         return Err(format!(
                             "cannot export unknown qualified constant '{}' from this block",
-                            c.name.local_name
+                            c.global_name().local_name
                         ));
                     };
                     answer.insert(name.clone(), c.instance_type.clone());
@@ -2270,19 +2272,19 @@ impl BindingMap {
         });
 
         let value = proposition.value.replace_constants(0, &|c, depth| {
-            let bindings = if self.module_id == c.name.module_id {
+            let bindings = if self.module_id == c.global_name().module_id {
                 self
             } else {
                 &project
-                    .get_env_by_id(c.name.module_id)
+                    .get_env_by_id(c.global_name().module_id)
                     .expect("missing module during add_proposition")
                     .bindings
             };
-            if !bindings.is_theorem_named(&c.name.local_name) {
+            if !bindings.is_theorem_named(&c.global_name().local_name) {
                 return None;
             }
             let (definition, params) =
-                bindings.get_definition_and_params_named(&c.name.local_name)?;
+                bindings.get_definition_and_params_named(&c.global_name().local_name)?;
             let pairs: Vec<_> = params
                 .iter()
                 .map(|param| param.name.clone())
@@ -2304,15 +2306,15 @@ impl BindingMap {
         constant: &ConstantInstance,
         supplied: usize,
     ) -> bool {
-        if let Some(&prefix) = self.imported_inference_prefixes.get(&constant.name) {
+        if let Some(&prefix) = self.imported_inference_prefixes.get(constant.global_name()) {
             return constant.params.len() == 1 && supplied >= prefix;
         }
-        let (params, signature) = if constant.name.module_id == self.module_id() {
-            if !self.canonical_name_matches(&constant.name) {
+        let (params, signature) = if constant.global_name().module_id == self.module_id() {
+            if !self.canonical_name_matches(constant.global_name()) {
                 return false;
             }
             let Some(info) = self
-                .stored_info(&constant.name.local_name)
+                .stored_info(&constant.global_name().local_name)
                 .filter(|info| info.canonical)
             else {
                 return false;
@@ -2324,7 +2326,7 @@ impl BindingMap {
             };
             (info.value.unresolved_params(), signature)
         } else {
-            let Some(alias) = self.constant_alias(&constant.name) else {
+            let Some(alias) = self.constant_alias(constant.global_name()) else {
                 return false;
             };
             let Some(info) = self
@@ -2333,7 +2335,7 @@ impl BindingMap {
             else {
                 return false;
             };
-            if BindingMap::value_name(&info.value) != Some(&constant.name) {
+            if BindingMap::value_name(&info.value) != Some(constant.global_name()) {
                 return false;
             }
             let PotentialValue::Unresolved(declaration) = &info.value else {
