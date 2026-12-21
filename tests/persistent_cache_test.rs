@@ -242,7 +242,7 @@ fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_contro
         text.contains("1 goals reused from completed builds"),
         "{text}"
     );
-    for args in [&[][..], &["--no-cache"][..]] {
+    for args in [&[][..], &["--no-cache"][..], &["--full"][..]] {
         let cold = library.cli(args);
         assert!(cold.status.success());
         let text = String::from_utf8_lossy(&cold.stdout);
@@ -254,7 +254,12 @@ fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_contro
     assert_eq!(fs::read(&path).unwrap(), original);
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
     library.write("main.ac", "theorem okay { false }");
-    for args in [&[][..], &["--cache"][..], &["--no-cache"][..]] {
+    for args in [
+        &[][..],
+        &["--cache"][..],
+        &["--no-cache"][..],
+        &["--full"][..],
+    ] {
         let false_claim = library.cli(args);
         assert_eq!(false_claim.status.code(), Some(1));
         assert!(String::from_utf8_lossy(&false_claim.stdout).contains("warnings"));
@@ -264,6 +269,10 @@ fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_contro
     cold_library.write("main.ac", "theorem okay { true }");
     assert!(cold_library.cli(&["--no-cache"]).status.success());
     assert!(cold_library.records().is_empty());
+    assert_eq!(
+        cold_library.cli(&["--cache", "--full"]).status.code(),
+        Some(2)
+    );
     let conflicting = cold_library.cli(&["--cache", "--no-cache"]);
     assert_eq!(conflicting.status.code(), Some(2));
     assert!(cold_library.records().is_empty());
@@ -382,7 +391,7 @@ fn filtered_cli_reproves_each_goal_and_rejects_conflicting_cache_modes() {
             );
         }
     }
-    for conflict in ["--cache", "--no-cache"] {
+    for conflict in ["--cache", "--no-cache", "--full"] {
         assert_eq!(
             library.cli(&["--filtered", conflict]).status.code(),
             Some(2)
