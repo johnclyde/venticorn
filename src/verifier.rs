@@ -108,9 +108,9 @@ impl Verifier {
         }
 
         project.build(&mut builder);
-        builder.print_stats();
+        builder.metrics.print_stats(builder.status);
         let succeeded = builder.status.is_good();
-        let fell_back = self.mode == VerifierMode::Filtered && builder.hint_fallbacks > 0;
+        let fell_back = self.mode == VerifierMode::Filtered && builder.metrics.hint_fallbacks > 0;
         if let Some(dataset) = builder.dataset {
             dataset.save();
         }
