@@ -178,6 +178,8 @@ pub enum Fact {
     Definition(DefinitionFact),
     // A declaration relation, never an independent grant of proof authority.
     Instance(Class, Typeclass, Source),
+    /// The complete, deduplicated ancestry of a declared typeclass.
+    Extends(Typeclass, std::collections::BTreeSet<Typeclass>, Source),
 }
 
 impl std::fmt::Display for Fact {
@@ -185,6 +187,16 @@ impl std::fmt::Display for Fact {
         match self {
             Fact::Proposition(prop) => write!(f, "{prop}"),
             Fact::Definition(definition) => write!(f, "definition {}", definition.proposition()),
+            Fact::Extends(child, bases, _) => {
+                write!(f, "{} extends ", child.name)?;
+                for (i, base) in bases.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", base.name)?;
+                }
+                Ok(())
+            }
             Fact::Instance(data, class, _) => write!(f, "instance {}: {}", data.name, class.name),
         }
     }
@@ -205,7 +217,7 @@ impl Fact {
         match self {
             Fact::Proposition(proposition) => &proposition.source,
             Fact::Definition(definition) => &definition.proposition.source,
-            Fact::Instance(_, _, source) => source,
+            Fact::Instance(_, _, source) | Fact::Extends(_, _, source) => source,
         }
     }
 
@@ -218,7 +230,7 @@ impl Fact {
         match self {
             Fact::Proposition(proposition) => Some(proposition),
             Fact::Definition(definition) => Some(definition.proposition()),
-            Fact::Instance(..) => None,
+            Fact::Instance(..) | Fact::Extends(..) => None,
         }
     }
 
@@ -238,7 +250,7 @@ impl Fact {
                 let truthiness = proposition.truthiness();
                 Some((proposition, truthiness))
             }
-            Fact::Instance(..) => None,
+            Fact::Instance(..) | Fact::Extends(..) => None,
         }
     }
 
@@ -254,6 +266,7 @@ impl Fact {
             Fact::Definition(definition) => {
                 Fact::Proposition(definition.proposition.instantiate(params))
             }
+            Fact::Extends(..) => self.clone(),
             Fact::Instance(data, class, source) => {
                 Fact::Instance(data.clone(), class.clone(), source.clone())
             }

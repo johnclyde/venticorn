@@ -137,6 +137,9 @@ impl Monomorphizer {
                 self.add_proposition(proposition);
             }
             Fact::Definition(definition) => self.add_proposition(definition.into_proposition()),
+            // Only the immutable scope establishes bounds. An imported or
+            // replayed relation cannot enlarge it or produce a proposition.
+            Fact::Extends(..) => {}
             Fact::Instance(data, class, _) => {
                 // Reflections must already belong to the captured lexical scope.
                 // They cannot revive denied or not-yet-visible memberships.
@@ -445,5 +448,26 @@ mod membership_fact_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod extension_tests {
+    use super::Monomorphizer;
+    use crate::{acorn_type::Typeclass, fact::Fact, source::Source};
+    #[test]
+    fn a_reflected_extension_cannot_grant_a_bound() {
+        let tc = |name: &str| Typeclass {
+            module_id: 1,
+            name: name.into(),
+        };
+        let (child, base) = (tc("Child"), tc("Base"));
+        let relation = Fact::Extends(child.clone(), [base.clone()].into(), Source::mock());
+        assert!(relation.as_proposition().is_none());
+        let mut mono = Monomorphizer::new();
+        mono.add_fact(relation.clone());
+        mono.add_fact(relation);
+        assert!(!mono.proof_scope().extends(&child, &base));
+        assert!(mono.take_output().is_empty());
     }
 }
