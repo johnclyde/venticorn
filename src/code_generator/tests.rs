@@ -378,3 +378,53 @@ fn imported_base_exposes_infix_prefix_and_constant_syntax() {
     );
     p.check_goal_code("main", "goal", "x + -x = B.zero + B.zero");
 }
+
+#[test]
+fn quantified_goals_preserve_concrete_and_bounded_type_arguments() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass F: Foo {
+            item: F
+        }
+
+        inductive List<T> {
+            nil
+            cons(T, List<T>)
+        }
+
+        structure Bar {
+            item: Bool
+        }
+
+        theorem goal1 {
+            exists(a: Bar) {
+                true
+            }
+        }
+
+        theorem goal2 {
+            exists(a: List<Bool>) {
+                true
+            }
+        }
+
+        theorem goal3<F: Foo> {
+            exists(a: List<F>) {
+                true
+            }
+        }
+
+        theorem goal4 {
+            exists(a: Bool) {
+                a
+            }
+        }
+        "#,
+    );
+    p.check_goal_code("main", "goal1", "exists(k0: Bar) { true }");
+    p.check_goal_code("main", "goal2", "exists(k0: List<Bool>) { true }");
+    p.check_goal_code("main", "goal3", "exists(k0: List<F>) { true }");
+    p.check_goal_code("main", "goal4", "exists(k0: Bool) { k0 }");
+}
