@@ -3078,7 +3078,7 @@ impl Environment {
     /// Adds a possibly multi-line statement to the environment.
     /// Panics on failure.
     pub fn add(&mut self, input: &str) {
-        let tokens = Token::scan(input);
+        let tokens = Token::scan_with_start_line(input, self.next_line());
         if let Err(e) = self.add_tokens(&mut Project::new_mock(), tokens) {
             panic!("error in add_tokens: {}", e);
         }
@@ -3091,7 +3091,7 @@ impl Environment {
             if let LineType::Node(prop_index) = line_type {
                 let prop = &self.nodes[*prop_index];
                 if let Some(block) = prop.get_block() {
-                    assert!(block.env.covers_line(line as u32));
+                    assert!(block.env.covers_line(self.first_line + line as u32));
                 }
             }
         }
@@ -3329,6 +3329,17 @@ mod reference_tests {
         assert_eq!(env.get_token_info(7, 2).unwrap().text, "one");
         assert_eq!(env.get_token_info(9, 6).unwrap().text, "suc");
         assert_eq!(env.get_token_info(9, 10).unwrap().text, "one");
+    }
+
+    #[test]
+    fn additional_fragments_keep_previous_source_positions() {
+        let mut env = Environment::test();
+        env.add("let p: Bool = axiom\nlet q: Bool = p");
+        env.add("// next fragment\n\nlet r: Bool = q");
+        assert_eq!(env.get_token_info(1, 14).unwrap().text, "p");
+        assert!(env.get_token_info(2, 14).is_none());
+        assert_eq!(env.get_token_info(4, 14).unwrap().text, "q");
+        assert_eq!(env.last_line(), 4);
     }
 
     #[test]
