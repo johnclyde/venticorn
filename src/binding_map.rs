@@ -976,7 +976,7 @@ impl BindingMap {
     /// Gets the type for a type name, not for an identifier.
     /// Return a usable type only when the name is already fully resolved.
     pub fn get_type_for_name(&self, type_name: &str) -> Option<&AcornType> {
-        match self.typename_to_type.get(type_name) {
+        match self.get_type_for_typename(type_name) {
             Some(PotentialType::Resolved(t)) => Some(t),
             _ => None,
         }
