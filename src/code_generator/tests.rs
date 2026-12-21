@@ -1,9 +1,11 @@
+use crate::acorn_value::AcornValue;
+use crate::binding_map::BindingMap;
+use crate::expression::Expression;
 use crate::project::Project;
 
 impl Project {
     // Checks that the given expression can be parsed and turned back into code.
     fn check_code_into(&mut self, module_name: &str, input: &str, expected: &str) {
-        use crate::expression::Expression;
         let module_id = self.expect_ok(module_name);
         let expression = Expression::expect_value(input);
         let env = self.get_env_by_id(module_id).expect("no env");
@@ -11,27 +13,47 @@ impl Project {
             .bindings
             .evaluate_value(&expression, None, self)
             .unwrap_or_else(|error| panic!("could not evaluate {input}: {error}"));
-        let output = env
-            .bindings
-            .value_to_code(&value)
+        self.check_rendering(&env.bindings, input, &value, expected);
+    }
+
+    fn check_goal_code(&mut self, module: &str, theorem: &str, expected: &str) {
+        let id = self.expect_ok(module);
+        let node = self
+            .get_env_by_id(id)
+            .unwrap()
+            .get_node_by_description(theorem);
+        let context = node.goal_context().unwrap();
+        self.check_rendering(
+            &node.bindings_for_codegen(),
+            theorem,
+            context.goal.value(),
+            expected,
+        );
+    }
+
+    fn check_rendering(
+        &self,
+        bindings: &BindingMap,
+        input: &str,
+        value: &AcornValue,
+        expected: &str,
+    ) {
+        let output = bindings
+            .value_to_code(value)
             .unwrap_or_else(|error| panic!("could not generate code for {input}: {error}"));
-        let replay = env
-            .bindings
+        let replay = bindings
             .evaluate_value(&Expression::expect_value(&output), None, self)
             .unwrap_or_else(|error| {
                 panic!("generated {output} from {input}, but could not evaluate it: {error}")
             });
         assert_eq!(
-            value, replay,
+            value, &replay,
             "generated code changed the value: {input} -> {output}"
         );
-
-        if output != expected {
-            panic!(
-                "\nconverted:\n  {}\nto value:\n  {}\nand back to:\n  {}\nbut expected:\n  {}\n",
-                input, value, output, expected
-            );
-        }
+        assert_eq!(
+            output, expected,
+            "unexpected spelling for {input} ({value})"
+        );
     }
 
     fn check_code(&mut self, module_name: &str, code: &str) {
@@ -284,4 +306,21 @@ fn test_imported_numbers_codegen_with_numerals() {
     p.check_code_into("main", "nat.Nat.0", "0");
     p.check_code_into("main", "Nat.suc(Nat.0)", "0.suc");
     p.check_code_into("main", "Nat.add(Nat.0, Nat.0)", "0 + 0");
+}
+
+#[test]
+fn a_goal_uses_the_infix_operator_of_its_bound() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass M: Magma {
+            mul: (M, M) -> M
+        }
+        theorem goal<M: Magma>(x: M) {
+            x * x = x
+        }
+    "#,
+    );
+    p.check_goal_code("main", "goal", "x * x = x");
 }
