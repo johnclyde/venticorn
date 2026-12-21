@@ -20,6 +20,16 @@ Use `--library <path>` with the pin checker to compare a separate Venticornlib c
 
 The companion module `nat_addition.ac` proves the single-digit sums separately so that `nat.ac` stays identical to the pinned core.
 
+## Release sequence
+
+1. Run `./scripts/release.sh` to check the current version. Use `./scripts/release.sh bump` for a patch increment or pass an explicit version. Review the version change through a pull request.
+2. From the merged revision run the local checks. Run `./scripts/release.sh --prepare` to build the host server and package the extension. Build and test the other two targets from the same revision and collect the binaries at the paths below.
+3. Inspect the four assets with `./scripts/upload.sh --dry-run`. Review the tag plan, then publish the tag separately using the exact reviewed commit.
+4. Run `./scripts/release.sh --create-draft` only when ready to send the files to GitHub. It requires an existing tag and passes the complete asset set to a single draft creation command. If the command fails, check the draft and its files before retrying.
+5. Check the release notes and all four downloads before publishing the draft on GitHub. Once it is the latest release, verify the public server downloads and publish the checked extension.
+
+The release script never commits, pushes a branch, creates a tag or publishes a draft. The Windows build supplies an artifact just like the other platforms.
+
 ## Release versions
 
 The server and extension share one `major.minor.patch` version, recorded in the root `VERSION` file. Check that `VERSION`, the Rust and extension manifests, and their lockfiles agree, or update them together, using the dependency-free Python tool:
@@ -152,7 +162,7 @@ Run the package checks again on the versioned archive. With no arguments the scr
 ./scripts/publish.sh --dry-run
 ```
 
-After verifying the matching server assets, use the same packaging tool and credentials authorized for the publisher in the extension manifest.
+The explicit publish command requires GitHub CLI access. It stops if the latest public release tag differs from the package version. After verifying the matching server assets, use the same packaging tool and credentials authorized for the publisher in the extension manifest.
 
 ```sh
 VSCE="$VSCE_TOOLS/node_modules/.bin/vsce" ./scripts/publish.sh --publish
