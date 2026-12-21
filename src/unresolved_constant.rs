@@ -7,13 +7,26 @@ use crate::type_unifier::TypeclassRegistry;
 /// A declaration awaiting a complete set of type arguments.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnresolvedConstant {
-    pub(crate) name: GlobalName,
+    name: GlobalName,
     /// Complete formal parameters remain in declaration order, including phantom bounds.
     pub(crate) params: Vec<TypeParam>,
     pub(crate) generic_type: AcornType,
 }
 
 impl UnresolvedConstant {
+    pub(crate) fn new(name: GlobalName, params: Vec<TypeParam>, generic_type: AcornType) -> Self {
+        Self {
+            name,
+            params,
+            generic_type,
+        }
+    }
+
+    /// Borrow the same canonical identity before and after specialization.
+    pub(crate) fn global_name(&self) -> &GlobalName {
+        &self.name
+    }
+
     /// Keep every declared formal as a variable, including bounds and phantom parameters.
     pub fn to_generic_value(self) -> AcornValue {
         let params = self.params.into_iter().map(AcornType::Variable).collect();
