@@ -20,6 +20,8 @@ pub struct Error {
     // If the primary location is visible, there's no point in also reporting the secondary.
     // But if the primary location is inaccessible, we should report it at the secondary location.
     pub secondary: bool,
+    /// The module referenced by the import that closed a cycle.
+    pub circular: Option<crate::module::ModuleId>,
 }
 
 impl fmt::Display for Error {
@@ -60,6 +62,7 @@ impl Error {
             last_token: last_token.clone(),
             message: message.to_string(),
             secondary: false,
+            circular: None,
         }
     }
 
@@ -69,6 +72,7 @@ impl Error {
             last_token: last_token.clone(),
             message: message.to_string(),
             secondary: true,
+            circular: None,
         }
     }
 

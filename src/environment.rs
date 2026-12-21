@@ -15,7 +15,7 @@ use crate::evaluator::Evaluator;
 use crate::fact::{DefinitionFact, Fact};
 use crate::module::ModuleId;
 use crate::names::{DefinedName, GlobalName, LocalName};
-use crate::project::Project;
+use crate::project::{ImportError, Project};
 use crate::proof_step::Truthiness;
 use crate::proposition::Proposition;
 use crate::source::Source;
@@ -2525,9 +2525,14 @@ impl Environment {
         let full_name = is.components.join(".");
         let module_id = match project.load_module_by_name(&full_name) {
             Ok(module_id) => module_id,
-            Err(s) => {
-                // The error is with the import statement itself, like a circular import.
-                return Err(statement.error(&format!("import error: {}", s)));
+            Err(ImportError::Unavailable(error)) => {
+                return Err(statement.error(&format!("import error: {error}")));
+            }
+            Err(ImportError::Circular(id)) => {
+                let mut error =
+                    statement.error(&format!("circular import of '{full_name}' module"));
+                error.circular = Some(id);
+                return Err(error);
             }
         };
         let Some(owner) = project.get_bindings(module_id) else {
