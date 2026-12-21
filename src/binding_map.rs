@@ -169,9 +169,14 @@ pub struct TypeclassInfo {
     pub conditions: BTreeMap<String, TypeclassCondition>,
     /// Original declaring interface for every visible signature and law.
     pub(crate) origins: BTreeMap<String, Typeclass>,
+    pub(crate) bases: Vec<Typeclass>,
 }
 
 impl TypeclassInfo {
+    pub fn direct_bases(&self) -> &[Typeclass] {
+        &self.bases
+    }
+
     pub fn member_origin(&self, name: &str) -> Option<&Typeclass> {
         self.origins.get(name)
     }
@@ -1473,6 +1478,17 @@ impl BindingMap {
     ) -> Option<Vec<CompletionItem>> {
         let bindings = self.bindings_for_module(module, project)?;
         let mut items = vec![];
+        if let Some(info) = bindings
+            .get_typeclass_for_name(type_name)
+            .and_then(|class| bindings.get_typeclass_info(class))
+        {
+            for member in keys_with_prefix(&info.origins, prefix) {
+                if self.accepts_receiver(project, member, instance) {
+                    items.push(Self::field_completion(member));
+                }
+            }
+            return Some(items);
+        }
         let Some(members) = bindings.member_names.get(type_name) else {
             return Some(items);
         };
