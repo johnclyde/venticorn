@@ -1740,6 +1740,7 @@ impl Environment {
             conditions: Default::default(),
             origins: BTreeMap::new(),
             bases: Vec::with_capacity(ts.extends.len()),
+            ancestors: BTreeSet::new(),
         };
         for expression in &ts.extends {
             let base = self.bindings.evaluate_typeclass(project, expression)?;
@@ -1763,6 +1764,8 @@ impl Environment {
                     )));
                 }
             }
+            info.ancestors.extend(inherited.ancestors.iter().cloned());
+            info.ancestors.insert(base.clone());
             info.bases.push(base);
         }
         for name in ts

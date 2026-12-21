@@ -170,9 +170,15 @@ pub struct TypeclassInfo {
     /// Original declaring interface for every visible signature and law.
     pub(crate) origins: BTreeMap<String, Typeclass>,
     pub(crate) bases: Vec<Typeclass>,
+    pub(crate) ancestors: std::collections::BTreeSet<Typeclass>,
 }
 
 impl TypeclassInfo {
+    /// Strict transitive ancestry. This alone does not establish membership.
+    pub fn extends(&self, base: &Typeclass) -> bool {
+        self.ancestors.contains(base)
+    }
+
     pub fn direct_bases(&self) -> &[Typeclass] {
         &self.bases
     }
