@@ -442,6 +442,16 @@ impl Environment {
                 name
             )));
         }
+        if ls.type_expr.is_none() {
+            if ls.name_token.token_type == TokenType::Numeral {
+                return Err(ls
+                    .name_token
+                    .error("numeric literals require an explicit type"));
+            }
+            if ls.value.is_axiom() {
+                return Err(ls.value.error("axiom constants require an explicit type"));
+            }
+        }
         if !ls.type_params.is_empty() {
             if self.depth > 0 || constant_name.is_qualified() {
                 return Err(ls
@@ -458,27 +468,49 @@ impl Environment {
                     .error("constant name conflicts with a type parameter"));
             }
             // A constant cannot refer to itself. Evaluate without a recursive function binding.
-            let (params, _, _, value, ty) = self.bindings.evaluate_scoped_value_named(
-                &ls.type_params,
-                &[],
-                Some(&ls.type_expr),
-                &ls.value,
-                None,
-                None,
-                project,
-            )?;
+            let (params, value, ty) = if let Some(annotation) = &ls.type_expr {
+                let (params, _, _, value, ty) = self.bindings.evaluate_scoped_value_named(
+                    &ls.type_params,
+                    &[],
+                    Some(annotation),
+                    &ls.value,
+                    None,
+                    None,
+                    project,
+                )?;
+                (params, value, ty)
+            } else {
+                let (params, value) =
+                    self.bindings
+                        .infer_constant(&ls.type_params, &ls.value, project)?;
+                let ty = value.get_type();
+                (params, Some(value), ty)
+            };
             // Even a simple alias may have parameters that appear only in the declaration.
             self.define_constant(project, constant_name, params, ty, value, range);
             return Ok(());
         }
-        let acorn_type = self.evaluator(project).evaluate_type(&ls.type_expr)?;
+        let (acorn_type, value) = if let Some(annotation) = &ls.type_expr {
+            let ty = self.evaluator(project).evaluate_type(annotation)?;
+            let value = if ls.value.is_axiom() {
+                None
+            } else {
+                Some(
+                    self.evaluator(project)
+                        .evaluate_value(&ls.value, Some(&ty))?,
+                )
+            };
+            (ty, value)
+        } else {
+            let value = self.evaluator(project).evaluate_value(&ls.value, None)?;
+            (value.get_type(), Some(value))
+        };
+        let type_source = ls.type_expr.as_ref().unwrap_or(&ls.value);
         if constant_name.is_qualified()
             && TokenType::from_magic_method_name(&ls.name).is_some()
             && !matches!(&acorn_type, AcornType::Function(_))
         {
-            return Err(ls
-                .type_expr
-                .error("operator members must have a function type"));
+            return Err(type_source.error("operator members must have a function type"));
         }
         if ls.name_token.token_type == TokenType::Numeral {
             // An instance member belongs to its concrete target. Its declared
@@ -492,19 +524,9 @@ impl Environment {
                 }
             };
             if self.bindings.get_type_for_name(class_name) != Some(&acorn_type) {
-                return Err(ls
-                    .type_expr
-                    .error("numeric class variables must be the class type"));
+                return Err(type_source.error("numeric class variables must be the class type"));
             }
         }
-        let value = if ls.value.is_axiom() {
-            None
-        } else {
-            Some(
-                self.evaluator(project)
-                    .evaluate_value(&ls.value, Some(&acorn_type))?,
-            )
-        };
         // A direct alias of a closed constant needs no class arguments. Keep
         // all formals on real definitions, including phantom parameters.
         let closed_alias = value
