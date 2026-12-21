@@ -274,6 +274,8 @@ impl<'ctx> Evaluator<'ctx> {
             }
             _ => (pattern, None),
         };
+        // Resolve the constructor once. Specialization below works from this
+        // result, so it cannot record the pattern a second time.
         let potential = self.evaluate_potential_value(&mut Stack::new(), fn_exp, None)?;
         let constructor = match (&potential, expected_type) {
             (PotentialValue::Unresolved(decl), AcornType::Data(class, actuals))
