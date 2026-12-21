@@ -66,13 +66,16 @@ impl Verifier {
         let mut project = Project::local_with_mode(start, self.mode)
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
+        let mut load_failure = None;
         if let Some(target) = self.target {
             if !self.named_module && target.ends_with(".ac") {
                 project
                     .add_target_by_path(&start.join(&target))
                     .map_err(|error| format!("error loading file: {}", error))?;
             } else {
-                project.add_target_by_name(&target);
+                if let Err(error) = project.try_add_target_by_name(&target) {
+                    load_failure = Some(format!("error loading module {target}: {error}"));
+                }
             }
         } else {
             project
@@ -109,7 +112,7 @@ impl Verifier {
             dataset.save();
         }
         if !succeeded {
-            return Err("verification failed".into());
+            return Err(load_failure.unwrap_or_else(|| "verification failed".into()));
         }
         if fell_back {
             eprintln!(

@@ -356,12 +356,20 @@ impl Project {
         self.build_stopped = Arc::new(AtomicBool::new(false));
     }
 
-    // Returns whether it loaded okay.
-    // Either way, it's still added as a target.
+    fn try_add_target(&mut self, module: &ModuleRef) -> Result<(), ImportError> {
+        let result = self.load_module_by_ref(module);
+        // Keep the failed target so a later build cannot silently succeed.
+        self.targets.insert(module.clone());
+        result.map(|_| ())
+    }
+
     fn add_target_by_ref(&mut self, module_ref: &ModuleRef) -> bool {
-        let answer = self.load_module_by_ref(module_ref).is_ok();
-        self.targets.insert(module_ref.clone());
-        answer
+        self.try_add_target(module_ref).is_ok()
+    }
+
+    /// Register a named target and retain the cause of a failed load.
+    pub fn try_add_target_by_name(&mut self, name: &str) -> Result<(), ImportError> {
+        self.try_add_target(&ModuleRef::Name(name.to_owned()))
     }
 
     pub fn add_target_by_name(&mut self, module_name: &str) -> bool {
@@ -390,8 +398,8 @@ impl Project {
         };
         let root = canonical_root.as_deref().unwrap_or(&self.library_root);
         let module_ref = Self::module_ref_from_path_in_root(path, root)?;
-        self.add_target_by_ref(&module_ref);
-        Ok(())
+        self.try_add_target(&module_ref)
+            .map_err(|error| LoadError(error.to_string()))
     }
 
     // Adds a target for all files in this directory.
