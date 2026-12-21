@@ -347,3 +347,29 @@ fn unexpected_value_operators_name_the_operator_and_cover_the_expression() {
         "unexpected operator ',' in value expression",
     );
 }
+
+#[test]
+fn hiding_secondary_messages_keeps_the_primary_diagnostic_and_failure() {
+    use venticorn::builder::BuildStatus;
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", "theorem broken { missing }");
+    p.mock("/mock/main.ac", "import base");
+    for show in [true, false] {
+        let mut events = vec![];
+        {
+            let mut builder = p.builder(|event| events.push(event));
+            assert!(builder.log_secondary_errors);
+            builder.log_secondary_errors = show;
+            p.build(&mut builder);
+            assert_eq!(builder.status, BuildStatus::Error);
+        }
+        assert_eq!(events.iter().filter(|e| e.diagnostic.is_some()).count(), 1);
+        assert_eq!(
+            events
+                .iter()
+                .filter_map(|e| e.log_message.as_deref())
+                .any(|s| s.starts_with("import error:")),
+            show
+        );
+    }
+}
