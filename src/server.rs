@@ -81,10 +81,15 @@ fn select_library(
                 bundled.display()
             )));
         }
-        return bundled
-            .canonicalize()
-            .map(|root| (root, CachePolicy::ReadOnly))
-            .map_err(|error| jsonrpc::Error::invalid_params(error.to_string()));
+        let root = Project::find_local_library(&bundled)
+            .map_err(|error| jsonrpc::Error::invalid_params(error.to_string()))?
+            .ok_or_else(|| {
+                jsonrpc::Error::invalid_params(format!(
+                    "cannot locate bundled library at {}",
+                    bundled.display()
+                ))
+            })?;
+        return Ok((root, CachePolicy::ReadOnly));
     }
     Err(jsonrpc::Error::invalid_params(match workspace_root {
         Some(path) => format!(
