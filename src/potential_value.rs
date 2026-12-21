@@ -179,6 +179,31 @@ mod tests {
     }
 
     #[test]
+    fn pending_members_keep_the_same_owner_in_generic_and_specialized_values() {
+        let class = Typeclass {
+            module_id: 6,
+            name: "Marked".into(),
+        };
+        let name = GlobalConstantName::new(8, LocalConstantName::instance(&class, "flag", "Item"));
+        let value = PotentialValue::constant_named(
+            name.clone(),
+            AcornType::Bool,
+            vec![TypeParam::unconstrained("Phantom")],
+        );
+        let PotentialValue::Unresolved(pending) = value else {
+            panic!("expected pending")
+        };
+        let token = TokenType::Identifier.new_token("flag");
+        let scope = ProofScope::default();
+        assert!(pending.resolve(&token, vec![], &scope).is_err());
+        let specialized = pending
+            .resolve(&token, vec![AcornType::Bool], &scope)
+            .unwrap();
+        assert_eq!(specialized.constant_name(), Some(&name));
+        assert_eq!(pending.to_generic_value().constant_name(), Some(&name));
+    }
+
+    #[test]
     fn pending_names_keep_canonical_classes_and_bounded_legacy_compatibility() {
         let params = vec![TypeParam::unconstrained("Phantom")];
         let old = PotentialValue::constant(3, "Pair.new", AcornType::Bool, params.clone());
