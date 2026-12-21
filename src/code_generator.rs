@@ -1,7 +1,7 @@
 //! Reconstruct source expressions from checked types and values.
-use super::BindingMap;
 use crate::acorn_type::{AcornType, Class, PotentialType};
 use crate::acorn_value::AcornValue;
+use crate::binding_map::BindingMap;
 
 use crate::expression::{Declaration, Expression};
 use crate::names::{GlobalName, LocalName};
@@ -28,7 +28,7 @@ impl<'a> CodeGenerator<'a> {
 
     /// Returns an error if this type can't be encoded. For example, it could be a type that
     /// is not obviously accessible from this scope.
-    pub(super) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, Error> {
+    pub(crate) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, Error> {
         if let AcornType::Function(ft) = acorn_type {
             let mut args = vec![];
             for arg_type in &ft.arg_types {
@@ -67,14 +67,14 @@ impl<'a> CodeGenerator<'a> {
         ) = acorn_type
         {
             let family = (*module, type_name.clone(), actuals.len());
-            if let Some(alias) = self.bindings.generic_type_aliases.get(&family) {
+            if let Some(alias) = self.bindings.family_alias(&family) {
                 return self.parametrize_type_expr(Expression::generate_identifier(alias), actuals);
             }
             let head =
                 if *module == self.bindings.module_id() && self.bindings.has_type_name(type_name) {
                     Some(Expression::generate_identifier(type_name))
                 } else {
-                    self.bindings.module_to_name.get(module).map(|module_name| {
+                    self.bindings.module_name(*module).map(|module_name| {
                         Expression::generate_identifier_chain(&[module_name, type_name])
                     })
                 };
@@ -125,15 +125,13 @@ impl<'a> CodeGenerator<'a> {
     }
 
     /// Render a canonical name without reconstructing its identity from display text.
-    pub(super) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
+    pub(crate) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
         let module = name.module_id;
         let spelling = name.local_name.to_string();
         if module == crate::module::SKOLEM {
             return Err(Error::skolem(&spelling));
         }
-        if module == self.bindings.module_id()
-            && self.bindings.hidden_codegen_names.contains(&spelling)
-        {
+        if module == self.bindings.module_id() && self.bindings.hidden_at_goal(&spelling) {
             return Err(Error::UnhandledValue(
                 "name is declared after the selected goal".into(),
             ));
@@ -145,10 +143,7 @@ impl<'a> CodeGenerator<'a> {
                 .and_then(PotentialType::base_class)
             {
                 if class.name == *receiver
-                    && self
-                        .bindings
-                        .extension(class, member)
-                        .is_some_and(|ext| ext.owner == module)
+                    && self.bindings.extension_owner(class, member) == Some(module)
                 {
                     return Ok(Expression::generate_identifier_chain(&[receiver, member]));
                 }
@@ -169,9 +164,7 @@ impl<'a> CodeGenerator<'a> {
                         })
                 } else {
                     self.bindings
-                        .imported_instance_members
-                        .get(&(module, spelling.clone()))
-                        == Some(class)
+                        .imported_instance_matches(module, &spelling, class)
                 };
                 if !registered {
                     return Err(Error::UnhandledValue(
@@ -218,7 +211,7 @@ impl<'a> CodeGenerator<'a> {
             LocalName::Instance(class, member, target) => {
                 let data = self
                     .bindings
-                    .proof_scope
+                    .proof_scope()
                     .implementations
                     .iter()
                     .find_map(|(key, owner)| {
@@ -251,11 +244,10 @@ impl<'a> CodeGenerator<'a> {
         }
         let module_name = self
             .bindings
-            .module_to_name
-            .get(&module)
+            .module_name(module)
             .ok_or_else(|| Error::UnimportedModule(module, spelling))?;
         let mut qualified = Vec::with_capacity(parts.len() + 1);
-        qualified.push(module_name.as_str());
+        qualified.push(module_name);
         qualified.extend(parts);
         Ok(Expression::generate_identifier_chain(&qualified))
     }
