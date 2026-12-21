@@ -3286,6 +3286,18 @@ mod reference_tests {
     }
 
     #[test]
+    fn child_references_are_visible_only_inside_their_proof() {
+        let mut env = Environment::test();
+        env.add("theorem identity(p: Bool) { p implies p } by {\n p\n}");
+        let position = Position::new(1, 1);
+        assert!(env.get_token_info(1, 1).is_none());
+        let (range, info) = env.reference_at(position).unwrap();
+        assert_eq!(range.start, position);
+        assert_eq!(info.text, "p");
+        assert!(env.reference_at(Position::new(2, 1)).is_none());
+    }
+
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
