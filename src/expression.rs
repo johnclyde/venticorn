@@ -45,17 +45,17 @@ pub enum Expression {
     // The last token is the closing brace.
     Binder(Token, Vec<Declaration>, Box<Expression>, Token),
 
-    // If-then-else expressions have to have the else block.
+    // Without an else block, a Boolean conditional denotes implication.
     // The first token is the "if" keyword.
     // The first expression is the condition.
     // The second expression is the "if" block.
-    // The third expression is the "else" block.
+    // The third expression is the optional "else" block.
     // The last token is the closing brace.
     IfThenElse(
         Token,
         Box<Expression>,
         Box<Expression>,
-        Box<Expression>,
+        Option<Box<Expression>>,
         Token,
     ),
 
@@ -109,11 +109,11 @@ impl fmt::Display for Expression {
                 write!(f, " {{ {} }}", sub)
             }
             Expression::IfThenElse(_, cond, if_block, else_block, _) => {
-                write!(
-                    f,
-                    "if {} {{ {} }} else {{ {} }}",
-                    cond, if_block, else_block
-                )
+                write!(f, "if {} {{ {} }}", cond, if_block)?;
+                if let Some(other) = else_block {
+                    write!(f, " else {{ {} }}", other)?;
+                }
+                Ok(())
             }
             Expression::Match(_, scrutinee, cases, _) => {
                 write!(f, "match {} {{", scrutinee)?;
@@ -377,7 +377,9 @@ impl Expression {
                 println!("  token: {}", token);
                 println!("  cond: {}", cond);
                 println!("  if: {}", if_block);
-                println!("  else: {}", else_block);
+                if let Some(other) = else_block {
+                    println!("  else: {}", other);
+                }
             }
             Expression::Match(token, scrutinee, cases, _) => {
                 println!("Match:");
@@ -850,17 +852,23 @@ fn parse_partial_expressions(
                 }
                 let (condition, _) =
                     Expression::parse_value(tokens, Terminator::Is(TokenType::LeftBrace))?;
-                let (if_block, _) =
+                let (if_block, right) =
                     Expression::parse_value(tokens, Terminator::Is(TokenType::RightBrace))?;
-                tokens.expect_type(TokenType::Else)?;
-                tokens.expect_type(TokenType::LeftBrace)?;
-                let (else_block, last_right_brace) =
-                    Expression::parse_value(tokens, Terminator::Is(TokenType::RightBrace))?;
+                let (else_block, last_right_brace) = if tokens.peek_type() == Some(TokenType::Else)
+                {
+                    tokens.next();
+                    tokens.expect_type(TokenType::LeftBrace)?;
+                    let (other, end) =
+                        Expression::parse_value(tokens, Terminator::Is(TokenType::RightBrace))?;
+                    (Some(Box::new(other)), end)
+                } else {
+                    (None, right)
+                };
                 let exp = Expression::IfThenElse(
                     token,
                     Box::new(condition),
                     Box::new(if_block),
-                    Box::new(else_block),
+                    else_block,
                     last_right_brace,
                 );
                 partials.push_back(PartialExpression::Expression(exp));
@@ -1239,7 +1247,9 @@ mod tests {
 
         check_not_value("if");
         check_not_value("if p");
-        check_not_value("if p { q }");
+        check_value("if p { q }");
+        check_value("if p { if q { r } }");
+        check_not_value("if p { q } else");
         check_not_value("else");
         check_not_value("else { r }");
         check_not_value("if p { q } else { r } else { s }");
