@@ -52,13 +52,19 @@ impl Verifier {
 
     /// Start discovery and resolve relative file arguments at the supplied directory.
     pub fn run_from(self, start: &Path) -> ExitCode {
-        let mut project = match Project::new_from_directory_search(start) {
-            Ok(project) => project,
-            Err(error) => {
-                eprintln!("error loading library: {}", error);
-                return ExitCode::FAILURE;
+        match self.verify_from(start) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                eprintln!("{}", message);
+                ExitCode::FAILURE
             }
-        };
+        }
+    }
+
+    /// Run a verification from an explicit directory without terminating the process.
+    pub fn verify_from(self, start: &Path) -> Result<(), String> {
+        let mut project = Project::new_from_directory_search(start)
+            .map_err(|error| format!("error loading library: {}", error))?;
         project.set_cache_policy(if self.mode != VerifierMode::Full {
             CachePolicy::ReadWrite
         } else {
@@ -68,18 +74,16 @@ impl Verifier {
         let targeted = self.target.is_some();
         if let Some(target) = self.target {
             if !self.named_module && target.ends_with(".ac") {
-                if let Err(error) = project.add_target_by_path(&start.join(&target)) {
-                    eprintln!("error loading file: {}", error);
-                    return ExitCode::FAILURE;
-                }
+                project
+                    .add_target_by_path(&start.join(&target))
+                    .map_err(|error| format!("error loading file: {}", error))?;
             } else {
                 project.add_target_by_name(&target);
             }
         } else {
-            if let Err(error) = project.add_all_targets() {
-                eprintln!("error loading project: {}", error);
-                return ExitCode::FAILURE;
-            }
+            project
+                .add_all_targets()
+                .map_err(|error| format!("error loading project: {}", error))?;
         }
 
         let mut builder = project.builder(|event| {
@@ -110,15 +114,15 @@ impl Verifier {
         if let Some(dataset) = builder.dataset {
             dataset.save();
         }
+        if !succeeded {
+            return Err("verification failed".into());
+        }
         if fell_back {
-            eprintln!("A filtered attempt required full search after its hints were insufficient.");
-            return ExitCode::FAILURE;
+            return Err(
+                "A filtered attempt required full search after its hints were insufficient.".into(),
+            );
         }
-        if succeeded {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        }
+        Ok(())
     }
 }
 
