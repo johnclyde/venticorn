@@ -1,4 +1,4 @@
-// Modified for Venticorn to normalize trailing whitespace.
+// Modified for Venticorn to integrate the bundled proofs.
 from nat import Nat
 from int import Int, gcd
 
@@ -55,6 +55,8 @@ theorem from_int_denom(n: Int) {
     Rat.from_int(n).denom = Int.1
 }
 
+// We have to check the denominators are not zero, because 0/0
+// checks as cross-equals with everything, so we have to disclude it.
 define cross_equals(a: Int, b: Int, c: Int, d: Int) -> Bool {
     b != Int.0 and d != Int.0 and a * d = c * b
 }
@@ -2047,4 +2049,181 @@ theorem lte_mul_lte(a: Rat, b: Rat, c: Rat, d: Rat) {
             a * c <= b * d
         }
     }
+}
+
+theorem add_div_distrib(a: Rat, b: Rat, c: Rat) {
+    (a + b) / c = a / c + b / c
+}
+
+theorem sub_div_distrib(a: Rat, b: Rat, c: Rat) {
+    (a - b) / c = a / c - b / c
+}
+
+theorem recip_mul(a: Rat, b: Rat) {
+    (a * b).reciprocal = a.reciprocal * b.reciprocal
+} by {
+    if a = Rat.0 {
+        // Degenerate but it works
+        a * b = Rat.0
+        (a * b).reciprocal = Rat.0
+        (a * b).reciprocal = a.reciprocal * b.reciprocal
+    } else {
+        if b = Rat.0 {
+            (a * b).reciprocal = a.reciprocal * b.reciprocal
+        } else {
+            (a * b).reciprocal * (a * b) = Rat.1
+            (a * b).reciprocal = a.reciprocal * b.reciprocal
+        }
+    }
+}
+
+theorem mul_fractions(a: Rat, b: Rat, c: Rat, d: Rat) {
+    (a / b) * (c / d) = (a * c) / (b * d)
+} by {
+    (a / b) * (c / d) = (a * b.reciprocal) * (c * d.reciprocal)
+    (a / b) * (c / d) = (a * c) * (b.reciprocal * d.reciprocal)
+    (b.reciprocal * d.reciprocal) = (b * d).reciprocal
+    (a / b) * (c / d) = (a * c) * (b * d).reciprocal
+}
+
+theorem cancel_left_num_denom(a: Rat, b: Rat, c: Rat) {
+    a != Rat.0 implies
+    (a * b) / (a * c) = b / c
+} by {
+    (a / a) * (b / c) = (a * b) / (a * c)
+}
+
+theorem cancel_to_reciprocal(a: Rat, b: Rat) {
+    a != Rat.0 and b != Rat.0 implies
+    a / (a * b) = b.reciprocal
+}
+
+theorem recip_diff(a: Rat, b: Rat) {
+    a != Rat.0 and b != Rat.0 implies
+    a.reciprocal - b.reciprocal = (b - a) / (a * b)
+} by {
+    (b - a) / (a * b) = (b / (a * b)) - (a / (a * b))
+    b / (a * b) = a.reciprocal
+    a / (a * b) = b.reciprocal
+}
+theorem lt_mul_lte(a: Rat, b: Rat, c: Rat, d: Rat) {
+    not a.is_negative and c.is_positive and a < b and c <= d
+    implies
+    a * c < b * d
+}
+
+// This isn't ideal but this is how we have defined division.
+theorem div_zero(a: Rat) {
+    a / Rat.0 = Rat.0
+} by {
+    a * reduce(Rat.0.denom, Int.0) = Rat.0
+    a * Rat.0.reciprocal = Rat.0
+}
+
+theorem pos_recip(a: Rat) {
+    a.is_positive implies a.reciprocal.is_positive
+}
+
+theorem recip_recip(a: Rat) {
+    a.reciprocal.reciprocal = a
+}
+
+theorem neg_recip(a: Rat) {
+    a.is_negative implies a.reciprocal.is_negative
+} by {
+    if a.reciprocal.is_positive {
+        a.reciprocal.reciprocal.is_positive
+        a.is_positive
+        false
+    }
+    if a.reciprocal = Rat.0 {
+        false
+    }
+}
+
+theorem div_neg_neg(a: Rat, b: Rat) {
+    a.is_negative and b.is_negative
+    implies
+    (a / b).is_positive
+} by {
+    a < Rat.0
+    b.reciprocal.is_negative
+}
+
+theorem div_negs_cancel(a: Rat, b: Rat) {
+    a / b = (-a) / (-b)
+} by {
+    -Rat.1 != Rat.0
+    -Rat.1 * a / (-Rat.1 * b) = a / b
+    -Rat.1 * a / -b = a / b
+}
+
+theorem abs_div(a: Rat, b: Rat) {
+    b != Rat.0 implies
+    (a / b).abs = a.abs / b.abs
+} by {
+    if a.is_negative {
+        a.abs = -a
+        if b.is_negative {
+            (a / b).is_positive
+            (a / b).abs = a / b
+            b.abs = -b
+            a.abs / b.abs = (-a) / (-b)
+            (-a) / (-b) = a / b
+            (a / b).abs = a.abs / b.abs
+        } else {
+            b.abs = b
+            not (a / b).is_positive
+            (a / b).abs = -(a / b)
+            (a / b).abs = a.abs / b.abs
+        }
+    } else {
+        a.abs = a
+        if b.is_negative {
+            b.abs = -b
+            not (a / b).is_positive
+            (a / b).abs = -(a / b)
+            (a / b).abs = a.abs / b.abs
+        } else {
+            b.abs = b
+            not (a / b).is_negative
+            (a / b).abs = (a / b)
+            (a / b).abs = a.abs / b.abs
+        }
+    }
+}
+
+theorem lt_make_left_denom(a: Rat, b: Rat, c: Rat) {
+    c.is_positive and a < b * c implies a / c < b
+}
+
+theorem lt_make_right_denom(a: Rat, b: Rat, c: Rat) {
+    b.is_positive and a * b < c implies a < c / b
+} by {
+    b.reciprocal.is_positive
+    a * b * b.reciprocal < c * b.reciprocal
+    a * b * b.reciprocal = a
+    a < c * b.reciprocal
+}
+
+theorem lt_elim_left_denom(a: Rat, b: Rat, c: Rat) {
+    b.is_positive and a / b < c implies a < c * b
+}
+
+theorem abs_of_div(a: Rat, b: Rat) {
+    (a / b).abs = a.abs / b.abs
+} by {
+    if (a / b).abs != a.abs / b.abs {
+        not b.is_positive
+        b.abs = -b
+        false
+    }
+}
+
+theorem mul_div_swap(a: Rat, b: Rat, c: Rat) {
+    a * b / c = (a / c) * b
+}
+
+theorem zero_recip(a: Rat) {
+    Rat.0.reciprocal = Rat.0
 }

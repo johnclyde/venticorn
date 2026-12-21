@@ -1,4 +1,4 @@
-// Modified for Venticorn to terminate the final line.
+// Modified for Venticorn to integrate the bundled proofs.
 import nat_gcd
 from nat import Nat
 

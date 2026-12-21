@@ -1,28 +1,9 @@
-// Modified for Venticorn to normalize whitespace.
-typeclass G: Group {
-    // The identity
-    e: G
+from monoid import Monoid
 
-    // The group operation
-    mul: (G, G) -> G
-
+// A group is a monoid that also has inverses.
+typeclass G: Group extends Monoid {
     // The inverse operation
     inverse: G -> G
-
-    // Groups must be associative
-    associative(a: G, b: G, c: G) {
-        (a * b) * c = a * (b * c)
-    }
-
-    // The identity element must satisfy the identity property
-    identity_right(a: G) {
-        a * G.e = a
-    }
-
-    // Other direction of the identity property
-    identity_left(a: G) {
-        G.e * a = a
-    }
 
     // We only need right-inverse, we can prove left-inverse from it.
     inverse_right(a: G) {
@@ -64,53 +45,6 @@ theorem inverse_mul<G: Group>(a: G, b: G) {
 } by {
     (a * b).inverse * (a * b) = G.e
     (a * b).inverse * a = b.inverse
-}
-
-// We define subgroups with the "bundled subgroups" technique, so a subgroup "carries along"
-// its group.
-
-define identity_constraint<G: Group>(contains: G -> Bool) -> Bool {
-    contains(G.e)
-}
-
-define closure_constraint<G: Group>(contains: G -> Bool) -> Bool {
-    forall(a: G, b: G) {
-        contains(a) and contains(b) implies contains(a * b)
-    }
-}
-
-define inverse_constraint<G: Group>(contains: G -> Bool) -> Bool {
-    forall(a: G) {
-        contains(a) implies contains(a.inverse)
-    }
-}
-
-define subgroup_constraint<G: Group>(contains: G -> Bool) -> Bool {
-    identity_constraint(contains) and closure_constraint(contains) and inverse_constraint(contains)
-}
-
-define is_identity<G: Group>(g: G) -> Bool {
-    g = G.e
-}
-
-theorem identity_subgroup_constraint<G: Group> {
-    subgroup_constraint(is_identity<G>)
-} by {
-    identity_constraint(is_identity<G>)
-    closure_constraint(is_identity<G>)
-    inverse_constraint(is_identity<G>)
-}
-
-structure Subgroup<G: Group> {
-    contains: G -> Bool
-} constraint {
-    subgroup_constraint(contains)
-}
-
-let identity_subgroup<G: Group>: Subgroup<G> = Subgroup.new(is_identity<G>)
-
-theorem identity_subgroup_only_has_identity<G: Group>(g: G) {
-    identity_subgroup<G>.contains(g) implies g = G.e
 }
 
 // A predicate to check whether a function is a homomorphism.

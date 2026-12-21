@@ -1,0 +1,12 @@
+// Modified for Venticorn to integrate the bundled proofs.
+// The default semigroup uses the multiplication operator..
+// For an additive semigroup, see add_semigroup.ac.
+typeclass S: Semigroup {
+    // The semigroup operation
+    mul: (S, S) -> S
+
+    // Associativity property
+    mul_associative(a: S, b: S, c: S) {
+        a * (b * c) = (a * b) * c
+    }
+}

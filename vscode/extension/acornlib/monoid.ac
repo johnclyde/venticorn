@@ -1,0 +1,17 @@
+// Modified for Venticorn to integrate the bundled proofs.
+from semigroup import Semigroup
+
+// A multiplicative monoid is a multiplicative semigroup with an identity element.
+typeclass M: Monoid extends Semigroup {
+    e: M
+
+    // The identity element must satisfy the identity property
+    mul_identity_right(a: M) {
+        a * M.e = a
+    }
+
+    // Other direction of the identity property
+    mul_identity_left(a: M) {
+        M.e * a = a
+    }
+}

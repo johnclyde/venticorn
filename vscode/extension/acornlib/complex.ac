@@ -1,5 +1,5 @@
 // Modified for Venticorn with explicit coordinate reductions and order steps.
-from real import Real
+from real_field import Real
 
 structure Complex {
     re: Real
@@ -48,17 +48,24 @@ class Complex {
     }
 }
 
+// Alias for convenience
+let i: Complex = Complex.i
+
 // Theorems for complex numbers
 
 // Addition properties
-theorem add_comm(a: Complex, b: Complex) { a + b = b + a } by {
+theorem add_comm(a: Complex, b: Complex) {
+    a + b = b + a
+} by {
     a.re + b.re = b.re + a.re
     a.im + b.im = b.im + a.im
     Complex.new(a.re + b.re, a.im + b.im) = Complex.new(b.re + a.re, b.im + a.im)
     a + b = b + a
 }
 
-theorem add_assoc(a: Complex, b: Complex, c: Complex) { (a + b) + c = a + (b + c) } by {
+theorem add_assoc(a: Complex, b: Complex, c: Complex) {
+    (a + b) + c = a + (b + c)
+} by {
     // Component-wise expansion
     let left_re1: Real = (a + b).re + c.re
     let left_im1: Real = (a + b).im + c.im
@@ -87,7 +94,9 @@ theorem add_assoc(a: Complex, b: Complex, c: Complex) { (a + b) + c = a + (b + c
     final_left = final_right
 }
 
-theorem add_zero(a: Complex) { a + Complex.0 = a } by {
+theorem add_zero_right(a: Complex) {
+    a + Complex.0 = a
+} by {
     a.re + Real.0 = a.re
     a.im + Real.0 = a.im
     Complex.new(a.re + Real.0, a.im + Real.0) = Complex.new(a.re, a.im)
@@ -98,8 +107,14 @@ theorem add_zero(a: Complex) { a + Complex.0 = a } by {
     a + Complex.0 = a
 }
 
+theorem add_zero_left(a: Complex) {
+    Complex.0 + a = a
+}
+
 // Multiplication properties
-theorem mul_comm(a: Complex, b: Complex) { a * b = b * a } by {
+theorem mul_comm(a: Complex, b: Complex) {
+    a * b = b * a
+} by {
     a.re * b.re - a.im * b.im = b.re * a.re - b.im * a.im
     a.re * b.im + a.im * b.re = b.re * a.im + b.im * a.re
     Complex.new(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re) = Complex.new(b.re * a.re - b.im * a.im, b.re * a.im + b.im * a.re)
@@ -107,9 +122,20 @@ theorem mul_comm(a: Complex, b: Complex) { a * b = b * a } by {
 }
 
 // Distributive property of multiplication over addition
-theorem distrib(a: Complex, b: Complex, c: Complex) { a * (b + c) = a * b + a * c } by {
+theorem distrib(a: Complex, b: Complex, c: Complex) {
+    a * (b + c) = a * b + a * c
+} by {
     // Expand left side: a * (b + c)
     let left: Complex = a * Complex.new(b.re + c.re, b.im + c.im)
+    let bc: Complex = Complex.new(b.re + c.re, b.im + c.im)
+    left = a * bc
+    bc.re = b.re + c.re
+    bc.im = b.im + c.im
+    left.re = a.re * bc.re - a.im * bc.im
+    left.im = a.re * bc.im + a.im * bc.re
+    left.re = a.re * (b.re + c.re) - a.im * (b.im + c.im)
+    left.im = a.re * (b.im + c.im) + a.im * (b.re + c.re)
+    left = Complex.new(left.re, left.im)
     left = Complex.new(
         a.re * (b.re + c.re) - a.im * (b.im + c.im),
         a.re * (b.im + c.im) + a.im * (b.re + c.re)
@@ -209,15 +235,76 @@ theorem distrib(a: Complex, b: Complex, c: Complex) { a * (b + c) = a * b + a * 
     a * (b + c) = a * b + a * c
 }
 
+theorem mul_three_re(a: Complex, b: Complex, c: Complex) {
+    ((a * b) * c).re = a.re * b.re * c.re - a.re * b.im * c.im - a.im * b.re * c.im - a.im * b.im * c.re
+} by {
+    ((a * b) * c).re = (a * b).re * c.re - (a * b).im * c.im
+    (a * b).re = a.re * b.re - a.im * b.im
+    (a * b).im = a.re * b.im + a.im * b.re
+    ((a * b) * c).re = (a.re * b.re - a.im * b.im) * c.re - (a.re * b.im + a.im * b.re) * c.im
+}
+
+theorem mul_three_im(a: Complex, b: Complex, c: Complex) {
+    ((a * b) * c).im = a.re * b.re * c.im + a.re * b.im * c.re + a.im * b.re * c.re - a.im * b.im * c.im
+} by {
+    ((a * b) * c).im = (a * b).re * c.im + (a * b).im * c.re
+    (a * b).re = a.re * b.re - a.im * b.im
+    (a * b).im = a.re * b.im + a.im * b.re
+    ((a * b) * c).im = (a.re * b.re - a.im * b.im) * c.im + (a.re * b.im + a.im * b.re) * c.re
+    ((a * b) * c).im = a.re * b.re * c.im - a.im * b.im * c.im + a.re * b.im * c.re + a.im * b.re * c.re
+    ((a * b) * c).im = a.re * b.re * c.im + a.re * b.im * c.re - a.im * b.im * c.im + a.im * b.re * c.re
+}
+
+theorem mul_assoc(a: Complex, b: Complex, c: Complex) {
+    (a * b) * c = a * (b * c)
+} by {
+    // The real parts are equal
+    ((a * b) * c).re = (a * (b * c)).re
+
+    // The imaginary parts are equal
+    ((a * b) * c).im = (a * (b * c)).im
+}
+
+class Complex {
+    define neg(self) -> Complex {
+        Complex.new(-self.re, -self.im)
+    }
+}
+
+theorem neg_one {
+    -Complex.1 = Complex.new(-Real.1, Real.0)
+} by {
+    (-Complex.1).re = -Real.1
+    Complex.1.im = Real.0
+    (-Complex.1).im = -Complex.1.im
+    (-Complex.1).im = Real.0
+}
+
+theorem neg_re(a: Complex) {
+    -(a.re) = (-a).re
+}
+
+theorem neg_im(a: Complex) {
+    -(a.im) = (-a).im
+}
+
+theorem neg_one_lifts {
+    -Complex.1 = Complex.from_real(-Real.1)
+}
+
 // Properties of i
-theorem i_squared { Complex.i * Complex.i = Complex.new(-Real.1, Real.0) } by {
+theorem i_squared {
+    Complex.i * Complex.i = Complex.new(-Real.1, Real.0)
+} by {
     Complex.i.re * Complex.i.re - Complex.i.im * Complex.i.im = Real.0 * Real.0 - Real.1 * Real.1
     Complex.i.re * Complex.i.im + Complex.i.im * Complex.i.re = Real.0 * Real.1 + Real.1 * Real.0
     Complex.new(Real.0 * Real.0 - Real.1 * Real.1, Real.0 * Real.1 + Real.1 * Real.0) = Complex.new(-Real.1, Real.0)
     Complex.i * Complex.i = Complex.new(-Real.1, Real.0)
 }
 
-theorem conj_mul(a: Complex, b: Complex) { (a * b).conj = a.conj * b.conj } by {
+theorem conj_mul(a: Complex, b: Complex) {
+    (a * b).conj = a.conj * b.conj
+} by {
     // Direct component comparison
     (a * b).conj = Complex.new((a * b).re, -((a * b).im))
     a.conj * b.conj = Complex.new(a.re, -a.im) * Complex.new(b.re, -b.im)
@@ -233,7 +320,9 @@ theorem conj_mul(a: Complex, b: Complex) { (a * b).conj = a.conj * b.conj } by {
     Complex.new(real_part, imag_part) = Complex.new((a * b).re, -((a * b).im))
 }
 
-theorem conj_conj(a: Complex) { a.conj.conj = a } by {
+theorem conj_conj(a: Complex) {
+    a.conj.conj = a
+} by {
     a.conj.conj = Complex.new(a.re, -a.im).conj
     a.conj.conj = Complex.new(a.re, -(-a.im))
     a.conj.conj = Complex.new(a.re, a.im)
@@ -241,16 +330,23 @@ theorem conj_conj(a: Complex) { a.conj.conj = a } by {
 }
 
 // Absolute value properties
-theorem abs_squared_conj(a: Complex) { a * a.conj = Complex.new(a.abs_squared, Real.0) } by {
+theorem abs_squared_conj(a: Complex) {
+    a * a.conj = Complex.new(a.abs_squared, Real.0)
+} by {
     a * a.conj = Complex.new(a.re, a.im) * Complex.new(a.re, -a.im)
     a * a.conj = Complex.new(a.re * a.re - a.im * (-a.im), a.re * (-a.im) + a.im * a.re)
     a * a.conj = Complex.new(a.re * a.re + a.im * a.im, a.re * (-a.im) + a.im * a.re)
+    a.re * (-a.im) = -(a.re * a.im)
+    a.im * a.re = a.re * a.im
+    a.re * (-a.im) + a.im * a.re = Real.0
     a * a.conj = Complex.new(a.re * a.re + a.im * a.im, Real.0)
     a * a.conj = Complex.new(a.abs_squared, Real.0)
 }
 
 // Absolute value squared is non-negative
-theorem abs_squared_nonneg(a: Complex) { a.abs_squared >= Real.0 } by {
+theorem abs_squared_nonneg(a: Complex) {
+    a.abs_squared >= Real.0
+} by {
     // Definition of abs_squared
     a.abs_squared = a.re * a.re + a.im * a.im
 
@@ -269,7 +365,9 @@ theorem abs_squared_nonneg(a: Complex) { a.abs_squared >= Real.0 } by {
 }
 
 // Multiplicative identity
-theorem mul_one(a: Complex) { a * Complex.1 = a } by {
+theorem mul_one_right(a: Complex) {
+    a * Complex.1 = a
+} by {
     // Expand the multiplication
     a * Complex.1 = a * Complex.new(Real.1, Real.0)
 
@@ -284,14 +382,224 @@ theorem mul_one(a: Complex) { a * Complex.1 = a } by {
     a * Complex.1 = a
 }
 
+theorem mul_one_left(a: Complex) {
+    Complex.1 * a = a
+}
+
 // Conjugate distribution over addition
-theorem conj_add(a: Complex, b: Complex) { (a + b).conj = a.conj + b.conj } by {
+theorem conj_add(a: Complex, b: Complex) {
+    (a + b).conj = a.conj + b.conj
+} by {
     (a + b).conj = Complex.new(a.re + b.re, a.im + b.im).conj
     (a + b).conj = Complex.new(a.re + b.re, -(a.im + b.im))
     (a + b).conj = Complex.new(a.re + b.re, -a.im + -b.im)
 
     a.conj + b.conj = Complex.new(a.re, -a.im) + Complex.new(b.re, -b.im)
+    (a.conj + b.conj).re = a.re + b.re
+    a.conj.im = -a.im
+    b.conj.im = -b.im
+    (a.conj + b.conj).im = a.conj.im + b.conj.im
+    (a.conj + b.conj).im = -a.im + -b.im
+    a.conj + b.conj = Complex.new((a.conj + b.conj).re, (a.conj + b.conj).im)
     a.conj + b.conj = Complex.new(a.re + b.re, -a.im + -b.im)
 
     (a + b).conj = a.conj + b.conj
+}
+
+class Complex {
+    define reciprocal(self) -> Complex {
+        self.conj * Complex.from_real(self.abs_squared.reciprocal)
+    }
+}
+
+theorem real_mul_lifts(a: Real, b: Real) {
+    Complex.from_real(a * b) = Complex.from_real(a) * Complex.from_real(b)
+} by {
+    Complex.from_real(a * b) = Complex.new(a * b, Real.0)
+    Complex.from_real(a) * Complex.from_real(b) = Complex.new(a, Real.0) * Complex.new(b, Real.0)
+    let product: Complex = Complex.new(a, Real.0) * Complex.new(b, Real.0)
+    let x: Complex = Complex.new(a, Real.0)
+    let y: Complex = Complex.new(b, Real.0)
+    (x * y).re = x.re * y.re - x.im * y.im
+    (x * y).im = x.re * y.im + x.im * y.re
+    product = x * y
+    x.re = a
+    x.im = Real.0
+    y.re = b
+    y.im = Real.0
+    product.re = x.re * y.re - x.im * y.im
+    product.im = x.re * y.im + x.im * y.re
+    product.re = a * b - Real.0 * Real.0
+    product.im = a * Real.0 + Real.0 * b
+    product.re = a * b
+    product.im = Real.0
+    product = Complex.new(a * b, Real.0)
+}
+
+theorem real_add_lifts(a: Real, b: Real) {
+    Complex.from_real(a + b) = Complex.from_real(a) + Complex.from_real(b)
+} by {
+    Complex.from_real(a + b) = Complex.new(a + b, Real.0)
+    Complex.from_real(a) + Complex.from_real(b) = Complex.new(a, Real.0) + Complex.new(b, Real.0)
+    Complex.from_real(a + b) = Complex.new(a + b, Real.0)
+}
+
+theorem neg_eq_mul_neg_one(a: Complex) {
+    -a = (-Complex.1) * a
+}
+
+theorem abs_sq_zero_imp_zero(a: Complex) {
+    a.abs_squared = Real.0 implies a = Complex.0
+} by {
+    a.re * a.re + a.im * a.im = Real.0
+    Real.0 <= a.re * a.re
+    Real.0 <= a.im * a.im
+    a.re * a.re <= a.re * a.re + a.im * a.im
+    a.re * a.re <= Real.0
+    a.im * a.im <= Real.0
+    a.re * a.re = Real.0
+    a.im * a.im = Real.0
+    a.re = Real.0
+    a.im = Real.0
+}
+
+theorem mul_reciprocal(a: Complex) {
+    a != Complex.0 implies a * a.reciprocal = Complex.1
+} by {
+    a * a.reciprocal = a * a.conj * Complex.from_real(a.abs_squared.reciprocal)
+    a * a.conj = Complex.from_real(a.abs_squared)
+    a * a.reciprocal = Complex.from_real(a.abs_squared) * Complex.from_real(a.abs_squared.reciprocal)
+    a * a.reciprocal = Complex.from_real(a.abs_squared * a.abs_squared.reciprocal)
+    a.abs_squared != Real.0
+}
+
+theorem mul_right_cancel(a: Complex, b: Complex, c: Complex) {
+    a * c = b * c and c != Complex.0 implies a = b
+} by {
+    a * c * c.reciprocal = b * c * c.reciprocal
+    a * (c * c.reciprocal) = b * (c * c.reciprocal)
+    c * c.reciprocal = Complex.1
+}
+
+theorem mul_left_cancel(a: Complex, b: Complex, c: Complex) {
+    a * b = a * c and a != Complex.0 implies b = c
+}
+
+theorem zero_reciprocal {
+    Complex.0.reciprocal = Complex.0
+} by {
+    let z: Complex = Complex.0
+    z.re = Real.0
+    z.im = Real.0
+    z.abs_squared = Real.0
+    z.abs_squared.reciprocal = Real.0
+    z.conj = z
+    Complex.from_real(Real.0) = z
+    z.reciprocal = z * z
+    (z * z).re = Real.0
+    (z * z).im = Real.0
+    z * z = z
+}
+
+theorem reciprocal_lifts(a: Real) {
+    Complex.from_real(a).reciprocal = Complex.from_real(a.reciprocal)
+} by {
+    if a = Real.0 {
+        Complex.from_real(a) = Complex.new(Real.0, Real.0)
+        Complex.from_real(a) = Complex.0
+        Complex.from_real(a).reciprocal = Complex.0
+        Complex.from_real(a.reciprocal) = Complex.0
+        Complex.from_real(a).reciprocal = Complex.from_real(a.reciprocal)
+    } else {
+        Complex.from_real(a).re = a
+        Complex.0.re = Real.0
+        Complex.from_real(a) != Complex.0
+        Complex.from_real(a) * Complex.from_real(a).reciprocal = Complex.1
+        Complex.from_real(a) * Complex.from_real(a.reciprocal) = Complex.1
+        Complex.from_real(a) * Complex.from_real(a).reciprocal = Complex.from_real(a) * Complex.from_real(a.reciprocal)
+        Complex.from_real(a).reciprocal = Complex.from_real(a.reciprocal)
+    }
+}
+
+class Complex {
+    define div(self, other: Complex) -> Complex {
+        self * other.reciprocal
+    }
+}
+
+// Demonstrating that Complex is a field.
+
+from add_semigroup import AddSemigroup
+
+instance Complex: AddSemigroup {
+    let add: (Complex, Complex) -> Complex = Complex.add
+}
+
+from add_comm_semigroup import AddCommSemigroup
+
+instance Complex: AddCommSemigroup {
+}
+
+from add_monoid import AddMonoid
+
+instance Complex: AddMonoid {
+    let zero: Complex = Complex.0
+}
+
+from add_comm_monoid import AddCommMonoid
+
+instance Complex: AddCommMonoid {
+}
+
+from semigroup import Semigroup
+
+instance Complex: Semigroup {
+    let mul: (Complex, Complex) -> Complex = Complex.mul
+}
+
+from monoid import Monoid
+
+instance Complex: Monoid {
+    let e: Complex = Complex.1
+}
+
+from semiring import Semiring
+
+instance Complex: Semiring {
+}
+
+from add_group import AddGroup
+
+instance Complex: AddGroup {
+    let neg: Complex -> Complex = Complex.neg
+}
+
+from add_comm_group import AddCommGroup
+
+instance Complex: AddCommGroup {
+}
+
+from ring import Ring
+
+instance Complex: Ring {
+}
+
+from comm_ring import CommRing
+
+instance Complex: CommRing {
+}
+
+from field import Field
+
+instance Complex: Field {
+    let inverse: Complex -> Complex = Complex.reciprocal
+} by {
+    AddMonoid.zero<Complex> = Complex.0
+    Monoid.e<Complex> = Complex.1
+    forall(x: Complex) {
+        Semigroup.mul<Complex>(x, x.reciprocal) = x * x.reciprocal
+        if x != Complex.0 {
+            x * x.reciprocal = Complex.1
+        }
+    }
 }

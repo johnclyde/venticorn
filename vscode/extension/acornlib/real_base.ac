@@ -1,3 +1,4 @@
+// Modified for Venticorn to integrate the bundled proofs.
 from nat import Nat
 from int import Int
 from rat import Rat
@@ -1393,6 +1394,10 @@ class Real {
     }
 }
 
+theorem pos_imp_eq_abs(a: Real) {
+    a.is_positive implies a = a.abs
+}
+
 theorem sub_cancels(a: Real, b: Real) {
     a + b - b = a
 } by {
@@ -1429,6 +1434,16 @@ theorem abs_neg(a: Real) {
             (-a).is_negative
             (-a).abs = a.abs
         }
+    }
+}
+
+theorem abs_not_neg(a: Real) {
+    not a.abs.is_negative
+} by {
+    if a.is_negative {
+        not a.abs.is_negative
+    } else {
+        not a.abs.is_negative
     }
 }
 
@@ -1817,4 +1832,8 @@ theorem rat_intersect(a: Real, b: Real, c: Real, d: Real, e: Real) {
     d - e < a
     d - e < Real.from_rat(r)
     Real.from_rat(r).is_close(d, e)
+}
+
+theorem swap_minus_plus(a: Real, b: Real, c: Real) {
+    a + b - c = a - c + b
 }

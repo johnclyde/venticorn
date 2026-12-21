@@ -1,10 +1,11 @@
 // Modified for Venticorn with a shared index and explicit continuity steps.
 from nat import Nat
+import nat_addition
 from rat import Rat
 from util import compose, is_constant
 from real_base import min
-from real_ring import lift_seq, converges, cauchy_condition, converges_to, limit, rat_seq, limit_rat, seq_close
-from real_series import Real
+from real_field import Real
+from real_ring import lift_seq, converges, cauchy_bound, converges_to, limit, rat_seq, limit_rat, seq_close, tail_bound
 
 // This file proves theorems about uniform convergence.
 
@@ -40,7 +41,7 @@ theorem uniform_imp_seq(f: Rat -> Real, q: Nat -> Rat) {
                 delta.is_positive and rat_condition(f, delta, eps)
             }
             let n: Nat satisfy {
-                cauchy_condition(lift_seq(q), n, Real.from_rat(delta))
+                cauchy_bound(lift_seq(q), n, Real.from_rat(delta))
             }
 
             forall(i: Nat, j: Nat) {
@@ -53,7 +54,7 @@ theorem uniform_imp_seq(f: Rat -> Real, q: Nat -> Rat) {
                 }
             }
 
-            cauchy_condition(compose(f, q), n, eps)
+            cauchy_bound(compose(f, q), n, eps)
         }
     }
 }
@@ -100,6 +101,7 @@ theorem limit_compose_uniform(f: Real -> Real, a: Nat -> Real) {
                     fa(i).is_close(f(limit(a)), eps)
                 }
             }
+            tail_bound(fa, f(limit(a)), n, eps)
         }
     }
     converges_to(fa, f(limit(a)))
@@ -119,13 +121,13 @@ theorem limit_compose_rat_uniform(f: Rat -> Real, a: Nat -> Rat, r: Rat) {
             }
             Real.from_rat(delta).is_positive
             let n: Nat satisfy {
-                forall(i: Nat) {
-                    n <= i implies lift_seq(a)(i).is_close(Real.from_rat(r), Real.from_rat(delta))
-                }
+                tail_bound(lift_seq(a), Real.from_rat(r), n, Real.from_rat(delta))
             }
 
             forall(i: Nat) {
                 if n <= i {
+                    tail_bound(lift_seq(a), Real.new(r.gt), n, Real.from_rat(delta))
+                    lift_seq(a, i).is_close(Real.new(r.gt), Real.from_rat(delta))
                     lift_seq(a)(i).is_close(Real.from_rat(r), Real.from_rat(delta))
                     a(i).is_close(r, delta)
                     f(a(i)).is_close(f(r), eps)
@@ -133,6 +135,7 @@ theorem limit_compose_rat_uniform(f: Rat -> Real, a: Nat -> Rat, r: Rat) {
                     fa(i).is_close(f(r), eps)
                 }
             }
+            tail_bound(fa, f(r), n, eps)
         }
     }
     converges_to(fa, f(r))
@@ -152,21 +155,6 @@ theorem lift_fixes_rats(f: Rat -> Real, r: Rat) {
     converges_to(lift_seq(rat_seq(Real.from_rat(r))), Real.from_rat(r))
     converges_to(compose(f, rat_seq(Real.from_rat(r))), f(r))
     limit(compose(f, rat_seq(Real.from_rat(r)))) = f(r)
-}
-
-// A single index must work for all three approximations below.
-theorem gte_each_of_three(a: Nat, b: Nat, c: Nat) {
-    exists(n: Nat) {
-        a <= n and b <= n and c <= n
-    }
-} by {
-    let n1: Nat satisfy {
-        a <= n1 and b <= n1
-    }
-    let n2: Nat satisfy {
-        n1 <= n2 and c <= n2
-    }
-    a <= n2 and b <= n2 and c <= n2
 }
 
 theorem lift_uniform_is_uniform(f: Rat -> Real) {
@@ -366,8 +354,9 @@ theorem lift_inc_is_inc(f: Rat -> Real) {
                 x < Real.from_rat(r1) and Real.from_rat(r1) < y
             }
             let r2: Rat satisfy {
-                r1 < r2 and Real.from_rat(r2) < y
+                Real.from_rat(r1) < Real.from_rat(r2) and Real.from_rat(r2) < y
             }
+            r1 < r2
             f(r1) < f(r2)
             let eps: Real satisfy {
                 eps.is_positive and f(r1) + eps < f(r2)
@@ -391,11 +380,10 @@ theorem lift_inc_is_inc(f: Rat -> Real) {
                 delta2b.is_positive and
                 Real.from_rat(r2) + delta2b < y
             }
-            let delta2: Real satisfy {
-                delta2.is_positive and
-                delta2 < delta2a and
-                delta2 < delta2b
-            }
+            let delta2: Real = min(delta2a, delta2b)
+            delta2.is_positive
+            delta2 <= delta2a
+            delta2 <= delta2b
 
             // Delta satisfies all these conditions
             let delta_min: Real = min(delta1, delta2)

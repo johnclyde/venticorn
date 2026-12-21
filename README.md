@@ -124,6 +124,8 @@ Member access and function application bind before prefix minus, which binds bef
 
 A library is a directory containing `.ac` files. A compatible mathematical library is included at `vscode/extension/acornlib` and packaged with the editor, including its license and attribution. Select that path with `VENTICORN_LIBRARY` to try the bundled modules, or use your own library directory. Set `VENTICORN_LIBRARY` to choose it explicitly; an absolute path is recommended. Relative values resolve from the process working directory. An empty value or a path that is not a directory is an error.
 
+For algebraic proofs, import `nat_algebra`, `int_algebra`, `rat_algebra`, or `real_algebra` alongside the numeric type you use. These modules supply typeclass instances without adding all their laws to every arithmetic search. Import `Real` from `real` for the full real-number interface. The `complex` module builds on the real field.
+
 [Venticornlib](https://github.com/johnclyde/venticornlib) provides a contained, separately maintained foundation: natural numbers, ordered pairs, and GCD. Its exact adopted commit and module hashes are recorded in [venticornlib.lock.json](venticornlib.lock.json). The corresponding three files in the existing bundle match that pin; the other bundled modules remain available. `scripts/check.sh` checks those hashes locally without fetching from GitHub.
 
 To use the contained library by itself, clone the pinned revision and select it explicitly:

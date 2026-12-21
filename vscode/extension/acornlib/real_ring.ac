@@ -1,4 +1,6 @@
+// Modified for Venticorn to integrate the bundled proofs.
 from nat import Nat
+import nat_addition
 from rat import Rat
 from util import compose
 from real_base import Real, min, max, is_cut, is_lower, is_greatest, has_greatest, is_dedekind_cut
@@ -6,17 +8,19 @@ from real_base import Real, min, max, is_cut, is_lower, is_greatest, has_greates
 // This file uses Cauchy sequences to define multiplication, and uses that to demonstrate that
 // real numbers are a ring.
 
-// The Cauchy condition for the convergence of a sequence.
-define cauchy_condition(q: Nat -> Real, n: Nat, eps: Real) -> Bool {
+// The bound on the end of a sequence that's part of the Cauchy convergence condition.
+// Separating it out like this makes convergence a bit clearer to prove.
+define cauchy_bound(q: Nat -> Real, n: Nat, eps: Real) -> Bool {
     forall(i: Nat, j: Nat) {
         n <= i and n <= j implies q(i).is_close(q(j), eps)
     }
 }
 
+// The Cauchy condition for the convergence of a sequence.
 define converges(q: Nat -> Real) -> Bool {
     forall(eps: Real) {
         eps.is_positive implies exists(n: Nat) {
-            cauchy_condition(q, n, eps)
+            cauchy_bound(q, n, eps)
         }
     }
 }
@@ -45,7 +49,7 @@ theorem cauchy_gt_something(q: Nat -> Real) {
     let eps: Real = Real.1
     eps.is_positive
     let n: Nat satisfy {
-        cauchy_condition(q, n, eps)
+        cauchy_bound(q, n, eps)
     }
     let lb: Real satisfy {
         lb < q(n) - eps
@@ -73,7 +77,7 @@ theorem cauchy_gt_not_everything(q: Nat -> Real) {
     let eps: Real = Real.1
     eps.is_positive
     let n: Nat satisfy {
-        cauchy_condition(q, n, eps)
+        cauchy_bound(q, n, eps)
     }
     let r: Rat satisfy {
         Real.from_rat(r) > q(n) + eps
@@ -267,7 +271,7 @@ theorem eq_converges(q: Nat -> Real, a: Real) {
                     q(i).is_close(q(j), eps)
                 }
             }
-            cauchy_condition(q, n, eps)
+            cauchy_bound(q, n, eps)
         }
     }
 }
@@ -339,18 +343,19 @@ theorem ub_imp_limit_lte(q: Nat -> Real, ub: Real) {
 // Relate the cauchy condition to eventual bounds
 
 theorem cauchy_imp_lb(q: Nat -> Real, n: Nat, eps: Real) {
-    cauchy_condition(q, n, eps) implies eventual_lb(q, q(n) - eps)
+    cauchy_bound(q, n, eps) implies eventual_lb(q, q(n) - eps)
 } by {
     forall(i: Nat) {
         if n <= i {
             q(i).is_close(q(n), eps)
-            q(i) >= q(n) - eps
+            q(n) - eps <= q(i)
         }
     }
+    forall(i: Nat) { n <= i implies q(n) - eps <= q(i) }
 }
 
 theorem cauch_imp_ub(q: Nat -> Real, n: Nat, eps: Real) {
-    cauchy_condition(q, n, eps) implies eventual_ub(q, q(n) + eps)
+    cauchy_bound(q, n, eps) implies eventual_ub(q, q(n) + eps)
 } by {
     forall(i: Nat) {
         if n <= i {
@@ -398,7 +403,7 @@ theorem limit_lt_imp_ub(q: Nat -> Real, ub: Real) {
     limit(q) + eps + eps < ub
 
     let n: Nat satisfy {
-        cauchy_condition(q, n, eps)
+        cauchy_bound(q, n, eps)
     }
     eventual_ub(q, q(n) + eps)
     eventual_lb(q, q(n) - eps)
@@ -438,13 +443,19 @@ theorem eq_imp_limit(q: Nat -> Real, a: Real) {
     }
 }
 
+// The bound on the end of a sequence that's part of the Weierstress convergence definition.
+// Separating it out like this makes convergence a bit clearer to prove.
+define tail_bound(q: Nat -> Real, a: Real, n: Nat, eps: Real) -> Bool {
+    forall(i: Nat) {
+        n <= i implies q(i).is_close(a, eps)
+    }
+}
+
 // converges_to is the Weierstrass definition.
 define converges_to(q: Nat -> Real, a: Real) -> Bool {
     forall(eps: Real) {
         eps.is_positive implies exists(n: Nat) {
-            forall(i: Nat) {
-                n <= i implies q(i).is_close(a, eps)
-            }
+            tail_bound(q, a, n, eps)
         }
     }
 }
@@ -572,7 +583,7 @@ theorem converges_to_imp_converges(q: Nat -> Real, a: Real) {
                     q(i).is_close(q(j), eps)
                 }
             }
-            cauchy_condition(q, n, eps)
+            cauchy_bound(q, n, eps)
         }
     }
 }
@@ -590,6 +601,7 @@ theorem converges_imp_converges_to(q: Nat -> Real) {
 } by {
     forall(eps: Real) {
         if eps.is_positive {
+            Real.0 < eps
             let eps2: Real satisfy {
                 eps2.is_positive and eps2 < eps
             }
@@ -841,6 +853,7 @@ theorem rat_seq_converges_to(x: Real) {
                     lift_seq(rat_seq(x))(i).is_close(x, eps)
                 }
             }
+            tail_bound(lift_seq(rat_seq(x)), x, n, eps)
         }
     }
 }
@@ -994,6 +1007,7 @@ theorem close_limit_imp_seqs_get_close(a: Nat -> Real, b: Nat -> Real, eps: Real
                 a(i).is_close(b(i), eps4 + eps4 + eps2)
                 eps3 + eps2 < eps
                 eps4 + eps4 + eps2 < eps3 + eps2
+                real_base.lt_trans(eps4 + eps4 + eps2, eps3 + eps2, eps)
                 eps4 + eps4 + eps2 < eps
                 (a(i) - b(i)).abs < eps
                 a(i).is_close(b(i), eps)
@@ -1057,12 +1071,12 @@ theorem eps_smaller_than_both(eps1: Real, eps2: Real) {
 
 
 // Equivalence classes between Cauchy sequences.
-define seq_eq(a: Nat -> Rat, b: Nat -> Rat) -> Bool {
+define eq_seq(a: Nat -> Rat, b: Nat -> Rat) -> Bool {
     converges(lift_seq(a)) and converges_to(lift_seq(b), limit_rat(a))
 }
 
-theorem seq_eq_symm(a: Nat -> Rat, b: Nat -> Rat) {
-    seq_eq(a, b) implies seq_eq(b, a)
+theorem eq_seq_symm(a: Nat -> Rat, b: Nat -> Rat) {
+    eq_seq(a, b) implies eq_seq(b, a)
 } by {
     converges_to(lift_seq(b), limit_rat(a))
     converges_to(lift_seq(b), limit_rat(b))
@@ -1089,21 +1103,23 @@ theorem add_rat_seq_is_add(a: Nat -> Rat, b: Nat -> Rat) {
                 delta.is_positive and delta + delta < eps
             }
             let n1: Nat satisfy {
-                forall(i: Nat) {
-                    n1 <= i implies lift_seq(a)(i).is_close(limit_rat(a), delta)
-                }
+                tail_bound(lift_seq(a), limit_rat(a), n1, delta)
             }
             let n2: Nat satisfy {
-                forall(i: Nat) {
-                    n2 <= i implies lift_seq(b)(i).is_close(limit_rat(b), delta)
-                }
+                tail_bound(lift_seq(b), limit_rat(b), n2, delta)
             }
             let n: Nat satisfy {
                 n1 <= n and n2 <= n
             }
             forall(i: Nat) {
                 if n <= i {
+                    n1 <= i
+                    tail_bound(lift_seq(a), Real.new(limit_rat(a).gt_rat), n1, delta)
+                    lift_seq(a, i).is_close(Real.new(limit_rat(a).gt_rat), delta)
                     lift_seq(a)(i).is_close(limit_rat(a), delta)
+                    n2 <= i
+                    tail_bound(lift_seq(b), Real.new(limit_rat(b).gt_rat), n2, delta)
+                    lift_seq(b, i).is_close(Real.new(limit_rat(b).gt_rat), delta)
                     lift_seq(b)(i).is_close(limit_rat(b), delta)
                     (lift_seq(a, i) + lift_seq(b, i)).is_close(limit_rat(a) + limit_rat(b), delta + delta)
                     seq(i).is_close(target, delta + delta)
@@ -1143,8 +1159,13 @@ theorem neg_seq_converges(a: Nat -> Rat) {
                 delta.is_positive and delta < eps
             }
             let n1: Nat satisfy {
-                forall(i: Nat) {
-                    n1 <= i implies lift_seq(a)(i).is_close(limit_rat(a), delta)
+                tail_bound(lift_seq(a), limit_rat(a), n1, delta)
+            }
+            forall(i: Nat) {
+                if n1 <= i {
+                    tail_bound(lift_seq(a), Real.new(limit_rat(a).gt_rat), n1, delta)
+                    lift_seq(a, i).is_close(Real.new(limit_rat(a).gt_rat), delta)
+                    lift_seq(a)(i).is_close(limit_rat(a), delta)
                 }
             }
             let n: Nat satisfy {
@@ -1331,8 +1352,8 @@ theorem mul_rat_seq_converges(a: Nat -> Rat, b: Nat -> Rat) {
                     seq(i).is_close(seq(j), eps)
                 }
             }
-            cauchy_condition(seq, n, eps)
-            cauchy_condition(lift_seq(mul_rat_seq(a, b)), n, eps)
+            cauchy_bound(seq, n, eps)
+            cauchy_bound(lift_seq(mul_rat_seq(a, b)), n, eps)
         }
     }
 }
@@ -1371,10 +1392,10 @@ theorem neg_is_zero_sub(a: Nat -> Rat) {
     neg_rat_seq(a) = sub_rat_seq(zero_rat_seq, a)
 }
 
-// Negating is well-defined with respect to seq_eq
+// Negating is well-defined with respect to eq_seq
 theorem neg_rat_seq_well_def(a: Nat -> Rat, b: Nat -> Rat) {
-    seq_eq(a, b) implies
-    seq_eq(neg_rat_seq(a), neg_rat_seq(b))
+    eq_seq(a, b) implies
+    eq_seq(neg_rat_seq(a), neg_rat_seq(b))
 } by {
     converges_to(lift_seq(neg_rat_seq(a)), -limit_rat(a))
     converges_to(lift_seq(neg_rat_seq(b)), -limit_rat(b))
@@ -1387,11 +1408,11 @@ theorem neg_rat_seq_well_def(a: Nat -> Rat, b: Nat -> Rat) {
     converges_to(lift_seq(neg_rat_seq(b)), limit_rat(neg_rat_seq(a)))
 }
 
-// Addition is well-defined with respect to seq_eq
+// Addition is well-defined with respect to eq_seq
 theorem add_rat_seq_well_def(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat, d: Nat -> Rat) {
-    seq_eq(a, c) and seq_eq(b, d)
+    eq_seq(a, c) and eq_seq(b, d)
     implies
-    seq_eq(add_rat_seq(a, b), add_rat_seq(c, d))
+    eq_seq(add_rat_seq(a, b), add_rat_seq(c, d))
 } by {
     converges_to(lift_seq(add_rat_seq(a, b)), limit_rat(a) + limit_rat(b))
     converges_to(lift_seq(add_rat_seq(c, d)), limit_rat(c) + limit_rat(d))
@@ -1417,11 +1438,11 @@ theorem sub_rat_seq_is_sub(a: Nat -> Rat, b: Nat -> Rat) {
     add_rat_seq(a, neg_rat_seq(b)) = sub_rat_seq(a, b)
 }
 
-// Subtraction is well-defined with respect to seq_eq
+// Subtraction is well-defined with respect to eq_seq
 theorem sub_rat_seq_well_def(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat, d: Nat -> Rat) {
-    seq_eq(a, c) and seq_eq(b, d)
+    eq_seq(a, c) and eq_seq(b, d)
     implies
-    seq_eq(sub_rat_seq(a, b), sub_rat_seq(c, d))
+    eq_seq(sub_rat_seq(a, b), sub_rat_seq(c, d))
 } by {
     converges_to(lift_seq(sub_rat_seq(a, b)), limit_rat(a) - limit_rat(b))
     converges_to(lift_seq(sub_rat_seq(c, d)), limit_rat(c) - limit_rat(d))
@@ -1438,8 +1459,8 @@ theorem sub_zero_imp_eq(x: Real, y: Real) {
 
 // If two convergent sequences subtract to a zero-equivalent sequence, they are equal.
 theorem sub_eq_zero_imp_eq(a: Nat -> Rat, b: Nat -> Rat) {
-    converges(lift_seq(a)) and converges(lift_seq(b)) and seq_eq(sub_rat_seq(a, b), zero_rat_seq) implies
-    seq_eq(a, b)
+    converges(lift_seq(a)) and converges(lift_seq(b)) and eq_seq(sub_rat_seq(a, b), zero_rat_seq) implies
+    eq_seq(a, b)
 } by {
     limit_rat(sub_rat_seq(a, b)) = limit_rat(zero_rat_seq)
     limit_rat(sub_rat_seq(a, b)) = limit_rat(a) - limit_rat(b)
@@ -1450,7 +1471,7 @@ theorem sub_eq_zero_imp_eq(a: Nat -> Rat, b: Nat -> Rat) {
 
 theorem self_eq(a: Nat -> Rat) {
     converges(lift_seq(a)) implies
-    seq_eq(a, a)
+    eq_seq(a, a)
 } by {
     converges_to(lift_seq(a), limit_rat(a))
     converges_to(lift_seq(a), limit(lift_seq(a)))
@@ -1484,21 +1505,21 @@ theorem sub_rat_seq_distributes_left(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat
     mul_rat_seq(sub_rat_seq(b, c), a) = sub_rat_seq(mul_rat_seq(b, a), mul_rat_seq(c, a))
 }
 
-theorem converges_to_zero_imp_seq_eq_zero(a: Nat -> Rat) {
+theorem converges_to_zero_imp_eq_seq_zero(a: Nat -> Rat) {
     converges_to(lift_seq(a), Real.0)
     implies
-    seq_eq(a, zero_rat_seq)
+    eq_seq(a, zero_rat_seq)
 } by {
     converges(lift_seq(a))
     converges_to(lift_seq(a), limit(lift_seq(a)))
     limit(lift_seq(a)) = Real.0
     converges_to(lift_seq(zero_rat_seq), Real.0)
     limit(lift_seq(zero_rat_seq)) = Real.0
-    seq_eq(a, zero_rat_seq)
+    eq_seq(a, zero_rat_seq)
 }
 
-theorem seq_eq_zero_imp_converges_to_zero(a: Nat -> Rat) {
-    seq_eq(a, zero_rat_seq)
+theorem eq_seq_zero_imp_converges_to_zero(a: Nat -> Rat) {
+    eq_seq(a, zero_rat_seq)
     implies
     converges_to(lift_seq(a), Real.0)
 } by {
@@ -1511,9 +1532,9 @@ theorem seq_eq_zero_imp_converges_to_zero(a: Nat -> Rat) {
 
 // Multiplying by a null sequence gives a null sequence.
 theorem mul_zero_rat_seq(a: Nat -> Rat, z: Nat -> Rat) {
-    converges(lift_seq(a)) and seq_eq(z, zero_rat_seq)
+    converges(lift_seq(a)) and eq_seq(z, zero_rat_seq)
     implies
-    seq_eq(mul_rat_seq(a, z), zero_rat_seq)
+    eq_seq(mul_rat_seq(a, z), zero_rat_seq)
 } by {
     let ub: Rat satisfy {
         forall(i: Nat) {
@@ -1554,6 +1575,7 @@ theorem mul_zero_rat_seq(a: Nat -> Rat, z: Nat -> Rat) {
                     mul_seq(i).is_close(Real.0, eps)
                 }
             }
+            tail_bound(mul_seq, Real.0, n, eps)
         }
     }
     converges_to(mul_seq, Real.0)
@@ -1561,8 +1583,8 @@ theorem mul_zero_rat_seq(a: Nat -> Rat, z: Nat -> Rat) {
 }
 
 theorem sub_rat_eq_imp_sub_zero(a: Nat -> Rat, b: Nat -> Rat) {
-    seq_eq(a, b) implies
-    seq_eq(sub_rat_seq(a, b), zero_rat_seq)
+    eq_seq(a, b) implies
+    eq_seq(sub_rat_seq(a, b), zero_rat_seq)
 } by {
     converges(lift_seq(a))
     converges(lift_seq(b))
@@ -1577,9 +1599,9 @@ theorem sub_rat_eq_imp_sub_zero(a: Nat -> Rat, b: Nat -> Rat) {
 }
 
 theorem sub_rat_sub_zero_imp_eq(a: Nat -> Rat, b: Nat -> Rat) {
-    converges(lift_seq(a)) and converges(lift_seq(b)) and seq_eq(sub_rat_seq(a, b), zero_rat_seq)
+    converges(lift_seq(a)) and converges(lift_seq(b)) and eq_seq(sub_rat_seq(a, b), zero_rat_seq)
     implies
-    seq_eq(a, b)
+    eq_seq(a, b)
 } by {
     converges_to(lift_seq(sub_rat_seq(a, b)), Real.0)
     converges_to(lift_seq(zero_rat_seq), Real.0)
@@ -1592,17 +1614,17 @@ theorem sub_rat_sub_zero_imp_eq(a: Nat -> Rat, b: Nat -> Rat) {
 
 // Prove that multiplying by a single convergent sequence is well-defined
 theorem mul_right_well_def(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
-    seq_eq(b, c) and converges(lift_seq(a))
+    eq_seq(b, c) and converges(lift_seq(a))
     implies
-    seq_eq(mul_rat_seq(a, b), mul_rat_seq(a, c))
+    eq_seq(mul_rat_seq(a, b), mul_rat_seq(a, c))
 } by {
     let diff: Nat -> Rat = sub_rat_seq(mul_rat_seq(a, b), mul_rat_seq(a, c))
     converges(lift_seq(diff))
     diff = mul_rat_seq(a, sub_rat_seq(b, c))
-    seq_eq(diff, mul_rat_seq(a, sub_rat_seq(b, c)))
-    seq_eq(sub_rat_seq(b, c), zero_rat_seq)
-    seq_eq(diff, zero_rat_seq)
-    seq_eq(sub_rat_seq(mul_rat_seq(a, b), mul_rat_seq(a, c)), zero_rat_seq)
+    eq_seq(diff, mul_rat_seq(a, sub_rat_seq(b, c)))
+    eq_seq(sub_rat_seq(b, c), zero_rat_seq)
+    eq_seq(diff, zero_rat_seq)
+    eq_seq(sub_rat_seq(mul_rat_seq(a, b), mul_rat_seq(a, c)), zero_rat_seq)
     converges_to(lift_seq(c), limit_rat(b))
     converges(lift_seq(c))
     converges(lift_seq(b))
@@ -1610,19 +1632,19 @@ theorem mul_right_well_def(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
 }
 
 theorem mul_left_well_def(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
-    seq_eq(a, b) and converges(lift_seq(c))
+    eq_seq(a, b) and converges(lift_seq(c))
     implies
-    seq_eq(mul_rat_seq(a, c), mul_rat_seq(b, c))
+    eq_seq(mul_rat_seq(a, c), mul_rat_seq(b, c))
 } by {
-    seq_eq(mul_rat_seq(c, a), mul_rat_seq(c, b))
+    eq_seq(mul_rat_seq(c, a), mul_rat_seq(c, b))
     mul_rat_seq(c, a) = mul_rat_seq(a, c)
     mul_rat_seq(c, b) = mul_rat_seq(b, c)
 }
 
-theorem seq_eq_trans(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
-    seq_eq(a, b) and seq_eq(b, c)
+theorem eq_seq_trans(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
+    eq_seq(a, b) and eq_seq(b, c)
     implies
-    seq_eq(a, c)
+    eq_seq(a, c)
 } by {
     converges(lift_seq(a))
     converges(lift_seq(b))
@@ -1636,13 +1658,13 @@ theorem seq_eq_trans(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat) {
 }
 
 // Prove that multiplying equivalent sequences gives equivalent things.
-theorem mul_rat_seq_eq(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat, d: Nat -> Rat) {
-    seq_eq(a, c) and seq_eq(b, d)
+theorem mul_rat_eq_seq(a: Nat -> Rat, b: Nat -> Rat, c: Nat -> Rat, d: Nat -> Rat) {
+    eq_seq(a, c) and eq_seq(b, d)
     implies
-    seq_eq(mul_rat_seq(a, b), mul_rat_seq(c, d))
+    eq_seq(mul_rat_seq(a, b), mul_rat_seq(c, d))
 } by {
-    seq_eq(mul_rat_seq(a, b), mul_rat_seq(c, b))
-    seq_eq(mul_rat_seq(c, b), mul_rat_seq(c, d))
+    eq_seq(mul_rat_seq(a, b), mul_rat_seq(c, b))
+    eq_seq(mul_rat_seq(c, b), mul_rat_seq(c, d))
 }
 
 class Real {
@@ -1663,8 +1685,8 @@ theorem mul3_as_seq(x: Real, y: Real, z: Real) {
     x * y * z = limit_rat(mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z)))
 } by {
     x * y * z = limit_rat(mul_rat_seq(rat_seq(x * y), rat_seq(z)))
-    seq_eq(rat_seq(x * y), mul_rat_seq(rat_seq(x), rat_seq(y)))
-    seq_eq(mul_rat_seq(rat_seq(x * y), rat_seq(z)), mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z)))
+    eq_seq(rat_seq(x * y), mul_rat_seq(rat_seq(x), rat_seq(y)))
+    eq_seq(mul_rat_seq(rat_seq(x * y), rat_seq(z)), mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z)))
     converges(lift_seq(mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z))))
     converges_to(lift_seq(mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z))), x * y * z)
     limit(lift_seq(mul_rat_seq(mul_rat_seq(rat_seq(x), rat_seq(y)), rat_seq(z)))) = x * y * z
@@ -1699,9 +1721,9 @@ theorem limit_definition_of_add(x: Real, y: Real) {
     converges_to(lift_seq(add_rat_seq(rat_seq(x), rat_seq(y))), x + y)
 }
 
-theorem seq_eq_rat_seq_limit(a: Nat -> Rat) {
+theorem eq_seq_rat_seq_limit(a: Nat -> Rat) {
     converges(lift_seq(a)) implies
-    seq_eq(a, rat_seq(limit_rat(a)))
+    eq_seq(a, rat_seq(limit_rat(a)))
 } by {
     converges_to(lift_seq(a), limit_rat(a))
     converges_to(lift_seq(rat_seq(limit_rat(a))), limit_rat(a))
@@ -1709,8 +1731,8 @@ theorem seq_eq_rat_seq_limit(a: Nat -> Rat) {
     converges_to(lift_seq(rat_seq(limit_rat(a))), limit(lift_seq(rat_seq(limit_rat(a)))))
 }
 
-theorem seq_eq_imp_limit_rat_eq(a: Nat -> Rat, b: Nat -> Rat) {
-    seq_eq(a, b) implies
+theorem eq_seq_imp_limit_rat_eq(a: Nat -> Rat, b: Nat -> Rat) {
+    eq_seq(a, b) implies
     limit_rat(a) = limit_rat(b)
 }
 
@@ -1730,10 +1752,10 @@ theorem mul_distrib_right(x: Real, y: Real, z: Real) {
     y + z = limit_rat(syz)
     converges(lift_seq(add_rat_seq(rat_seq(y), rat_seq(z))))
     converges(lift_seq(syz))
-    seq_eq(syz, rat_seq(y + z))
-    seq_eq(add_rat_seq(rat_seq(y), rat_seq(z)), rat_seq(y + z))
-    seq_eq(rat_seq(y + z), add_rat_seq(rat_seq(y), rat_seq(z)))
-    seq_eq(mul_rat_seq(rat_seq(x), add_rat_seq(rat_seq(y), rat_seq(z))), mul_rat_seq(rat_seq(x), rat_seq(y + z)))
+    eq_seq(syz, rat_seq(y + z))
+    eq_seq(add_rat_seq(rat_seq(y), rat_seq(z)), rat_seq(y + z))
+    eq_seq(rat_seq(y + z), add_rat_seq(rat_seq(y), rat_seq(z)))
+    eq_seq(mul_rat_seq(rat_seq(x), add_rat_seq(rat_seq(y), rat_seq(z))), mul_rat_seq(rat_seq(x), rat_seq(y + z)))
     limit_rat(mul_rat_seq(rat_seq(x), add_rat_seq(rat_seq(y), rat_seq(z)))) = limit_rat(mul_rat_seq(rat_seq(x), rat_seq(y + z)))
     x * (y + z) = limit_rat(mul_rat_seq(rat_seq(x), add_rat_seq(rat_seq(y), rat_seq(z))))
 
@@ -1771,7 +1793,7 @@ theorem limit_rat_const_rat_seq(r: Rat) {
     limit_rat(const_rat_seq(r)) = Real.from_rat(r)
 } by {
     converges_to(lift_seq(const_rat_seq(r)), limit_rat(rat_seq(Real.from_rat(r))))
-    seq_eq(rat_seq(Real.from_rat(r)), const_rat_seq(r))
+    eq_seq(rat_seq(Real.from_rat(r)), const_rat_seq(r))
     limit_rat(rat_seq(Real.from_rat(r))) = limit_rat(const_rat_seq(r))
 }
 
@@ -1952,6 +1974,11 @@ theorem lt_mul_pos_right(x: Real, y: Real, z: Real) {
     x * z < y * z
 }
 
+theorem lt_mul_pos_left(x: Real, y: Real, z: Real) {
+    z.is_positive and x < y implies
+    z * x < z * y
+}
+
 theorem lte_mul_nonneg_right(x: Real, y: Real, z: Real) {
     not z.is_negative and x <= y implies
     x * z <= y * z
@@ -1974,6 +2001,11 @@ theorem lte_mul_nonneg_right(x: Real, y: Real, z: Real) {
     }
 }
 
+theorem lte_mul_nonneg_left(x: Real, y: Real, z: Real) {
+    not z.is_negative and x <= y implies
+    z * x <= z * y
+}
+
 theorem lt_mul_neg_right(x: Real, y: Real, z: Real) {
     z.is_negative and x < y implies
     y * z < x * z
@@ -1983,6 +2015,11 @@ theorem lt_mul_neg_right(x: Real, y: Real, z: Real) {
     x - y != Real.0
     (x - y).is_negative
     ((x - y) * z).is_positive
+}
+
+theorem lt_mul_neg_left(x: Real, y: Real, z: Real) {
+    z.is_negative and x < y implies
+    z * y < z * x
 }
 
 theorem add_neg_neg(x: Real, y: Real) {
@@ -1997,15 +2034,108 @@ theorem non_neg_imp_zero_lte(x: Real) {
     not x.is_negative implies Real.0 <= x
 }
 
-from add_comm import AddComm
-from mul_comm import MulComm
+theorem mul_from_rat(a: Rat, b: Rat) {
+    Real.from_rat(a) * Real.from_rat(b) = Real.from_rat(a * b)
+} by {
+    // Represent the lhs as a limit
+    let mr: Nat -> Rat = mul_rat_seq(rat_seq(Real.from_rat(a)), rat_seq(Real.from_rat(b)))
+    Real.from_rat(a) * Real.from_rat(b) = limit_rat(mr)
 
-instance Real: AddComm {
-    let zero: Real = Real.0
-    let add: (Real, Real) -> Real = Real.add
+    // Simplify the lhs
+    eq_seq(rat_seq(Real.from_rat(a)), const_rat_seq(a))
+    eq_seq(rat_seq(Real.from_rat(b)), const_rat_seq(b))
+    eq_seq(mul_rat_seq(const_rat_seq(a), const_rat_seq(b)), mr)
+    mul_rat_seq(const_rat_seq(a), const_rat_seq(b)) = const_rat_seq(a * b)
 }
 
-instance Real: MulComm {
-    let one: Real = Real.1
-    let mul: (Real, Real) -> Real = Real.mul
+theorem gt_pos_is_pos(a: Real, b: Real) {
+    a.is_positive and a < b implies b.is_positive
+}
+
+theorem exists_small_mul(a: Real, b: Real) {
+    not a.is_negative and b.is_positive implies
+    exists(c: Real) {
+        c.is_positive and a * c < b
+    }
+} by {
+    let a_ub: Rat satisfy {
+        a < Real.from_rat(a_ub)
+    }
+    Real.from_rat(a_ub).is_positive
+    a_ub.is_positive
+    let b_lb: Rat satisfy {
+        b_lb.is_positive and Real.from_rat(b_lb) < b
+    }
+    let r: Rat satisfy {
+        a_ub * r = b_lb
+    }
+    r.is_positive
+    let c: Real = Real.from_rat(r)
+    c.is_positive
+    Real.from_rat(a_ub) * Real.from_rat(r) = Real.from_rat(b_lb)
+    Real.from_rat(a_ub) * c = Real.from_rat(b_lb)
+    Real.from_rat(a_ub) * c < b
+    a * c < Real.from_rat(a_ub) * c
+    a * c < b
+}
+
+theorem exists_small_mul_variant(a: Real, b: Real) {
+    b.is_positive implies
+    exists(c: Real) {
+        c.is_positive and a.abs * c < b
+    }
+} by {
+    not a.abs.is_negative
+}
+
+theorem exists_small_mul_variant_2(a: Real, b: Real) {
+    a.is_positive and b.is_positive implies
+    exists(c: Real) {
+        c.is_positive and c * a < b
+    }
+} by {
+    not a.is_negative
+}
+
+theorem mul_abs(a: Real, b: Real) {
+    a.abs * b.abs = (a * b).abs
+} by {
+    if a.is_negative {
+        a.abs = -a
+        if b.is_negative {
+            b.abs = -b
+            a.abs * b.abs = (a * b).abs
+        } else {
+            b.abs = b
+            not a.is_positive
+            not (-a).is_negative
+            ((-a) * b).abs = (-a) * b
+            a.abs * b.abs = (a * b).abs
+        }
+    } else {
+        a.abs = a
+        if b.is_negative {
+            b.abs = -b
+            not b.is_positive
+            not (-b).is_negative
+            (a * -b).abs = a * -b
+            a.abs * b.abs = (a * b).abs
+        } else {
+            b.abs = b
+            a.abs * b.abs = (a * b).abs
+        }
+    }
+}
+
+theorem square_zero_imp_zero(a: Real) {
+    a * a = Real.0 implies a = Real.0
+} by {
+    if a.is_positive {
+        (a * a).is_positive
+        false
+    }
+    if a.is_negative {
+        (a * a).is_positive
+        false
+    }
 }
