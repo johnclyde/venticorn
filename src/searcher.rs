@@ -79,6 +79,8 @@ impl Searcher {
         } else {
             project.prover_for_node(&node, true)
         };
+        // Batch-guided provers are quiet. Interactive search prints every activation.
+        prover.verbose = true;
         prover.set_goal(&goal);
         loop {
             match prover.partial_search() {
