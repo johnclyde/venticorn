@@ -1,5 +1,6 @@
 // Modified for Venticorn to make both membership induction steps explicit.
 from nat import Nat
+numerals Nat
 
 inductive List<T> {
     nil
@@ -177,4 +178,85 @@ define range(n: Nat) -> List<Nat> {
             range(prev).append(prev)
         }
     }
+}
+
+class List<T> {
+    let range: Nat -> List<Nat> = range
+
+    define filter(self, f: T -> Bool) -> List<T> {
+        match self {
+            List.nil {
+                List.nil<T>
+            }
+            List.cons(head, tail) {
+                if f(head) {
+                    List.cons(head, tail.filter(f))
+                } else {
+                    tail.filter(f)
+                }
+            }
+        }
+    }
+}
+
+theorem length_range(n: Nat) {
+    List.range(n).length = n
+} by {
+    define f(x: Nat) -> Bool {
+        List.range(x).length = x
+    }
+
+    List.range(0) = List.nil<Nat>
+    List.nil<Nat>.length = Nat.0
+    f(0)
+
+    forall(x: Nat) {
+        if f(x) {
+            List.range(x.suc) = range(x.suc)
+            List.range(x.suc) = range(x).append(x)
+            List.range(x.suc) = range(x) + List.singleton(x)
+
+            range(x).length + List.singleton(x).length = (range(x) + List.singleton(x)).length
+            range(x).length + List.singleton(x).length = List.range(x.suc).length
+
+            List.range(x).length = x
+            List.singleton(x).length = Nat.1
+            x + Nat.1 = x.suc
+            x + List.singleton(x).length = x.suc
+            List.range(x).length + List.singleton(x).length = x.suc
+
+            List.range(x.suc).length = x.suc
+            f(x.suc)
+        }
+    }
+
+    f(n)
+}
+
+define map<T, U>(items: List<T>, f: T -> U) -> List<U> {
+    match items {
+        List.nil {
+            List.nil<U>
+        }
+        List.cons(head, tail) {
+            List.cons(f(head), map(tail, f))
+        }
+    }
+}
+
+from monoid import AddComm
+
+define sum<A: AddComm>(items: List<A>) -> A {
+    match items {
+        List.nil {
+            A.zero
+        }
+        List.cons(head, tail) {
+            head + sum(tail)
+        }
+    }
+}
+
+define sum_range<A: AddComm>(f: Nat -> A, n: Nat) -> A {
+    sum(map(List.range(n), f))
 }
