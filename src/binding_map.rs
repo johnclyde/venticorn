@@ -473,7 +473,7 @@ impl BindingMap {
     /// Availability checks deliberately cover every namespace. Dotted spelling
     /// collisions must be rejected even when structured canonical identities differ.
     pub fn lowercase_name_in_use(&self, name: &str) -> bool {
-        self.constant_name_in_use(&LocalName::unqualified(name))
+        self.name_in_use(name)
     }
 
     pub fn check_local_name_available(
@@ -516,7 +516,10 @@ impl BindingMap {
         name: &str,
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
-        self.check_local_name_available(&LocalName::unqualified(name), source)
+        if self.name_in_use(name) {
+            return Err(source.error(&format!("constant name {} is already in use", name)));
+        }
+        Ok(())
     }
 
     pub fn local_name_in_use(&self, name: &LocalName) -> bool {
@@ -2029,8 +2032,7 @@ impl BindingMap {
         module: ModuleId,
         name_token: &Token,
     ) -> compilation::Result<()> {
-        let local_name = LocalName::unqualified(name_token.text());
-        self.check_local_name_available(&local_name, name_token)?;
+        self.check_unqualified_name_available(name_token.text(), name_token)?;
         let bindings = match project.get_bindings(module) {
             Some(b) => b,
             None => {
@@ -2046,7 +2048,7 @@ impl BindingMap {
                 // Add a local alias that mirrors this constant's name in the imported module.
                 if let Some(name) = value.simple_constant_name() {
                     self.add_alias_named(
-                        &local_name,
+                        &LocalName::unqualified(name_token.text()),
                         name.clone(),
                         PotentialValue::Resolved(value),
                     );
@@ -2068,12 +2070,12 @@ impl BindingMap {
                         self.import_instance_members(bindings);
                     }
                 }
-                self.add_type_alias(&name_token.text(), acorn_type);
+                self.add_type_alias(name_token.text(), acorn_type);
                 Ok(())
             }
             NamedEntity::Unresolved(unresolved) => {
                 self.add_alias_named(
-                    &local_name,
+                    &LocalName::unqualified(name_token.text()),
                     unresolved.global_name().clone(),
                     PotentialValue::Unresolved(unresolved),
                 );
