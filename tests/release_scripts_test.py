@@ -46,9 +46,16 @@ class ReleaseEntrypoints(unittest.TestCase):
             fake.chmod(0o755)
             record = root / "invocation"
 
+            gh = root / "gh"
+            gh.write_text('#!/bin/sh\n'
+                          'echo "$@" >> queries\n'
+                          'test -f latest || exit 1\n'
+                          'cat latest\n')
+            gh.chmod(0o755)
+
             def run(*args):
                 return subprocess.run(["bash", entry, *args], cwd=root, capture_output=True,
-                                      env=dict(os.environ, VSCE=str(fake))).returncode
+                                      env=dict(os.environ, VSCE=str(fake), PATH=str(root) + os.pathsep + os.environ["PATH"])).returncode
 
             self.assertNotEqual(run("--publish"), 0)
             archive.write_bytes(b"fixture")
@@ -56,6 +63,15 @@ class ReleaseEntrypoints(unittest.TestCase):
             self.assertEqual(run("--dry-run"), 0)
             self.assertNotEqual(run("--upload"), 0)
             self.assertFalse(record.exists())
+            queries = root / "queries"
+            self.assertFalse(queries.exists())
+            self.assertNotEqual(run("--publish"), 0)
+            (root / "latest").write_text("v1.2.30\n")
+            self.assertNotEqual(run("--publish"), 0)
+            self.assertFalse(record.exists())
+            self.assertEqual(queries.read_text().splitlines(),
+                             ["release view --repo johnclyde/venticorn --json tagName --jq .tagName"] * 2)
+            (root / "latest").write_text("v1.2.3\n")
             self.assertEqual(run("--publish"), 0)
             command, option, path = record.read_text().splitlines()
             self.assertEqual((command, option), ("publish", "--packagePath"))
