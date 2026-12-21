@@ -156,16 +156,16 @@ impl Normalizer {
         self.map.check_clause(clause);
     }
 
-    fn new_skolem_value(&mut self, acorn_type: AcornType) -> AcornValue {
-        let skolem_index = self.skolem_types.len() as AtomId;
+    fn skolem_value(index: AtomId, ty: AcornType) -> AcornValue {
+        let name = GlobalName::unqualified(SKOLEM, format!("s{index}"));
+        AcornValue::constant_named(name, vec![], ty)
+    }
+
+    fn new_skolem_value(&mut self, acorn_type: AcornType) -> Result<AcornValue> {
+        let index = AtomId::try_from(self.skolem_types.len())
+            .map_err(|_| "too many skolem constants".to_owned())?;
         self.skolem_types.push(acorn_type.clone());
-        // Hacky. Turn the int into an s-name
-        let name = format!("s{}", skolem_index);
-        AcornValue::constant_named(
-            GlobalName::new(SKOLEM, LocalName::Unqualified(name)),
-            vec![],
-            acorn_type,
-        )
+        Ok(Self::skolem_value(index, acorn_type))
     }
 
     pub fn is_skolem(&self, atom: &Atom) -> bool {
@@ -220,7 +220,7 @@ impl Normalizer {
                 let mut replacements = vec![];
                 for quant in quants {
                     let skolem_type = AcornType::functional(stack.clone(), quant);
-                    let skolem_fn = self.new_skolem_value(skolem_type);
+                    let skolem_fn = self.new_skolem_value(skolem_type)?;
                     let replacement = AcornValue::apply(skolem_fn, args.clone());
                     replacements.push(replacement);
                 }
@@ -1577,10 +1577,28 @@ mod skolemization_error_tests {
     use crate::acorn_type::TypeParam;
 
     #[test]
+    fn running_out_of_witness_ids_rolls_back_the_whole_quantifier() {
+        let mut n = Normalizer::new();
+        n.skolem_types
+            .resize(usize::from(AtomId::MAX), AcornType::Bool);
+        let source = AcornValue::Exists(
+            vec![AcornType::Bool, AcornType::Bool],
+            Box::new(AcornValue::Variable(0, AcornType::Bool)),
+        );
+        assert_eq!(
+            n.skolemize(&vec![], source).unwrap_err(),
+            "too many skolem constants"
+        );
+        assert_eq!(n.skolem_types.len(), usize::from(AtomId::MAX));
+        let last = n.new_skolem_value(AcornType::Bool).unwrap();
+        assert_eq!(last.to_string(), format!("s{}", AtomId::MAX));
+    }
+
+    #[test]
     fn failed_skolemization_rolls_back_allocations_after_a_valid_left_branch() {
         for operator in [BinaryOp::And, BinaryOp::Or] {
             let mut normalizer = Normalizer::new();
-            let prior = normalizer.new_skolem_value(AcornType::Bool);
+            let prior = normalizer.new_skolem_value(AcornType::Bool).unwrap();
             let before = normalizer.skolem_types.clone();
             let witness = AcornValue::Exists(
                 vec![AcornType::Bool],
@@ -1603,7 +1621,7 @@ mod skolemization_error_tests {
             assert_eq!(normalizer.skolem_types, before);
 
             let mut control = Normalizer::new();
-            assert_eq!(control.new_skolem_value(AcornType::Bool), prior);
+            assert_eq!(control.new_skolem_value(AcornType::Bool).unwrap(), prior);
             let expected = control.skolemize(&vec![], witness.clone()).unwrap();
             assert_eq!(control.skolem_types.len(), before.len() + 1);
             let actual = normalizer.skolemize(&vec![], witness).unwrap();
