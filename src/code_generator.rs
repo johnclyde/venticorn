@@ -505,3 +505,6 @@ impl fmt::Display for Error {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
