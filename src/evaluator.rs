@@ -11,17 +11,32 @@ use crate::named_entity::NamedEntity;
 use crate::names::{GlobalName, LocalName};
 use crate::project::Project;
 use crate::token::{Token, TokenType};
+use crate::token_map::{TokenInfo, TokenMap};
 use crate::type_unifier::TypeUnifier;
 use std::collections::HashSet;
 
 pub struct Evaluator<'a> {
     bindings: &'a BindingMap,
     project: &'a Project,
+    // Evaluators are short-lived. Only an explicitly attached index is mutable.
+    token_map: Option<std::cell::RefCell<&'a mut TokenMap<TokenInfo>>>,
 }
 
 impl<'ctx> Evaluator<'ctx> {
     pub fn new(bindings: &'ctx BindingMap, project: &'ctx Project) -> Self {
-        Self { bindings, project }
+        Self {
+            bindings,
+            project,
+            token_map: None,
+        }
+    }
+
+    fn track_token(&self, token: &Token, entity: &NamedEntity) {
+        if let Some(map) = &self.token_map {
+            let _ = map
+                .borrow_mut()
+                .insert(token, TokenInfo::resolved(token, entity.clone()));
+        }
     }
 
     /// Evaluates an expression that represents a type.
@@ -443,6 +458,17 @@ impl<'ctx> Evaluator<'ctx> {
         stack: &Stack,
         namespace: Option<NamedEntity>,
     ) -> compilation::Result<NamedEntity> {
+        let entity = self.resolve_name(name_token, stack, namespace)?;
+        self.track_token(name_token, &entity);
+        Ok(entity)
+    }
+
+    fn resolve_name(
+        &self,
+        name_token: &Token,
+        stack: &Stack,
+        namespace: Option<NamedEntity>,
+    ) -> compilation::Result<NamedEntity> {
         let name = name_token.text();
         match namespace {
             Some(NamedEntity::Unresolved(_)) => {
@@ -590,7 +616,8 @@ impl<'ctx> Evaluator<'ctx> {
                 }),
             Some(NamedEntity::Module(module)) => {
                 if let Some(bindings) = self.project.get_bindings(module) {
-                    Evaluator::new(bindings, self.project).evaluate_name(
+                    // The spelling belongs to the importing file. Only its evaluator records it.
+                    Evaluator::new(bindings, self.project).resolve_name(
                         name_token,
                         &Stack::new(),
                         None,
@@ -1160,5 +1187,30 @@ impl<'ctx> Evaluator<'ctx> {
             });
         }
         Ok(params)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tower_lsp::lsp_types::Position;
+
+    #[test]
+    fn track_successful_lookups_but_not_missing_names() {
+        let bindings = BindingMap::new(1);
+        let project = Project::new_mock();
+        let mut tokens = TokenMap::default();
+        let mut stack = Stack::new();
+        stack.insert("local".into(), AcornType::Bool);
+        let evaluator = Evaluator {
+            token_map: Some(std::cell::RefCell::new(&mut tokens)),
+            ..Evaluator::new(&bindings, &project)
+        };
+        let expr = Expression::expect_value("local and missing");
+        assert!(evaluator
+            .evaluate_value_with_stack(&mut stack, &expr, None)
+            .is_err());
+        assert_eq!(tokens.get(Position::new(0, 1)).unwrap().1.text, "local");
+        assert!(tokens.get(Position::new(0, 10)).is_none());
     }
 }
