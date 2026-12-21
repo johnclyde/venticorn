@@ -814,16 +814,15 @@ impl Environment {
                 );
             }
         }
-        if let Some(name) = &ts.name {
+        let theorem = ts.name.as_deref().map(LocalName::unqualified);
+        if theorem.is_some() {
             self.bindings = staged.bindings;
-            self.definition_ranges
-                .insert(LocalName::unqualified(name), range);
+            self.definition_ranges = staged.definition_ranges;
         }
         let index = self.push_node(node);
         self.add_node_lines(index, &statement.range());
-        if let Some(name) = &ts.name {
-            self.bindings
-                .mark_as_theorem_named(&LocalName::unqualified(name));
+        if let Some(name) = theorem {
+            self.bindings.mark_as_theorem_named(&name);
         }
 
         Ok(())
