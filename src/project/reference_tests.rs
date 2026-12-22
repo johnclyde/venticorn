@@ -397,3 +397,18 @@ fn bound_calls_keep_the_method_comment_and_declaration_link() {
         .unwrap()
         .ends_with("main.ac#6,9)"));
 }
+
+const CLASS_CALL: &str = "typeclass T: Thing {\n item: T\n}\nattributes T: Thing {\n /// Check for the distinguished element.\n define is_item(self) -> Bool { self = T.item }\n}\ninductive Item {\n item\n}\ninstance Item: Thing\nlet found = Item.item.is_item";
+
+#[test]
+fn hover_follows_the_provided_method_to_its_documentation() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac", CLASS_CALL);
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    let (_, doc) = documented(&p, env, 11, 23);
+    assert_eq!(doc, "Check for the distinguished element.");
+    assert!(destination(&p, env, 11, 23)
+        .unwrap()
+        .contains("main.ac#6,9"));
+}
