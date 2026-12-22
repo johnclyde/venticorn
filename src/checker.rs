@@ -248,6 +248,15 @@ impl Checker {
             &declaration.condition,
             Some(&AcornType::Bool),
         )?;
+        // A fresh name with no condition needs only an inhabited type.
+        // Do not generalize this exception to an arbitrary predicate.
+        if condition == AcornValue::Bool(true)
+            && types
+                .iter()
+                .all(|t| !matches!(t, AcornType::Empty) && !t.is_generic())
+        {
+            return Ok(names.into_iter().zip(types).collect());
+        }
         let exists = AcornValue::exists(types.clone(), condition);
         let Some(group) = premises
             .find_exact_skolem_info(&exists)
@@ -283,10 +292,17 @@ impl Checker {
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
             StatementInfo::VariableSatisfy(decl) => {
-                Self::witness_declaration(&decl, project, bindings, symbols)?;
-                return Err(CheckError::Unsupported(
-                    "witness bindings are unavailable in this context".into(),
-                ));
+                let names = Self::witness_declaration(&decl, project, bindings, symbols)?;
+                for (name, ty) in names {
+                    bindings.to_mut().add_unqualified_constant(
+                        &name,
+                        vec![],
+                        ty,
+                        None,
+                        code.to_owned(),
+                    );
+                }
+                return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
@@ -439,6 +455,27 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_fresh_typed_choice_changes_the_private_scope() {
+        let mut c = Checker::new();
+        let p = Project::new_mock();
+        let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut n = crate::normalizer::Normalizer::new();
+        let mut scope = Cow::Borrowed(&b);
+        assert!(c
+            .check_code("let s: Bool satisfy { s }", &p, &mut scope, &mut n)
+            .is_err());
+        assert!(matches!(scope, Cow::Borrowed(_)));
+        c.check_code("let s: Bool satisfy { true }", &p, &mut scope, &mut n)
+            .unwrap();
+        assert!(scope.name_in_use("s"));
+        assert!(!b.name_in_use("s"));
+        assert!(c
+            .check_code("let s: Bool satisfy { true }", &p, &mut scope, &mut n)
+            .is_err());
+        assert!(c.check_code("s", &p, &mut scope, &mut n).is_err());
+        assert!(c.check_code("not s", &p, &mut scope, &mut n).is_err());
+    }
     #[test]
     fn witness_conditions_use_their_declared_names_and_types() {
         use crate::statement::{Statement, StatementInfo};
