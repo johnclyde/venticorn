@@ -2048,6 +2048,16 @@ impl BindingMap {
         module: ModuleId,
         name_token: &Token,
     ) -> compilation::Result<()> {
+        self.import_name_with_tokens(project, module, name_token, None)
+    }
+
+    pub(crate) fn import_name_with_tokens(
+        &mut self,
+        project: &Project,
+        module: ModuleId,
+        name_token: &Token,
+        tokens: Option<&mut TokenMap<TokenInfo>>,
+    ) -> compilation::Result<()> {
         self.check_unqualified_name_available(name_token.text(), name_token)?;
         let bindings = match project.get_bindings(module) {
             Some(b) => b,
@@ -2057,8 +2067,11 @@ impl BindingMap {
                 )
             }
         };
-        let entity =
-            Evaluator::new(bindings, project).evaluate_name(name_token, &Stack::new(), None)?;
+        let entity = Evaluator::for_scope(bindings, project, tokens).evaluate_name(
+            name_token,
+            &Stack::new(),
+            None,
+        )?;
         match entity {
             NamedEntity::Value(value) => {
                 // Add a local alias that mirrors this constant's name in the imported module.

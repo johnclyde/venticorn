@@ -2606,7 +2606,12 @@ impl Environment {
 
         // Bring the imported names into this environment
         for name in &is.names {
-            self.bindings.import_name(project, module_id, name)?;
+            self.bindings.import_name_with_tokens(
+                project,
+                module_id,
+                name,
+                Some(&mut self.token_map),
+            )?;
             self.definition_ranges
                 .insert(LocalName::unqualified(name.text()), statement.range());
         }

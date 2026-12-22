@@ -2308,6 +2308,7 @@ mod reference_tests {
         assert!(env.get_token_info(1, 2).is_none());
         assert_eq!(env.get_token_info(1, 7).unwrap().to_string(), "module foo");
         assert!(env.get_token_info(1, 10).is_none());
+        assert_eq!(env.get_token_info(1, 17).unwrap().to_string(), "type Foo");
         assert_eq!(env.get_token_info(2, 7).unwrap().text, "Foo");
     }
     #[test]
@@ -2321,5 +2322,17 @@ mod reference_tests {
         assert!(env.get_token_info(0, 12).is_none());
         assert_eq!(env.get_token_info(0, 13).unwrap().to_string(), "module foo");
         assert!(env.get_token_info(0, 16).is_none());
+    }
+    #[test]
+    fn imported_values_keep_their_defining_module() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/foo.ac", "type Foo: axiom\nlet item: Foo = axiom");
+        project.mock("/mock/main.ac", "from foo import Foo, item");
+        let owner = project.expect_ok("foo");
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        assert!(env.get_token_info(0, 19).is_none());
+        let value = env.get_token_info(0, 22).unwrap().value().unwrap();
+        assert_eq!(value.constant_name().unwrap().module_id, owner);
     }
 }
