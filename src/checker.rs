@@ -506,6 +506,38 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_vacuous_witness_cannot_establish_falsity() {
+        let project = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut checker = Checker::new();
+        let mut scope = Cow::Borrowed(&bindings);
+        let mut n = crate::normalizer::Normalizer::new();
+        let initial = n.clone();
+        assert!(checker
+            .check_code(
+                "let invented: Bool satisfy { false }",
+                &project,
+                &mut scope,
+                &initial,
+                &mut n
+            )
+            .is_err());
+        assert!(!scope.name_in_use("invented"));
+        checker
+            .check_code(
+                "let invented: Bool satisfy { true }",
+                &project,
+                &mut scope,
+                &initial,
+                &mut n,
+            )
+            .unwrap();
+        assert!(!checker.has_contradiction());
+        assert!(checker
+            .check_code("not invented", &project, &mut scope, &initial, &mut n)
+            .is_err());
+    }
+    #[test]
     fn a_partial_disjunction_requires_evidence_for_every_removal() {
         let mut checker = Checker::new();
         checker.insert_clause(&Clause::parse("c0 or c1 or c2"));
