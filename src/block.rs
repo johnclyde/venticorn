@@ -24,6 +24,8 @@ use crate::token::Token;
 /// A proof scope with its own declarations and obligations. The enclosing
 /// environment sees the exported claim, while local helpers stay in the block.
 pub struct Block {
+    // A draft is available to editor lookup, never to a proof traversal.
+    pub(crate) is_todo: bool,
     // Advice identity does not require an exported Boolean fact.
     advisory_name: Option<String>,
     // Scope before entering any child; the containing goal uses the final block scope.
@@ -96,9 +98,18 @@ pub enum BlockParams<'a> {
     // No special params needed
     ForAll,
     Problem,
+    Todo,
 }
 
 impl Block {
+    pub(crate) fn proof_nodes(&self) -> &[Node] {
+        if self.is_todo {
+            &[]
+        } else {
+            &self.env.nodes
+        }
+    }
+
     pub(crate) fn with_advisory_name(mut self, name: String) -> Self {
         self.advisory_name = Some(name);
         self
@@ -119,6 +130,7 @@ impl Block {
         last_line: u32,
         body: Option<&Body>,
     ) -> compilation::Result<Block> {
+        let is_todo = matches!(&params, BlockParams::Todo);
         let mut subenv = env.child(first_line, body.is_none());
 
         // Inside the block, each declared type parameter is fixed but arbitrary.
@@ -263,7 +275,7 @@ impl Block {
                 )))
             }
             BlockParams::Solve(target, range) => Some(Goal::Solve(target, range)),
-            BlockParams::ForAll | BlockParams::Problem => None,
+            BlockParams::ForAll | BlockParams::Problem | BlockParams::Todo => None,
         };
 
         if let Some(Goal::Prove(proposition)) = &mut goal {
@@ -292,6 +304,7 @@ impl Block {
             }
         };
         Ok(Block {
+            is_todo,
             advisory_name: None,
             proof_scope: env.bindings.proof_scope().clone(),
             type_params: type_params.into_iter().map(|p| p.name).collect(),
@@ -716,7 +729,11 @@ impl Node {
     pub(crate) fn num_goals(&self) -> usize {
         usize::from(self.has_goal())
             + self.get_block().map_or(0, |block| {
-                block.env.nodes.iter().map(Node::num_goals).sum::<usize>()
+                block
+                    .proof_nodes()
+                    .iter()
+                    .map(Node::num_goals)
+                    .sum::<usize>()
             })
     }
 
@@ -803,7 +820,7 @@ impl<'a> NodeCursor<'a> {
 
     pub fn num_children(&self) -> usize {
         match self.node().get_block() {
-            Some(ref b) => b.env.nodes.len(),
+            Some(b) => b.proof_nodes().len(),
             None => 0,
         }
     }
@@ -814,7 +831,7 @@ impl<'a> NodeCursor<'a> {
             Some(b) => &b.env,
             None => panic!("descend called on a node without a block"),
         };
-        assert!(child_index < new_env.nodes.len());
+        assert!(child_index < self.num_children());
         self.annotated_path.push((new_env, child_index));
     }
 
@@ -903,8 +920,7 @@ impl<'a> NodeCursor<'a> {
             if let Some(block) = self.node().get_block() {
                 nodes.extend(
                     block
-                        .env
-                        .nodes
+                        .proof_nodes()
                         .iter()
                         .map(|n| (n, Truthiness::Hypothetical)),
                 );

@@ -1153,7 +1153,7 @@ impl Project {
         }
         fn recognize_body(project: &Project, node: &Node, remaining: &mut PremiseSet) {
             if let Some(block) = node.get_block() {
-                for child in &block.env.nodes {
+                for child in block.proof_nodes() {
                     if let Some((id, name)) =
                         child.source().and_then(|source| source.qualified_name())
                     {
