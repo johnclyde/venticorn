@@ -1519,6 +1519,17 @@ impl Project {
     }
 
     fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
+        let class = match &info.entity {
+            NamedEntity::Type(AcornType::Data(class, _)) => Some(class),
+            NamedEntity::UnresolvedType(ty) => Some(&ty.class),
+            _ => None,
+        };
+        if let Some(class) = class {
+            return scope
+                .bindings
+                .bindings_for_module(class.module_id, self)?
+                .documentation(&crate::names::LocalName::unqualified(&class.name));
+        }
         let name = match &info.entity {
             NamedEntity::Value(value) => value.constant_name()?,
             NamedEntity::Unresolved(declaration) => declaration.global_name(),
@@ -2583,5 +2594,22 @@ mod reference_tests {
                 ("Nat.0: Nat".into(), "The origin".into())
             );
         }
+    }
+    #[test]
+    fn generic_and_concrete_type_documentation_excludes_generated_members() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/types.ac","/// An element\ntype Item: axiom\n/// A container\ninductive Box<T> {\n wrap(T)\n}\n/// A record\nstructure Pair {\n left: Item\n right: Item\n}");
+        p.mock("/mock/main.ac","from types import Item, Box, Pair\nlet boxed: Box<Item> = axiom\nlet pair: Pair = axiom");
+        let types_id = p.expect_ok("types");
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(documented(&p, env, 1, 11).1, "A container");
+        assert_eq!(documented(&p, env, 1, 15).1, "An element");
+        assert_eq!(documented(&p, env, 2, 10).1, "A record");
+        let owner = p.get_env_by_id(types_id).unwrap();
+        assert!(owner
+            .bindings
+            .documentation(&crate::names::LocalName::attribute("Box", "wrap"))
+            .is_none());
     }
 }
