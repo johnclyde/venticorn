@@ -215,6 +215,11 @@ impl ClauseInfo {
     }
 }
 
+#[derive(Clone, Copy)]
+enum PendingOperation {
+    Identify(TermId, TermId, Option<RewriteStep>),
+}
+
 /// The TermGraph stores concrete terms, along with relationships between them that represent
 /// equality, inequality, and subterm relationships.
 #[derive(Clone)]
@@ -239,7 +244,7 @@ pub struct TermGraph {
     decompositions: HashMap<Decomposition, TermId>,
 
     // Pairs of terms that we have discovered are identical
-    pending: Vec<(TermId, TermId, Option<RewriteStep>)>,
+    pending: Vec<PendingOperation>,
 
     // Set when we discover a contradiction.
     // The provided step sets these terms to be unequal. However, the term graph also
@@ -387,7 +392,11 @@ impl TermGraph {
         if let Some(&existing_result_term) = self.compound_map.get(&key) {
             let existing_result_group = self.get_group_id(existing_result_term);
             if existing_result_group != result_group {
-                self.pending.push((existing_result_term, result_term, None));
+                self.pending.push(PendingOperation::Identify(
+                    existing_result_term,
+                    result_term,
+                    None,
+                ));
             }
             return;
         }
@@ -510,8 +519,11 @@ impl TermGraph {
                 // An compound for the new relationship already exists.
                 // Instead of inserting compound.result, we need to delete this compound, and merge the
                 // intended result with result_group.
-                self.pending
-                    .push((compound.result_term, existing_result_term, None));
+                self.pending.push(PendingOperation::Identify(
+                    compound.result_term,
+                    existing_result_term,
+                    None,
+                ));
                 self.compounds[compound_id.0 as usize] = None;
             } else {
                 self.compound_map
@@ -560,10 +572,13 @@ impl TermGraph {
     }
 
     fn process_pending(&mut self) {
-        while let Some((term1, term2, step)) = self.pending.pop() {
-            // We can stop processing when we find a contradiction.
-            if self.contradiction.is_none() {
-                self.set_terms_equal_once(term1, term2, step)
+        while let Some(op) = self.pending.pop() {
+            if self.has_contradiction() {
+                self.pending.clear();
+                break;
+            }
+            match op {
+                PendingOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
             }
         }
     }
@@ -607,7 +622,8 @@ impl TermGraph {
             inspiration_id,
             subterm_depth,
         };
-        self.pending.push((term1, term2, Some(step)));
+        self.pending
+            .push(PendingOperation::Identify(term1, term2, Some(step)));
         self.process_pending();
     }
 
