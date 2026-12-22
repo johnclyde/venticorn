@@ -88,15 +88,15 @@ impl<'a> CodeGenerator<'a> {
         }
         if let AcornType::Data(class, actuals) = acorn_type {
             let head = self
-                .class_to_expr(class, actuals.len())
+                .datatype_to_expr(class, actuals.len())
                 .ok_or_else(|| Error::unnamed_type(acorn_type))?;
             return self.parametrize_type_expr(head, actuals, display_formals);
         }
         Err(Error::unnamed_type(acorn_type))
     }
 
-    fn class_to_expr(&self, class: &Datatype, arity: usize) -> Option<Expression> {
-        if let Some((alias, expected)) = self.bindings.class_alias(class) {
+    fn datatype_to_expr(&self, class: &Datatype, arity: usize) -> Option<Expression> {
+        if let Some((alias, expected)) = self.bindings.datatype_alias(class) {
             if arity != expected {
                 return None;
             }
@@ -234,7 +234,7 @@ impl<'a> CodeGenerator<'a> {
                 let numeric_type = if module == self.bindings.module_id() {
                     Expression::generate_identifier(owner)
                 } else {
-                    self.class_to_expr(&class, 0)
+                    self.datatype_to_expr(&class, 0)
                         .ok_or_else(|| Error::UnimportedModule(module, spelling.clone()))?
                 };
                 return Ok(Expression::generate_dot(
@@ -277,7 +277,7 @@ impl<'a> CodeGenerator<'a> {
             }
             LocalName::Attribute(owner, member) => {
                 let class = Datatype::new(module, owner.clone());
-                if let Some((alias, _)) = self.bindings.class_alias(&class) {
+                if let Some((alias, _)) = self.bindings.datatype_alias(&class) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
                 let interface = Typeclass {

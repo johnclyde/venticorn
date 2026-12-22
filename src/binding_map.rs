@@ -50,7 +50,7 @@ pub struct BindingMap {
     type_to_typename: HashMap<AcornType, String>,
 
     /// Family aliases are distinct from aliases for one complete specialized type.
-    class_aliases: HashMap<Datatype, (usize, String)>,
+    datatype_aliases: HashMap<Datatype, (usize, String)>,
     typeclass_aliases: HashMap<Typeclass, String>,
 
     /// Datatype names have their own kind, while sharing the declaration namespace.
@@ -270,7 +270,7 @@ impl BindingMap {
             extensions: BTreeMap::new(),
             typename_to_type: BTreeMap::new(),
             type_to_typename: HashMap::new(),
-            class_aliases: HashMap::new(),
+            datatype_aliases: HashMap::new(),
             typeclass_aliases: HashMap::new(),
             name_to_typeclass: BTreeMap::new(),
             typeclass_definitions: HashMap::new(),
@@ -400,7 +400,7 @@ impl BindingMap {
             !members.is_empty()
         });
         result.type_to_typename.clear();
-        result.class_aliases.clear();
+        result.datatype_aliases.clear();
         result.typeclass_aliases.clear();
         result.constant_to_alias.clear();
         result.module_to_name.clear();
@@ -421,7 +421,7 @@ impl BindingMap {
                         if let AcornType::Data(class, args) = ty {
                             if args.is_empty() {
                                 result
-                                    .class_aliases
+                                    .datatype_aliases
                                     .entry(class.clone())
                                     .or_insert_with(|| (0, name.clone()));
                             }
@@ -429,7 +429,7 @@ impl BindingMap {
                     }
                     PotentialType::Unresolved(ty) => {
                         result
-                            .class_aliases
+                            .datatype_aliases
                             .entry(ty.class.clone())
                             .or_insert_with(|| (ty.params.len(), name.clone()));
                     }
@@ -665,7 +665,7 @@ impl BindingMap {
         };
         self.insert_type_name(name.to_owned(), PotentialType::Resolved(acorn_type));
         if let Some(class) = family {
-            self.class_aliases
+            self.datatype_aliases
                 .entry(class)
                 .or_insert_with(|| (0, name.to_owned()));
         }
@@ -678,7 +678,7 @@ impl BindingMap {
             PotentialType::Unresolved(t) => {
                 assert!(!self.name_in_use(name), "type alias {} already bound", name);
                 self.record_name(name);
-                self.class_aliases
+                self.datatype_aliases
                     .entry(t.class.clone())
                     .or_insert_with(|| (t.params.len(), name.to_owned()));
                 self.typename_to_type
@@ -1227,7 +1227,7 @@ impl BindingMap {
     }
 
     /// Generated members belong to the data family declared in this module.
-    pub(crate) fn add_class_attribute(
+    pub(crate) fn add_datatype_attribute(
         &mut self,
         owner: &Datatype,
         member: &str,
@@ -1238,7 +1238,7 @@ impl BindingMap {
     ) -> &PotentialValue {
         assert_eq!(owner.module_id, self.module_id);
         self.insert_declaration(
-            GlobalName::class_attribute(self.module_id, owner, member),
+            GlobalName::datatype_attribute(self.module_id, owner, member),
             params,
             ty,
             definition,
@@ -1885,8 +1885,8 @@ impl BindingMap {
         self.module_to_name.get(&module).map(String::as_str)
     }
 
-    pub(crate) fn class_alias(&self, class: &Datatype) -> Option<(&str, usize)> {
-        let (arity, alias) = self.class_aliases.get(class)?;
+    pub(crate) fn datatype_alias(&self, class: &Datatype) -> Option<(&str, usize)> {
+        let (arity, alias) = self.datatype_aliases.get(class)?;
         Some((alias, *arity))
     }
 
@@ -2972,7 +2972,7 @@ mod name_insertion_tests {
     fn reject_without_name_mutation(bindings: &mut BindingMap, add: impl FnOnce(&mut BindingMap)) {
         let types = bindings.typename_to_type.clone();
         let reverse = bindings.type_to_typename.clone();
-        let class_aliases = bindings.class_aliases.clone();
+        let datatype_aliases = bindings.datatype_aliases.clone();
         let typeclass_aliases = bindings.typeclass_aliases.clone();
         let aliases = bindings.constant_to_alias.clone();
         let spellings = bindings.constant_spellings.clone();
@@ -3008,7 +3008,7 @@ mod name_insertion_tests {
         assert!(catch_unwind(AssertUnwindSafe(|| add(bindings))).is_err());
         assert_eq!(bindings.typename_to_type, types);
         assert_eq!(bindings.type_to_typename, reverse);
-        assert_eq!(bindings.class_aliases, class_aliases);
+        assert_eq!(bindings.datatype_aliases, datatype_aliases);
         assert_eq!(bindings.typeclass_aliases, typeclass_aliases);
         assert_eq!(bindings.constant_to_alias, aliases);
         assert_eq!(bindings.constant_spellings, spellings);
@@ -3363,8 +3363,8 @@ mod theorem_metadata_tests {
     fn a_foreign_member_cannot_resolve_by_local_spelling() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         let receiver = Datatype::new(ModuleId(FIRST_NORMAL.get() + 1), "State".into());
-        let extension = GlobalName::class_attribute(FIRST_NORMAL, &receiver, "flag");
-        let foreign = GlobalName::class_attribute(receiver.module_id, &receiver, "flag");
+        let extension = GlobalName::datatype_attribute(FIRST_NORMAL, &receiver, "flag");
+        let foreign = GlobalName::datatype_attribute(receiver.module_id, &receiver, "flag");
         bindings.add_constant_named(&extension.local_name, vec![], AcornType::Bool, None, None);
         assert!(bindings.declared_value(&extension).is_some());
         assert!(bindings.declared_value(&foreign).is_none());
@@ -3842,7 +3842,7 @@ mod canonical_alias_inventory_tests {
             "Concrete",
             AcornType::Data(class.clone(), vec![AcornType::Bool]),
         );
-        assert_eq!(bindings.class_alias(&class), None);
+        assert_eq!(bindings.datatype_alias(&class), None);
         bindings.add_potential_type_alias(
             "Shapes",
             PotentialType::Unresolved(UnresolvedType {
@@ -3852,8 +3852,8 @@ mod canonical_alias_inventory_tests {
         );
         let later = bindings.for_codegen_at(bindings.codegen_position(), bindings.proof_scope());
         for view in [&bindings, &later] {
-            assert_eq!(view.class_alias(&class), Some(("Shapes", 1)));
-            let member = GlobalName::class_attribute(ModuleId(10), &class, "new");
+            assert_eq!(view.datatype_alias(&class), Some(("Shapes", 1)));
+            let member = GlobalName::datatype_attribute(ModuleId(10), &class, "new");
             assert_eq!(
                 view.name_to_expr(&member).unwrap().to_string(),
                 "Shapes.new"
@@ -3872,7 +3872,7 @@ mod canonical_alias_inventory_tests {
         let key = GlobalName::unqualified(ModuleId(10), "Shape".into());
         let earlier = bindings.for_codegen_at(first, &ProofScope::default());
         for view in [&bindings, &earlier] {
-            assert_eq!(view.class_alias(&data), Some(("First", 0)));
+            assert_eq!(view.datatype_alias(&data), Some(("First", 0)));
             assert_eq!(view.constant_alias(&key), None);
         }
         assert!(!earlier.has_typename("Later"));
