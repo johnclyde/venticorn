@@ -949,6 +949,24 @@ impl<'a> NodeCursor<'a> {
         facts
     }
 
+    /// The lexical environment that owns the selected goal. Use
+    /// bindings_for_codegen to restrict visibility to the insertion point.
+    pub fn goal_env(&self) -> Result<&'a Environment, String> {
+        if self.node().is_structural() {
+            return Err("a structural node has no proof goal".into());
+        }
+        if let Some(block) = self.node().get_block() {
+            if block.goal.is_none() {
+                return Err("block has no proof goal".into());
+            }
+            Ok(&block.env)
+        } else if self.node().proposition().is_some() {
+            Ok(self.env())
+        } else {
+            Err("node has no proof proposition".into())
+        }
+    }
+
     // Get a goal context for the current node.
     pub fn goal_context(&self) -> Result<GoalContext, String> {
         let node = self.node();
