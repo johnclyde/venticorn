@@ -15,6 +15,8 @@ pub struct CodeGenerator<'a> {
     var_names: Vec<String>,
     next_x: u32,
     next_k: u32,
+    next_s: u32,
+    witnesses: std::collections::HashMap<crate::atom::AtomId, (String, AcornType)>,
 }
 
 impl<'a> CodeGenerator<'a> {
@@ -24,6 +26,8 @@ impl<'a> CodeGenerator<'a> {
             var_names: Vec::new(),
             next_x: 0,
             next_k: 0,
+            next_s: 0,
+            witnesses: std::collections::HashMap::new(),
         }
     }
 
@@ -165,6 +169,30 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
+    /// Choose a fresh name in this proof. Sibling declarations are reserved
+    /// together, before formatting the condition that refers to them.
+    fn reserve_witness(
+        &mut self,
+        id: crate::atom::AtomId,
+        ty: &AcornType,
+    ) -> Result<String, Error> {
+        if let Some((name, previous)) = self.witnesses.get(&id) {
+            return if previous == ty {
+                Ok(name.clone())
+            } else {
+                Err(Error::skolem(name))
+            };
+        }
+        loop {
+            let name = format!("s{}", self.next_s);
+            self.next_s += 1;
+            if !self.bindings.name_in_use(&name) && !self.bindings.hidden_at_goal(&name) {
+                self.witnesses.insert(id, (name.clone(), ty.clone()));
+                return Ok(name);
+            }
+        }
+    }
+
     /// Render the complete clause before the caller commits any statement.
     pub(crate) fn clause_to_code(
         &mut self,
@@ -173,6 +201,10 @@ impl<'a> CodeGenerator<'a> {
         normalizer: &crate::normalizer::Normalizer,
     ) -> Result<Vec<String>, Error> {
         if let Some(&id) = clause.find_skolems().first() {
+            if let Some(ty) = normalizer.get_skolem_type(id) {
+                let name = self.reserve_witness(id, ty)?;
+                return Err(Error::Skolem(format!("missing declaration for {name}")));
+            }
             return Err(Error::Skolem(format!("missing declaration for s{id}")));
         }
         Self::clause_values(clause, positive, normalizer)
@@ -677,4 +709,25 @@ fn shared_rendering_drops_binders_after_a_nested_error() {
     let valid = AcornValue::forall(vec![AcornType::Bool], x);
     let first = generator.render_value(&valid).unwrap();
     assert_eq!(generator.render_value(&valid).unwrap(), first);
+}
+
+#[test]
+fn witness_names_skip_user_declarations_and_preserve_their_types() {
+    let mut env = crate::environment::Environment::new_test();
+    env.add("let s0: Bool = axiom");
+    let mut generator = CodeGenerator::new(&env.bindings);
+    assert_eq!(
+        generator.reserve_witness(32, &AcornType::Bool).unwrap(),
+        "s1"
+    );
+    assert_eq!(
+        generator.reserve_witness(32, &AcornType::Bool).unwrap(),
+        "s1"
+    );
+    assert_eq!(
+        generator.reserve_witness(1, &AcornType::Bool).unwrap(),
+        "s2"
+    );
+    let function = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+    assert!(generator.reserve_witness(1, &function).is_err());
 }
