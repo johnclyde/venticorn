@@ -429,3 +429,30 @@ fn only_admitted_datatypes_receive_declaration_text() {
             .is_none());
     }
 }
+
+#[test]
+fn declarations_are_available_without_comments_and_respect_rollback() {
+    let mut env = Environment::test();
+    env.add("typeclass F: Flag {\n flag: Bool\n}\ntype Item: axiom\nattributes Item {\n let flag = true\n}\ndefine id(x: Item) -> Item { x }\ntheorem yes { true }");
+    for (name, start) in [
+        ("Flag", "typeclass F: Flag"),
+        ("id", "define id(x: Item)"),
+        ("yes", "theorem yes"),
+    ] {
+        assert!(env
+            .bindings
+            .declaration_text(&LocalName::unqualified(name))
+            .unwrap()
+            .starts_with(start));
+    }
+    assert_eq!(
+        env.bindings
+            .declaration_text(&LocalName::attribute("Item", "flag")),
+        Some("let flag = true")
+    );
+    env.bad("attributes Item {\n let temporary = true\n let flag = false\n}");
+    assert!(env
+        .bindings
+        .declaration_text(&LocalName::attribute("Item", "temporary"))
+        .is_none());
+}
