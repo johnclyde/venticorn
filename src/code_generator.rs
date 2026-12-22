@@ -86,29 +86,30 @@ impl<'a> CodeGenerator<'a> {
                 return Ok(Expression::generate_identifier(&param.name));
             }
         }
-        if let AcornType::Data(class, actuals) = acorn_type {
+        if let AcornType::Data(datatype, actuals) = acorn_type {
             let head = self
-                .datatype_to_expr(class, actuals.len())
+                .datatype_to_expr(datatype, actuals.len())
                 .ok_or_else(|| Error::unnamed_type(acorn_type))?;
             return self.parametrize_type_expr(head, actuals, display_formals);
         }
         Err(Error::unnamed_type(acorn_type))
     }
 
-    fn datatype_to_expr(&self, class: &Datatype, arity: usize) -> Option<Expression> {
-        if let Some((alias, expected)) = self.bindings.datatype_alias(class) {
+    fn datatype_to_expr(&self, datatype: &Datatype, arity: usize) -> Option<Expression> {
+        if let Some((alias, expected)) = self.bindings.datatype_alias(datatype) {
             if arity != expected {
                 return None;
             }
             return Some(Expression::generate_identifier(alias));
         }
-        if class.module_id == self.bindings.module_id() && self.bindings.has_type_name(&class.name)
+        if datatype.module_id == self.bindings.module_id()
+            && self.bindings.has_type_name(&datatype.name)
         {
-            return Some(Expression::generate_identifier(&class.name));
+            return Some(Expression::generate_identifier(&datatype.name));
         }
         self.bindings
-            .module_name(class.module_id)
-            .map(|module| Expression::generate_identifier_chain(&[module, &class.name]))
+            .module_name(datatype.module_id)
+            .map(|module| Expression::generate_identifier_chain(&[module, &datatype.name]))
     }
 
     fn parametrize_type_expr(
@@ -230,11 +231,11 @@ impl<'a> CodeGenerator<'a> {
                 {
                     return Ok(Expression::Singleton(numeral));
                 }
-                let class = Datatype::new(module, owner.clone());
+                let datatype = Datatype::new(module, owner.clone());
                 let numeric_type = if module == self.bindings.module_id() {
                     Expression::generate_identifier(owner)
                 } else {
-                    self.datatype_to_expr(&class, 0)
+                    self.datatype_to_expr(&datatype, 0)
                         .ok_or_else(|| Error::UnimportedModule(module, spelling.clone()))?
                 };
                 return Ok(Expression::generate_dot(
@@ -276,8 +277,8 @@ impl<'a> CodeGenerator<'a> {
                 }
             }
             LocalName::Attribute(owner, member) => {
-                let class = Datatype::new(module, owner.clone());
-                if let Some((alias, _)) = self.bindings.datatype_alias(&class) {
+                let datatype = Datatype::new(module, owner.clone());
+                if let Some((alias, _)) = self.bindings.datatype_alias(&datatype) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
                 let interface = Typeclass {
@@ -287,7 +288,7 @@ impl<'a> CodeGenerator<'a> {
                 if let Some(alias) = self.bindings.get_name_for_typeclass(&interface) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
-                let data_type = AcornType::Data(class, vec![]);
+                let data_type = AcornType::Data(datatype, vec![]);
                 if let Some(alias) = self.bindings.typename_for_type(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }
@@ -376,7 +377,9 @@ impl<'a> CodeGenerator<'a> {
                             AcornType::Data(data, _) => Some(data),
                             _ => None,
                         };
-                        data.and_then(|class| self.bindings.data_member(class, c.global_name()))
+                        data.and_then(|datatype| {
+                            self.bindings.data_member(datatype, c.global_name())
+                        })
                     }
                     AcornValue::Constant(c)
                         if c.params.as_slice() == std::slice::from_ref(&receiver) =>
