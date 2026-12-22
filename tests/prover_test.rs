@@ -1497,3 +1497,34 @@ fn derived_attributes_unfold_using_the_checked_typeclass_bound() {
         "{declarations}\ntheorem goal<A: Addable>(x: A) {{ x.plus_zero = x }}"
     ));
 }
+
+#[test]
+fn concrete_proof_lines_replay_without_the_target_theorem() {
+    for (facts, target) in [
+        ("let a: Bool = axiom\naxiom fact { a }", "a"),
+        ("type Thing: axiom\nlet t: Thing = axiom\nlet f: Thing -> Bool = axiom\naxiom f_all(x: Thing) { f(x) }", "f(t)"),
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", &format!("{facts}\ntheorem goal {{ {target} }}\n"));
+        let (outcome, result) = prove_with_concrete(&mut project, "main", "goal");
+        assert_eq!(outcome, Outcome::Success);
+        let proof = result.unwrap();
+        assert_eq!(proof.direct, [target]);
+        assert!(proof.indirect.is_empty());
+        for line in proof.direct {
+            verify_succeeds(&format!("{facts}\ntheorem replay {{ {line} }}\n"));
+        }
+    }
+}
+
+#[test]
+fn concrete_generation_requires_a_completed_search() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "let a: Bool = axiom\ntheorem goal { a }\n");
+    let (outcome, result) = prove_with_concrete(&mut project, "main", "goal");
+    assert_ne!(outcome, Outcome::Success);
+    assert!(matches!(
+        result,
+        Err(venticorn::code_gen_error::CodeGenError::NoProof)
+    ));
+}
