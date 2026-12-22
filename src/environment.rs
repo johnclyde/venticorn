@@ -2391,10 +2391,14 @@ impl Environment {
         // Failed statements must not leak partially resolved references. Move
         // the index aside so rollback never copies the module's earlier tokens.
         let previous = std::mem::take(&mut self.token_map);
+        let line_count = self.line_types.len();
         let result = self.admit_statement(project, statement);
         let pending = std::mem::replace(&mut self.token_map, previous);
         if result.is_ok() {
             self.token_map.commit(pending);
+        } else {
+            // Some declarations reserve their source lines before resolving the body.
+            self.line_types.truncate(line_count);
         }
         result
     }
@@ -2418,14 +2422,12 @@ impl Environment {
         // generated members, proof facts, or source visibility into the parent environment.
         let bindings = self.bindings.clone();
         let definitions = self.definition_ranges.clone();
-        let line_count = self.line_types.len();
         let node_count = self.nodes.len();
         let explicit_false = self.includes_explicit_false;
         let result = self.add_statement_inner(project, statement);
         if result.is_err() {
             self.bindings = bindings;
             self.definition_ranges = definitions;
-            self.line_types.truncate(line_count);
             self.nodes.truncate(node_count);
             self.includes_explicit_false = explicit_false;
         }
@@ -3122,7 +3124,8 @@ impl Environment {
 
     /// Expects the given line to be bad
     pub fn bad(&mut self, input: &str) {
-        if let Ok(statement) = Statement::parse_str(input) {
+        let mut tokens = TokenIter::new(Token::scan_with_start_line(input, self.next_line()));
+        if let Ok((Some(statement), _)) = Statement::parse(&mut tokens, false) {
             assert!(
                 self.add_statement(&mut Project::new_mock(), &statement)
                     .is_err(),
@@ -3413,6 +3416,8 @@ mod reference_tests {
         env.add("let p: Bool = axiom\nlet q: Bool = p");
         env.bad("let x: Bool = q and missing");
         assert_eq!(env.get_token_info(1, 14).unwrap().text, "p");
+        assert!(env.get_token_info(2, 14).is_none());
+        assert_eq!(env.last_line(), 1);
         assert!(env.get_token_info(0, 14).is_none());
         env.add("let r: Bool = q");
         assert_eq!(env.get_token_info(2, 14).unwrap().text, "q");
