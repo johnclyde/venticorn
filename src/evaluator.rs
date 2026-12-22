@@ -408,6 +408,50 @@ impl<'ctx> Evaluator<'ctx> {
             .declared_value(&name)
     }
 
+    /// Concrete members take precedence. A fallback may only use an implementation
+    /// already visible in the proof scope where the expression is checked.
+    fn concrete_attribute(
+        &self,
+        source: &dyn ErrorSource,
+        datatype: &Datatype,
+        member: &str,
+    ) -> compilation::Result<Option<PotentialValue>> {
+        if let Some(value) = self.evaluate_type_attribute(datatype, member) {
+            return Ok(Some(value));
+        }
+        let scope = self.bindings.proof_scope();
+        let mut found = None;
+        for key in scope.implementations.keys() {
+            if &key.data != datatype || !scope.has_class_membership(datatype, &key.class) {
+                continue;
+            }
+            let Some(value) = self.evaluate_typeclass_attribute(&key.class, member) else {
+                continue;
+            };
+            if let Some(previous) = &found {
+                if previous != &value {
+                    return Err(
+                        source.error(&format!("ambiguous typeclass attribute '{}'", member))
+                    );
+                }
+            } else {
+                found = Some(value);
+            }
+        }
+        found
+            .map(|value| match value {
+                PotentialValue::Resolved(_) => Ok(value),
+                PotentialValue::Unresolved(decl) => decl
+                    .resolve(
+                        source,
+                        vec![AcornType::Data(datatype.clone(), vec![])],
+                        scope,
+                    )
+                    .map(PotentialValue::Resolved),
+            })
+            .transpose()
+    }
+
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
     pub fn evaluate_value(
         &self,
@@ -434,7 +478,7 @@ impl<'ctx> Evaluator<'ctx> {
             AcornType::Data(class, _) => (
                 class.module_id,
                 &class.name,
-                self.evaluate_type_attribute(class, name),
+                self.concrete_attribute(source, class, name)?,
             ),
             AcornType::Variable(param) | AcornType::Arbitrary(param) => {
                 let class = param.typeclass.as_ref().ok_or_else(|| {
@@ -537,7 +581,7 @@ impl<'ctx> Evaluator<'ctx> {
                         )?;
                         return Ok(NamedEntity::Value(value));
                     }
-                    let attribute = self.evaluate_type_attribute(&datatype, name);
+                    let attribute = self.concrete_attribute(name_token, &datatype, name)?;
                     let mut scopes = self
                         .bindings
                         .proof_scope()
