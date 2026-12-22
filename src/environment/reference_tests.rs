@@ -1,4 +1,5 @@
 use super::*;
+use crate::named_entity::NamedEntity;
 
 #[test]
 fn constructor_reference_keeps_its_resolved_value() {
