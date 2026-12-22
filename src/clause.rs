@@ -147,3 +147,11 @@ impl Clause {
         true
     }
 }
+
+/// The fate of one source literal under inference and normalization.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum LiteralTrace {
+    Output { index: usize, flipped: bool },
+    Eliminated { step: usize, flipped: bool },
+    Impossible,
+}

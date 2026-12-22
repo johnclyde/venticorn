@@ -43,19 +43,21 @@ impl Literal {
     // Normalizes the direction.
     // The larger term should be on the left of the literal.
     pub fn new(positive: bool, left: Term, right: Term) -> Literal {
-        if left.extended_kbo_cmp(&right) == Ordering::Less {
-            Literal {
-                positive,
-                left: right,
-                right: left,
-            }
-        } else {
-            Literal {
-                positive,
-                left,
-                right,
-            }
+        Self::new_with_flip(positive, left, right).0
+    }
+
+    /// Return the normalized literal and whether the input sides changed places.
+    pub fn new_with_flip(positive: bool, left: Term, right: Term) -> (Literal, bool) {
+        let flipped = left.extended_kbo_cmp(&right) == Ordering::Less;
+        let mut literal = Literal {
+            positive,
+            left,
+            right,
+        };
+        if flipped {
+            literal.flip();
         }
+        (literal, flipped)
     }
 
     pub fn positive(term: Term) -> Literal {
