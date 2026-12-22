@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::clause::{Clause, LiteralTrace};
+use crate::clause::{Clause, ClauseTrace, LiteralTrace};
 use crate::fingerprint::FingerprintUnifier;
 use crate::literal::Literal;
 use crate::pattern_tree::LiteralSet;
@@ -288,7 +288,10 @@ impl ActiveSet {
         }
         let clause = Clause::update_trace(literals, &mut trace);
         let mut step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
-        step.trace = Some(trace);
+        step.trace = Some(ClauseTrace {
+            base_id: long_id,
+            literals: trace,
+        });
         Some(step)
     }
 
@@ -685,8 +688,8 @@ impl ActiveSet {
         let mut trace = step.trace.take();
         let simplified_clause = match (&mut trace, incremental) {
             (Some(base), Some(entries)) => {
-                LiteralTrace::compose(base, &entries);
-                Clause::update_trace(output_literals, base)
+                LiteralTrace::compose(&mut base.literals, &entries);
+                Clause::update_trace(output_literals, &mut base.literals)
             }
             _ => Clause::new(output_literals),
         };
@@ -901,15 +904,17 @@ mod tests {
             .iter()
             .position(|l| l.left == set.get_step(premise).clause.literals[0].left)
             .unwrap();
-        step.trace = Some(
-            (0..2)
+        step.trace = Some(ClauseTrace {
+            base_id: 7,
+            literals: (0..2)
                 .map(|index| LiteralTrace::Output {
                     index,
                     flipped: true,
                 })
                 .collect(),
-        );
+        });
         let step = set.simplify(step).unwrap();
+        assert_eq!(step.trace.as_ref().unwrap().base_id, 7);
         assert_eq!(
             step.literal_trace()[i],
             LiteralTrace::Eliminated {
@@ -939,7 +944,7 @@ mod tests {
             .unwrap();
         long.clause.literals[i].flip();
         let step = set.try_resolution(0, &long, i, 1, &short, 0, true).unwrap();
-        let trace = step.trace.unwrap();
+        let trace = step.trace.unwrap().literals;
         assert_eq!(
             trace[i],
             LiteralTrace::Eliminated {

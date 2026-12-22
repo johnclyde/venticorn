@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::atom::Atom;
-use crate::clause::{Clause, LiteralTrace};
+use crate::clause::{Clause, ClauseTrace, LiteralTrace};
 use crate::literal::Literal;
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::source::{Source, SourceType};
@@ -237,7 +237,7 @@ pub struct ProofStep {
     // that use anonymous skolem variables.
     pub printable: bool,
     /// Source literal positions for inferences that record them.
-    pub trace: Option<Vec<LiteralTrace>>,
+    pub trace: Option<ClauseTrace>,
 }
 
 impl fmt::Display for ProofStep {
@@ -249,7 +249,10 @@ impl fmt::Display for ProofStep {
 impl ProofStep {
     /// Iterate the recorded positions without allocating on an untraced step.
     pub fn literal_trace(&self) -> &[LiteralTrace] {
-        self.trace.as_deref().unwrap_or_default()
+        self.trace
+            .as_ref()
+            .map(|t| t.literals.as_slice())
+            .unwrap_or_default()
     }
 
     /// Build an assumption from a checked fixed proposition, preserving its contextual role.
