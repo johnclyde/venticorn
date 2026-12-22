@@ -316,6 +316,30 @@ impl Unifier {
         false
     }
 
+    // F(t) can match f(a, ..., t') by binding F to the prefix f(a, ...).
+    // In well-typed terms the common result and argument determine the
+    // remaining unary function type. Keep prefix variables in their own scope.
+    fn unify_partial(
+        &mut self,
+        short_scope: Scope,
+        short: &Term,
+        long_scope: Scope,
+        long: &Term,
+    ) -> bool {
+        let (Atom::Variable(id), [arg]) = (short.head, short.args.as_slice()) else {
+            return false;
+        };
+        let Some((last, prefix)) = long.args.split_last() else {
+            return false;
+        };
+        if prefix.is_empty() || last.term_type != arg.term_type {
+            return false;
+        }
+        let function = Term::new(short.head_type, long.head_type, long.head, prefix.to_vec());
+        self.unify_variable(short_scope, id, long_scope, &function)
+            && self.unify(short_scope, arg, long_scope, last)
+    }
+
     pub fn unify(&mut self, scope1: Scope, term1: &Term, scope2: Scope, term2: &Term) -> bool {
         if term1.term_type != term2.term_type {
             return false;
@@ -329,12 +353,11 @@ impl Unifier {
             return self.unify_variable(scope2, i, scope1, term1);
         }
 
-        // These checks mean we won't unify higher-order functions whose head types don't match.
-        if term1.head_type != term2.head_type {
-            return false;
-        }
-        if term1.args.len() != term2.args.len() {
-            return false;
+        match term1.args.len().cmp(&term2.args.len()) {
+            std::cmp::Ordering::Less => return self.unify_partial(scope1, term1, scope2, term2),
+            std::cmp::Ordering::Greater => return self.unify_partial(scope2, term2, scope1, term1),
+            std::cmp::Ordering::Equal if term1.head_type != term2.head_type => return false,
+            _ => {}
         }
 
         if !self.unify_atoms(term1.head_type, scope1, &term1.head, scope2, &term2.head) {
@@ -599,6 +622,50 @@ mod tests {
         assert_eq!(format!("{}", new1), "g0(x0, x1)");
         let new2 = u.apply(Scope::RIGHT, &term2);
         assert_eq!(format!("{}", new2), "g0(x0, x1)");
+    }
+
+    #[test]
+    fn partial_application_respects_repeated_heads_in_both_directions() {
+        let f = Term::atom(11, Atom::Variable(0));
+        let a = Term::atom(2, Atom::LocalConstant(0));
+        let prefix = Term::new(11, 10, Atom::Monomorph(2), vec![a.clone()]);
+        let witness = |head, x| {
+            Term::new(
+                4,
+                14,
+                Atom::Skolem(5),
+                vec![head, Term::atom(2, Atom::Variable(x))],
+            )
+        };
+        let left = Term::new(4, 11, f.head, vec![witness(f.clone(), 1)]);
+        let right = Term::new(
+            4,
+            10,
+            prefix.head,
+            vec![a.clone(), witness(prefix.clone(), 0)],
+        );
+        for reversed in [false, true] {
+            let mut u = Unifier::new();
+            if reversed {
+                u.assert_unify(Scope::RIGHT, &right, Scope::LEFT, &left);
+            } else {
+                u.assert_unify(Scope::LEFT, &left, Scope::RIGHT, &right);
+            }
+            assert_eq!(u.get_mapping(Scope::LEFT, 0), Some(&prefix));
+        }
+        let mut wrong = right.clone();
+        wrong.args[1].args[0].args[0].head = Atom::LocalConstant(1);
+        assert!(!Unifier::new().unify(Scope::LEFT, &left, Scope::RIGHT, &wrong));
+        let mut mistyped = right;
+        mistyped.args[1].term_type = 3;
+        assert!(!Unifier::new().unify(Scope::LEFT, &left, Scope::RIGHT, &mistyped));
+        let recursive = Term::new(
+            4,
+            12,
+            Atom::GlobalConstant(3),
+            vec![f, left.args[0].clone()],
+        );
+        assert!(!Unifier::new().unify(Scope::LEFT, &left, Scope::LEFT, &recursive));
     }
 
     #[test]
