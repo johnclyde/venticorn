@@ -747,6 +747,23 @@ impl<'ctx> Evaluator<'ctx> {
         // A type application can be the namespace of a subsequent member lookup.
         if let Expression::Apply(head, arguments) = expression {
             if let Expression::Grouping(opening, inner, _) = arguments.as_ref() {
+                if matches!(head.as_ref(), Expression::Singleton(token) if token.token_type==TokenType::Lib)
+                {
+                    let Expression::Singleton(name) = inner.as_ref() else {
+                        return Err(inner.error("expected a module name inside lib(...)"));
+                    };
+                    if opening.token_type != TokenType::LeftParen
+                        || name.token_type != TokenType::Identifier
+                    {
+                        return Err(arguments.error("expected lib(module)"));
+                    }
+                    let id = self
+                        .project
+                        .library_module(name.text(), self.bindings.proof_scope())
+                        .ok_or_else(|| name.error("module is outside the current import scope"))?;
+                    self.track_token(name, || NamedEntity::Module(id));
+                    return Ok(NamedEntity::Module(id));
+                }
                 if opening.token_type == TokenType::LessThan {
                     let potential = match self.evaluate_entity(stack, head)? {
                         NamedEntity::Type(t) => Some(PotentialType::Resolved(t)),
