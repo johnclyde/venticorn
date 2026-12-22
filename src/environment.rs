@@ -3503,6 +3503,19 @@ mod reference_tests {
             env.module_id
         );
     }
+    fn bounded_proof() -> Environment {
+        let mut env = zero_instance();
+        env.add("theorem keep<Z: HasZero>(a: Z) {\n a = a and Z.0 = Z.0\n} by {\n let b: Z = a\n}");
+        env
+    }
+
+    #[test]
+    fn proof_references_stay_out_of_the_module_index() {
+        let env = bounded_proof();
+        assert!(env.get_token_info(13, 8).is_none());
+        assert!(env.get_token_info(13, 12).is_none());
+        assert!(env.get_token_info(11, 1).unwrap().value().is_some());
+    }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
