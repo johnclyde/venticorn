@@ -316,6 +316,10 @@ mod tests {
         let user = LocalName::unqualified("s0");
         assert_eq!(generated.to_string(), user.to_string());
         assert_ne!(generated, user);
+        let global = GlobalName::skolem(0);
+        let defined = DefinedName::from(global.clone());
+        assert_eq!(defined, DefinedName::Constant(global));
+        assert!(defined.to_local().is_none());
         assert!(generated.name_chain().is_none());
         let declaration = DefinedName::Local(generated);
         assert!(declaration.as_local().is_none());

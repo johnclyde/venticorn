@@ -51,6 +51,9 @@ impl TokenInfo {
             }
             _ => return None,
         };
+        if name.is_internal() {
+            return None;
+        }
         Some((name.module_id, Cow::Borrowed(&name.local_name)))
     }
 
