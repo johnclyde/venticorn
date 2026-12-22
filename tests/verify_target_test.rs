@@ -361,3 +361,31 @@ fn verifier_reports_both_sources_of_an_ambiguous_import() {
         assert!(message.contains(part), "{message}");
     }
 }
+
+#[test]
+fn alternate_entry_point_spelling_cannot_bypass_import_resolution() {
+    let fixture = Fixture::new("entry-point");
+    let lib = fixture.0.join("library");
+    fs::create_dir(lib.join("foo")).unwrap();
+    fs::write(
+        lib.join("foo/default.ac"),
+        "type Item: axiom\nlet x: Item = axiom",
+    )
+    .unwrap();
+    for main in [
+        "import foo.default",
+        "import foo\nimport foo.default\nlet y: foo.Item = default.x",
+    ] {
+        fs::write(lib.join("main.ac"), main).unwrap();
+        let output = fixture.run(&["--no-cache", "main"]);
+        assert!(!output.status.success());
+        assert!(
+            text(&output).contains("import 'foo' instead of 'foo.default'"),
+            "{}",
+            text(&output)
+        );
+    }
+    fs::write(lib.join("main.ac"), "import foo\nlet y: foo.Item = foo.x").unwrap();
+    let output = fixture.run(&["--no-cache", "main"]);
+    assert!(output.status.success(), "{}", text(&output));
+}

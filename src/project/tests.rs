@@ -412,3 +412,23 @@ fn imported_typeclass_diamonds_compare_declarations_not_import_paths() {
         .message()
         .contains("conflicting definitions of Addable.helper")));
 }
+
+#[test]
+fn directory_entry_points_cannot_be_loaded_twice_by_name() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/math/group/default.ac", "type Element: axiom");
+    let id = project.expect_ok("math.group");
+    let before = project.modules.len();
+    let error = project
+        .load_module_by_name("math.group.default")
+        .unwrap_err();
+    assert!(error.to_string().contains("import 'math.group'"));
+    assert_eq!(project.modules.len(), before);
+    assert_eq!(project.expect_ok("math.group"), id);
+
+    // A real subdirectory named default is still a valid module.
+    project.mock("/mock/other/default/default.ac", "type Item: axiom");
+    project.expect_ok("other.default");
+    project.mock("/mock/default.ac", "type Root: axiom");
+    project.expect_ok("default");
+}
