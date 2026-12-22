@@ -169,6 +169,19 @@ pub enum Rule {
 }
 
 impl Rule {
+    /// The input whose literal positions a trace follows.
+    pub(crate) fn trace_source(&self) -> Option<usize> {
+        match self {
+            Rule::Resolution(info) => Some(info.long_id),
+            Rule::Specialization(info) => Some(info.pattern_id),
+            Rule::Rewrite(info) => Some(info.target_id),
+            Rule::FunctionElimination(info)
+            | Rule::EqualityResolution(info)
+            | Rule::EqualityFactoring(info) => Some(info.id),
+            _ => None,
+        }
+    }
+
     // The ids of the clauses that this rule directly depends on.
     pub fn premises(&self) -> Vec<ProofStepId> {
         match self {

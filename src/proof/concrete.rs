@@ -81,6 +81,9 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        if step.rule.trace_source() != Some(trace.base_id) {
+            return Err(invalid("trace does not belong to this inference"));
+        }
         if let Rule::FunctionElimination(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
@@ -93,8 +96,7 @@ impl Proof<'_> {
                 .get(literal)
                 .ok_or_else(|| invalid("missing function literal"))?;
             let (left, right) = (&target.left, &target.right);
-            if info.id != trace.base_id
-                || target.positive
+            if target.positive
                 || left.head != right.head
                 || left.head_type != right.head_type
                 || left.args.len() != right.args.len()
@@ -141,9 +143,7 @@ impl Proof<'_> {
             let Some(crate::proof_step::DirectDetail::Resolution { pivot }) = info.detail else {
                 return Err(invalid("missing equality resolution pivot"));
             };
-            if info.id != trace.base_id
-                || trace.literals.get(pivot) != Some(&LiteralTrace::Impossible)
-            {
+            if trace.literals.get(pivot) != Some(&LiteralTrace::Impossible) {
                 return Err(invalid("inconsistent equality resolution pivot"));
             }
             let id = ProofStepId::Active(info.id);
@@ -174,7 +174,7 @@ impl Proof<'_> {
             };
             let id = ProofStepId::Active(info.id);
             let base = self.input_clause(id)?;
-            if trace.base_id != info.id || second == 0 || second >= base.len() {
+            if second == 0 || second >= base.len() {
                 return Err(invalid("invalid factoring source"));
             }
             let st = &base.literals[0];
@@ -218,9 +218,6 @@ impl Proof<'_> {
             return Ok(inputs);
         }
         if let Rule::Specialization(info) = &step.rule {
-            if info.pattern_id != trace.base_id {
-                return Err(invalid("wrong specialization pattern"));
-            }
             let pattern = ProofStepId::Active(info.pattern_id);
             let TraceInputs {
                 base: map,
@@ -237,9 +234,6 @@ impl Proof<'_> {
             return Ok(inputs);
         }
         if let Rule::Rewrite(info) = &step.rule {
-            if trace.base_id != info.target_id {
-                return Err(invalid("wrong rewrite target"));
-            }
             let target_id = ProofStepId::Active(info.target_id);
             let [target] = self.input_clause(target_id)?.literals.as_slice() else {
                 return Err(invalid("rewrite target must be a unit"));
@@ -290,9 +284,6 @@ impl Proof<'_> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
-        if trace.base_id != rule.long_id {
-            return Err(invalid("trace base disagrees with resolution"));
-        }
         let base_id = ProofStepId::Active(rule.long_id);
         let base = self.input_clause(base_id)?;
         let TraceInputs {
