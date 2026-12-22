@@ -90,14 +90,23 @@ fn conflicting_pages_are_reported_before_writing() {
 fn only_the_matching_public_import_documents_a_nested_type() {
     let root = OutputDir::new();
     let mut project = Project::new_mock();
-    project.mock("/mock/detail/inner.ac", "type MyItem: axiom");
+    project.mock(
+        "/mock/detail/inner.ac",
+        "/// Original declaration.\ntype MyItem: axiom",
+    );
     project.mock("/mock/client.ac", "from detail.inner import MyItem");
     project.expect_ok("client");
     assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 0);
     project.mock("/mock/my_item.ac", "from detail.inner import MyItem");
     project.expect_ok("my_item");
     assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
-    assert!(root.0.join("MyItem.md").is_file());
+    assert_eq!(
+        fs::read_to_string(root.0.join("MyItem.md"))
+            .unwrap()
+            .lines()
+            .nth(2),
+        Some("Original declaration.")
+    );
 }
 
 #[test]
@@ -287,4 +296,24 @@ fn datatype_descriptions_keep_paragraphs_before_the_constructor_list() {
         page,
         b"# Box\n\nA container.\n\nHolds one value.\n\n## induction\n\n## wrap\n"
     );
+}
+
+#[test]
+fn identical_names_in_different_modules_keep_their_own_descriptions() {
+    let mut project = Project::new_mock();
+    for (module, description) in [("left", "First"), ("right", "Second")] {
+        project.mock(
+            &format!("/mock/{module}.ac"),
+            &format!("/// {description}\ntype Item: axiom"),
+        );
+    }
+    let generator = DocGenerator::new(&project);
+    for (module, description) in [("left", "First"), ("right", "Second")] {
+        let mut page = Vec::new();
+        generator.document_type(module, "Item", &mut page).unwrap();
+        assert_eq!(
+            String::from_utf8(page).unwrap(),
+            format!("# Item\n\n{description}\n")
+        );
+    }
 }
