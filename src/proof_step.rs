@@ -247,6 +247,11 @@ impl fmt::Display for ProofStep {
 }
 
 impl ProofStep {
+    /// Iterate the recorded positions without allocating on an untraced step.
+    pub fn literal_trace(&self) -> &[LiteralTrace] {
+        self.trace.as_deref().unwrap_or_default()
+    }
+
     /// Build an assumption from a checked fixed proposition, preserving its contextual role.
     pub fn assumption_from_monomorphic(
         proposition: &MonomorphicProposition,

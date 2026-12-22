@@ -901,6 +901,7 @@ mod tests {
     fn a_synthetic_assumption_has_no_resolution_history() {
         let assumption = ProofStep::mock("c0 = c1");
         assert!(assumption.trace.is_none());
+        assert!(assumption.literal_trace().is_empty());
     }
     #[test]
     fn normalizing_a_literal_records_its_own_direction() {
