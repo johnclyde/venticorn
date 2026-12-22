@@ -184,6 +184,26 @@ impl Clause {
         self.literals.iter().any(|x| x.has_any_variable())
     }
 
+    /// Witnesses in first-use order, including function heads and arguments.
+    pub fn find_skolems(&self) -> Vec<AtomId> {
+        fn visit(term: &crate::term::Term, ids: &mut Vec<AtomId>) {
+            if let Atom::Skolem(id) = term.get_head() {
+                if !ids.contains(id) {
+                    ids.push(*id);
+                }
+            }
+            for arg in term.iter_args() {
+                visit(arg, ids);
+            }
+        }
+        let mut ids = Vec::new();
+        for lit in &self.literals {
+            visit(&lit.left, &mut ids);
+            visit(&lit.right, &mut ids);
+        }
+        ids
+    }
+
     pub fn has_skolem(&self) -> bool {
         self.literals.iter().any(|x| x.has_skolem())
     }
@@ -369,4 +389,6 @@ fn variable_prefix_preserves_function_types_and_nested_sharing() {
         vec![Literal::new(false, result.clone(), result)]
     );
     assert!(clause.has_skolem());
+    assert_eq!(clause.find_skolems(), vec![8]);
+    assert!(rewritten.find_skolems().is_empty());
 }
