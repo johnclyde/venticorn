@@ -114,6 +114,26 @@ fn combine_clauses(left: Result<Vec<Clause>>, right: Result<Vec<Clause>>) -> Res
     Ok(clauses)
 }
 
+/// Exact normalized shape of a witness group within one normalizer.
+/// Types matter even if simplification removed every use of a witness.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SkolemKey {
+    types: Vec<AcornType>,
+    clauses: Vec<Clause>,
+}
+
+impl SkolemKey {
+    pub fn new(clauses: &[Clause], ids: &[AtomId], types: &[AcornType]) -> Result<Self> {
+        if ids.is_empty() || ids.len() != types.len() {
+            return Err("expected one type per witness".into());
+        }
+        Ok(Self {
+            types: types.to_vec(),
+            clauses: Normalizer::generalize_witnesses(clauses, ids)?,
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct Normalizer {
     // Generic demands and facts share the exact immutable authority of this normalizer.
@@ -1056,6 +1076,18 @@ mod tests {
         assert_eq!(generic[2], generic[0]);
         assert_eq!(generic[3], clauses[3]);
         assert!(Normalizer::generalize_witnesses(&clauses, &[2, 2]).is_err());
+    }
+
+    #[test]
+    fn witness_keys_distinguish_unused_types() {
+        let bool_key = SkolemKey::new(&[], &[0], &[AcornType::Bool]).unwrap();
+        assert_eq!(
+            bool_key,
+            SkolemKey::new(&[], &[3], &[AcornType::Bool]).unwrap()
+        );
+        let predicate = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+        assert_ne!(bool_key, SkolemKey::new(&[], &[0], &[predicate]).unwrap());
+        assert!(SkolemKey::new(&[], &[0], &[]).is_err());
     }
 
     #[test]
