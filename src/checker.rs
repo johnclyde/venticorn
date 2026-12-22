@@ -368,9 +368,28 @@ impl Checker {
         };
         replay_lines(&mut graph, &mut symbols, &proof.direct, "direct")?;
         if proof.indirect.is_empty() {
+            let goal = negated.clone().pretty_negate();
+            // Normalizing the goal allocates fresh witnesses. Reuse an
+            // existing group only when all its clauses were premises.
+            if let Some(group) = normalizer
+                .find_exact_skolem_info(&goal)
+                .map_err(CheckError::Normalization)?
+            {
+                if group.clauses().iter().all(|clause| {
+                    if clause.has_any_variable() {
+                        self.indexed.contains(clause)
+                    } else if let [unit] = clause.literals.as_slice() {
+                        self.units.contains(unit)
+                    } else {
+                        self.disjunctions.contains(clause)
+                    }
+                }) {
+                    return Ok(());
+                }
+            }
             let clauses = symbols
                 .clone()
-                .normalize_value(&negated.clone().pretty_negate(), true)
+                .normalize_value(&goal, true)
                 .map_err(CheckError::Normalization)?;
             if graph.check_line(&clauses).is_ok() {
                 return Ok(());
