@@ -124,6 +124,7 @@ impl Checker {
             if self.graph.evaluate_clause(clause) != Some(true)
                 && self.universal.find_generalization(clause.clone()).is_none()
                 && !self.disjunctions.contains(clause)
+                && !self.graph.contains_disjunction(clause)
                 && !self.reduced_disjunct(clause)
             {
                 return Err(CheckError::Unproved(format!(
