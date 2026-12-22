@@ -2570,4 +2570,18 @@ mod reference_tests {
         assert_eq!(documented(&p, env, 2, 16).1, "Left\n[example](file:///tmp)");
         assert_eq!(documented(&p, env, 2, 31).1, "Right");
     }
+    #[test]
+    fn generic_and_numeric_members_retain_their_own_documentation() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac", "type Nat: axiom\nclass Nat {\n /// The origin\n let 0: Nat = axiom\n}\n/// Equality\ndefine equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(Nat.0, Nat.0)");
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(documented(&p, env, 7, 11).1, "Equality");
+        for col in [22, 29] {
+            assert_eq!(
+                documented(&p, env, 7, col),
+                ("Nat.0: Nat".into(), "The origin".into())
+            );
+        }
+    }
 }
