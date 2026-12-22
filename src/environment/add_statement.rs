@@ -1981,6 +1981,11 @@ impl Environment {
                 .insert(constant_name, condition.name.range());
             staged.push_node(node);
         }
+        for (member, text) in &ts.member_docs {
+            staged
+                .bindings
+                .document(LocalName::attribute(&class.name, member), text.clone());
+        }
         info.record_local_members(&class);
         staged.bindings.add_typeclass_info(class, info);
         if let Some(name) = &ts.instance_name {

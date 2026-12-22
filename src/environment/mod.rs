@@ -12,36 +12,11 @@ use crate::project::Project;
 use crate::proof_step::Truthiness;
 use crate::proposition::Proposition;
 use crate::source::Source;
-use crate::statement::Statement;
+use crate::statement::{PendingDocs, Statement};
 
 use crate::token_map::{TokenInfo, TokenMap};
 use std::collections::{BTreeSet, HashSet};
 use tower_lsp::lsp_types::{CompletionItem, Position, Range};
-
-#[derive(Default)]
-struct PendingDocs {
-    last_line: Option<u32>,
-    text: String,
-}
-
-impl PendingDocs {
-    fn push(&mut self, line: u32, text: &str) {
-        if self.last_line.and_then(|n| n.checked_add(1)) == Some(line) {
-            self.text.push('\n');
-        } else {
-            self.text.clear();
-        }
-        self.text.push_str(text);
-        self.last_line = Some(line);
-    }
-
-    fn take(&mut self, line: u32) -> Option<String> {
-        let pending = std::mem::take(self);
-        (pending.last_line.and_then(|n| n.checked_add(1)) == Some(line)
-            && !pending.text.trim().is_empty())
-        .then_some(pending.text)
-    }
-}
 
 /// Each line has a LineType, to handle line-based user interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

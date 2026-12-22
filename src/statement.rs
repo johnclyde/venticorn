@@ -8,6 +8,35 @@ use crate::token::{Token, TokenIter, TokenType};
 
 use std::fmt;
 
+#[derive(Default)]
+pub(crate) struct PendingDocs {
+    pub(crate) last_line: Option<u32>,
+    pub(crate) text: String,
+}
+
+impl PendingDocs {
+    pub(crate) fn push(&mut self, line: u32, text: &str) {
+        if self.last_line.and_then(|n| n.checked_add(1)) == Some(line) {
+            self.text.push('\n');
+        } else {
+            self.text.clear();
+        }
+        self.text.push_str(text);
+        self.last_line = Some(line);
+    }
+
+    pub(crate) fn take(&mut self, line: u32) -> Option<String> {
+        let pending = std::mem::take(self);
+        (pending.last_line.and_then(|n| n.checked_add(1)) == Some(line)
+            && !pending.text.trim().is_empty())
+        .then_some(pending.text)
+    }
+}
+
+fn comment_text(token: &Token) -> &str {
+    token.text()[3..].trim()
+}
+
 /// A braced sequence of statements, including both delimiters for diagnostics.
 pub struct Body {
     pub left_brace: Token,
@@ -235,6 +264,8 @@ pub struct TypeclassStatement {
     pub extends: Vec<Expression>,
     pub constants: Vec<(Token, Expression)>,
     pub conditions: Vec<TypeclassCondition>,
+    /// Adjacent documentation for required constants and laws.
+    pub member_docs: std::collections::BTreeMap<String, String>,
 }
 
 /// A declaration supplies the members required by a type's typeclass instance.
@@ -919,6 +950,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         extends,
                         constants: vec![],
                         conditions: vec![],
+                        member_docs: Default::default(),
                     }),
                 });
             }
@@ -945,9 +977,23 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     }
     let mut constants = vec![];
     let mut conditions = vec![];
+    let mut member_docs = std::collections::BTreeMap::new();
+    let mut pending = PendingDocs::default();
     while let Some(token) = tokens.next() {
         match token.token_type {
-            TokenType::NewLine | TokenType::DocComment => continue,
+            TokenType::NewLine => continue,
+            TokenType::DocComment => {
+                pending.push(token.line_number, comment_text(&token));
+                continue;
+            }
+            TokenType::Identifier | TokenType::Numeral => {
+                if let Some(text) = pending.take(token.line_number) {
+                    member_docs.insert(token.text().to_owned(), text);
+                }
+            }
+            _ => {}
+        }
+        match token.token_type {
             TokenType::RightBrace => {
                 if constants.is_empty() && conditions.is_empty() && extends.len() < 2 {
                     return Err(token.error("typeclasses must have some constants or conditions unless they combine multiple bases"));
@@ -961,6 +1007,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         extends,
                         constants,
                         conditions,
+                        member_docs,
                     }),
                 });
             }
@@ -1297,10 +1344,21 @@ impl Statement {
                 }
                 let member_indent = add_indent(indentation);
                 writeln!(f, " {{")?;
+                let write_docs = |f: &mut fmt::Formatter, name: &Token| -> fmt::Result {
+                    if let Some(text) = ts.member_docs.get(name.text()) {
+                        for line in text.split('\n') {
+                            let gap = if line.is_empty() { "" } else { " " };
+                            writeln!(f, "{member_indent}///{gap}{line}")?;
+                        }
+                    }
+                    Ok(())
+                };
                 for (name, type_expr) in &ts.constants {
+                    write_docs(f, name)?;
                     writeln!(f, "{}{}: {}", member_indent, name, type_expr)?;
                 }
                 for theorem in &ts.conditions {
+                    write_docs(f, &theorem.name)?;
                     write!(f, "{}{}", member_indent, theorem.name)?;
                     write_theorem(f, &member_indent, &[], &theorem.args, &theorem.claim)?;
                     writeln!(f)?;
@@ -1344,7 +1402,7 @@ impl Statement {
                 match token.token_type {
                     TokenType::DocComment => {
                         let token = tokens.next().unwrap();
-                        let text = token.text()[3..].trim().to_owned();
+                        let text = comment_text(&token).to_owned();
                         let statement = Statement {
                             first_token: token.clone(),
                             last_token: token,
