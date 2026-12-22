@@ -681,14 +681,11 @@ impl Proof<'_> {
                         "missing declaration for s{id}"
                     )));
                 }
-                let value = self.normalizer.denormalize(clause);
-                let value = if positive {
-                    value
-                } else {
-                    value.pretty_negate()
-                };
-                let mut terms = vec![];
-                value.into_conjuncts(&mut terms);
+                let terms = crate::code_generator::CodeGenerator::clause_values(
+                    clause,
+                    positive,
+                    self.normalizer,
+                );
                 for term in terms {
                     let line = bindings.value_to_code(&term);
                     if first_use(&mut emitted, &line) {
