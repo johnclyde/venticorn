@@ -1,6 +1,4 @@
 // Modified for Venticorn.
-use crate::term::Term;
-use std::cmp::Ordering;
 use std::fmt;
 
 use crate::atom::{Atom, AtomId};
@@ -48,7 +46,7 @@ impl Clause {
 
     /// Number variables by first occurrence across both sides of every literal.
     /// Retain literal order and orientation after a caller has selected them.
-    pub(crate) fn normalize_var_ids(&mut self) {
+    pub fn normalize_var_ids(&mut self) {
         let mut var_ids = Vec::new();
         for literal in &mut self.literals {
             literal.left.normalize_var_ids(&mut var_ids);
@@ -147,62 +145,5 @@ impl Clause {
             return false;
         }
         true
-    }
-}
-
-/// Order signed terms only when specialization cannot change the decision.
-/// A bare variable can acquire a compound head of a different type.
-pub fn sub_invariant_term_cmp(
-    left: &Term,
-    left_neg: bool,
-    right: &Term,
-    right_neg: bool,
-) -> Option<Ordering> {
-    let fixed = left
-        .term_type
-        .cmp(&right.term_type)
-        .then(left_neg.cmp(&right_neg));
-    if fixed != Ordering::Equal {
-        return Some(fixed);
-    }
-    if left == right {
-        return Some(Ordering::Equal);
-    }
-    if left.head.is_variable() || right.head.is_variable() {
-        return None;
-    }
-    let heads = left
-        .head_type
-        .cmp(&right.head_type)
-        .then(left.head.cmp(&right.head))
-        .then(left.args.len().cmp(&right.args.len()));
-    if heads == Ordering::Equal {
-        None
-    } else {
-        Some(heads)
-    }
-}
-
-#[cfg(test)]
-mod order_tests {
-    use super::*;
-    #[test]
-    fn a_bare_variable_can_acquire_a_new_head_type() {
-        let x = Term::parse("x7");
-        let mut f = Term::parse("c1(c0)");
-        f.head_type = 4;
-        assert_eq!(sub_invariant_term_cmp(&x, false, &f, false), None);
-        assert_eq!(
-            sub_invariant_term_cmp(&x, true, &f, false),
-            Some(Ordering::Greater)
-        );
-        assert_eq!(
-            sub_invariant_term_cmp(&x, false, &x, false),
-            Some(Ordering::Equal)
-        );
-        assert_eq!(
-            sub_invariant_term_cmp(&Term::parse("c2"), false, &Term::parse("c1"), false),
-            Some(Ordering::Greater)
-        );
     }
 }
