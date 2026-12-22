@@ -42,7 +42,7 @@ pub(super) fn prove_with_concrete(
 ) -> (Outcome, Result<ConcreteProof, CodeGenError>) {
     let (env, prover, outcome) = search(project, module_name, goal_name);
     let code = prover
-        .get_proof()
+        .get_uncondensed_proof(false)
         .ok_or(CodeGenError::NoProof)
         .and_then(|proof| proof.make_concrete(&env.bindings));
     (outcome, code)
