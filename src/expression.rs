@@ -85,9 +85,7 @@ impl Expression {
         match self {
             Self::Binder(token, args, body, _) => a
                 .text(token.text())
-                .append("(")
-                .append(a.intersperse(args.iter().map(|arg| a.as_string(arg)), ", "))
-                .append(")")
+                .append(Declaration::arguments(a, args))
                 .append(block(body)),
             Self::IfThenElse(_, cond, yes, no, _) => {
                 let head = a.text("if ").append(cond.layout(a)).append(block(yes));
@@ -190,6 +188,15 @@ impl fmt::Display for Declaration {
 }
 
 impl Declaration {
+    pub(crate) fn arguments<'a>(a: &'a Arena<'a>, args: &[Self]) -> Layout<'a> {
+        if args.is_empty() {
+            return a.nil();
+        }
+        a.text("(")
+            .append(a.intersperse(args.iter().map(|arg| a.as_string(arg)), ", "))
+            .append(")")
+    }
+
     pub fn token(&self) -> &Token {
         match self {
             Declaration::Typed(token, _) => token,
