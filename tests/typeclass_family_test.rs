@@ -343,7 +343,7 @@ fn unbounded_structure_reopening_cannot_add_a_class_bound() {
     let statement = Statement::parse_str(
         "class MagmaPair<Again: Magma> { define prod(self) -> Again { self.first.mul(self.second) } }",
     ).unwrap();
-    let StatementInfo::Class(class) = &statement.statement else {
+    let StatementInfo::Attributes(class) = &statement.statement else {
         panic!()
     };
     let bound_range = class.type_params[0].typeclass.as_ref().unwrap().range();

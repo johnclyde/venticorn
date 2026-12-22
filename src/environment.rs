@@ -21,7 +21,7 @@ use crate::proof_step::Truthiness;
 use crate::proposition::Proposition;
 use crate::source::Source;
 use crate::statement::{
-    Body, ClassStatement, DefineStatement, LetStatement, Statement, StatementInfo,
+    AttributesStatement, Body, DefineStatement, LetStatement, Statement, StatementInfo,
     TypeclassStatement, VariableSatisfyStatement,
 };
 use crate::token::{Token, TokenIter, TokenType};
@@ -1740,7 +1740,7 @@ impl Environment {
     }
 
     /// Validate ownership before any class or instance member is introduced.
-    fn check_canonical_classname(
+    fn check_can_add_attributes(
         &self,
         name_token: &Token,
         potential: &PotentialType,
@@ -1754,39 +1754,42 @@ impl Environment {
         Ok(())
     }
 
-    fn add_class_statement(
+    fn add_attributes_statement(
         &mut self,
         project: &mut Project,
         statement: &Statement,
-        cs: &ClassStatement,
+        attributes: &AttributesStatement,
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
         let potential = self
             .bindings
-            .get_type_for_typename(&cs.name)
+            .get_type_for_typename(&attributes.name)
             .cloned()
             .ok_or_else(|| {
-                cs.name_token
-                    .error(&format!("undefined type name '{}'", cs.name))
+                attributes
+                    .name_token
+                    .error(&format!("undefined type name '{}'", attributes.name))
             })?;
-        self.check_canonical_classname(&cs.name_token, &potential)?;
+        self.check_can_add_attributes(&attributes.name_token, &potential)?;
         let declared = match &potential {
             PotentialType::Unresolved(family) => family.params.as_slice(),
             _ => &[],
         };
-        if cs.type_params.len() != declared.len() {
-            return Err(cs.name_token.error(&format!(
+        if attributes.type_params.len() != declared.len() {
+            return Err(attributes.name_token.error(&format!(
                 "type {} expects {} parameters, but got {}",
-                cs.name,
+                attributes.name,
                 declared.len(),
-                cs.type_params.len()
+                attributes.type_params.len()
             )));
         }
         let mut params = self
             .evaluator(project)
-            .evaluate_type_params(&cs.type_params)?;
+            .evaluate_type_params(&attributes.type_params)?;
         let mut actuals = Vec::with_capacity(params.len());
-        for ((param, expression), formal) in params.iter_mut().zip(&cs.type_params).zip(declared) {
+        for ((param, expression), formal) in
+            params.iter_mut().zip(&attributes.type_params).zip(declared)
+        {
             if let Some(bound) = &expression.typeclass {
                 if param.typeclass != formal.typeclass {
                     return Err(
@@ -1798,12 +1801,12 @@ impl Environment {
             param.typeclass = formal.typeclass.clone();
             actuals.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
-        let class_type = potential.resolve(actuals, &cs.name_token)?;
+        let class_type = potential.resolve(actuals, &attributes.name_token)?;
         let AcornType::Data(family, _) = &class_type else {
-            return Err(cs.name_token.error("expected a data type"));
+            return Err(attributes.name_token.error("expected a data type"));
         };
         let mut member_docs = PendingDocs::default();
-        for substatement in &cs.body.statements {
+        for substatement in &attributes.body.statements {
             match &substatement.statement {
                 StatementInfo::DocComment(text) => {
                     member_docs.push(substatement.first_line(), text);
@@ -2195,7 +2198,7 @@ impl Environment {
                     .type_name
                     .error(&format!("undefined type name '{}'", name))
             })?;
-        self.check_canonical_classname(&instance.type_name, &potential)?;
+        self.check_can_add_attributes(&instance.type_name, &potential)?;
         let target = match potential {
             PotentialType::Resolved(AcornType::Data(
                 Datatype {
@@ -2583,7 +2586,7 @@ impl Environment {
             statement.statement,
             StatementInfo::Structure(_)
                 | StatementInfo::Inductive(_)
-                | StatementInfo::Class(_)
+                | StatementInfo::Attributes(_)
                 | StatementInfo::Instance(_)
                 | StatementInfo::Import(_)
         ) {
@@ -3030,7 +3033,9 @@ impl Environment {
 
             StatementInfo::Import(is) => self.add_import_statement(project, statement, is),
 
-            StatementInfo::Class(cs) => self.add_class_statement(project, statement, cs),
+            StatementInfo::Attributes(attributes) => {
+                self.add_attributes_statement(project, statement, attributes)
+            }
 
             StatementInfo::Numerals(ds) => self.add_numerals_statement(project, statement, ds),
 
