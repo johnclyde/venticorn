@@ -433,6 +433,14 @@ impl<'a> CodeGenerator<'a> {
 
     /// Keep the supplied argument count with the decision to omit actual types.
     fn constant_to_expr(&self, c: &ConstantInstance, supplied: usize) -> Result<Expression, Error> {
+        if let Some(id) = c.global_name().skolem_id() {
+            if let Some((name, ty)) = self.witnesses.get(&id) {
+                if c.params.is_empty() && ty == &c.instance_type {
+                    return Ok(Expression::generate_identifier(name));
+                }
+            }
+            return Err(Error::skolem(&format!("s{id}")));
+        }
         // An imported signature may support inference even when we lack
         // the full member inventory required to switch to receiver syntax.
         let keep_actual = matches!(c.params.as_slice(), [receiver @ AcornType::Data(data, _) ]
@@ -730,4 +738,11 @@ fn witness_names_skip_user_declarations_and_preserve_their_types() {
     );
     let function = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
     assert!(generator.reserve_witness(1, &function).is_err());
+    let witness = AcornValue::constant_named(GlobalName::skolem(32), vec![], AcornType::Bool);
+    assert_eq!(generator.render_value(&witness).unwrap(), "s1");
+    assert!(CodeGenerator::new(&env.bindings)
+        .value_to_code(&witness)
+        .is_err());
+    let forged = AcornValue::constant_named(GlobalName::skolem(32), vec![], function);
+    assert!(generator.render_value(&forged).is_err());
 }
