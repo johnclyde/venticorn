@@ -252,7 +252,10 @@ impl Prover {
                 for fact in self.normalizer.monomorphize_for_value(value) {
                     self.add_monomorphic_fact(fact);
                 }
-                match self.normalizer.term_from_value(value, true) {
+                match self
+                    .normalizer
+                    .term_from_value(value, crate::normalization_map::NewConstantType::Local)
+                {
                     Ok(term) => {
                         self.goal = Some(NormalizedGoal::Solve(term));
                     }
