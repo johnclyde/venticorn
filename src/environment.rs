@@ -3546,6 +3546,17 @@ mod reference_tests {
         assert!(std::ptr::eq(env.env_for_line(14), &env));
     }
     #[test]
+    fn lookup_returns_the_proof_scope_for_type_and_value_uses() {
+        let env = bounded_proof();
+        let (scope, _, ty) = env.find_token(Position::new(13, 8)).unwrap();
+        let (value_scope, _, arg) = env.find_token(Position::new(13, 12)).unwrap();
+        assert!(std::ptr::eq(scope, value_scope));
+        assert!(!std::ptr::eq(scope, &env));
+        assert_eq!(ty.text, "Z");
+        assert_eq!(arg.text, "a");
+        assert!(arg.value().is_some());
+    }
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
