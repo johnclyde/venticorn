@@ -168,6 +168,22 @@ pub struct SkolemInfo {
     clauses: Vec<Clause>,
 }
 
+impl std::fmt::Display for SkolemInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "witnesses {:?} satisfying ", self.ids)?;
+        if self.clauses.is_empty() {
+            return f.write_str("true");
+        }
+        for (i, clause) in self.clauses.iter().enumerate() {
+            if i != 0 {
+                f.write_str(" and ")?;
+            }
+            write!(f, "({clause})")?;
+        }
+        Ok(())
+    }
+}
+
 impl SkolemInfo {
     pub fn ids(&self) -> &[AtomId] {
         &self.ids
@@ -291,7 +307,14 @@ impl Normalizer {
         if types.is_empty() || types.iter().any(|t| matches!(t, AcornType::Empty)) {
             return Ok(None);
         }
-        let mut scratch = self.clone();
+        // The query is already monomorphic. Only the symbol tables are
+        // needed to interpret it. Keep the fact queue and witness indexes
+        // out of the scratch context so a lookup cannot supply evidence.
+        let mut scratch = Self {
+            map: self.map.clone(),
+            skolem_types: self.skolem_types.clone(),
+            ..Self::new()
+        };
         let start = scratch.skolem_types.len();
         let clauses = scratch.normalize_value(value, true)?;
         if &scratch.skolem_types[start..] != types.as_slice() {
@@ -1053,6 +1076,21 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn witness_queries_leave_the_next_allocation_unchanged() {
+        let mut n = Normalizer::new();
+        let query = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        n.normalize_value(&query, true).unwrap();
+        let info = n.find_exact_skolem_info(&query).unwrap().unwrap();
+        assert_eq!(info.ids(), &[0]);
+        assert!(info.to_string().contains("s0"));
+        n.normalize_value(&query, true).unwrap();
+        assert_eq!(n.get_skolem_info(1).unwrap().ids(), &[1]);
+        assert_eq!(n.witness_counts(), (1, 2));
+    }
     #[test]
     fn clause_conversion_keeps_binder_numbers_and_refuses_new_symbols() {
         let mut n = Normalizer::new();
