@@ -270,3 +270,21 @@ attributes Nat {
         .unwrap();
     assert_eq!(page, b"# Nat\n\n## base2\n");
 }
+
+#[test]
+fn datatype_descriptions_keep_paragraphs_before_the_constructor_list() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/container.ac",
+        "/// A container.\n///\n/// Holds one value.\ninductive Box<T> {\n wrap(T)\n}",
+    );
+    project.expect_ok("container");
+    let mut page = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("container", "Box", &mut page)
+        .unwrap();
+    assert_eq!(
+        page,
+        b"# Box\n\nA container.\n\nHolds one value.\n\n## induction\n\n## wrap\n"
+    );
+}
