@@ -9,6 +9,7 @@ fn direct_members_are_sorted_and_separate_from_instances() {
         "type Item: axiom
 attributes Item {
     let second = true
+    /// First in order.
     let first = false
 }
 typeclass T: Flag {
@@ -24,7 +25,7 @@ instance Item: Flag {
     generator.document_type("item", "Item", &mut bytes).unwrap();
     assert_eq!(
         String::from_utf8(bytes).unwrap(),
-        "# Item\n\n## first\n\n## second\n"
+        "# Item\n\n## first\n\nFirst in order.\n\n## second\n"
     );
     for (module, name) in [("other", "Item"), ("item", "Absent"), ("item", "Bool")] {
         let mut empty = Vec::new();

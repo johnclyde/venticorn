@@ -155,6 +155,9 @@ impl<'a> DocGenerator<'a> {
             .filter(|name| !name.chars().all(char::is_numeric))
         {
             writeln!(output, "\n## {member}")?;
+            if let Some(text) = owner.documentation(&LocalName::attribute(&data.name, member)) {
+                writeln!(output, "\n{text}")?;
+            }
         }
         Ok(())
     }
