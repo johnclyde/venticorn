@@ -307,10 +307,18 @@ impl TermGraph {
         self.empty_clause || self.contradiction.is_some()
     }
 
-    /// Used to explain which steps lead to a contradiction.
-    /// Returns None if there is no contradiction.
+    /// A reduced disjunction cannot be represented by a rewrite chain alone.
+    pub fn has_contradiction_trace(&self) -> bool {
+        !self.used_reduction && self.contradiction.is_some()
+    }
+
     pub fn get_contradiction(&self) -> Option<TermGraphContradiction> {
-        if self.used_reduction {
+        self.get_contradiction_trace()
+    }
+
+    /// Only expose contradictions whose premises can be replayed as rewrites.
+    pub fn get_contradiction_trace(&self) -> Option<TermGraphContradiction> {
+        if !self.has_contradiction_trace() {
             return None;
         }
         let (term1, term2, inequality_id) = self.contradiction?;
@@ -978,6 +986,7 @@ mod tests {
         g.assert_eq(a, b);
         g.set_terms_not_equal(a, b, StepId(2));
         assert!(g.has_contradiction());
+        assert!(!g.has_contradiction_trace());
         assert!(g.get_contradiction().is_none());
     }
     #[test]
@@ -1107,6 +1116,7 @@ mod tests {
         let c3 = g.get_str("c3");
         let c6 = g.get_str("c6");
         g.set_eq(c3, c6, StepId(3));
+        assert!(g.has_contradiction_trace());
         assert!(g.has_contradiction());
     }
 }
