@@ -61,6 +61,7 @@ impl Atom {
             'g' => Some(Atom::GlobalConstant(rest.parse().unwrap())),
             'c' => Some(Atom::LocalConstant(rest.parse().unwrap())),
             'x' => Some(Atom::Variable(rest.parse().unwrap())),
+            's' => Some(Atom::Skolem(rest.parse().ok()?)),
             _ => None,
         }
     }
