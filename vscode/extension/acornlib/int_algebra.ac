@@ -56,3 +56,10 @@ instance Int: Ring
 from comm_ring import CommRing
 
 instance Int: CommRing
+
+attributes Int {
+    let pos_part = int.pos_part
+    let neg_part = int.neg_part
+    let mul_nat = int.mul_nat
+    let divides = int.divides
+}
