@@ -1757,3 +1757,31 @@ fn test_concrete_proof_with_inheritance() {
     let (_, lines) = check_both_proofs(&mut p, "main", "goal");
     assert!(lines.is_empty());
 }
+
+#[test]
+fn test_concrete_proof_with_theorem_arg() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass T: Thing {
+            add: (T, T) -> T
+
+            add_comm(x: T, y: T) {
+                x + y = y + x
+            }
+
+            add_assoc(x: T, y: T, z: T) {
+                x + y + z = x + (y + z)
+            }
+        }
+
+        theorem goal<T: Thing>(a: T, b: T, c: T) {
+            a + b + c = b + c + a
+        }
+        "#,
+    );
+
+    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert!(!lines.is_empty());
+}
