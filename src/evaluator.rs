@@ -8,7 +8,7 @@ use crate::compilation::ErrorSource;
 use crate::expression::Expression;
 use crate::expression::{Declaration, TypeParamExpr};
 use crate::named_entity::NamedEntity;
-use crate::names::LocalName;
+use crate::names::{GlobalName, LocalName};
 use crate::project::Project;
 use crate::token::{Token, TokenType};
 use crate::token_map::{TokenInfo, TokenMap};
@@ -373,32 +373,45 @@ impl<'ctx> Evaluator<'ctx> {
         Ok(value)
     }
 
+    fn attribute_value(&self, name: &GlobalName) -> Option<PotentialValue> {
+        self.bindings
+            .bindings_for_module(name.module_id, self.project)?
+            .declared_value(name)
+    }
+
     /// Look up each original declaration once, including attributes added after
     /// the interface was declared. A shared ancestor contributes only one name.
+    fn resolve_typeclass_attribute(
+        &self,
+        source: &dyn ErrorSource,
+        class: &Typeclass,
+        member: &str,
+    ) -> compilation::Result<Option<(GlobalName, PotentialValue)>> {
+        let scope = self.bindings.proof_scope();
+        let bases = scope.ancestors.get(class).into_iter().flatten();
+        let mut result = None;
+        for owner in std::iter::once(class).chain(bases) {
+            let name = self.bindings.class_member_name(owner, member);
+            let Some(value) = self.attribute_value(&name) else {
+                continue;
+            };
+            if result.is_some() {
+                return Err(source.error(&format!("ambiguous inherited attribute '{}'", member)));
+            }
+            result = Some((name, value));
+        }
+        Ok(result)
+    }
+
     pub(crate) fn evaluate_typeclass_attribute(
         &self,
         source: &dyn ErrorSource,
         class: &Typeclass,
         member: &str,
     ) -> compilation::Result<Option<PotentialValue>> {
-        let scope = self.bindings.proof_scope();
-        let bases = scope.ancestors.get(class).into_iter().flatten();
-        let mut result = None;
-        for owner in std::iter::once(class).chain(bases) {
-            let name = self.bindings.class_member_name(owner, member);
-            let Some(value) = self
-                .bindings
-                .bindings_for_module(name.module_id, self.project)
-                .and_then(|bindings| bindings.declared_value(&name))
-            else {
-                continue;
-            };
-            if result.is_some() {
-                return Err(source.error(&format!("ambiguous inherited attribute '{}'", member)));
-            }
-            result = Some(value);
-        }
-        Ok(result)
+        Ok(self
+            .resolve_typeclass_attribute(source, class, member)?
+            .map(|(_, value)| value))
     }
 
     /// Only native and extension declarations count for numeric syntax and
@@ -409,9 +422,7 @@ impl<'ctx> Evaluator<'ctx> {
         member: &str,
     ) -> Option<PotentialValue> {
         let name = self.bindings.datatype_member_name(datatype, member);
-        self.bindings
-            .bindings_for_module(name.module_id, self.project)?
-            .declared_value(&name)
+        self.attribute_value(&name)
     }
 
     fn specialize_member(
@@ -625,15 +636,11 @@ impl<'ctx> Evaluator<'ctx> {
                             // The type arguments specialize the receiver family. A fixed
                             // alias still denotes the same closed constant for every receiver.
                             if !actuals.is_empty() {
-                                let owner = self
-                                    .bindings
-                                    .extension_owner(&datatype, name)
-                                    .unwrap_or(datatype.module_id);
-                                let local = LocalName::attribute(&datatype.name, name);
+                                let key = self.bindings.datatype_member_name(&datatype, name);
                                 let alias = self
                                     .bindings
-                                    .bindings_for_module(owner, self.project)
-                                    .is_some_and(|b| b.is_alias(&local));
+                                    .bindings_for_module(key.module_id, self.project)
+                                    .is_some_and(|b| b.is_alias(&key.local_name));
                                 if !alias {
                                     return Err(
                                         name_token.error("member does not accept type parameters")
