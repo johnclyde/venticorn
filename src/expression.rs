@@ -664,6 +664,19 @@ impl Expression {
         }
     }
 
+    /// Parse one complete source expression. A proof line cannot hide a
+    /// second statement after a newline.
+    pub fn parse_value_string(input: &str) -> Result<Expression> {
+        let mut tokens = TokenIter::new(Token::scan(input));
+        let (value, _) = Self::parse_value(&mut tokens, Terminator::Is(TokenType::NewLine))?;
+        while let Some(extra) = tokens.next() {
+            if extra.token_type != TokenType::NewLine {
+                return Err(extra.error("expected exactly one value expression"));
+            }
+        }
+        Ok(value)
+    }
+
     pub fn expect_value(input: &str) -> Expression {
         Expression::expect_parse(input, ExpressionType::Value)
     }
@@ -1350,5 +1363,19 @@ mod tests {
         check_not_value("match a { Foo.bar(b) { b }");
         check_not_value("match a { Foo.bar(b) }");
         check_not_type("match a { Foo.bar(b) { b } }");
+    }
+}
+
+#[test]
+fn proof_expression_requires_one_complete_value() {
+    assert!(Expression::parse_value_string("true\n").is_ok());
+    for input in [
+        "",
+        "true\nfalse",
+        "x =",
+        "let x: Bool = axiom",
+        "true\naxiom { false }",
+    ] {
+        assert!(Expression::parse_value_string(input).is_err(), "{input}");
     }
 }
