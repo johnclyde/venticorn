@@ -151,6 +151,26 @@ impl VariableMap {
         Ok(())
     }
 
+    /// Ground the output scope without confusing output numbers with the
+    /// indices of the input substitution. Check every replacement first.
+    pub fn fill_unresolved(
+        &mut self,
+        choices: &std::collections::BTreeMap<AtomId, Term>,
+    ) -> Result<(), &'static str> {
+        let mut slots = std::collections::BTreeMap::new();
+        self.unresolved_types(&mut slots)?;
+        for (&id, ty) in &slots {
+            let replacement = choices.get(&id).ok_or("unresolved proof variable")?;
+            if replacement.has_any_variable() || replacement.get_term_type() != *ty {
+                return Err("invalid arbitrary value");
+            }
+        }
+        for id in slots.keys() {
+            self.apply_to_all(|term| term.replace_variable(*id, &choices[id]));
+        }
+        Ok(())
+    }
+
     /// Collect outstanding variable slots in the output scope, including
     /// higher-order heads. A slot must have a single type throughout.
     pub fn unresolved_types(
@@ -305,4 +325,17 @@ fn preserving_unmapped_slots_does_not_make_a_clause_ground() {
     assert_eq!(map.get_mapping(0), Some(&Term::parse("c1")));
     assert_eq!(map.get_mapping(1), Some(&Term::parse("x1")));
     assert!(map.specialize_clause(&clause).is_none());
+    assert!(map
+        .fill_unresolved(&[(1, Term::parse("x2"))].into())
+        .is_err());
+    assert!(map
+        .fill_unresolved(&[(1, Term::atom(9, Atom::Skolem(0)))].into())
+        .is_err());
+    assert_eq!(map.get_mapping(1), Some(&Term::parse("x1")));
+    map.fill_unresolved(&[(1, Term::parse("c2"))].into())
+        .unwrap();
+    assert_eq!(
+        map.specialize_clause(&clause),
+        Some(Clause::parse("c0(c1, c2)"))
+    );
 }
