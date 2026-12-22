@@ -101,6 +101,13 @@ impl Literal {
         Literal::new(false, left, right)
     }
 
+    /// Return the unsigned relation with its original sign.
+    pub fn extract_polarity(&self) -> (Literal, bool) {
+        let mut relation = self.clone();
+        relation.positive = true;
+        (relation, self.positive)
+    }
+
     pub fn negate(&self) -> Literal {
         Literal {
             positive: !self.positive,

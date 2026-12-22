@@ -327,6 +327,19 @@ impl Clause {
         )
     }
 
+    /// Sort by the unsigned relations while carrying each original sign.
+    /// Do not normalize again here. Equalities on the same terms with
+    /// opposite signs must retain their two distinct positions.
+    pub fn extract_polarity(&self) -> (Clause, Vec<bool>) {
+        let mut pairs: Vec<_> = self
+            .literals
+            .iter()
+            .map(Literal::extract_polarity)
+            .collect();
+        pairs.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        let (literals, signs) = pairs.into_iter().unzip();
+        (Clause { literals }, signs)
+    }
     pub fn num_quantifiers(&self) -> AtomId {
         let mut answer = 0;
         for literal in &self.literals {
@@ -614,4 +627,28 @@ fn in_place_normalization_matches_construction() {
     assert_eq!(clause, Clause::parse("c0(x0)"));
     clause.normalize();
     assert_eq!(clause, expected);
+}
+
+#[test]
+fn signed_relations_round_trip_after_sorting() {
+    let original = Clause::parse("c0 or not c2 or c3 != c4");
+    let (key, signs) = original.extract_polarity();
+    assert!(key.literals.iter().all(|l| l.positive));
+    let recovered = Clause::new(
+        key.literals
+            .into_iter()
+            .zip(signs)
+            .map(|(mut l, p)| {
+                l.positive = p;
+                l
+            })
+            .collect(),
+    );
+    assert_eq!(original, recovered);
+    assert_eq!(
+        Clause::parse("not c0 or c2 or c3 = c4")
+            .extract_polarity()
+            .0,
+        original.extract_polarity().0
+    );
 }
