@@ -489,7 +489,7 @@ impl Proof<'_> {
                     if base.has_any_variable() {
                         assumption = Some(
                             base_map
-                                .specialize_clause(
+                                .specialize_for_replay(
                                     self.generic_clause(ConcreteStepId::Assumption(id))?,
                                 )
                                 .ok_or_else(|| CodeGenError::internal("unbound assumption"))?,
@@ -599,7 +599,7 @@ impl Proof<'_> {
                     }
                 }
                 let clause = map
-                    .specialize_clause(self.generic_clause(output)?)
+                    .specialize_for_replay(self.generic_clause(output)?)
                     .ok_or_else(|| {
                         CodeGenError::UnhandledValue(format!(
                             "incomplete or mistyped ground substitution for {id:?} ({}: {})",
