@@ -917,7 +917,13 @@ fn generate_a_ground_implication() {
         "#,
     );
 
-    let (outcome, concrete) = prove_with_concrete(&mut p, "main", "goal");
-    assert_eq!(outcome, Outcome::Success);
-    concrete.expect("concrete proof generation failed");
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert!(
+        proof
+            .direct
+            .iter()
+            .any(|line| line == "not g(y) or (not f(y) or h(y))"),
+        "{proof:?}"
+    );
+    assert!(proof.indirect.is_empty(), "{proof:?}");
 }
