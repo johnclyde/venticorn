@@ -39,25 +39,17 @@ impl TruthTableSet {
         Self::default()
     }
 
-    /// Record the signs in the same order as the unsigned relations.
-    pub fn insert(&mut self, clause: &Clause) -> bool {
-        if clause.has_any_variable() {
-            return false;
-        }
-        let (key, signs) = clause.extract_polarity();
-        self.tables.entry(key).or_default().insert(signs)
-    }
-    /// Consequences of resolving this ground clause against a stored row
-    /// with the same relations and exactly one complementary literal.
-    pub fn consequences(&self, clause: &Clause) -> Vec<Clause> {
+    /// Return deductions only the first time a ground row is inserted.
+    pub fn insert(&mut self, clause: &Clause) -> Vec<Clause> {
         if clause.has_any_variable() {
             return vec![];
         }
         let (key, signs) = clause.extract_polarity();
-        self.tables
-            .get(&key)
-            .into_iter()
-            .flatten()
+        let rows = self.tables.entry(key.clone()).or_default();
+        if !rows.insert(signs.clone()) {
+            return vec![];
+        }
+        rows.iter()
             .filter_map(|row| different_bit(row, &signs))
             .map(|pivot| eliminate(&key, &signs, pivot))
             .collect()
@@ -77,15 +69,28 @@ impl TruthTableSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn report_all_new_resolvents_once() {
+        let mut table = TruthTableSet::new();
+        table.insert(&Clause::parse("c0 or not c1"));
+        table.insert(&Clause::parse("not c0 or c1"));
+        let both = Clause::parse("c0 or c1");
+        let derived = table.insert(&both);
+        assert_eq!(derived.len(), 2);
+        for goal in ["c0", "c1"] {
+            assert!(derived.contains(&Clause::parse(goal)));
+        }
+        assert!(table.insert(&both).is_empty());
+    }
+    #[test]
     fn preserve_survivor_signs_after_eliminating_an_equality() {
         let mut table = TruthTableSet::new();
         table.insert(&Clause::parse("c0 or not c1 or c2 = c3"));
         assert_eq!(
-            table.consequences(&Clause::parse("not c1 or c2 != c3 or c0")),
+            table.insert(&Clause::parse("not c1 or c2 != c3 or c0")),
             vec![Clause::parse("not c1 or c0")]
         );
         assert!(table
-            .consequences(&Clause::parse("not c0 or not c1 or c2 != c3"))
+            .insert(&Clause::parse("not c0 or c1 or c2 != c3"))
             .is_empty());
     }
     #[test]
@@ -110,8 +115,8 @@ mod tests {
             "c0 = c1 or c2 != c3",
         ] {
             let clause = Clause::parse(s);
-            assert!(table.insert(&clause));
-            assert!(!table.insert(&clause));
+            table.insert(&clause);
+            assert!(table.insert(&clause).is_empty());
             assert!(table.contains(&clause));
         }
         assert_eq!(table.tables.len(), 1);
@@ -121,10 +126,10 @@ mod tests {
     #[test]
     fn retain_exact_ground_evidence() {
         let mut table = TruthTableSet::new();
-        assert!(table.insert(&Clause::parse("c0 or not c1")));
+        assert!(table.insert(&Clause::parse("c0 or not c1")).is_empty());
         assert!(table.contains(&Clause::parse("not c1 or c0")));
         assert!(!table.contains(&Clause::parse("c0 or c1")));
-        assert!(!table.insert(&Clause::parse("c0 or not c1(x0)")));
+        assert!(table.insert(&Clause::parse("c0 or not c1(x0)")).is_empty());
         assert!(!table.contains(&Clause::parse("c0 or not c1(x0)")));
     }
 }
