@@ -157,12 +157,22 @@ pub struct InductiveStatement {
 
 /// A module import or a list of names imported from that module.
 pub struct ImportStatement {
-    /// The full path to the module, like in "foo.bar.baz" the module would be ["foo", "bar", "baz"]
-    pub components: Vec<String>,
+    /// Path components in source order, retaining their original spans.
+    pub components: Vec<Token>,
 
     /// What names to import from the module.
     /// If this is empty, we just import the module itself.
     pub names: Vec<Token>,
+}
+
+impl ImportStatement {
+    pub fn module_path(&self) -> String {
+        self.components
+            .iter()
+            .map(Token::text)
+            .collect::<Vec<_>>()
+            .join(".")
+    }
 }
 
 /// A class statement defines attributes accessible through a type or an instance.
@@ -735,11 +745,11 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
 fn parse_module_components(
     tokens: &mut TokenIter,
     terminator: TokenType,
-) -> Result<(Vec<String>, Token)> {
+) -> Result<(Vec<Token>, Token)> {
     let mut components = Vec::new();
     let last_token = loop {
         let token = tokens.expect_type(TokenType::Identifier)?;
-        components.push(token.text().to_string());
+        components.push(token);
         let token = tokens.expect_token()?;
         if token.token_type == terminator {
             break token;
@@ -1214,7 +1224,7 @@ impl Statement {
 
             StatementInfo::Import(is) => {
                 if is.names.is_empty() {
-                    write!(f, "import {}", is.components.join("."))
+                    write!(f, "import {}", is.module_path())
                 } else {
                     let names = is
                         .names
@@ -1222,7 +1232,7 @@ impl Statement {
                         .map(|t| t.text())
                         .collect::<Vec<_>>()
                         .join(", ");
-                    write!(f, "from {} import {}", is.components.join("."), names)
+                    write!(f, "from {} import {}", is.module_path(), names)
                 }
             }
 
