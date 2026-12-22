@@ -764,6 +764,16 @@ impl fmt::Display for NodeCursor<'_> {
     }
 }
 
+impl fmt::Debug for NodeCursor<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NodeCursor")
+            .field("path", &self.path())
+            .field("has_goal", &self.node().has_goal())
+            .field("children", &self.num_children())
+            .finish()
+    }
+}
+
 impl<'a> NodeCursor<'a> {
     pub fn from_path(env: &'a Environment, path: &[usize]) -> Self {
         assert!(path.len() > 0);
