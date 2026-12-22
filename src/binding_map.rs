@@ -2267,7 +2267,7 @@ impl BindingMap {
     ) -> compilation::Result<()> {
         if datatype.module_id != self.module_id
             && Evaluator::new(self, project)
-                .evaluate_type_attribute(datatype, name)
+                .direct_datatype_attribute(datatype, name)
                 .is_some()
         {
             return Err(source.error(&format!(
