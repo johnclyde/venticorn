@@ -2064,6 +2064,14 @@ impl BindingMap {
             .map(|ext| ext.owner)
     }
 
+    /// Additional members visible along this import path.
+    pub(crate) fn extension_names(&self, data: &Datatype) -> impl Iterator<Item = &str> {
+        self.extensions
+            .get(data)
+            .into_iter()
+            .flat_map(|members| members.keys().map(String::as_str))
+    }
+
     pub(crate) fn extension_owner(&self, datatype: &Datatype, member: &str) -> Option<ModuleId> {
         self.extension(datatype, member).map(|ext| ext.owner)
     }

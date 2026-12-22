@@ -318,3 +318,32 @@ fn identical_names_in_different_modules_keep_their_own_descriptions() {
         );
     }
 }
+
+#[test]
+fn only_visible_extensions_contribute_their_own_documentation() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/detail/base.ac",
+        "type Item: axiom\nattributes Item {\n /// Native.\n let last = true\n}",
+    );
+    project.mock(
+        "/mock/detail/extra.ac",
+        "from detail.base import Item\nattributes Item {\n /// Extension.\n let first = false\n}",
+    );
+    project.mock("/mock/item.ac", "from detail.extra import Item");
+    project.mock("/mock/plain.ac", "from detail.base import Item");
+    project.expect_ok("item");
+    project.expect_ok("plain");
+    let generator = DocGenerator::new(&project);
+    let mut plain = Vec::new();
+    generator
+        .document_type("plain", "Item", &mut plain)
+        .unwrap();
+    assert_eq!(plain, b"# Item\n\n## last\n\nNative.\n");
+    let mut full = Vec::new();
+    generator.document_type("item", "Item", &mut full).unwrap();
+    assert_eq!(
+        full,
+        b"# Item\n\n## first\n\nExtension.\n\n## last\n\nNative.\n"
+    );
+}
