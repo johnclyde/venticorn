@@ -121,11 +121,21 @@ pub struct AssumptionInfo {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DirectInfo {
     pub id: usize,
+    pub detail: Option<DirectDetail>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectDetail {
+    Factoring {
+        second: usize,
+        first_forwards: bool,
+        second_forwards: bool,
+    },
 }
 
 impl From<usize> for DirectInfo {
     fn from(id: usize) -> Self {
-        Self { id }
+        Self { id, detail: None }
     }
 }
 
