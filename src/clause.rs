@@ -365,6 +365,11 @@ impl Clause {
         self.literals.len()
     }
 
+    /// Does a variable occur as the head of a nonempty application?
+    pub fn has_any_applied_variable(&self) -> bool {
+        self.literals.iter().any(Literal::has_any_applied_variable)
+    }
+
     pub fn has_any_variable(&self) -> bool {
         self.literals.iter().any(|x| x.has_any_variable())
     }
