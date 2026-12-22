@@ -190,12 +190,25 @@ impl Normalizer {
     ///   forall(x, f(x) & g(skolem()))
     /// which is what we get if we don't convert to prenex first.
     pub fn skolemize(&mut self, stack: &Vec<AcornType>, value: AcornValue) -> Result<AcornValue> {
+        self.skolemize_with_ids(stack, value)
+            .map(|(value, _)| value)
+    }
+
+    /// The allocation interval also covers witnesses introduced in either branch.
+    /// Its exclusive end can be one beyond the maximum representable atom ID.
+    fn skolemize_with_ids(
+        &mut self,
+        stack: &Vec<AcornType>,
+        value: AcornValue,
+    ) -> Result<(AcornValue, std::ops::Range<usize>)> {
         let checkpoint = self.skolem_types.len();
-        let result = self.skolemize_inner(stack, value);
-        if result.is_err() {
-            self.skolem_types.truncate(checkpoint);
+        match self.skolemize_inner(stack, value) {
+            Ok(value) => Ok((value, checkpoint..self.skolem_types.len())),
+            Err(error) => {
+                self.skolem_types.truncate(checkpoint);
+                Err(error)
+            }
         }
-        result
     }
 
     // Only the public entry owns rollback; recursive calls share its checkpoint.
@@ -1645,6 +1658,22 @@ mod skolemization_error_tests {
         let term = n.term_from_value(&valid, false).unwrap();
         assert_eq!(term.head, Atom::Skolem(0));
         assert_eq!(n.denormalize_term(&term, &mut vec![]), valid);
+    }
+
+    #[test]
+    fn witness_ranges_only_include_new_allocations() {
+        let mut normalizer = Normalizer::new();
+        normalizer.new_skolem_value(AcornType::Bool).unwrap();
+        let pair = AcornValue::Exists(
+            vec![AcornType::Bool, AcornType::Bool],
+            Box::new(AcornValue::Variable(0, AcornType::Bool)),
+        );
+        let (_, created) = normalizer.skolemize_with_ids(&vec![], pair).unwrap();
+        assert_eq!(created, 1..3);
+        let (_, none) = normalizer
+            .skolemize_with_ids(&vec![], AcornValue::Bool(true))
+            .unwrap();
+        assert_eq!(none, 3..3);
     }
 
     #[test]
