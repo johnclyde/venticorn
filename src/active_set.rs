@@ -893,6 +893,30 @@ impl ActiveSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn rewrite_positions_start_after_replacement() {
+        let pattern = ProofStep::mock("c3 = c1");
+        let target = ProofStep::mock("c3 != c2");
+        let step = ProofStep::rewrite(
+            1,
+            &pattern,
+            2,
+            &target,
+            true,
+            &[],
+            &crate::term::Term::parse("c1"),
+        );
+        assert_eq!(step.clause, Clause::parse("c2 != c1"));
+        let trace = step.trace.unwrap();
+        assert_eq!(trace.base_id, 2);
+        assert_eq!(
+            trace.literals,
+            [LiteralTrace::Output {
+                index: 0,
+                flipped: false
+            }]
+        );
+    }
+    #[test]
     fn simplification_composes_positions_with_elimination() {
         let mut set = ActiveSet::new();
         let premise = set.activate(ProofStep::mock("c1 != c2")).0;
