@@ -24,7 +24,7 @@ pub use Datatype as Class;
 /// A data family waiting for its ordered type arguments.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct UnresolvedType {
-    pub class: Datatype,
+    pub datatype: Datatype,
     pub params: Vec<TypeParam>,
 }
 
@@ -38,10 +38,15 @@ pub enum PotentialType {
 
 impl PotentialType {
     /// The defining module and family name survive specialization and aliases.
+    /// Compatibility accessor for the underlying datatype.
     pub fn base_class(&self) -> Option<&Datatype> {
+        self.base_datatype()
+    }
+
+    pub fn base_datatype(&self) -> Option<&Datatype> {
         match self {
             Self::Resolved(AcornType::Data(class, _)) => Some(class),
-            Self::Unresolved(family) => Some(&family.class),
+            Self::Unresolved(family) => Some(&family.datatype),
             _ => None,
         }
     }
@@ -75,13 +80,13 @@ impl PotentialType {
                     }
                 }
                 Ok(AcornType::Data(
-                    Datatype::new(t.class.module_id, t.class.name),
+                    Datatype::new(t.datatype.module_id, t.datatype.name),
                     params,
                 ))
             }
             Self::Unresolved(t) => Err(source.error(&format!(
                 "type {} expects {} parameters, but got {}",
-                t.class.name,
+                t.datatype.name,
                 t.params.len(),
                 params.len()
             ))),

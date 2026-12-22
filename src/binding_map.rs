@@ -316,7 +316,7 @@ impl BindingMap {
         if let LocalName::Attribute(owner, member) = name {
             if let Some(class) = self
                 .get_type_for_typename(owner)
-                .and_then(PotentialType::base_class)
+                .and_then(PotentialType::base_datatype)
                 .filter(|class| class.module_id != self.module_id && class.name == *owner)
                 .cloned()
             {
@@ -376,8 +376,8 @@ impl BindingMap {
             .constant_definitions
             .retain(|name, _| result.constant_spellings.get(&name.to_string()) == Some(name));
         result.instance_attribute_definitions.retain(|name, _| {
-            let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
-            self.instance_target(&name.class.name) == name.class
+            let local = LocalName::instance(&name.typeclass, &name.attribute, &name.datatype.name);
+            self.instance_target(&name.datatype.name) == name.datatype
                 && result.constant_spellings.get(&local.to_string()) == Some(&local)
         });
         result
@@ -430,7 +430,7 @@ impl BindingMap {
                     PotentialType::Unresolved(ty) => {
                         result
                             .datatype_aliases
-                            .entry(ty.class.clone())
+                            .entry(ty.datatype.clone())
                             .or_insert_with(|| (ty.params.len(), name.clone()));
                     }
                 }
@@ -602,7 +602,7 @@ impl BindingMap {
             return PotentialType::Resolved(self.add_data_type(name));
         }
         let potential = PotentialType::Unresolved(UnresolvedType {
-            class: Datatype::new(self.module_id, name.into()),
+            datatype: Datatype::new(self.module_id, name.into()),
             params,
         });
         self.insert_type_name(name.to_string(), potential.clone());
@@ -679,7 +679,7 @@ impl BindingMap {
                 assert!(!self.name_in_use(name), "type alias {} already bound", name);
                 self.record_name(name);
                 self.datatype_aliases
-                    .entry(t.class.clone())
+                    .entry(t.datatype.clone())
                     .or_insert_with(|| (t.params.len(), name.to_owned()));
                 self.typename_to_type
                     .insert(name.to_string(), PotentialType::Unresolved(t));
@@ -863,7 +863,7 @@ impl BindingMap {
         let key = InstanceName {
             typeclass: class.clone(),
             attribute: member.to_owned(),
-            class: target_class.clone(),
+            datatype: target_class.clone(),
         };
         let expected =
             template_type.instantiate(&[(info.instance_param.name.clone(), target.clone())]);
@@ -942,7 +942,7 @@ impl BindingMap {
         Some(InstanceName {
             typeclass: class.clone(),
             attribute: member.clone(),
-            class: self.instance_target(target),
+            datatype: self.instance_target(target),
         })
     }
 
@@ -1772,7 +1772,7 @@ impl BindingMap {
                 NamedEntity::Unresolved(_) => Some(vec![]),
                 NamedEntity::UnresolvedType(t) => self.get_member_completions(
                     project,
-                    &AcornType::Data(Datatype::new(t.class.module_id, t.class.name), vec![]),
+                    &AcornType::Data(Datatype::new(t.datatype.module_id, t.datatype.name), vec![]),
                     partial,
                     None,
                     visible,
@@ -1829,7 +1829,7 @@ impl BindingMap {
                         _,
                     ))) => *module == self.module_id && canonical == name,
                     Some(PotentialType::Unresolved(t)) => {
-                        t.class.module_id == self.module_id && &t.class.name == name
+                        t.datatype.module_id == self.module_id && &t.datatype.name == name
                     }
                     _ => false,
                 };
@@ -3694,8 +3694,8 @@ mod typed_storage_tests {
             );
         }
         for name in bindings.instance_attribute_definitions.keys() {
-            assert_eq!(name.class.module_id, bindings.module_id);
-            let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
+            assert_eq!(name.datatype.module_id, bindings.module_id);
+            let local = LocalName::instance(&name.typeclass, &name.attribute, &name.datatype.name);
             assert_eq!(
                 bindings.constant_spellings.get(&local.to_string()),
                 Some(&local)
@@ -3846,7 +3846,7 @@ mod canonical_alias_inventory_tests {
         bindings.add_potential_type_alias(
             "Shapes",
             PotentialType::Unresolved(UnresolvedType {
-                class: class.clone(),
+                datatype: class.clone(),
                 params: vec![TypeParam::unconstrained("T")],
             }),
         );
