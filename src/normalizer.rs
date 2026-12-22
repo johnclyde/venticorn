@@ -590,6 +590,31 @@ impl Normalizer {
         self.read_clause(value)
     }
 
+    /// Split a checked conjunction into source clauses without simplifying
+    /// their literal positions. Each conjunct may bind its own variables.
+    pub fn clauses_from_value(&mut self, value: &AcornValue) -> Result<Vec<Clause>> {
+        value.validate()?;
+        if value.get_type() != AcornType::Bool {
+            return Err("expected a Boolean proof statement".into());
+        }
+        let mut clauses = vec![];
+        self.read_conjunction(value, &mut clauses)?;
+        Ok(clauses)
+    }
+
+    fn read_conjunction(&mut self, value: &AcornValue, output: &mut Vec<Clause>) -> Result<()> {
+        match value {
+            AcornValue::Binary(BinaryOp::And, a, b) => {
+                self.read_conjunction(a, output)?;
+                self.read_conjunction(b, output)?;
+            }
+            AcornValue::Bool(true) => {}
+            AcornValue::Bool(false) => output.push(Clause::impossible()),
+            _ => output.push(self.read_clause(value)?),
+        }
+        Ok(())
+    }
+
     fn read_clause(&mut self, mut value: &AcornValue) -> Result<Clause> {
         while let AcornValue::ForAll(_, body) = value {
             value = body;
@@ -1054,6 +1079,28 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn source_clauses_split_only_at_conjunctions() {
+        let mut n = Normalizer::new();
+        let flag = AcornValue::constant(
+            ModuleId::FIRST_NORMAL,
+            "flag".into(),
+            vec![],
+            AcornType::Bool,
+        );
+        n.term_from_value(&flag, false).unwrap();
+        let both = AcornValue::and(AcornValue::or(flag.clone(), flag.clone()), flag);
+        let clauses = n.clauses_from_value(&both).unwrap();
+        assert_eq!(clauses.iter().map(Clause::len).collect::<Vec<_>>(), [2, 1]);
+        assert!(n
+            .clauses_from_value(&AcornValue::Bool(true))
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            n.clauses_from_value(&AcornValue::Bool(false)).unwrap(),
+            [Clause::impossible()]
+        );
+    }
     #[test]
     fn round_trip_the_empty_clause_as_false() {
         let mut n = Normalizer::new();
