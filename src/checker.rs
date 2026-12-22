@@ -40,6 +40,7 @@ use crate::term_graph::{StepId, TermGraph};
 pub struct Checker {
     graph: TermGraph,
     universal: ClauseSet,
+    indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
     disjunctions: Vec<Clause>,
@@ -54,6 +55,7 @@ impl Default for Checker {
         Self {
             graph: TermGraph::new(),
             universal: ClauseSet::new(),
+            indexed: Default::default(),
             disjunctions: Vec::new(),
             units: Default::default(),
             next: 0,
@@ -316,7 +318,19 @@ impl Checker {
     /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
         if clause.has_any_variable() {
-            self.universal.insert(clause.clone(), self.next);
+            // Every pivot removes a literal. Deduplicate converging paths
+            // before expanding again and never revisit a ground result.
+            let mut pending = vec![clause.clone()];
+            while let Some(pattern) = pending.pop() {
+                if !pattern.has_any_variable() {
+                    self.insert_clause(&pattern);
+                } else if self.indexed.insert(pattern.clone()) {
+                    pending.extend(pattern.equality_resolutions());
+                    self.universal.insert(pattern, self.next);
+                    self.next += 1;
+                }
+            }
+            return true;
         } else {
             if let [unit] = clause.literals.as_slice() {
                 self.units.insert(unit.clone());
@@ -353,6 +367,20 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resolution_accepts_only_instances_of_the_unified_diagonal() {
+        let mut c = Checker::new();
+        let rule = Clause::parse("c1(x0) != c1(x1) or c2(x0,x1)");
+        c.insert_clause(&rule);
+        assert!(c.check_clause(&Clause::parse("c2(c3,c3)")));
+        assert!(!c.check_clause(&Clause::parse("c2(c3,c4)")));
+        let count = c.next;
+        c.insert_clause(&rule);
+        assert_eq!(c.next, count);
+        c.insert_clause(&Clause::parse("x0 != c3 or x1 != c4 or c5(x0,x1)"));
+        assert!(c.check_clause(&Clause::parse("c5(c3,c4)")));
+        assert!(!c.check_clause(&Clause::parse("c5(c4,c3)")));
+    }
     #[test]
     fn a_late_conflict_preserves_the_alternative_it_denies() {
         let mut checker = Checker::new();

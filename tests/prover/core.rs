@@ -1232,7 +1232,7 @@ fn test_concrete_proof_with_equality_resolution() {
         "#,
     );
 
-    let c = prove_concrete(&mut p, "main", "goal");
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(
         c.direct,
         vec![
