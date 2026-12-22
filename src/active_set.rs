@@ -286,7 +286,7 @@ impl ActiveSet {
             });
             literals.push(literal);
         }
-        let clause = Clause::update_trace(literals, &mut trace);
+        let (clause, trace) = Clause::new_with_trace(literals, trace);
         let mut step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
         step.trace = Some(ClauseTrace {
             base_id: long_id,

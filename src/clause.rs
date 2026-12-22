@@ -44,6 +44,15 @@ impl Clause {
         clause
     }
 
+    /// Normalize the output and return the corresponding original positions.
+    pub fn new_with_trace(
+        literals: Vec<Literal>,
+        mut trace: Vec<LiteralTrace>,
+    ) -> (Self, Vec<LiteralTrace>) {
+        let clause = Self::update_trace(literals, &mut trace);
+        (clause, trace)
+    }
+
     /// Forward the surviving positions through another normalization.
     pub fn update_trace(literals: Vec<Literal>, trace: &mut [LiteralTrace]) -> Clause {
         let (clause, normalized) = Self::with_trace(literals);
