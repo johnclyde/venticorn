@@ -2336,7 +2336,7 @@ impl Environment {
         for (member, expected) in required {
             let Some(value) = self
                 .evaluator(project)
-                .evaluate_type_attribute(target_datatype, &member)
+                .direct_datatype_attribute(target_datatype, &member)
             else {
                 return Err(instance
                     .typeclass

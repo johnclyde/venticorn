@@ -336,7 +336,7 @@ impl<'ctx> Evaluator<'ctx> {
         datatype: &Datatype,
         s: &str,
     ) -> compilation::Result<AcornValue> {
-        if let Some(potential) = self.evaluate_type_attribute(datatype, s) {
+        if let Some(potential) = self.direct_datatype_attribute(datatype, s) {
             return match potential {
                 PotentialValue::Resolved(value) => Ok(value),
                 PotentialValue::Unresolved(_) => Err(token.error(&format!(
@@ -354,7 +354,7 @@ impl<'ctx> Evaluator<'ctx> {
         let last_num = self.evaluate_number_with_datatype(token, datatype, last_str)?;
         let initial_str = &s[..s.len() - 1];
         let initial_num = self.evaluate_number_with_datatype(token, datatype, initial_str)?;
-        let read_fn = match self.evaluate_type_attribute(datatype, "read") {
+        let read_fn = match self.direct_datatype_attribute(datatype, "read") {
             Some(PotentialValue::Resolved(value)) => value,
             Some(PotentialValue::Unresolved(_)) => {
                 return Err(token.error(&format!(
@@ -401,7 +401,9 @@ impl<'ctx> Evaluator<'ctx> {
         Ok(result)
     }
 
-    pub(crate) fn evaluate_type_attribute(
+    /// Only native and extension declarations count for numeric syntax and
+    /// for the evidence used to satisfy an instance requirement.
+    pub(crate) fn direct_datatype_attribute(
         &self,
         datatype: &Datatype,
         member: &str,
@@ -428,13 +430,13 @@ impl<'ctx> Evaluator<'ctx> {
 
     /// Concrete members take precedence. A fallback may only use an implementation
     /// already visible in the proof scope where the expression is checked.
-    fn concrete_attribute(
+    fn evaluate_datatype_attribute(
         &self,
         source: &dyn ErrorSource,
         datatype: &Datatype,
         member: &str,
     ) -> compilation::Result<Option<PotentialValue>> {
-        if let Some(value) = self.evaluate_type_attribute(datatype, member) {
+        if let Some(value) = self.direct_datatype_attribute(datatype, member) {
             return Ok(Some(value));
         }
         let scope = self.bindings.proof_scope();
@@ -490,7 +492,7 @@ impl<'ctx> Evaluator<'ctx> {
             AcornType::Data(class, _) => (
                 class.module_id,
                 &class.name,
-                self.concrete_attribute(source, class, name)?,
+                self.evaluate_datatype_attribute(source, class, name)?,
             ),
             AcornType::Variable(param) | AcornType::Arbitrary(param) => {
                 let class = param.typeclass.as_ref().ok_or_else(|| {
@@ -586,7 +588,8 @@ impl<'ctx> Evaluator<'ctx> {
                         )?;
                         return Ok(NamedEntity::Value(value));
                     }
-                    let attribute = self.concrete_attribute(name_token, &datatype, name)?;
+                    let attribute =
+                        self.evaluate_datatype_attribute(name_token, &datatype, name)?;
                     let mut scopes = self
                         .bindings
                         .proof_scope()
@@ -658,7 +661,7 @@ impl<'ctx> Evaluator<'ctx> {
                 }
             }
             Some(NamedEntity::UnresolvedType(t)) => self
-                .evaluate_type_attribute(&t.datatype, name)
+                .direct_datatype_attribute(&t.datatype, name)
                 .map(NamedEntity::new)
                 .ok_or_else(|| {
                     name_token.error(&format!(
