@@ -41,3 +41,25 @@ from semiring import Semiring
 
 instance Nat: Semiring {
 }
+
+from util import is_reflexive, is_transitive, is_antisymmetric
+
+theorem nat_is_reflexive {
+    is_reflexive(Nat.lte)
+}
+
+theorem nat_is_transitive {
+    is_transitive(Nat.lte)
+}
+
+theorem nat_is_antisymmetric {
+    is_antisymmetric(Nat.lte)
+}
+
+from order import PartialOrder, LinearOrder
+
+instance Nat: PartialOrder {
+    let lte = Nat.lte
+}
+
+instance Nat: LinearOrder

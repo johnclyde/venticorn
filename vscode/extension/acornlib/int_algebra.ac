@@ -1,5 +1,6 @@
 // Modified for Venticorn to keep the algebra instances out of unrelated proofs.
-from int import Int
+from int import Int, sub_eq_zero, nonzero_pos_or_neg, neg_lt_zero, neg_sub
+numerals Int
 
 // Demonstrating that Int is a ring.
 
@@ -63,3 +64,51 @@ attributes Int {
     let mul_nat = int.mul_nat
     let divides = int.divides
 }
+
+from util import is_reflexive, is_transitive, is_antisymmetric
+
+theorem int_is_reflexive {
+    is_reflexive(Int.lte)
+}
+
+theorem int_is_transitive {
+    is_transitive(Int.lte)
+}
+
+theorem int_is_antisymmetric {
+    is_antisymmetric(Int.lte)
+}
+
+theorem int_total(a: Int, b: Int) { a <= b or b <= a } by {
+    if a = b {
+        a <= b
+    } else {
+        if a - b = 0 {
+            sub_eq_zero(a, b)
+            false
+        } else {
+            nonzero_pos_or_neg(a - b)
+            if (a - b).is_positive {
+                b < a
+                b <= a
+            } else {
+                (a - b).is_negative
+                neg_lt_zero(a - b)
+                (a - b) < 0
+                0 - (a - b) = -(a - b)
+                neg_sub(a, b)
+                (b - a).is_positive
+                a < b
+                a <= b
+            }
+        }
+    }
+}
+
+from order import PartialOrder, LinearOrder
+
+instance Int: PartialOrder {
+    let lte = Int.lte
+}
+
+instance Int: LinearOrder
