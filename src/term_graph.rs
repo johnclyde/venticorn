@@ -1134,6 +1134,19 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn checking_a_rewritten_argument_preserves_the_relation() {
+        use crate::checker::Checker;
+        for (relation, opposite) in [("=", "!="), ("!=", "=")] {
+            let mut checker = Checker::new();
+            checker.insert_clause(&Clause::parse(&format!("g1(c1, g2(c2, c3)) {relation} c4")));
+            checker.insert_clause(&Clause::parse("g2(c2, c3) = g2(c3, c2)"));
+            let other = Clause::parse(&format!("g1(c1, g2(c3, c2)) {opposite} c4"));
+            assert!(checker.check_line(&[other]).is_err());
+            let wanted = Clause::parse(&format!("g1(c1, g2(c3, c2)) {relation} c4"));
+            checker.check_line(&[wanted]).unwrap();
+        }
+    }
+    #[test]
     fn two_hypotheses_close_an_implication_in_every_order() {
         let facts = ["c1(c0)", "c2(c0)", "not c1(c0) or not c2(c0) or c3(c0)"];
         for order in [
