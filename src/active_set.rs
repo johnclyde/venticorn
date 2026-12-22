@@ -7,7 +7,7 @@ use crate::pattern_tree::LiteralSet;
 use crate::proof_step::{ProofStep, Rule, Truthiness};
 use crate::rewrite_tree::{Rewrite, RewriteTree};
 use crate::term::Term;
-use crate::term_graph::{TermGraph, TermId};
+use crate::term_graph::{StepId, TermGraph, TermId};
 use crate::unifier::{Scope, Unifier};
 
 /// Indexes activated clauses for resolution, rewriting and simplification.
@@ -735,13 +735,14 @@ impl ActiveSet {
             self.graph.set_terms_equal_with_inspiration(
                 term1,
                 term2,
-                pattern_id,
-                inspiration_id,
+                StepId(pattern_id),
+                inspiration_id.map(StepId),
                 None,
             );
         } else {
             assert!(inspiration_id.is_none());
-            self.graph.set_terms_not_equal(term1, term2, pattern_id);
+            self.graph
+                .set_terms_not_equal(term1, term2, StepId(pattern_id));
         }
     }
 
@@ -877,7 +878,8 @@ mod tests {
             let contradiction = set.graph.get_contradiction().unwrap();
             assert_eq!(contradiction.inequality_id, target_id);
             assert!(contradiction.rewrite_chain.iter().any(|(_, _, step)| {
-                step.pattern_id == pattern_id && step.inspiration_id == Some(target_id)
+                step.pattern_id == StepId(pattern_id)
+                    && step.inspiration_id == Some(StepId(target_id))
             }));
         }
     }

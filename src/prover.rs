@@ -567,7 +567,7 @@ impl Prover {
         let inequality_step = self.active_set.get_step(contradiction.inequality_id);
         let mut truthiness = inequality_step.truthiness;
         for (left, right, rewrite_info) in contradiction.rewrite_chain {
-            let rewrite_step = self.active_set.get_step(rewrite_info.pattern_id);
+            let rewrite_step = self.active_set.get_step(rewrite_info.pattern_id.get());
             truthiness = truthiness.combine(rewrite_step.truthiness);
 
             // Check whether we need to explicitly add a specialized clause to the proof.
@@ -576,7 +576,7 @@ impl Prover {
             if rewrite_info.inspiration_id.is_none()
                 && !rewrite_info.subterm_depth.is_some_and(|depth| depth > 0)
             {
-                active_ids.push(rewrite_info.pattern_id);
+                active_ids.push(rewrite_info.pattern_id.get());
                 max_depth = max_depth.max(rewrite_step.depth);
                 continue;
             }
@@ -592,8 +592,8 @@ impl Prover {
             }
             new_clauses.insert(clause.clone());
             let step = ProofStep::specialization_with_inspiration(
-                rewrite_info.pattern_id,
-                rewrite_info.inspiration_id,
+                rewrite_info.pattern_id.get(),
+                rewrite_info.inspiration_id.map(|id| id.get()),
                 rewrite_step,
                 clause,
             );
