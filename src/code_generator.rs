@@ -193,7 +193,7 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
-    fn define_witnesses(
+    pub(crate) fn define_witnesses(
         &mut self,
         ids: &[crate::atom::AtomId],
         normalizer: &crate::normalizer::Normalizer,

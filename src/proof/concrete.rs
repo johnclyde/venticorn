@@ -758,6 +758,13 @@ impl Proof<'_> {
             if ConcreteStepId::assumption(id, step) == Some(instance.id)
                 && !self.generic_clause(instance.id)?.has_any_variable()
             {
+                // The checker knows the premise but its local witness names
+                // still have to be introduced before a later use.
+                generator.define_witnesses(
+                    &instance.clause.find_skolems(),
+                    rendering,
+                    &mut lines,
+                )?;
                 continue;
             }
             for code in generator.clause_to_code(&instance.clause, true, rendering)? {
