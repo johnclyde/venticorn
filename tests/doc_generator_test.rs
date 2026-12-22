@@ -528,3 +528,25 @@ fn reexported_constructors_keep_adjacent_descriptions() {
         "# List\n\n## cons\n\nFirst element.\nRemaining list.\n\n## nil\n\nNo elements.\n"
     );
 }
+
+#[test]
+fn record_fields_keep_only_adjacent_comments_on_reexport() {
+    let mut project = Project::new_mock();
+    let source="structure Pair {\n    /// First value.\n    first: Bool\n    /// Detached.\n\n    second: Bool\n}";
+    let parsed = venticorn::statement::Statement::parse_str(source).unwrap();
+    assert_eq!(
+        parsed.to_string(),
+        source.replace("    /// Detached.\n\n", "")
+    );
+    project.mock("/mock/detail.ac", source);
+    project.mock("/mock/main.ac", "from detail import Pair");
+    project.expect_ok("main");
+    let mut out = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("main", "Pair", &mut out)
+        .unwrap();
+    assert_eq!(
+        prose(out),
+        "# Pair\n\n## first\n\nFirst value.\n\n## second\n"
+    );
+}

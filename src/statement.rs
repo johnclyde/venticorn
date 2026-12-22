@@ -164,6 +164,7 @@ pub struct StructureStatement {
 
     /// Each field contains a field name-token and a type expression
     pub fields: Vec<(Token, Expression)>,
+    pub member_docs: std::collections::BTreeMap<String, String>,
 
     /// The token that ends the first part of the structure statement
     pub first_right_brace: Token,
@@ -659,9 +660,15 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     let type_params = TypeParamExpr::parse_list(tokens)?;
     tokens.expect_type(TokenType::LeftBrace)?;
     let mut fields = Vec::new();
+    let mut member_docs = std::collections::BTreeMap::new();
+    let mut pending = PendingDocs::default();
     while let Some(token) = tokens.peek() {
         match token.token_type {
-            TokenType::NewLine | TokenType::DocComment => {
+            TokenType::DocComment => {
+                pending.push(token.line_number, token.doc_comment_content());
+                tokens.next();
+            }
+            TokenType::NewLine => {
                 tokens.next();
             }
             TokenType::RightBrace => {
@@ -696,6 +703,7 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         name_token,
                         type_params,
                         fields,
+                        member_docs,
                         first_right_brace,
                         constraint,
                         body,
@@ -711,6 +719,9 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                 )?;
                 if t.token_type == TokenType::RightBrace {
                     return Err(t.error("field declarations must end with a newline"));
+                }
+                if let Some(text) = pending.take(token.line_number) {
+                    member_docs.insert(token.text().to_owned(), text);
                 }
                 fields.push((token, type_expr));
             }
@@ -1227,10 +1238,13 @@ impl Statement {
                     .append(proof(&s.body))
             }
             Structure(s) => {
-                let fields = s
-                    .fields
-                    .iter()
-                    .map(|(name, ty)| a.text(name.text()).append(": ").append(ty.layout(a)));
+                let fields = s.fields.iter().map(|(name, ty)| {
+                    member(
+                        a,
+                        s.member_docs.get(name.text()),
+                        a.text(name.text()).append(": ").append(ty.layout(a)),
+                    )
+                });
                 let mut head = a
                     .text("structure ")
                     .append(s.name_token.text())
