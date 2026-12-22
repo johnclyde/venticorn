@@ -6,7 +6,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::{fmt, io};
 
-use tower_lsp::lsp_types::{CompletionItem, Url};
+use tower_lsp::lsp_types::{
+    CompletionItem, Hover, HoverContents, MarkupContent, MarkupKind, Position, Url,
+};
 use walkdir::WalkDir;
 
 use crate::binding_map::BindingMap;
@@ -1476,6 +1478,18 @@ impl Project {
             Some(id) => self.get_module_by_id(*id),
             None => &Module::None,
         }
+    }
+
+    /// Resolve an exact hover span in a checked module.
+    pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
+        let (_, range, info) = env.find_token(Position::new(line, character))?;
+        Some(Hover {
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::PlainText,
+                value: info.to_string(),
+            }),
+            range: Some(range),
+        })
     }
 
     pub fn get_env_by_id(&self, module_id: ModuleId) -> Option<&Environment> {
