@@ -215,7 +215,8 @@ impl Proof<'_> {
             for map in maps {
                 let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
                     CodeGenError::UnhandledValue(format!(
-                        "missing ground substitution for {id:?} ({})",
+                        "missing ground substitution for {id:?} ({}: {})",
+                        step.rule.name(),
                         step.clause
                     ))
                 })?;
@@ -281,7 +282,8 @@ impl Proof<'_> {
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(format!(
-                            "generic deduction without a trace for {id:?} ({})",
+                            "generic deduction without a trace for {id:?} ({}: {})",
+                            step.rule.name(),
                             step.clause
                         )));
                     }
