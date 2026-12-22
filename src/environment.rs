@@ -1141,6 +1141,9 @@ impl Environment {
         self.bindings
             .definition_ranges
             .insert(LocalName::unqualified(&ss.name), statement.range());
+        self.bindings
+            .definition_targets
+            .insert(LocalName::unqualified(&ss.name), ss.name_token.range());
         let AcornType::Data(owner, _) = &struct_type else {
             return Err(ss.name_token.error("expected a structure type"));
         };
@@ -1646,6 +1649,9 @@ impl Environment {
         self.bindings
             .definition_ranges
             .insert(LocalName::unqualified(&is.name), statement.range());
+        self.bindings
+            .definition_targets
+            .insert(LocalName::unqualified(&is.name), is.name_token.range());
 
         for formal in &formals {
             self.bindings.remove_data_type(&formal.name);
@@ -2610,6 +2616,9 @@ impl Environment {
         self.bindings
             .definition_ranges
             .insert(LocalName::unqualified(&ts.name), statement.range());
+        self.bindings
+            .definition_targets
+            .insert(LocalName::unqualified(&ts.name), ts.name_token.range());
         Ok(())
     }
 

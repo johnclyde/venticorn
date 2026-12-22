@@ -74,6 +74,9 @@ pub struct BindingMap {
     // Full declaration ranges support proof provenance and visibility checks.
     pub(crate) definition_ranges: HashMap<LocalName, Range>,
 
+    // Editor navigation can select an identifier inside a wider proof range.
+    pub(crate) definition_targets: HashMap<LocalName, Range>,
+
     // Documentation follows the same structured names as definition ranges.
     // Cloning a scope shares the index until a documented binding is added.
     documentation: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
@@ -276,6 +279,7 @@ impl BindingMap {
             imported_instance_members: HashMap::new(),
             imported_inference_prefixes: HashMap::new(),
             definition_ranges: HashMap::new(),
+            definition_targets: HashMap::new(),
             documentation: Default::default(),
             constant_definitions: HashMap::new(),
             instance_attribute_definitions: HashMap::new(),
@@ -1115,6 +1119,12 @@ impl BindingMap {
         if !text.is_empty() {
             std::sync::Arc::make_mut(&mut self.documentation).insert(name, text.into());
         }
+    }
+
+    pub fn get_definition_range(&self, name: &LocalName) -> Option<&Range> {
+        self.definition_targets
+            .get(name)
+            .or_else(|| self.definition_ranges.get(name))
     }
 
     pub(crate) fn documentation(&self, name: &LocalName) -> Option<&str> {
