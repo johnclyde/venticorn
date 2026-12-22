@@ -341,6 +341,26 @@ impl Unifier {
         true
     }
 
+    /// Match terms in the recorded direction. The inference checks polarity.
+    pub fn unify_literals(
+        &mut self,
+        scope1: Scope,
+        literal1: &Literal,
+        scope2: Scope,
+        literal2: &Literal,
+        flipped: bool,
+    ) -> bool {
+        if flipped {
+            // If we're flipped, swap the literals.
+            self.unify(scope1, &literal1.right, scope2, &literal2.left)
+                && self.unify(scope1, &literal1.left, scope2, &literal2.right)
+        } else {
+            // If we're not flipped, keep the literals as they are.
+            self.unify(scope1, &literal1.left, scope2, &literal2.left)
+                && self.unify(scope1, &literal1.right, scope2, &literal2.right)
+        }
+    }
+
     pub fn assert_unify(&mut self, scope1: Scope, term1: &Term, scope2: Scope, term2: &Term) {
         assert!(
             self.unify(scope1, term1, scope2, term2),

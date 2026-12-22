@@ -138,7 +138,7 @@ impl VariableMap {
         Some(Clause::new(output))
     }
 
-    fn ground_term(&self, t: &Term) -> Option<Term> {
+    pub(crate) fn ground_term(&self, t: &Term) -> Option<Term> {
         let mut out = match t.head {
             Atom::Variable(i) => {
                 let bound = self.get_mapping(i)?;
