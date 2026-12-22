@@ -126,6 +126,10 @@ pub struct DirectInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectDetail {
+    Function {
+        literal: usize,
+        argument: usize,
+    },
     Resolution {
         pivot: usize,
     },
