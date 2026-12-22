@@ -919,14 +919,8 @@ fn generate_a_ground_implication() {
     );
 
     let proof = prove_concrete(&mut p, "main", "goal");
-    assert!(
-        proof
-            .direct
-            .iter()
-            .any(|line| line == "not g(y) or (not f(y) or h(y))"),
-        "{proof:?}"
-    );
-    assert!(proof.indirect.is_empty(), "{proof:?}");
+    assert_eq!(proof.direct, ["not g(y) or (not f(y) or h(y))"]);
+    assert!(proof.indirect.is_empty());
 }
 
 #[test]
@@ -962,5 +956,50 @@ fn test_concrete_proof_with_passive_resolution() {
     );
 
     let proof = prove_concrete(&mut p, "main", "goal");
-    assert!(!proof.direct.is_empty());
+    // The scorers may activate the rules in different orders.
+    let mut lines = proof.direct;
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            "g(y)",
+            "not f(y)",
+            "not f(y) or not g(y)",
+            "not h(y) or f(y)"
+        ]
+    );
+    assert!(proof.indirect.is_empty());
+}
+
+#[test]
+fn test_concrete_proof_removes_duplicates() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+          foo
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Foo -> Bool = axiom
+
+        axiom rule1(x: Foo) {
+          f(x) implies g(x)
+        }
+
+        axiom rule2(x: Foo) {
+          f(x)
+        }
+
+        theorem goal(y: Foo) {
+          g(y)
+        }
+        "#,
+    );
+
+    let mut c = prove_concrete(&mut p, "main", "goal");
+    c.direct.sort();
+    assert_eq!(c.direct, ["f(y)", "not f(y) or g(y)"]);
+    assert_eq!(c.indirect, Vec::<String>::new());
 }
