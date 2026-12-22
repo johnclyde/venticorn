@@ -113,8 +113,45 @@ impl Expression {
                     .append("}")
                     .group()
             }
-            _ => a.as_string(self),
+            Self::Singleton(token) => a.text(token.text()),
+            Self::Unary(token, sub) => a
+                .text(token.text())
+                .append(if token.token_type == TokenType::Minus {
+                    ""
+                } else {
+                    " "
+                })
+                .append(sub.layout(a)),
+            Self::Binary(left, token, right) => left
+                .layout(a)
+                .append(if token.token_type.left_space() {
+                    " "
+                } else {
+                    ""
+                })
+                .append(token.text())
+                .append(if token.token_type.right_space() {
+                    " "
+                } else {
+                    ""
+                })
+                .append(right.layout(a)),
+            Self::Apply(left, right) => left.layout(a).append(right.layout(a)),
+            Self::Grouping(left, expr, right) => a
+                .text(left.text())
+                .append(expr.layout(a))
+                .append(right.text()),
         }
+    }
+
+    /// Render at a preferred column width, allowing braced bodies to break.
+    pub fn format_with_width(&self, width: usize) -> String {
+        let a = Arena::new();
+        let mut out = String::new();
+        self.layout(&a)
+            .render_fmt(width, &mut out)
+            .expect("writing to a String");
+        out
     }
 
     pub(crate) fn write_indented(&self, f: &mut fmt::Formatter, indentation: &str) -> fmt::Result {
@@ -1121,6 +1158,21 @@ fn combine_partial_expressions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_expressions_round_trip_at_different_widths() {
+        for source in [
+            "not (true and false)",
+            "f(-x, if x { true } else { false })",
+            "p and forall(x: Nat) { f(x) implies g(x) }",
+        ] {
+            let expression = Expression::expect_value(source);
+            assert_eq!(expression.format_with_width(usize::MAX), source);
+            let narrow = expression.format_with_width(1);
+            assert_eq!(Expression::expect_value(&narrow).to_string(), source);
+            assert_eq!(narrow.contains('\n'), source.contains('{'));
+        }
+    }
 
     fn expect_optimal(input: &str, expected_type: ExpressionType) {
         let output = Expression::expect_parse(input, expected_type).to_string();
