@@ -65,6 +65,31 @@ impl RewriteSource {
     }
 }
 
+/// One concrete use of an equality along a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewriteStep {
+    pub source: RewriteSource,
+    pub input_term: Term,
+    pub output_term: Term,
+    pub forwards: bool,
+}
+
+impl RewriteStep {
+    fn from_edge(
+        graph: &TermGraph,
+        source: RewriteSource,
+        start: TermId,
+        end: TermId,
+    ) -> Option<Self> {
+        Some(Self {
+            source,
+            forwards: source.direction(start, end)?,
+            input_term: graph.get_term(start).clone(),
+            output_term: graph.get_term(end).clone(),
+        })
+    }
+}
+
 /// The goal of the TermGraph is to find a contradiction.
 /// When we do, we need to explain to the outside world why this is actually a contradiction.
 /// The TermGraphContradiction encodes this.
@@ -903,12 +928,10 @@ impl TermGraph {
                 }
             }
 
-            let term_a = self.get_term(a_id);
-            let term_b = self.get_term(b_id);
-
-            if let Some(step) = step {
-                debug_assert!(step.direction(a_id, b_id).is_some());
-                output.push((term_a.clone(), term_b.clone(), step));
+            if let Some(source) = step {
+                let usage = RewriteStep::from_edge(self, source, a_id, b_id)
+                    .expect("edge must join its recorded endpoints");
+                output.push((usage.input_term, usage.output_term, usage.source));
             }
         }
     }
@@ -1091,6 +1114,10 @@ mod tests {
             assert_eq!((source.left, source.right), (a, b));
             assert_eq!(source.direction(start, end), Some(start == a));
             assert_eq!(source.direction(a, a), None);
+            let usage = RewriteStep::from_edge(&graph, source, start, end).unwrap();
+            assert_eq!(usage.forwards, start == a);
+            assert_eq!(&usage.input_term, graph.get_term(start));
+            assert_eq!(&usage.output_term, graph.get_term(end));
         }
     }
     #[test]
