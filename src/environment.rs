@@ -482,7 +482,7 @@ impl Environment {
         &mut self,
         project: &Project,
         defined_name: DefinedName,
-        class_params: &[TypeParam],
+        receiver_params: &[TypeParam],
         ls: &LetStatement,
         range: Range,
     ) -> compilation::Result<()> {
@@ -492,7 +492,7 @@ impl Environment {
         self.bindings
             .definition_targets
             .insert(constant_name.clone(), ls.name_token.range());
-        if !class_params.is_empty() && ls.name_token.token_type == TokenType::Numeral {
+        if !receiver_params.is_empty() && ls.name_token.token_type == TokenType::Numeral {
             return Err(ls
                 .name_token
                 .error("numeric literals cannot have type parameters"));
@@ -500,7 +500,7 @@ impl Environment {
         if !constant_name.is_qualified() && ls.name_token.token_type == TokenType::Numeral {
             return Err(ls
                 .name_token
-                .error("numeric literals may not be defined outside of a class"));
+                .error("numeric literals may not be defined outside an attributes block"));
         }
         if ls.name == "self" || ls.name == "new" || ls.name == "read" {
             return Err(ls.name_token.error(&format!(
@@ -590,7 +590,7 @@ impl Environment {
                 LocalName::Unqualified(_) => {
                     return Err(ls
                         .name_token
-                        .error("numeric literals must be class members"));
+                        .error("numeric literals must be datatype members"));
                 }
             };
             if self.bindings.get_type_for_name(class_name) != Some(&acorn_type) {
@@ -602,9 +602,9 @@ impl Environment {
         let closed_alias = value
             .as_ref()
             .is_some_and(|v| v.simple_constant_name().is_some() && !v.has_arbitrary());
-        if !class_params.is_empty() && !closed_alias {
-            let constant_type = acorn_type.genericize(class_params);
-            let definition = value.map(|v| v.genericize(class_params));
+        if !receiver_params.is_empty() && !closed_alias {
+            let constant_type = acorn_type.genericize(receiver_params);
+            let definition = value.map(|v| v.genericize(receiver_params));
             if constant_type.has_arbitrary()
                 || definition.as_ref().is_some_and(AcornValue::has_arbitrary)
             {
@@ -615,7 +615,7 @@ impl Environment {
             self.define_constant(
                 project,
                 constant_name,
-                class_params.to_vec(),
+                receiver_params.to_vec(),
                 constant_type,
                 definition,
                 range,
@@ -655,7 +655,7 @@ impl Environment {
         project: &Project,
         defined_name: DefinedName,
         self_type: Option<&AcornType>,
-        class_params: &[TypeParam],
+        receiver_params: &[TypeParam],
         ds: &DefineStatement,
         range: Range,
     ) -> compilation::Result<()> {
@@ -672,9 +672,9 @@ impl Environment {
                 ds.name
             )));
         }
-        if !class_params.is_empty() && !ds.type_params.is_empty() {
+        if !receiver_params.is_empty() && !ds.type_params.is_empty() {
             return Err(ds.type_params[0]
-                .error("generic class members cannot declare additional type parameters"));
+                .error("generic datatype members cannot declare additional type parameters"));
         }
         match self_type {
             Some(AcornType::Data(..)) if constant_name.is_qualified() => {}
@@ -708,17 +708,19 @@ impl Environment {
                 Some(&mut self.token_map),
             )?;
 
-        if let Some(class_type) = self_type {
-            if &arg_types[0] != class_type {
+        if let Some(receiver_type) = self_type {
+            if &arg_types[0] != receiver_type {
                 return Err(ds.args[0].token().error("self must be the class type"));
             }
 
             if ds.name == "read" {
-                if arg_types.len() != 2 || &arg_types[1] != class_type || &value_type != class_type
+                if arg_types.len() != 2
+                    || &arg_types[1] != receiver_type
+                    || &value_type != receiver_type
                 {
                     return Err(ds.name_token.error(&format!(
                         "{}.read should be type ({}, {}) -> {}",
-                        class_type, class_type, class_type, class_type
+                        receiver_type, receiver_type, receiver_type, receiver_type
                     )));
                 }
             }
@@ -731,23 +733,23 @@ impl Environment {
             }
             None => (AcornType::functional(arg_types, value_type), None),
         };
-        let param_names = if class_params.is_empty() {
+        let param_names = if receiver_params.is_empty() {
             param_names
         } else {
             // Only the class's declared fixed types become generic. Outer proof types
             // must remain fixed and are rejected if this declaration would capture them.
-            constant_type = constant_type.genericize(class_params);
+            constant_type = constant_type.genericize(receiver_params);
             // Only the recursive reference needs the enclosing class arguments.
             // Inferring them from the signature would lose phantom parameters.
             let recursive_name = GlobalName::new(self.module_id, constant_name.clone());
             definition = definition.map(|value| {
                 value
-                    .genericize(class_params)
+                    .genericize(receiver_params)
                     .replace_constants(0, &|constant, _| {
                         if constant.global_name() == &recursive_name && constant.params.is_empty() {
                             Some(AcornValue::constant_named(
                                 constant.key(),
-                                class_params
+                                receiver_params
                                     .iter()
                                     .cloned()
                                     .map(AcornType::Variable)
@@ -766,7 +768,7 @@ impl Environment {
                     .name_token
                     .error("generic member cannot capture arbitrary types"));
             }
-            class_params.to_vec()
+            receiver_params.to_vec()
         };
         self.define_constant(
             project,
@@ -1739,7 +1741,7 @@ impl Environment {
         Ok((scope, param, members))
     }
 
-    /// Validate ownership before any class or instance member is introduced.
+    /// Validate ownership before any datatype or instance member is introduced.
     fn check_can_add_attributes(
         &self,
         name_token: &Token,
@@ -1793,16 +1795,16 @@ impl Environment {
             if let Some(bound) = &expression.typeclass {
                 if param.typeclass != formal.typeclass {
                     return Err(
-                        bound.error("class parameter bound conflicts with the type declaration")
+                        bound.error("datatype parameter bound conflicts with the type declaration")
                     );
                 }
             }
-            // A renamed class parameter inherits its bound even when the body omits it.
+            // A renamed datatype parameter inherits its bound even when the body omits it.
             param.typeclass = formal.typeclass.clone();
             actuals.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
-        let class_type = potential.resolve(actuals, &attributes.name_token)?;
-        let AcornType::Data(family, _) = &class_type else {
+        let receiver_type = potential.resolve(actuals, &attributes.name_token)?;
+        let AcornType::Data(family, _) = &receiver_type else {
             return Err(attributes.name_token.error("expected a data type"));
         };
         let mut member_docs = PendingDocs::default();
@@ -1829,7 +1831,7 @@ impl Environment {
                     self.add_define_statement(
                         project,
                         GlobalName::datatype_attribute(self.module_id, family, &ds.name).into(),
-                        Some(&class_type),
+                        Some(&receiver_type),
                         &params,
                         ds,
                         substatement.range(),
@@ -1837,7 +1839,7 @@ impl Environment {
                 }
                 _ => {
                     return Err(substatement
-                        .error("only let and define statements are allowed in class bodies"))
+                        .error("only let and define statements are allowed in attributes blocks"))
                 }
             }
             if let Some(text) = member_docs.take(substatement.first_line()) {
@@ -2219,7 +2221,7 @@ impl Environment {
                     .error("instance target must be a canonical nongeneric data type"))
             }
         };
-        let AcornType::Data(target_class, _) = &target else {
+        let AcornType::Data(target_datatype, _) = &target else {
             unreachable!("validated concrete instance target")
         };
         self.token_map.record(
@@ -2232,7 +2234,7 @@ impl Environment {
         if self
             .bindings
             .proof_scope()
-            .implementation(target_class, &class)
+            .implementation(target_datatype, &class)
             .is_some()
         {
             return Err(instance.typeclass.error("instance already defined"));
@@ -2264,7 +2266,7 @@ impl Environment {
             if !self
                 .bindings
                 .proof_scope()
-                .has_class_membership(target_class, base)
+                .has_class_membership(target_datatype, base)
             {
                 return Err(instance.typeclass.error(&format!(
                     "instance requires an implementation of {}",
@@ -2301,7 +2303,7 @@ impl Environment {
                 StatementInfo::Let(ls) => {
                     self.add_let_statement(
                         project,
-                        DefinedName::instance(&class, &ls.name, target_class.clone()),
+                        DefinedName::instance(&class, &ls.name, target_datatype.clone()),
                         &[],
                         ls,
                         member.range(),
@@ -2314,7 +2316,7 @@ impl Environment {
                     }
                     self.add_define_statement(
                         project,
-                        DefinedName::instance(&class, &ds.name, target_class.clone()),
+                        DefinedName::instance(&class, &ds.name, target_datatype.clone()),
                         Some(&target),
                         &[],
                         ds,
@@ -2340,7 +2342,7 @@ impl Environment {
             )?;
             if let Some(text) = member_docs.take(member.first_line()) {
                 self.bindings.document(
-                    LocalName::instance(&class, member_name, &target_class.name),
+                    LocalName::instance(&class, member_name, &target_datatype.name),
                     text,
                 );
             }
@@ -2361,7 +2363,7 @@ impl Environment {
         )?;
         // Every validated declaration has a source node, including law-free instances.
         let relation = Fact::Instance(
-            target_class.clone(),
+            target_datatype.clone(),
             class.clone(),
             Source::instance(
                 self.module_id,
@@ -2389,7 +2391,7 @@ impl Environment {
                 .add_instance_scope(name, class.clone(), scope_name.clone());
             proof_env
                 .bindings
-                .deny_instance(target_class.module_id, name, &class);
+                .deny_instance(target_datatype.module_id, name, &class);
             let range = Range {
                 start: statement.first_token.start_pos(),
                 end: instance.body.as_ref().map_or_else(
@@ -2474,7 +2476,7 @@ impl Environment {
                     name.to_string(),
                     format!("instance.{}.{}", class.name, member),
                 ),
-                target_class.clone(),
+                target_datatype.clone(),
                 class.clone(),
                 &member,
                 self.bindings.proof_scope(),

@@ -178,12 +178,12 @@ impl<'ctx> Evaluator<'ctx> {
     }
 
     /// Parses a list of named argument declarations and adds them to the stack.
-    /// class_type should be provided if these are the arguments of a new member function.
+    /// receiver_type should be provided if these are the arguments of a new member function.
     pub fn bind_args<'a, I>(
         &self,
         stack: &mut Stack,
         declarations: I,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
     ) -> compilation::Result<(Vec<String>, Vec<AcornType>)>
     where
         I: IntoIterator<Item = &'a Declaration>,
@@ -191,11 +191,11 @@ impl<'ctx> Evaluator<'ctx> {
         let mut names = Vec::new();
         let mut types = Vec::new();
         for (i, declaration) in declarations.into_iter().enumerate() {
-            if class_type.is_some() && i == 0 {
+            if receiver_type.is_some() && i == 0 {
                 match declaration {
                     Declaration::SelfToken(_) => {
                         names.push("self".to_string());
-                        types.push(class_type.unwrap().clone());
+                        types.push(receiver_type.unwrap().clone());
                         continue;
                     }
                     _ => {
@@ -522,7 +522,7 @@ impl<'ctx> Evaluator<'ctx> {
                         };
                     }
                 }
-                if let AcornType::Data(data_class, actuals) = t {
+                if let AcornType::Data(datatype, actuals) = t {
                     if name_token.token_type == TokenType::Numeral {
                         if !actuals.is_empty() {
                             return Err(
@@ -531,18 +531,18 @@ impl<'ctx> Evaluator<'ctx> {
                         }
                         let value = self.evaluate_number_with_datatype(
                             name_token,
-                            &data_class,
+                            &datatype,
                             name_token.text(),
                         )?;
                         return Ok(NamedEntity::Value(value));
                     }
-                    let attribute = self.evaluate_type_attribute(&data_class, name);
+                    let attribute = self.evaluate_type_attribute(&datatype, name);
                     let mut scopes = self
                         .bindings
                         .proof_scope()
                         .implementations
                         .iter()
-                        .filter(|(key, _)| key.data == data_class && key.class.name == name);
+                        .filter(|(key, _)| key.data == datatype && key.class.name == name);
                     if let Some((key, owner)) = scopes.next() {
                         if scopes.next().is_some() {
                             return Err(name_token.error("ambiguous instance namespace"));
@@ -551,7 +551,7 @@ impl<'ctx> Evaluator<'ctx> {
                             .bindings
                             .bindings_for_module(*owner, self.project)
                             .and_then(|bindings| {
-                                bindings.instance_scope(&data_class.name, &key.class)
+                                bindings.instance_scope(&datatype.name, &key.class)
                             })
                             .ok_or_else(|| {
                                 name_token.error("instance implementation is unavailable")
@@ -574,9 +574,9 @@ impl<'ctx> Evaluator<'ctx> {
                             if !actuals.is_empty() {
                                 let owner = self
                                     .bindings
-                                    .extension_owner(&data_class, name)
-                                    .unwrap_or(data_class.module_id);
-                                let local = LocalName::attribute(&data_class.name, name);
+                                    .extension_owner(&datatype, name)
+                                    .unwrap_or(datatype.module_id);
+                                let local = LocalName::attribute(&datatype.name, name);
                                 let alias = self
                                     .bindings
                                     .bindings_for_module(owner, self.project)
@@ -600,10 +600,8 @@ impl<'ctx> Evaluator<'ctx> {
                                 )?))
                             }
                         }
-                        None => Err(name_token.error(&format!(
-                            "{} has no member named '{}'",
-                            data_class.name, name
-                        ))),
+                        None => Err(name_token
+                            .error(&format!("{} has no member named '{}'", datatype.name, name))),
                     }
                 } else {
                     Err(name_token.error("expected a data type"))
