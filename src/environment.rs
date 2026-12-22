@@ -27,6 +27,31 @@ use crate::statement::{
 use crate::token::{Token, TokenIter, TokenType};
 use crate::token_map::{TokenInfo, TokenMap};
 
+#[derive(Default)]
+struct PendingDocs {
+    last_line: Option<u32>,
+    text: String,
+}
+
+impl PendingDocs {
+    fn push(&mut self, line: u32, text: &str) {
+        if self.last_line.and_then(|n| n.checked_add(1)) == Some(line) {
+            self.text.push('\n');
+        } else {
+            self.text.clear();
+        }
+        self.text.push_str(text);
+        self.last_line = Some(line);
+    }
+
+    fn take(&mut self, line: u32) -> Option<String> {
+        let pending = std::mem::take(self);
+        (pending.last_line.and_then(|n| n.checked_add(1)) == Some(line)
+            && !pending.text.trim().is_empty())
+        .then_some(pending.text)
+    }
+}
+
 /// Each line has a LineType, to handle line-based user interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineType {
@@ -67,6 +92,7 @@ pub struct Environment {
     pub nodes: Vec<Node>,
 
     // Source locations belong to this scope and must not follow cloned bindings.
+    pending_docs: PendingDocs,
     token_map: TokenMap<TokenInfo>,
 
     /// The region in the source document where a name was defined
@@ -100,6 +126,7 @@ impl Environment {
             bindings: BindingMap::new(module_id),
             nodes: Vec::new(),
             token_map: TokenMap::default(),
+            pending_docs: PendingDocs::default(),
             definition_ranges: HashMap::new(),
             includes_explicit_false: false,
             first_line: 0,
@@ -117,6 +144,7 @@ impl Environment {
             bindings: self.bindings.clone(),
             nodes: Vec::new(),
             token_map: TokenMap::default(),
+            pending_docs: PendingDocs::default(),
             definition_ranges: self.definition_ranges.clone(),
             includes_explicit_false: false,
             first_line,
@@ -2404,6 +2432,12 @@ impl Environment {
         project: &mut Project,
         statement: &Statement,
     ) -> compilation::Result<()> {
+        if let StatementInfo::DocComment(text) = &statement.statement {
+            self.pending_docs.push(statement.first_line(), text);
+            self.add_other_lines(statement);
+            return Ok(());
+        }
+        let docs = self.pending_docs.take(statement.first_line());
         // Failed statements must not leak partially resolved references. Move
         // the index aside so rollback never copies the module's earlier tokens.
         let previous = std::mem::take(&mut self.token_map);
@@ -2411,6 +2445,10 @@ impl Environment {
         let result = self.admit_statement(project, statement);
         let pending = std::mem::replace(&mut self.token_map, previous);
         if result.is_ok() {
+            if let (Some(text), StatementInfo::Let(ls)) = (docs, &statement.statement) {
+                self.bindings
+                    .document(LocalName::unqualified(&ls.name), text);
+            }
             self.token_map.commit(pending);
         } else {
             // Some declarations reserve their source lines before resolving the body.
@@ -2810,10 +2848,6 @@ impl Environment {
         project: &mut Project,
         statement: &Statement,
     ) -> compilation::Result<()> {
-        if matches!(statement.statement, StatementInfo::DocComment(_)) {
-            self.add_other_lines(statement);
-            return Ok(());
-        }
         if self.includes_explicit_false {
             return Err(
                 statement.error("an explicit 'false' may not be followed by other statements")
@@ -3564,6 +3598,32 @@ mod reference_tests {
         assert_eq!(ty.text, "Z");
         assert_eq!(arg.text, "a");
         assert!(arg.value().is_some());
+    }
+    #[test]
+    fn adjacent_documentation_is_stored_once_per_binding() {
+        let mut env = Environment::test();
+        env.add(
+            "/// First line\n///\n/// Last line\nlet flag: Bool = axiom\nlet other: Bool = axiom",
+        );
+        let flag = LocalName::unqualified("flag");
+        assert_eq!(
+            env.bindings.documentation(&flag),
+            Some("First line\n\nLast line")
+        );
+        assert_eq!(
+            env.bindings.documentation(&LocalName::unqualified("other")),
+            None
+        );
+        let mut child = env.child(5, false);
+        child.add("/// Child\nlet local: Bool = axiom");
+        assert_eq!(
+            child.bindings.documentation(&flag),
+            env.bindings.documentation(&flag)
+        );
+        assert!(env
+            .bindings
+            .documentation(&LocalName::unqualified("local"))
+            .is_none());
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {

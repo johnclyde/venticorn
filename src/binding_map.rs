@@ -77,6 +77,9 @@ pub struct BindingMap {
     /// entirety of this environment.
     /// Aliases retain their canonical values in the same records, without ownership.
     /// Includes `<datatype>.<constant>` for members.
+    // Documentation follows the same structured names as definition ranges.
+    // Cloning a scope shares the index until a documented binding is added.
+    documentation: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
     constant_info: HashMap<LocalName, ConstantInfo>,
     /// Complete instance declarations, including definitions, pending formals, and
     /// checked alias provenance. No duplicate ordinary record is retained.
@@ -268,6 +271,7 @@ impl BindingMap {
             proof_scope: ProofScope::default(),
             imported_instance_members: HashMap::new(),
             imported_inference_prefixes: HashMap::new(),
+            documentation: Default::default(),
             constant_info: HashMap::new(),
             instance_info: HashMap::new(),
             constant_spellings: HashMap::new(),
@@ -1100,6 +1104,16 @@ impl BindingMap {
 
     /// Returns the defined value, if there is a defined value.
     /// If there isn't, returns None.
+    pub(crate) fn document(&mut self, name: LocalName, text: String) {
+        if !text.is_empty() {
+            std::sync::Arc::make_mut(&mut self.documentation).insert(name, text.into());
+        }
+    }
+
+    pub(crate) fn documentation(&self, name: &LocalName) -> Option<&str> {
+        self.documentation.get(name).map(AsRef::as_ref)
+    }
+
     pub fn get_definition(&self, name: &str) -> Option<&AcornValue> {
         self.get_definition_named(self.stored_constant_name(name)?)
     }
