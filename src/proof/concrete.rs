@@ -417,7 +417,9 @@ impl Proof<'_> {
 /// original statement is evidence for the reduced output of the step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ConcreteStepId {
+    /// Original input to a simplified assumption, before any reduction.
     Assumption(ProofStepId),
+    /// Conclusion of the recorded inference, including a final contradiction.
     Output(ProofStepId),
 }
 
@@ -462,7 +464,7 @@ impl RequiredInstances {
 /// Backward reconstruction knows the required substitutions before it
 /// knows the positions of the corresponding premises in the final proof.
 struct PendingStep {
-    output: ConcreteStepId,
+    output: ProofStepId,
     substitution: VariableMap,
     clause: Clause,
     inputs: Vec<(ProofStepId, VariableMap)>,
@@ -512,7 +514,6 @@ impl Proof<'_> {
         needed.require(ProofStepId::Final, &VariableMap::new());
         let mut pending = Vec::new();
         for &(id, step) in self.all_steps.iter().rev() {
-            let output = ConcreteStepId::Output(id);
             let maps = needed.take(id);
             if maps.is_empty() {
                 continue;
@@ -642,7 +643,7 @@ impl Proof<'_> {
                     needed.require(*p, binding);
                 }
                 pending.push(PendingStep {
-                    output,
+                    output: id,
                     substitution: map,
                     clause,
                     inputs,
@@ -678,7 +679,7 @@ impl PendingStep {
         {
             let mut premises = Vec::with_capacity(inputs.len() + usize::from(assumption.is_some()));
             for (source, map) in inputs {
-                let input = (ConcreteStepId::Output(source), map);
+                let input = (source, map);
                 let index = *indices
                     .get(&input)
                     .ok_or_else(|| CodeGenError::internal("missing input instance"))?;
@@ -689,7 +690,7 @@ impl PendingStep {
             if let Some(original) = assumption {
                 premises.push(instances.len());
                 instances.push(GroundStep {
-                    id: ConcreteStepId::Assumption(output.proof_step()),
+                    id: ConcreteStepId::Assumption(output),
                     clause: original,
                     premises: vec![],
                 });
@@ -701,7 +702,7 @@ impl PendingStep {
                 return Err(CodeGenError::internal("duplicate ground proof instance"));
             }
             instances.push(GroundStep {
-                id: output,
+                id: ConcreteStepId::Output(output),
                 clause,
                 premises,
             });
@@ -1024,7 +1025,7 @@ mod tests {
     fn proof_order_rejects_duplicate_and_missing_instance_keys() {
         let id = ProofStepId::Active(0);
         let step = || PendingStep {
-            output: ConcreteStepId::Output(id),
+            output: id,
             substitution: VariableMap::new(),
             clause: Clause::parse("g0"),
             inputs: vec![],
@@ -1268,6 +1269,25 @@ mod tests {
         proof.add_step(ProofStepId::Passive(1), &steps[1]);
         proof.add_step(ProofStepId::Final, &last);
         assert!(proof.reconstruct_instances().is_err());
+    }
+
+    #[test]
+    fn final_clause_is_a_conclusion_and_cannot_be_a_premise() {
+        let n = Normalizer::new();
+        let pair = [ProofStep::mock("g0"), ProofStep::mock("not g0")];
+        let last = ProofStep::passive_contradiction(&pair);
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Passive(0), &pair[0]);
+        proof.add_step(ProofStepId::Passive(1), &pair[1]);
+        proof.add_step(ProofStepId::Final, &last);
+        let final_id = ConcreteStepId::Output(ProofStepId::Final);
+        assert!(proof.generic_clause(final_id).unwrap().is_impossible());
+        assert!(proof.input_clause(ProofStepId::Final).is_err());
+        let steps = proof.reconstruct_instances().unwrap();
+        let output = steps.last().unwrap();
+        assert_eq!(output.id, final_id);
+        assert_eq!(output.premises.len(), 2);
+        assert!(output.premises.iter().all(|p| *p < steps.len() - 1));
     }
 
     #[test]
