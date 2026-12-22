@@ -449,8 +449,8 @@ impl ConcreteStepId {
 #[derive(Default)]
 struct RequiredInstances(HashMap<ProofStepId, Vec<VariableMap>>);
 impl RequiredInstances {
-    fn take(&mut self, id: ProofStepId) -> Vec<VariableMap> {
-        self.0.remove(&id).unwrap_or_default()
+    fn take(&mut self, id: ProofStepId) -> Option<Vec<VariableMap>> {
+        self.0.remove(&id)
     }
 
     /// Register the substitutions for one complete inference. Check all
@@ -474,9 +474,16 @@ impl RequiredInstances {
     }
 
     fn require(&mut self, id: ProofStepId, map: &VariableMap) {
-        let uses = self.0.entry(id).or_default();
-        if !uses.contains(map) {
-            uses.push(map.clone());
+        use std::collections::hash_map::Entry;
+        match self.0.entry(id) {
+            Entry::Vacant(slot) => {
+                slot.insert(vec![map.clone()]);
+            }
+            Entry::Occupied(mut slot) => {
+                if !slot.get().contains(map) {
+                    slot.get_mut().push(map.clone());
+                }
+            }
         }
     }
 }
@@ -545,12 +552,11 @@ impl Proof<'_> {
             };
             let requested = if root.is_some() {
                 Vec::new()
+            } else if let Some(uses) = needed.take(id) {
+                uses
             } else {
-                needed.take(id)
-            };
-            if root.is_none() && requested.is_empty() {
                 continue;
-            }
+            };
             let maps = root.into_iter().chain(requested);
             let original = match &step.rule {
                 Rule::Assumption(info) => info.original.as_deref(),
@@ -1037,7 +1043,7 @@ mod tests {
         let mut needed = RequiredInstances::default();
         let first = (ProofStepId::Passive(0), VariableMap::new());
         assert!(needed.require_inputs(&last, &[first]).is_err());
-        assert!(needed.take(ProofStepId::Passive(0)).is_empty());
+        assert!(needed.take(ProofStepId::Passive(0)).is_none());
     }
 
     #[test]
@@ -1051,9 +1057,9 @@ mod tests {
             uses.require(id, binding);
         }
         uses.require(other, &a);
-        assert_eq!(uses.take(id), vec![b, a.clone()]);
-        assert!(uses.take(id).is_empty());
-        assert_eq!(uses.take(other), vec![a]);
+        assert_eq!(uses.take(id), Some(vec![b, a.clone()]));
+        assert!(uses.take(id).is_none());
+        assert_eq!(uses.take(other), Some(vec![a]));
     }
 
     #[test]
