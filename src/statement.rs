@@ -33,7 +33,6 @@ impl Body {
 
 /// A named constant such as `let flag: Bool = true`. Attributes may also define numeric names.
 pub struct LetStatement {
-    pub name: String,
     pub name_token: Token,
     /// Parameters scoped over both the annotation and the value.
     pub type_params: Vec<TypeParamExpr>,
@@ -45,7 +44,6 @@ pub struct LetStatement {
 
 /// A named function such as `define flip(p: Bool) -> Bool { not p }`.
 pub struct DefineStatement {
-    pub name: String,
     pub name_token: Token,
 
     /// Type parameters in declaration order.
@@ -65,13 +63,18 @@ pub struct DefineStatement {
 /// `theorem identity(p: Bool) { p = p }` creates a proof obligation.
 pub struct TheoremStatement {
     pub axiomatic: bool,
-    pub name: Option<String>,
     pub name_token: Option<Token>,
     pub type_params: Vec<TypeParamExpr>,
     pub args: Vec<Declaration>,
     pub claim: Expression,
     pub claim_right_brace: Token,
     pub body: Option<Body>,
+}
+
+impl TheoremStatement {
+    pub fn name(&self) -> Option<&str> {
+        self.name_token.as_ref().map(Token::text)
+    }
 }
 
 /// A bare Boolean expression asserted as a claim in the current block.
@@ -84,7 +87,6 @@ pub type PropStatement = ClaimStatement;
 
 /// A type name and its defining expression.
 pub struct TypeStatement {
-    pub name: String,
     pub name_token: Token,
     pub type_expr: Expression,
 }
@@ -114,7 +116,6 @@ pub struct VariableSatisfyStatement {
 /// A function specified by a condition on its inputs and output.
 pub struct FunctionSatisfyStatement {
     /// Name of the new function.
-    pub name: String,
     pub name_token: Token,
 
     /// The last declaration names the output. Earlier declarations are inputs.
@@ -131,7 +132,6 @@ pub struct FunctionSatisfyStatement {
 
 /// A record type with named fields and an optional constraint.
 pub struct StructureStatement {
-    pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
 
@@ -154,7 +154,6 @@ pub struct StructureStatement {
 pub struct InductiveStatement {
     /// Ordered parameters and bounds shared by the constructors and their laws.
     pub type_params: Vec<TypeParamExpr>,
-    pub name: String,
     pub name_token: Token,
 
     /// Each constructor has a name token and an expression for a list of types.
@@ -187,7 +186,6 @@ impl ImportStatement {
 pub struct AttributesStatement {
     /// The representative in an interface extension such as attributes G: Group.
     pub instance_name: Option<Token>,
-    pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
 
@@ -409,7 +407,6 @@ fn parse_theorem_statement(
 
     let ts = TheoremStatement {
         axiomatic,
-        name: name_token.as_ref().map(|t| t.text().to_owned()),
         name_token,
         type_params,
         args,
@@ -460,7 +457,6 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
         None => return Err(tokens.error("unexpected end of file")),
     }
     let name_token = tokens.expect_variable_name(true)?;
-    let name = name_token.text().to_string();
     if let Some(token) = tokens.peek() {
         if token.token_type == TokenType::LeftParen {
             // This is a function defined via let..satisfy.
@@ -475,7 +471,6 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
                 Expression::parse_value(tokens, Terminator::Is(TokenType::RightBrace))?;
             let (body, last_token) = parse_by_block(right_brace, tokens)?;
             let fss = FunctionSatisfyStatement {
-                name,
                 name_token,
                 declarations,
                 satisfy_token,
@@ -514,7 +509,6 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
     };
     let (value, last_token) = Expression::parse_value(tokens, Terminator::Is(TokenType::NewLine))?;
     let ls = LetStatement {
-        name,
         name_token,
         type_params,
         type_expr,
@@ -536,7 +530,6 @@ fn parse_define_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stat
     let (return_value, last_token) =
         Expression::parse_value(tokens, Terminator::Is(TokenType::RightBrace))?;
     let ds = DefineStatement {
-        name: name_token.text().to_string(),
         name_token,
         type_params,
         args,
@@ -559,7 +552,6 @@ fn parse_type_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
     let (type_expr, _) = Expression::parse_type(tokens, Terminator::Is(TokenType::NewLine))?;
     let last_token = type_expr.last_token().clone();
     let ts = TypeStatement {
-        name: name_token.to_string(),
         name_token,
         type_expr,
     };
@@ -671,7 +663,6 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     first_token: keyword,
                     last_token,
                     statement: StatementInfo::Structure(StructureStatement {
-                        name: name_token.to_string(),
                         name_token,
                         type_params,
                         fields,
@@ -723,7 +714,6 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                     last_token: tokens.next().unwrap(),
                     statement: StatementInfo::Inductive(InductiveStatement {
                         type_params,
-                        name: type_token.to_string(),
                         name_token: type_token,
                         constructors,
                     }),
@@ -838,7 +828,6 @@ fn parse_attributes_statement(keyword: Token, tokens: &mut TokenIter) -> Result<
     };
     let attributes = AttributesStatement {
         instance_name,
-        name: name_token.to_string(),
         name_token,
         type_params,
         body,
@@ -1112,7 +1101,7 @@ impl Statement {
         write!(f, "{}", indentation)?;
         match &self.statement {
             StatementInfo::Let(ls) => {
-                write!(f, "let {}", ls.name)?;
+                write!(f, "let {}", ls.name_token.text())?;
                 write_type_params(f, &ls.type_params)?;
                 if let Some(ty) = &ls.type_expr {
                     write!(f, ": {}", ty)?;
@@ -1122,7 +1111,7 @@ impl Statement {
 
             StatementInfo::Define(ds) => {
                 let new_indentation = add_indent(indentation);
-                write!(f, "define {}", ds.name)?;
+                write!(f, "define {}", ds.name_token.text())?;
                 write_type_params(f, &ds.type_params)?;
                 write_args(f, &ds.args)?;
                 write!(
@@ -1138,7 +1127,7 @@ impl Statement {
                 } else {
                     write!(f, "theorem")?;
                 }
-                if let Some(name) = &ts.name {
+                if let Some(name) = ts.name() {
                     write!(f, " {}", name)?;
                 }
                 write_theorem(f, indentation, &ts.type_params, &ts.args, &ts.claim)?;
@@ -1155,7 +1144,7 @@ impl Statement {
             }
 
             StatementInfo::Type(ts) => {
-                write!(f, "type {}: {}", ts.name, ts.type_expr)
+                write!(f, "type {}: {}", ts.name_token.text(), ts.type_expr)
             }
 
             StatementInfo::ForAll(fas) => {
@@ -1191,7 +1180,7 @@ impl Statement {
 
             StatementInfo::FunctionSatisfy(fss) => {
                 let new_indentation = add_indent(indentation);
-                write!(f, "let {}", fss.name)?;
+                write!(f, "let {}", fss.name_token.text())?;
                 let i = fss.declarations.len() - 1;
                 write_args(f, &fss.declarations[..i])?;
                 write!(f, " -> {} satisfy {{\n", fss.declarations[i],)?;
@@ -1206,7 +1195,7 @@ impl Statement {
 
             StatementInfo::Structure(ss) => {
                 let new_indentation = add_indent(indentation);
-                write!(f, "structure {}", ss.name)?;
+                write!(f, "structure {}", ss.name_token.text())?;
                 write_type_params(f, &ss.type_params)?;
                 write!(f, " {{\n")?;
                 for (name, type_expr) in &ss.fields {
@@ -1229,7 +1218,7 @@ impl Statement {
 
             StatementInfo::Inductive(is) => {
                 let new_indentation = add_indent(indentation);
-                write!(f, "inductive {}", is.name)?;
+                write!(f, "inductive {}", is.name_token.text())?;
                 write_type_params(f, &is.type_params)?;
                 writeln!(f, " {{")?;
                 for (name, type_expr) in &is.constructors {
@@ -1268,7 +1257,7 @@ impl Statement {
                 if let Some(representative) = &attributes.instance_name {
                     write!(f, "{}: ", representative.text())?;
                 }
-                write!(f, "{}", attributes.name)?;
+                write!(f, "{}", attributes.name_token.text())?;
                 write_type_params(f, &attributes.type_params)?;
                 write_block(f, &attributes.body.statements, indentation)
             }

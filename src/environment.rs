@@ -502,10 +502,13 @@ impl Environment {
                 .name_token
                 .error("numeric literals may not be defined outside an attributes block"));
         }
-        if ls.name == "self" || ls.name == "new" || ls.name == "read" {
+        if ls.name_token.text() == "self"
+            || ls.name_token.text() == "new"
+            || ls.name_token.text() == "read"
+        {
             return Err(ls.name_token.error(&format!(
                 "'{}' is a reserved word. use a different name",
-                ls.name
+                ls.name_token.text()
             )));
         }
         let name = constant_name.to_string();
@@ -527,7 +530,7 @@ impl Environment {
             if ls
                 .type_params
                 .iter()
-                .any(|param| param.name.text() == ls.name)
+                .any(|param| param.name.text() == ls.name_token.text())
             {
                 return Err(ls
                     .name_token
@@ -577,7 +580,7 @@ impl Environment {
         };
         let type_source = ls.type_expr.as_ref().unwrap_or(&ls.value);
         if constant_name.is_qualified()
-            && TokenType::from_magic_method_name(&ls.name).is_some()
+            && TokenType::from_magic_method_name(ls.name_token.text()).is_some()
             && !matches!(&acorn_type, AcornType::Function(_))
         {
             return Err(type_source.error("operator members must have a function type"));
@@ -666,10 +669,10 @@ impl Environment {
         self.bindings
             .definition_targets
             .insert(constant_name.clone(), ds.name_token.range());
-        if ds.name == "new" || ds.name == "self" {
+        if ds.name_token.text() == "new" || ds.name_token.text() == "self" {
             return Err(ds.name_token.error(&format!(
                 "'{}' is a reserved word. use a different name",
-                ds.name
+                ds.name_token.text()
             )));
         }
         if !receiver_params.is_empty() && !ds.type_params.is_empty() {
@@ -713,7 +716,7 @@ impl Environment {
                 return Err(ds.args[0].token().error("self must be the class type"));
             }
 
-            if ds.name == "read" {
+            if ds.name_token.text() == "read" {
                 if arg_types.len() != 2
                     || &arg_types[1] != receiver_type
                     || &value_type != receiver_type
@@ -787,7 +790,7 @@ impl Environment {
         statement: &Statement,
         ts: &crate::statement::TheoremStatement,
     ) -> compilation::Result<()> {
-        if let Some(name) = &ts.name {
+        if let Some(name) = ts.name() {
             self.bindings
                 .check_unqualified_name_available(name, &statement.first_token)?;
         }
@@ -852,8 +855,9 @@ impl Environment {
         // blocks still create child environments with top_level set to false.
         staged.top_level = self.top_level;
         staged.depth = self.depth;
-        if let Some(name) = &ts.name {
-            if arg_names.contains(name) || type_params.iter().any(|p| &p.name == name) {
+        if let Some(name) = ts.name() {
+            if arg_names.iter().any(|arg| arg == name) || type_params.iter().any(|p| p.name == name)
+            {
                 return Err(statement.error("theorem name conflicts with a parameter"));
             }
             let lambda_claim = AcornValue::lambda(arg_types, unbound_claim);
@@ -897,7 +901,7 @@ impl Environment {
                 &staged,
                 type_params.clone(),
                 block_args,
-                BlockParams::Theorem(ts.name.as_deref(), range, premise, goal),
+                BlockParams::Theorem(ts.name(), range, premise, goal),
                 statement.first_line(),
                 statement.last_line(),
                 ts.body.as_ref(),
@@ -913,7 +917,7 @@ impl Environment {
                     self.module_id,
                     range,
                     self.depth,
-                    ts.name.clone(),
+                    ts.name().map(str::to_owned),
                 ),
             );
             match block {
@@ -933,7 +937,7 @@ impl Environment {
                 );
             }
         }
-        let theorem = ts.name.as_deref().map(LocalName::unqualified);
+        let theorem = ts.name().map(LocalName::unqualified);
         if theorem.is_some() {
             self.bindings = staged.bindings;
         }
@@ -952,18 +956,19 @@ impl Environment {
         statement: &Statement,
         fss: &crate::statement::FunctionSatisfyStatement,
     ) -> compilation::Result<()> {
-        if fss.name == "new" || fss.name == "self" {
+        if fss.name_token.text() == "new" || fss.name_token.text() == "self" {
             return Err(fss.name_token.error(&format!(
                 "'{}' is a reserved word. use a different name",
-                fss.name
+                fss.name_token.text()
             )));
         }
         self.bindings
-            .check_unqualified_name_available(&fss.name, statement)?;
+            .check_unqualified_name_available(fss.name_token.text(), statement)?;
 
-        self.bindings
-            .definition_targets
-            .insert(LocalName::unqualified(&fss.name), fss.name_token.range());
+        self.bindings.definition_targets.insert(
+            LocalName::unqualified(fss.name_token.text()),
+            fss.name_token.range(),
+        );
         // Figure out the range for this function definition.
         // It's smaller than the whole function statement because it doesn't
         // include the proof block.
@@ -971,9 +976,10 @@ impl Environment {
             start: statement.first_token.start_pos(),
             end: fss.satisfy_token.end_pos(),
         };
-        self.bindings
-            .definition_ranges
-            .insert(LocalName::unqualified(&fss.name), definition_range);
+        self.bindings.definition_ranges.insert(
+            LocalName::unqualified(fss.name_token.text()),
+            definition_range,
+        );
 
         let (_, mut arg_names, mut arg_types, condition, _) =
             self.bindings.evaluate_scoped_with_tokens(
@@ -1022,7 +1028,7 @@ impl Environment {
         let function_type = AcornType::functional(arg_types.clone(), return_type);
         let function_constant = self
             .bindings
-            .add_unqualified_constant(&fss.name, vec![], function_type, None)
+            .add_unqualified_constant(fss.name_token.text(), vec![], function_type, None)
             .clone()
             .resolved()
             .expect("satisfy declarations are monomorphic");
@@ -1044,7 +1050,7 @@ impl Environment {
                 definition_range,
                 self.depth,
                 function_constant,
-                fss.name.clone(),
+                fss.name_token.text().to_owned(),
             ),
         )
         .map_err(|error| statement.error(&error))?;
@@ -1061,7 +1067,7 @@ impl Environment {
         ss: &crate::statement::StructureStatement,
     ) -> compilation::Result<()> {
         self.bindings
-            .check_typename_available(&ss.name, statement)?;
+            .check_typename_available(ss.name_token.text(), statement)?;
 
         let formals = self
             .evaluator(project)
@@ -1069,7 +1075,7 @@ impl Environment {
         if let Some(param) = ss
             .type_params
             .iter()
-            .find(|param| param.name.text() == ss.name)
+            .find(|param| param.name.text() == ss.name_token.text())
         {
             return Err(param
                 .name
@@ -1145,7 +1151,7 @@ impl Environment {
             ss.first_right_brace.line_number,
         );
         if let Some(block) = constraint_block {
-            let block = block.with_advisory_name(format!("{}.constraint", ss.name));
+            let block = block.with_advisory_name(format!("{}.constraint", ss.name_token.text()));
             let index = self.push_node(Node::new_block(project, self, block, None));
             self.add_node_lines(index, &statement.range());
         }
@@ -1153,14 +1159,16 @@ impl Environment {
         // The member functions take the type itself to a particular member.
         let struct_type = self
             .bindings
-            .add_type_family(&ss.name, formals.clone())
+            .add_type_family(ss.name_token.text(), formals.clone())
             .resolve(arbitrary_params.clone(), &ss.name_token)?;
-        self.bindings
-            .definition_ranges
-            .insert(LocalName::unqualified(&ss.name), statement.range());
-        self.bindings
-            .definition_targets
-            .insert(LocalName::unqualified(&ss.name), ss.name_token.range());
+        self.bindings.definition_ranges.insert(
+            LocalName::unqualified(ss.name_token.text()),
+            statement.range(),
+        );
+        self.bindings.definition_targets.insert(
+            LocalName::unqualified(ss.name_token.text()),
+            ss.name_token.range(),
+        );
         let AcornType::Data(owner, _) = &struct_type else {
             return Err(ss.name_token.error("expected a structure type"));
         };
@@ -1245,7 +1253,7 @@ impl Environment {
                         self.module_id,
                         range,
                         self.depth,
-                        ss.name.clone(),
+                        ss.name_token.text().to_owned(),
                         "constraint".into(),
                     ),
                 ),
@@ -1276,7 +1284,7 @@ impl Environment {
                     self.module_id,
                     range,
                     self.depth,
-                    ss.name.clone(),
+                    ss.name_token.text().to_owned(),
                     "new".into(),
                 ),
             ),
@@ -1331,7 +1339,7 @@ impl Environment {
                         self.module_id,
                         range,
                         self.depth,
-                        ss.name.clone(),
+                        ss.name_token.text().to_owned(),
                         field_name_token.text().to_string(),
                     ),
                 ),
@@ -1351,11 +1359,15 @@ impl Environment {
         is: &crate::statement::InductiveStatement,
     ) -> compilation::Result<()> {
         self.bindings
-            .check_typename_available(&is.name, statement)?;
+            .check_typename_available(is.name_token.text(), statement)?;
         let formals = self
             .evaluator(project)
             .evaluate_type_params(&is.type_params)?;
-        if let Some(param) = is.type_params.iter().find(|p| p.name.text() == is.name) {
+        if let Some(param) = is
+            .type_params
+            .iter()
+            .find(|p| p.name.text() == is.name_token.text())
+        {
             return Err(param
                 .name
                 .error("type parameter shadows the inductive type"));
@@ -1379,7 +1391,7 @@ impl Environment {
         // Add the new type first, because we can have self-reference in the inductive type.
         let inductive_type = self
             .bindings
-            .add_type_family(&is.name, formals.clone())
+            .add_type_family(is.name_token.text(), formals.clone())
             .resolve_in_scope(actuals.clone(), &is.name_token, self.bindings.proof_scope())?;
 
         // Parse (member name, list of arg types) for each constructor.
@@ -1395,10 +1407,9 @@ impl Environment {
                 }
                 None => vec![],
             };
-            if type_list
-                .iter()
-                .any(|field| field != &inductive_type && field.refers_to(self.module_id, &is.name))
-            {
+            if type_list.iter().any(|field| {
+                field != &inductive_type && field.refers_to(self.module_id, is.name_token.text())
+            }) {
                 return Err(name_token
                     .error("recursive constructor fields must use the inductive type directly"));
             }
@@ -1482,7 +1493,7 @@ impl Environment {
                             self.module_id,
                             range,
                             self.depth,
-                            is.name.clone(),
+                            is.name_token.text().to_owned(),
                             member_name.to_string(),
                         ),
                     ),
@@ -1519,7 +1530,7 @@ impl Environment {
                     self.module_id,
                     range,
                     self.depth,
-                    is.name.clone(),
+                    is.name_token.text().to_owned(),
                     "new".into(),
                 ),
             ),
@@ -1571,7 +1582,7 @@ impl Environment {
                         self.module_id,
                         range,
                         self.depth,
-                        is.name.clone(),
+                        is.name_token.text().to_owned(),
                         member_name.to_string(),
                     ),
                 ),
@@ -1663,12 +1674,14 @@ impl Environment {
                 ),
             ),
         ));
-        self.bindings
-            .definition_ranges
-            .insert(LocalName::unqualified(&is.name), statement.range());
-        self.bindings
-            .definition_targets
-            .insert(LocalName::unqualified(&is.name), is.name_token.range());
+        self.bindings.definition_ranges.insert(
+            LocalName::unqualified(is.name_token.text()),
+            statement.range(),
+        );
+        self.bindings.definition_targets.insert(
+            LocalName::unqualified(is.name_token.text()),
+            is.name_token.range(),
+        );
 
         for formal in &formals {
             self.bindings.remove_data_type(&formal.name);
@@ -1765,7 +1778,7 @@ impl Environment {
         self.add_other_lines(statement);
         if let Some(class) = self
             .bindings
-            .get_typeclass_for_name(&attributes.name)
+            .get_typeclass_for_name(attributes.name_token.text())
             .cloned()
         {
             if class.module_id != self.module_id {
@@ -1802,12 +1815,13 @@ impl Environment {
         }
         let potential = self
             .bindings
-            .get_type_for_typename(&attributes.name)
+            .get_type_for_typename(attributes.name_token.text())
             .cloned()
             .ok_or_else(|| {
-                attributes
-                    .name_token
-                    .error(&format!("undefined type name '{}'", attributes.name))
+                attributes.name_token.error(&format!(
+                    "undefined type name '{}'",
+                    attributes.name_token.text()
+                ))
             })?;
         self.check_can_add_attributes(&attributes.name_token, &potential)?;
         let declared = match &potential {
@@ -1817,7 +1831,7 @@ impl Environment {
         if attributes.type_params.len() != declared.len() {
             return Err(attributes.name_token.error(&format!(
                 "type {} expects {} parameters, but got {}",
-                attributes.name,
+                attributes.name_token.text(),
                 declared.len(),
                 attributes.type_params.len()
             )));
@@ -1872,12 +1886,16 @@ impl Environment {
                 }
                 StatementInfo::Let(ls) => {
                     if let Some(family) = family {
-                        self.bindings
-                            .check_extension(family, &ls.name, project, &ls.name_token)?;
+                        self.bindings.check_extension(
+                            family,
+                            ls.name_token.text(),
+                            project,
+                            &ls.name_token,
+                        )?;
                     }
                     self.add_let_statement(
                         project,
-                        DefinedName::attribute(owner, &ls.name),
+                        DefinedName::attribute(owner, ls.name_token.text()),
                         &params,
                         ls,
                         substatement.range(),
@@ -1885,12 +1903,16 @@ impl Environment {
                 }
                 StatementInfo::Define(ds) => {
                     if let Some(family) = family {
-                        self.bindings
-                            .check_extension(family, &ds.name, project, &ds.name_token)?;
+                        self.bindings.check_extension(
+                            family,
+                            ds.name_token.text(),
+                            project,
+                            &ds.name_token,
+                        )?;
                     }
                     self.add_define_statement(
                         project,
-                        DefinedName::attribute(owner, &ds.name),
+                        DefinedName::attribute(owner, ds.name_token.text()),
                         Some(&receiver_type),
                         &params,
                         ds,
@@ -1904,8 +1926,8 @@ impl Environment {
             }
             if let Some(text) = member_docs.take(substatement.first_line()) {
                 let member = match &substatement.statement {
-                    StatementInfo::Let(ls) => &ls.name,
-                    StatementInfo::Define(ds) => &ds.name,
+                    StatementInfo::Let(ls) => ls.name_token.text(),
+                    StatementInfo::Define(ds) => ds.name_token.text(),
                     _ => unreachable!(),
                 };
                 self.bindings
@@ -2349,8 +2371,8 @@ impl Environment {
                 continue;
             }
             let (member_name, member_token) = match &member.statement {
-                StatementInfo::Let(ls) => (&ls.name, &ls.name_token),
-                StatementInfo::Define(ds) => (&ds.name, &ds.name_token),
+                StatementInfo::Let(ls) => (ls.name_token.text(), &ls.name_token),
+                StatementInfo::Define(ds) => (ds.name_token.text(), &ds.name_token),
                 _ => {
                     return Err(member
                         .error("only let and define statements are allowed in instance bodies"))
@@ -2363,7 +2385,11 @@ impl Environment {
                 StatementInfo::Let(ls) => {
                     self.add_let_statement(
                         project,
-                        DefinedName::instance(&class, &ls.name, target_datatype.clone()),
+                        DefinedName::instance(
+                            &class,
+                            ls.name_token.text(),
+                            target_datatype.clone(),
+                        ),
                         &[],
                         ls,
                         member.range(),
@@ -2376,7 +2402,11 @@ impl Environment {
                     }
                     self.add_define_statement(
                         project,
-                        DefinedName::instance(&class, &ds.name, target_datatype.clone()),
+                        DefinedName::instance(
+                            &class,
+                            ds.name_token.text(),
+                            target_datatype.clone(),
+                        ),
                         Some(&target),
                         &[],
                         ds,
@@ -2406,7 +2436,7 @@ impl Environment {
                     text,
                 );
             }
-            checked_members.insert(member_name.clone(), pair);
+            checked_members.insert(member_name.to_owned(), pair);
         }
         if let Some(missing) = required.keys().next() {
             return Err(instance.typeclass.error(&format!(
@@ -2615,16 +2645,16 @@ impl Environment {
                     .document(LocalName::unqualified(ts.typeclass_name.text()), text);
                 return;
             }
-            StatementInfo::Type(ts) if ts.type_expr.is_axiom() => &ts.name,
-            StatementInfo::Structure(ss) => &ss.name,
-            StatementInfo::Inductive(is) => &is.name,
-            StatementInfo::Let(ls) => &ls.name,
-            StatementInfo::Define(ds) => &ds.name,
-            StatementInfo::Theorem(ts) => match &ts.name {
+            StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
+            StatementInfo::Structure(ss) => ss.name_token.text(),
+            StatementInfo::Inductive(is) => is.name_token.text(),
+            StatementInfo::Let(ls) => ls.name_token.text(),
+            StatementInfo::Define(ds) => ds.name_token.text(),
+            StatementInfo::Theorem(ts) => match ts.name() {
                 Some(name) => name,
                 None => return,
             },
-            StatementInfo::FunctionSatisfy(fs) => &fs.name,
+            StatementInfo::FunctionSatisfy(fs) => fs.name_token.text(),
             StatementInfo::VariableSatisfy(vs) => {
                 for declaration in &vs.declarations {
                     self.bindings.document(
@@ -2702,21 +2732,24 @@ impl Environment {
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
         self.bindings
-            .check_typename_available(&ts.name, statement)?;
+            .check_typename_available(ts.name_token.text(), statement)?;
         if ts.type_expr.is_axiom() {
-            self.bindings.add_data_type(&ts.name);
+            self.bindings.add_data_type(ts.name_token.text());
         } else {
             let potential = self
                 .evaluator(project)
                 .evaluate_potential_type(&ts.type_expr)?;
-            self.bindings.add_potential_type_alias(&ts.name, potential);
+            self.bindings
+                .add_potential_type_alias(ts.name_token.text(), potential);
         };
-        self.bindings
-            .definition_ranges
-            .insert(LocalName::unqualified(&ts.name), statement.range());
-        self.bindings
-            .definition_targets
-            .insert(LocalName::unqualified(&ts.name), ts.name_token.range());
+        self.bindings.definition_ranges.insert(
+            LocalName::unqualified(ts.name_token.text()),
+            statement.range(),
+        );
+        self.bindings.definition_targets.insert(
+            LocalName::unqualified(ts.name_token.text()),
+            ts.name_token.range(),
+        );
         Ok(())
     }
 
@@ -3054,7 +3087,7 @@ impl Environment {
                 self.add_other_lines(statement);
                 self.add_let_statement(
                     project,
-                    GlobalName::unqualified(self.module_id, ls.name.clone()).into(),
+                    GlobalName::unqualified(self.module_id, ls.name_token.text().to_owned()).into(),
                     &[],
                     ls,
                     statement.range(),
@@ -3065,7 +3098,7 @@ impl Environment {
                 self.add_other_lines(statement);
                 self.add_define_statement(
                     project,
-                    GlobalName::unqualified(self.module_id, ds.name.clone()).into(),
+                    GlobalName::unqualified(self.module_id, ds.name_token.text().to_owned()).into(),
                     None,
                     &[],
                     ds,
