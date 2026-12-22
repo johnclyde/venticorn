@@ -447,3 +447,26 @@ fn library_qualification_requires_a_dependency_even_when_already_loaded() {
     );
     p.expect_ok("main");
 }
+
+#[test]
+fn library_qualifiers_require_one_module_path_and_a_member() {
+    for invalid in [
+        "lib",
+        "lib.foo.bar",
+        "lib(foo)",
+        "lib(foo,foo).bar",
+        "lib(true).bar",
+        "lib(foo + foo).bar",
+        "lib(foo()).bar",
+        "lib(missing).bar",
+        "lib<foo>.bar",
+    ] {
+        let mut p = Project::new_mock();
+        p.mock("/mock/foo.ac", "let bar: Bool = axiom");
+        p.mock(
+            "/mock/main.ac",
+            &format!("import foo\nlet value: Bool = {invalid}"),
+        );
+        p.expect_module_err("main");
+    }
+}

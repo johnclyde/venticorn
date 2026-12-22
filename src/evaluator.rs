@@ -668,6 +668,7 @@ impl<'ctx> Evaluator<'ctx> {
             }
             None => {
                 match name_token.token_type {
+                    TokenType::Lib => Err(name_token.error("use lib(module) followed by a member")),
                     TokenType::Identifier => {
                         if let Some(module) = self.bindings.module_named(name) {
                             Ok(NamedEntity::Module(*module))
@@ -909,6 +910,7 @@ impl<'ctx> Evaluator<'ctx> {
     ) -> compilation::Result<PotentialValue> {
         let value = match expression {
             Expression::Singleton(token) => match token.token_type {
+                TokenType::Lib => Err(token.error("use lib(module) followed by a member")),
                 TokenType::Axiom => {
                     Err(token.error("axiom is only allowed as a complete declaration value"))
                 }
