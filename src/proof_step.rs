@@ -1,8 +1,9 @@
+// Modified for Venticorn.
 use std::cmp::Ordering;
 use std::fmt;
 
 use crate::atom::Atom;
-use crate::clause::Clause;
+use crate::clause::{Clause, LiteralTrace};
 use crate::literal::Literal;
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::source::{Source, SourceType};
@@ -235,6 +236,8 @@ pub struct ProofStep {
     // Unprintable proof steps are things like halfway resolved theorems, or expressions
     // that use anonymous skolem variables.
     pub printable: bool,
+    /// Source literal positions for inferences that record them.
+    pub trace: Option<Vec<LiteralTrace>>,
 }
 
 impl fmt::Display for ProofStep {
@@ -288,6 +291,7 @@ impl ProofStep {
             proof_size: 0,
             depth: 0,
             printable: false,
+            trace: None,
         }
     }
 
@@ -315,6 +319,7 @@ impl ProofStep {
             proof_size: activated_step.proof_size + 1,
             depth,
             printable,
+            trace: None,
         }
     }
 
@@ -358,6 +363,7 @@ impl ProofStep {
             proof_size: pattern_step.proof_size + 1,
             depth: pattern_step.depth,
             printable: true,
+            trace: None,
         }
     }
 
@@ -409,6 +415,7 @@ impl ProofStep {
             proof_size,
             depth,
             printable,
+            trace: None,
         }
     }
 
@@ -451,6 +458,7 @@ impl ProofStep {
             proof_size,
             depth,
             printable,
+            trace: None,
         }
     }
 
@@ -514,6 +522,7 @@ impl ProofStep {
             proof_size,
             depth,
             printable,
+            trace: None,
         }
     }
 
@@ -561,6 +570,7 @@ impl ProofStep {
             proof_size: 0,
             depth,
             printable: true,
+            trace: None,
         }
     }
 
@@ -595,6 +605,7 @@ impl ProofStep {
             proof_size,
             depth,
             printable: true,
+            trace: None,
         }
     }
 
@@ -619,6 +630,7 @@ impl ProofStep {
             proof_size: 0,
             depth: 0,
             printable: true,
+            trace: None,
         }
     }
 

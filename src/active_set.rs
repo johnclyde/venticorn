@@ -860,6 +860,11 @@ impl ActiveSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_synthetic_assumption_has_no_resolution_history() {
+        let assumption = ProofStep::mock("c0 = c1");
+        assert!(assumption.trace.is_none());
+    }
+    #[test]
     fn normalizing_a_literal_records_its_own_direction() {
         let a = Term::parse("c1");
         let b = Term::parse("c2(c1)");
