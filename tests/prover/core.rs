@@ -1846,3 +1846,43 @@ fn test_concrete_proof_rewrite_into_obvious_falsehood() {
     let (_, c) = check_both_proofs(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
+
+#[test]
+fn two_function_disequalities_force_the_remaining_alternative() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+            baz
+        }
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+        let h: Bool = axiom
+
+        axiom rule1(x: Foo, y: Foo) {
+            f(g(Foo.foo)) != f(g(Foo.bar))
+        }
+
+        axiom rule2(x: Foo, y: Foo) {
+            f(g(Foo.foo)) != f(g(Foo.baz))
+        }
+
+        axiom rule3(x: Foo, y: Foo) {
+            g(Foo.foo) = g(Foo.bar) or g(Foo.foo) = g(Foo.baz) or h
+        }
+
+        theorem goal {
+            h
+        }
+        "#,
+    );
+
+    assert_eq!(
+        prove_with_concrete(&mut p, "main", "goal").0,
+        Outcome::Success
+    );
+}
