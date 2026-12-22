@@ -110,8 +110,16 @@ impl Checker {
         self.graph.has_contradiction()
     }
 
+    /// Unknown is distinct from false, including for unsupported generic clauses.
+    pub fn evaluate_clause(&self, clause: &Clause) -> Option<bool> {
+        if clause.has_any_variable() {
+            return None;
+        }
+        self.graph.evaluate_clause(clause)
+    }
+
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        !clause.has_any_variable() && self.graph.evaluate_clause(clause) == Some(true)
+        self.evaluate_clause(clause) == Some(true)
     }
 }
 
@@ -184,6 +192,23 @@ mod tests {
         assert!(parse("true").unwrap().is_empty());
         assert_eq!(parse("false").unwrap(), vec![Clause::impossible()]);
         assert!(parse("unresolved").is_err());
+    }
+
+    #[test]
+    fn evaluation_distinguishes_false_from_absent_evidence() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0 = c1"));
+        assert_eq!(
+            checker.evaluate_clause(&Clause::parse("c0 = c1")),
+            Some(true)
+        );
+        assert_eq!(
+            checker.evaluate_clause(&Clause::parse("c0 != c1")),
+            Some(false)
+        );
+        assert_eq!(checker.evaluate_clause(&Clause::parse("c0 != c2")), None);
+        assert_eq!(checker.evaluate_clause(&Clause::parse("c0 = x0")), None);
+        assert_eq!(checker.evaluate_clause(&Clause::impossible()), Some(false));
     }
 
     #[test]
