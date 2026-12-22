@@ -3338,6 +3338,11 @@ mod reference_tests {
     fn scoped_function_body_records_locals_and_qualified_calls() {
         let mut env = Environment::test();
         env.add("inductive Nat {\n 0\n suc(Nat)\n}\nlet one: Nat = Nat.suc(Nat.0)\ndefine make_nat(odd: Bool) -> Nat {\n if odd {\n  one\n } else {\n  Nat.suc(one)\n }\n}");
+        assert_eq!(
+            env.get_token_info(5, 21).unwrap().entity,
+            NamedEntity::Type(AcornType::Bool)
+        );
+        assert!(env.get_token_info(5, 25).is_none());
         assert_eq!(env.get_token_info(6, 4).unwrap().to_string(), "odd: Bool");
         assert_eq!(env.get_token_info(7, 2).unwrap().text, "one");
         assert_eq!(env.get_token_info(9, 6).unwrap().text, "suc");
@@ -3409,6 +3414,14 @@ mod reference_tests {
         assert_eq!(env.get_token_info(2, 14).unwrap().text, "q");
     }
 
+    #[test]
+    fn nested_binders_record_their_own_argument_types() {
+        let mut env = Environment::test();
+        env.add("define constant(p: Bool) -> Bool -> Bool { function(q: Bool) { p } }");
+        assert_eq!(env.get_token_info(0, 19).unwrap().text, "Bool");
+        assert_eq!(env.get_token_info(0, 55).unwrap().text, "Bool");
+        assert_eq!(env.get_token_info(0, 63).unwrap().to_string(), "p: Bool");
+    }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
