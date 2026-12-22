@@ -1,5 +1,36 @@
 //! Independent checking for concrete statements in a proof.
+use crate::acorn_type::AcornType;
+use crate::acorn_value::AcornValue;
+use crate::binding_map::BindingMap;
 use crate::clause::Clause;
+use crate::project::Project;
+
+/// An unsuccessful check carries its stage and, when applicable, a source line.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CheckError {
+    Source(String),
+    Normalization(String),
+    Unsupported(String),
+    Unproved(String),
+}
+impl From<crate::compilation::Error> for CheckError {
+    fn from(err: crate::compilation::Error) -> Self {
+        Self::Source(err.to_string())
+    }
+}
+
+impl std::fmt::Display for CheckError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (stage, message) = match self {
+            Self::Source(s) => ("source", s),
+            Self::Normalization(s) => ("normalization", s),
+            Self::Unsupported(s) => ("unsupported proof", s),
+            Self::Unproved(s) => ("unproved", s),
+        };
+        write!(f, "{stage}: {message}")
+    }
+}
+impl std::error::Error for CheckError {}
 use crate::term_graph::{StepId, TermGraph};
 
 /// Ground facts for a single proof attempt. No search result or learned
@@ -22,6 +53,16 @@ impl Default for Checker {
 impl Checker {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Interpret a candidate as a Boolean proposition, never as a declaration.
+    pub fn evaluate_source(
+        code: &str,
+        project: &Project,
+        bindings: &BindingMap,
+    ) -> Result<AcornValue, CheckError> {
+        let expr = crate::expression::Expression::parse_value_string(code)?;
+        Ok(bindings.evaluate_value(&expr, Some(&AcornType::Bool), project)?)
     }
 
     /// Seed from normalized inputs before search. Counterfactual statements
@@ -105,6 +146,20 @@ mod tests {
             assert!(branch.has_contradiction());
         }
         assert!(!original.has_contradiction());
+    }
+
+    #[test]
+    fn source_errors_preserve_parse_and_type_diagnostics() {
+        let project = Project::new_mock();
+        let mut env = crate::environment::Environment::new_test();
+        env.add("type Foo: axiom");
+        env.add("let item: Foo = axiom");
+        assert!(Checker::evaluate_source("item = item", &project, &env.bindings).is_ok());
+        for input in ["item", "missing", "item ="] {
+            assert!(
+                matches!(Checker::evaluate_source(input,&project,&env.bindings),Err(CheckError::Source(message)) if !message.is_empty())
+            );
+        }
     }
 
     #[test]
