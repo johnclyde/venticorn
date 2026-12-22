@@ -41,10 +41,11 @@ pub(super) fn prove_with_concrete(
     goal_name: &str,
 ) -> (Outcome, Result<ConcreteProof, CodeGenError>) {
     let (env, prover, outcome) = search(project, module_name, goal_name);
+    let bindings = env.get_node_by_name(goal_name).bindings_for_codegen();
     let code = prover
         .get_uncondensed_proof(false)
         .ok_or(CodeGenError::NoProof)
-        .and_then(|proof| proof.make_concrete(&env.bindings));
+        .and_then(|proof| proof.make_concrete(&bindings));
     (outcome, code)
 }
 
