@@ -422,3 +422,34 @@ fn markdown_indentation_and_hard_breaks_survive_generation() {
         "# Flag\n\nExample  \n\n    code\n\n## flag\n\n\tTabbed  \n"
     );
 }
+
+#[test]
+fn source_links_follow_the_declaration_and_require_a_known_public_root() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/detail/base/default.ac",
+        "type Item: axiom\ntypeclass F: Flag {\n flag: Bool\n}",
+    );
+    project.mock("/mock/main.ac", "from detail.base import Item, Flag");
+    project.expect_ok("main");
+    let mut local = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("main", "Item", &mut local)
+        .unwrap();
+    assert!(!String::from_utf8(local).unwrap().contains("https://"));
+    let generator = DocGenerator::new(&project).with_source_base("https://example.org/library/");
+    let mut item = Vec::new();
+    let mut flag = Vec::new();
+    generator.document_type("main", "Item", &mut item).unwrap();
+    generator
+        .document_typeclass("main", "Flag", &mut flag)
+        .unwrap();
+    for page in [item, flag] {
+        let text = String::from_utf8(page).unwrap();
+        assert!(
+            text.contains("[Source](https://example.org/library/detail/base/default.ac)\n\n---"),
+            "{text}"
+        );
+        assert!(!text.contains("/mock/"));
+    }
+}
