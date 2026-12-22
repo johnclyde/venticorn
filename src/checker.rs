@@ -365,6 +365,14 @@ impl Checker {
             StatementInfo::VariableSatisfy(decl) => {
                 let names = Self::witness_declaration(&decl, project, bindings, premises)?;
                 for (name, ty) in names {
+                    let witness = AcornValue::constant_named(
+                        crate::names::GlobalName::unqualified(bindings.module_id(), name.clone()),
+                        vec![],
+                        ty.clone(),
+                    );
+                    symbols
+                        .term_from_value(&witness, crate::normalizer::NewConstantType::Local)
+                        .map_err(CheckError::Normalization)?;
                     bindings.to_mut().add_unqualified_constant(
                         &name,
                         vec![],
@@ -378,7 +386,7 @@ impl Checker {
                 // manufacture the existential that authorizes this step.
                 let value = Self::evaluate_claim(&decl.condition, project, bindings)?;
                 let clauses = symbols
-                    .normalize_value(&value, true)
+                    .normalize_value(&value, crate::normalizer::NewConstantType::Disallowed)
                     .map_err(CheckError::Normalization)?;
                 for clause in clauses {
                     self.insert_clause(&clause);
@@ -389,7 +397,7 @@ impl Checker {
         };
         let value = Self::evaluate_claim(&claim, project, bindings)?;
         let clauses = symbols
-            .normalize_value(&value, true)
+            .normalize_value(&value, crate::normalizer::NewConstantType::Disallowed)
             .map_err(CheckError::Normalization)?;
         self.check_line(&clauses)
     }
@@ -418,6 +426,19 @@ impl Checker {
         }
         let mut graph = self.clone();
         let mut symbols = normalizer.clone();
+        // A direct step may mention a parameter that occurs only in the
+        // goal. Make its identity available without assuming its truth or
+        // allocating any of the goal's existential witnesses.
+        let mut constants = vec![];
+        negated.find_constants(&|_| true, &mut constants);
+        for constant in constants {
+            symbols
+                .term_from_value(
+                    &AcornValue::Constant(constant),
+                    crate::normalizer::NewConstantType::Local,
+                )
+                .map_err(CheckError::Normalization)?;
+        }
         let mut scope = Cow::Borrowed(bindings);
         let mut replay_lines = |graph: &mut Checker,
                                 symbols: &mut crate::normalizer::Normalizer,
@@ -571,6 +592,21 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checking_an_ordinary_claim_cannot_allocate_a_new_constant() {
+        let project = Project::new_mock();
+        let mut bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        bindings.add_unqualified_constant("unknown", vec![], AcornType::Bool, None, String::new());
+        let mut scope = Cow::Borrowed(&bindings);
+        let n = crate::normalizer::Normalizer::new();
+        let mut scratch = n.clone();
+        let mut checker = Checker::new();
+        assert!(matches!(
+            checker.check_code("unknown", &project, &mut scope, &n, &mut scratch),
+            Err(CheckError::Normalization(_))
+        ));
+        assert_eq!(checker.next, 0);
+    }
     #[test]
     fn specialization_may_repeat_a_disjunct_without_proving_either_side_alone() {
         let mut checker = Checker::new();
@@ -1221,12 +1257,22 @@ fn check_each_direct_line_before_the_goal() {
     }
     proof.direct.clear();
     Checker::check_proof(&project, &node, &proof).unwrap();
+    // d is in the source environment but absent from all proof premises.
     proof.indirect.push("a = d".into());
+    assert!(matches!(
+        Checker::check_proof(&project, &node, &proof),
+        Err(CheckError::Normalization(message)) if message.contains("unrecognized constant")
+    ));
+    // The negation of the goal is admissible on this branch, so use
+    // an unrelated claim in a direct step to test missing evidence.
+    proof.indirect.clear();
+    proof.direct.push("a != c".into());
     assert!(matches!(
         Checker::check_proof(&project, &node, &proof),
         Err(CheckError::Unproved(_))
     ));
-    proof.indirect[0] = "bad input".into();
+    proof.direct.clear();
+    proof.indirect.push("bad input".into());
     assert!(matches!(
         Checker::check_proof(&project, &node, &proof),
         Err(CheckError::Source(_))
