@@ -232,6 +232,18 @@ pub enum ModuleRef {
 }
 
 impl ModuleRef {
+    pub(crate) fn named(name: &str) -> Self {
+        Self::Name(name.to_owned())
+    }
+
+    /// File-only targets have no path that can appear in a source import.
+    pub(crate) fn import_name(&self) -> Option<&str> {
+        match self {
+            Self::Name(name) => Some(name),
+            Self::Anonymous | Self::File(_) => None,
+        }
+    }
+
     /// A public entry point can collect declarations from nested modules.
     pub fn is_authoritative_name(&self, name: &str) -> bool {
         matches!(self, Self::Name(module) if module.replace(['_', '.'], "") == name.to_lowercase())
@@ -296,6 +308,16 @@ mod fingerprint_tests {
         assert!(hash("\n").matches_through_line(&hash("\n"), 0));
         assert!(!hash("\n").matches_through_line(&hash(""), 0));
         assert!(!hash("a").matches_through_line(&hash("a"), u32::MAX));
+    }
+
+    #[test]
+    fn import_paths_preserve_segments_and_exclude_file_only_targets() {
+        assert_eq!(ModuleRef::Anonymous.import_name(), None);
+        let named = ModuleRef::named("foo.bar_baz");
+        assert_eq!(named.import_name(), Some("foo.bar_baz"));
+        assert!(named.is_authoritative_name("FooBarBaz"));
+        assert!(!named.is_top_level());
+        assert_eq!(ModuleRef::File("foo/bar_baz.ac".into()).import_name(), None);
     }
 
     #[test]
