@@ -5,6 +5,7 @@ use std::hash::Hash;
 
 use crate::atom::Atom;
 use crate::clause::Clause;
+use crate::literal::Literal;
 use crate::term::Term;
 
 /// Each term has a unique id.
@@ -627,6 +628,29 @@ impl TermGraph {
         }
     }
 
+    /// Evaluate a relation using known term identities, without extending the graph.
+    pub fn evaluate_literal(&self, literal: &Literal) -> Option<bool> {
+        self.literal_truth(&LiteralInfo {
+            positive: literal.positive,
+            left: self.get_term_id(&literal.left)?,
+            right: self.get_term_id(&literal.right)?,
+        })
+    }
+
+    /// A true alternative decides a disjunction even after an unknown one.
+    /// False requires every alternative to be refuted.
+    pub fn evaluate_clause(&self, clause: &Clause) -> Option<bool> {
+        let mut answer = Some(false);
+        for l in &clause.literals {
+            match self.evaluate_literal(l) {
+                Some(true) => return Some(true),
+                Some(false) => (),
+                None => answer = None,
+            }
+        }
+        answer
+    }
+
     fn literal_truth(&self, l: &LiteralInfo) -> Option<bool> {
         let a = self.get_group_id(l.left);
         let b = self.get_group_id(l.right);
@@ -1033,6 +1057,23 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clause_evaluation_preserves_unknowns_without_interning() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c0 = c1", StepId(0));
+        g.insert_clause_str("c1 != c2", StepId(1));
+        let count = g.terms.len();
+        for (text, expected) in [
+            ("c2 = c0 or c3 = c4", None),
+            ("c0 != c1 or c2 = c0", Some(false)),
+            ("c3 = c4 or c2 != c0", Some(true)),
+            ("c0 = c1", Some(true)),
+        ] {
+            assert_eq!(g.evaluate_clause(&Clause::parse(text)), expected);
+        }
+        assert_eq!(g.evaluate_clause(&Clause::impossible()), Some(false));
+        assert_eq!(count, g.terms.len());
+    }
     #[test]
     fn subterm_congruence_refutes_both_disequalities() {
         let mut g = TermGraph::new();
