@@ -64,6 +64,7 @@ pub mod type_map;
 mod type_unifier;
 pub mod unifier;
 pub mod unresolved_constant;
+pub mod variable_map;
 pub mod verifier;
 
 pub mod build_info;

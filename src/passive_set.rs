@@ -5,8 +5,8 @@ use crate::literal::Literal;
 use crate::proof_step::ProofStep;
 use crate::score::Score;
 use crate::scorer::{default_scorer, Scorer};
-use crate::specializer::Specializer;
 use crate::term::Term;
+use crate::variable_map::VariableMap;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -49,11 +49,11 @@ pub struct PassiveSet {
     scorer: Arc<dyn Scorer + Send + Sync>,
 }
 
-// Whether (left1, right2) can be specialized to get (left2, right2).
+// Whether (left1, right1) can be specialized to get (left2, right2).
 // Only tries this direction.
 // Terms do not have to have variables normalized.
 fn pair_specializes(left1: &Term, right1: &Term, left2: &Term, right2: &Term) -> bool {
-    let mut s = Specializer::new();
+    let mut s = VariableMap::new();
     s.match_terms(left1, left2) && s.match_terms(right1, right2)
 }
 
