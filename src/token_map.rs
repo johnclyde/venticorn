@@ -18,6 +18,36 @@ impl TokenInfo {
         }
     }
 
+    /// Borrow structured constant identities. Type declarations use their
+    /// unqualified name in the defining module, independent of import aliases.
+    pub(crate) fn documentation_key(
+        &self,
+    ) -> Option<(
+        crate::module::ModuleId,
+        std::borrow::Cow<'_, crate::names::LocalName>,
+    )> {
+        use crate::{acorn_type::AcornType, named_entity::NamedEntity, names::LocalName};
+        use std::borrow::Cow;
+        let name = match &self.entity {
+            NamedEntity::Value(value) => value.constant_name()?,
+            NamedEntity::Unresolved(declaration) => declaration.global_name(),
+            NamedEntity::Type(AcornType::Data(class, _)) => {
+                return Some((
+                    class.module_id,
+                    Cow::Owned(LocalName::unqualified(&class.name)),
+                ))
+            }
+            NamedEntity::UnresolvedType(ty) => {
+                return Some((
+                    ty.class.module_id,
+                    Cow::Owned(LocalName::unqualified(&ty.class.name)),
+                ))
+            }
+            _ => return None,
+        };
+        Some((name.module_id, Cow::Borrowed(&name.local_name)))
+    }
+
     /// The resolved value, if this reference names a value.
     pub fn value(&self) -> Option<&crate::acorn_value::AcornValue> {
         match &self.entity {

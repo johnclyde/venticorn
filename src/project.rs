@@ -1519,26 +1519,11 @@ impl Project {
     }
 
     fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
-        let class = match &info.entity {
-            NamedEntity::Type(AcornType::Data(class, _)) => Some(class),
-            NamedEntity::UnresolvedType(ty) => Some(&ty.class),
-            _ => None,
-        };
-        if let Some(class) = class {
-            return scope
-                .bindings
-                .bindings_for_module(class.module_id, self)?
-                .documentation(&crate::names::LocalName::unqualified(&class.name));
-        }
-        let name = match &info.entity {
-            NamedEntity::Value(value) => value.constant_name()?,
-            NamedEntity::Unresolved(declaration) => declaration.global_name(),
-            _ => return None,
-        };
+        let (module, name) = info.documentation_key()?;
         scope
             .bindings
-            .bindings_for_module(name.module_id, self)?
-            .documentation(&name.local_name)
+            .bindings_for_module(module, self)?
+            .documentation(&name)
     }
 
     /// Resolve an exact hover span in a checked module.
