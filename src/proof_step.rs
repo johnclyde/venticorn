@@ -4,7 +4,6 @@ use std::fmt;
 
 use crate::atom::Atom;
 use crate::clause::{Clause, ClauseTrace, LiteralTrace};
-use crate::literal::Literal;
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::source::{Source, SourceType};
 use crate::term::Term;
@@ -530,13 +529,8 @@ impl ProofStep {
     ) -> ProofStep {
         assert_eq!(target_step.clause.literals.len(), 1);
         let target_literal = &target_step.clause.literals[0];
-        let (u, v) = if target_left {
-            (&target_literal.left, &target_literal.right)
-        } else {
-            (&target_literal.right, &target_literal.left)
-        };
-        let new_u = u.replace_at_path(path, new_subterm.clone());
-        let new_literal = Literal::new(target_literal.positive, new_u, v.clone());
+        let (new_literal, _) =
+            target_literal.replace_at_path(target_left, path, new_subterm.clone());
         let simplifying = new_literal.extended_kbo_cmp(&target_literal) == Ordering::Less;
         let (clause, trace) = ClauseTrace::from_inference(
             target_id,

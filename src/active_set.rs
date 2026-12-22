@@ -890,6 +890,22 @@ impl ActiveSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn rewrite_direction_is_relative_to_the_original_sides() {
+        let target = Literal::parse("c3 != c1");
+        assert_eq!(
+            target.replace_at_path(false, &[], Term::parse("c4")),
+            (Literal::parse("c4 != c3"), true)
+        );
+        assert_eq!(
+            target.replace_at_path(false, &[], Term::parse("c2")),
+            (Literal::parse("c3 != c2"), false)
+        );
+        assert_eq!(
+            target.replace_at_path(true, &[], Term::parse("c0")),
+            (Literal::parse("c1 != c0"), true)
+        );
+    }
+    #[test]
     fn preserve_the_position_of_a_self_disequality() {
         let pattern = ProofStep::mock("c3 = c1");
         let target = ProofStep::mock("c3 != c1");
