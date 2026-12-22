@@ -18,6 +18,8 @@ use crate::proof_step::{ProofStep, Truthiness};
 use crate::proposition::MonomorphicProposition;
 use crate::source::SourceType;
 use crate::term::{Term, TypeId};
+use std::collections::HashMap;
+use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -134,6 +136,29 @@ impl SkolemKey {
     }
 }
 
+/// One allocation group. Its concrete symbols remain distinct from the
+/// symbols of any later normalization, including an identical statement.
+#[derive(Debug)]
+pub struct SkolemInfo {
+    ids: Vec<AtomId>,
+    clauses: Vec<Clause>,
+}
+
+impl SkolemInfo {
+    pub fn ids(&self) -> &[AtomId] {
+        &self.ids
+    }
+    pub fn clauses(&self) -> &[Clause] {
+        &self.clauses
+    }
+}
+
+#[derive(Clone, Default)]
+struct WitnessIndex {
+    by_id: HashMap<AtomId, Arc<SkolemInfo>>,
+    by_shape: HashMap<SkolemKey, Arc<SkolemInfo>>,
+}
+
 #[derive(Clone)]
 pub struct Normalizer {
     // Generic demands and facts share the exact immutable authority of this normalizer.
@@ -142,6 +167,7 @@ pub struct Normalizer {
     /// Types of the skolem functions produced
     /// Some of them are just constants, so we store an AcornType rather than a FunctionType
     skolem_types: Vec<AcornType>,
+    witnesses: WitnessIndex,
 
     map: NormalizationMap,
 }
@@ -155,6 +181,7 @@ impl Normalizer {
         Normalizer {
             monomorphizer: Monomorphizer::with_scope(scope),
             skolem_types: vec![],
+            witnesses: WitnessIndex::default(),
             map: NormalizationMap::new(),
         }
     }
@@ -186,6 +213,12 @@ impl Normalizer {
             .map_err(|_| "too many skolem constants".to_owned())?;
         self.skolem_types.push(acorn_type.clone());
         Ok(Self::skolem_value(index, acorn_type))
+    }
+
+    /// Number of distinct normalized shapes and recorded witness identities.
+    /// Bare skolemization does not provide clauses and creates no index entries.
+    pub fn witness_counts(&self) -> (usize, usize) {
+        (self.witnesses.by_shape.len(), self.witnesses.by_id.len())
     }
 
     pub fn is_skolem(&self, atom: &Atom) -> bool {
@@ -1731,6 +1764,7 @@ mod skolemization_error_tests {
         );
         let (_, created) = normalizer.skolemize_with_ids(&vec![], pair).unwrap();
         assert_eq!(created, 1..3);
+        assert_eq!(normalizer.witness_counts(), (0, 0));
         let (_, none) = normalizer
             .skolemize_with_ids(&vec![], AcornValue::Bool(true))
             .unwrap();
