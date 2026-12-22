@@ -39,6 +39,7 @@ theorem functional_insert_satisfies_finite_constraint<T>(f: T -> Bool, item: T) 
     forall(x: T) {
         if functional_insert(f, item, x) {
             if x = item {
+                List.cons(item, cover).contains(item)
                 extended.contains(x)
             } else {
                 f(x)

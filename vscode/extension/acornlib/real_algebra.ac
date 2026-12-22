@@ -56,25 +56,3 @@ instance Real: Ring
 from comm_ring import CommRing
 
 instance Real: CommRing
-
-from util import is_reflexive, is_transitive, is_antisymmetric
-
-theorem real_is_reflexive {
-    is_reflexive(Real.lte)
-}
-
-theorem real_is_transitive {
-    is_transitive(Real.lte)
-}
-
-theorem real_is_antisymmetric {
-    is_antisymmetric(Real.lte)
-}
-
-from order import PartialOrder, LinearOrder
-
-instance Real: PartialOrder {
-    let lte = Real.lte
-}
-
-instance Real: LinearOrder
