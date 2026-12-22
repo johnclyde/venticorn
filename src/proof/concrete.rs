@@ -696,6 +696,22 @@ impl PendingStep {
     }
 }
 
+/// Preserve dependency order and deduplicate claims across the direct
+/// proof and its counterexample branch. The generator owns witness names.
+#[derive(Default)]
+struct EmittedClaims(HashSet<String>);
+impl EmittedClaims {
+    fn append(&mut self, lines: &mut Vec<String>, rendered: (Vec<String>, Vec<String>)) {
+        let (definitions, claims) = rendered;
+        lines.extend(definitions);
+        for code in claims {
+            if self.0.insert(code.clone()) {
+                lines.push(code);
+            }
+        }
+    }
+}
+
 /// Ground statements for independent checking in the current environment.
 /// Indirect statements additionally assume the negation of the goal.
 #[derive(Debug, PartialEq, Eq)]
@@ -785,7 +801,7 @@ impl Proof<'_> {
             .ok_or_else(|| CodeGenError::internal("missing rendering scope"))?;
         let aliases = self.goal_aliases();
         let mut generator = crate::code_generator::CodeGenerator::new(bindings);
-        let mut emitted = HashSet::new();
+        let mut emitted = EmittedClaims::default();
         let mut lines = Vec::new();
         for instance in steps {
             let id = instance.id.proof_step();
@@ -808,14 +824,10 @@ impl Proof<'_> {
                 generator.clause_witnesses(&instance.clause, rendering, &mut lines)?;
                 continue;
             }
-            let (definitions, claims) =
-                generator.clause_to_code(Claim::Assert(&instance.clause), rendering)?;
-            lines.extend(definitions);
-            for code in claims {
-                if emitted.insert(code.clone()) {
-                    lines.push(code);
-                }
-            }
+            emitted.append(
+                &mut lines,
+                generator.clause_to_code(Claim::Assert(&instance.clause), rendering)?,
+            );
         }
         Ok(lines)
     }
@@ -914,7 +926,7 @@ impl Proof<'_> {
                 false
             }
         };
-        let mut emitted = HashSet::new();
+        let mut emitted = EmittedClaims::default();
         let mut generator = crate::code_generator::CodeGenerator::new(bindings);
         let mut render =
             |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
@@ -927,13 +939,7 @@ impl Proof<'_> {
                 } else {
                     Claim::Deny(clause)
                 };
-                let (definitions, claims) = generator.clause_to_code(claim, rendering)?;
-                lines.extend(definitions);
-                for code in claims {
-                    if emitted.insert(code.clone()) {
-                        lines.push(code);
-                    }
-                }
+                emitted.append(lines, generator.clause_to_code(claim, rendering)?);
                 Ok(())
             };
         let mut proof = ConcreteProof {
@@ -971,6 +977,29 @@ impl Proof<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn declarations_precede_claims_and_duplicates_do_not_cross_branches() {
+        let mut emitted = EmittedClaims::default();
+        let mut direct = Vec::new();
+        emitted.append(
+            &mut direct,
+            (
+                vec!["declare".into()],
+                vec!["first".into(), "second".into(), "first".into()],
+            ),
+        );
+        let mut indirect = Vec::new();
+        emitted.append(
+            &mut indirect,
+            (
+                vec!["witness".into()],
+                vec!["second".into(), "third".into()],
+            ),
+        );
+        assert_eq!(direct, ["declare", "first", "second"]);
+        assert_eq!(indirect, ["witness", "third"]);
+    }
+
     #[test]
     fn a_reduced_output_without_a_source_is_never_implicit() {
         let id = ProofStepId::Active(1);
