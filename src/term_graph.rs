@@ -75,6 +75,16 @@ pub struct RewriteStep {
 }
 
 impl RewriteStep {
+    /// Return the terms in the order of the source equality, independent
+    /// of which way this edge was traversed.
+    pub(crate) fn into_pattern_terms(self) -> (Term, Term) {
+        if self.forwards {
+            (self.input_term, self.output_term)
+        } else {
+            (self.output_term, self.input_term)
+        }
+    }
+
     fn from_edge(
         graph: &TermGraph,
         source: RewriteSource,
@@ -1160,6 +1170,9 @@ mod tests {
             assert_eq!(usage.forwards, start == a);
             assert_eq!(&usage.input_term, graph.get_term(start));
             assert_eq!(&usage.output_term, graph.get_term(end));
+            let (left, right) = usage.into_pattern_terms();
+            assert_eq!(&left, graph.get_term(a));
+            assert_eq!(&right, graph.get_term(b));
         }
     }
     #[test]

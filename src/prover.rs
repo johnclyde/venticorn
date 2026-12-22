@@ -622,9 +622,9 @@ impl Prover {
             let pattern_id = rewrite_info.pattern_id.get();
             // The trace starts at the pattern. Undo a backwards traversal
             // before accounting for the ordering of the concrete equation.
-            let (literal, flipped) =
-                Literal::new_with_flip(true, usage.input_term, usage.output_term);
-            let (clause, trace) = Clause::from_traced_literal(literal, flipped ^ !usage.forwards);
+            let (left, right) = usage.into_pattern_terms();
+            let (literal, flipped) = Literal::new_with_flip(true, left, right);
+            let (clause, trace) = Clause::from_traced_literal(literal, flipped);
             // One specialization can justify repeated uses of the same equality.
             if !new_clauses.insert(clause.clone()) {
                 continue;
