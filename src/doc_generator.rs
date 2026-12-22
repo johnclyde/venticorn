@@ -7,11 +7,17 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::acorn_type::Datatype;
+use crate::acorn_type::{Datatype, Typeclass};
 use crate::binding_map::BindingMap;
-use crate::module::ModuleRef;
+use crate::module::{ModuleId, ModuleRef};
 use crate::names::LocalName;
 use crate::project::Project;
+
+struct Page {
+    source: ModuleRef,
+    owner: ModuleId,
+    contents: Vec<u8>,
+}
 
 pub struct DocGenerator<'a> {
     project: &'a Project,
@@ -22,7 +28,7 @@ impl<'a> DocGenerator<'a> {
         Self { project }
     }
 
-    /// Generate one page per canonical datatype in the loaded top-level modules.
+    /// Generate a page for each canonical datatype or typeclass in the public modules.
     pub fn generate(&self, root: impl AsRef<Path>) -> io::Result<usize> {
         let root = root.as_ref();
         if !fs::metadata(root)?.is_dir() {
@@ -65,8 +71,8 @@ impl<'a> DocGenerator<'a> {
                 }
             }
         }
-        for (name, (_, contents)) in &pages {
-            publish(root, name, contents)?;
+        for (name, page) in &pages {
+            publish(root, name, &page.contents)?;
         }
         for path in stale {
             fs::remove_file(path)?;
@@ -76,7 +82,7 @@ impl<'a> DocGenerator<'a> {
 
     // Resolve collisions before the first write. Sort modules so both the output
     // and the order in which conflicting declarations are reported are stable.
-    fn pages(&self) -> io::Result<BTreeMap<String, (String, Vec<u8>)>> {
+    fn pages(&self) -> io::Result<BTreeMap<String, Page>> {
         if let Some((id, error)) = self.project.errors().first() {
             let path = self.project.path_from_module_id(*id).unwrap_or_default();
             return Err(io::Error::new(
@@ -84,7 +90,7 @@ impl<'a> DocGenerator<'a> {
                 format!("{}: {error}", path.display()),
             ));
         }
-        let mut pages = BTreeMap::new();
+        let mut pages = BTreeMap::<String, Page>::new();
         let mut modules: Vec<_> = self
             .project
             .iter_modules()
@@ -98,22 +104,46 @@ impl<'a> DocGenerator<'a> {
                     format!("incomplete module {module}"),
                 )
             })?;
-            for data in bindings.datatypes() {
-                if id != data.module_id && !module.is_authoritative_name(&data.name) {
-                    continue;
+            let mut insert = |name: &str, owner: ModuleId, contents| {
+                if let Some(other) = pages.get(name) {
+                    // A public entry point can add methods to the same declaration
+                    // exported by a top-level implementation module.
+                    let public = module.is_authoritative_name(name);
+                    if owner != other.owner || public == other.source.is_authoritative_name(name) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!(
+                                "conflicting pages for {name} in {} and {module}",
+                                other.source
+                            ),
+                        ));
+                    }
+                    if !public {
+                        return Ok(());
+                    }
                 }
-                let mut contents = Vec::new();
-                self.write_type(bindings, data, &mut contents)?;
-                if let Some((other, _)) =
-                    pages.insert(data.name.clone(), (module.to_string(), contents))
-                {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        format!(
-                            "conflicting pages for {} in {other} and {module}",
-                            data.name
-                        ),
-                    ));
+                pages.insert(
+                    name.to_owned(),
+                    Page {
+                        source: module.clone(),
+                        owner,
+                        contents,
+                    },
+                );
+                Ok(())
+            };
+            for data in bindings.datatypes() {
+                if id == data.module_id || module.is_authoritative_name(&data.name) {
+                    let mut contents = Vec::new();
+                    self.write_type(bindings, data, &mut contents)?;
+                    insert(&data.name, data.module_id, contents)?;
+                }
+            }
+            for class in bindings.typeclasses() {
+                if id == class.module_id || module.is_authoritative_name(&class.name) {
+                    let mut contents = Vec::new();
+                    self.write_typeclass(bindings, class, &mut contents)?;
+                    insert(&class.name, class.module_id, contents)?;
                 }
             }
         }
@@ -142,6 +172,97 @@ impl<'a> DocGenerator<'a> {
         self.write_type(&env.bindings, data, output)
     }
 
+    /// Render a named interface as seen from the given import path.
+    pub fn document_typeclass(
+        &self,
+        module: &str,
+        name: &str,
+        output: impl Write,
+    ) -> io::Result<()> {
+        let env = self
+            .project
+            .get_env_by_ref(&ModuleRef::Name(module.to_owned()))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, format!("unknown module {module}"))
+            })?;
+        let class = env
+            .bindings
+            .get_typeclass_for_name(name)
+            .filter(|class| class.name == name)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("unknown typeclass {module}.{name}"),
+                )
+            })?;
+        self.write_typeclass(&env.bindings, class, output)
+    }
+
+    fn section(
+        &self,
+        output: &mut impl Write,
+        scope: &BindingMap,
+        module: ModuleId,
+        owner: &str,
+        member: Option<&str>,
+    ) -> io::Result<()> {
+        let name = if let Some(member) = member {
+            writeln!(output, "\n## {member}")?;
+            LocalName::attribute(owner, member)
+        } else {
+            writeln!(output, "# {owner}")?;
+            LocalName::unqualified(owner)
+        };
+        if let Some(text) = self.project.declaration_docs(scope, module, &name) {
+            writeln!(output, "\n{text}")?;
+        }
+        Ok(())
+    }
+
+    fn write_typeclass(
+        &self,
+        scope: &BindingMap,
+        class: &Typeclass,
+        mut output: impl Write,
+    ) -> io::Result<()> {
+        let info = self
+            .project
+            .get_bindings(class.module_id)
+            .and_then(|owner| owner.get_typeclass_info(class))
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "missing typeclass definition")
+            })?;
+        let mut members = BTreeMap::new();
+        // The transitive ancestor set visits a shared diamond base just once.
+        for origin in std::iter::once(class).chain(info.ancestors()) {
+            let owner = self.project.get_bindings(origin.module_id).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "missing base definition")
+            })?;
+            for member in owner
+                .declared_members(&origin.name)
+                .chain(scope.typeclass_extension_names(origin))
+            {
+                if member.chars().all(char::is_numeric) {
+                    continue;
+                }
+                let module = scope
+                    .typeclass_extension_owner(origin, member)
+                    .unwrap_or(origin.module_id);
+                if members.insert(member, (module, &origin.name)).is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("ambiguous member {}.{member}", class.name),
+                    ));
+                }
+            }
+        }
+        self.section(&mut output, scope, class.module_id, &class.name, None)?;
+        for (member, (module, name)) in members {
+            self.section(&mut output, scope, module, name, Some(member))?;
+        }
+        Ok(())
+    }
+
     fn write_type(
         &self,
         scope: &BindingMap,
@@ -152,14 +273,7 @@ impl<'a> DocGenerator<'a> {
             .project
             .get_bindings(data.module_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing type definition"))?;
-        writeln!(output, "# {}", data.name)?;
-        if let Some(text) = self.project.declaration_docs(
-            scope,
-            data.module_id,
-            &LocalName::unqualified(&data.name),
-        ) {
-            writeln!(output, "\n{text}")?;
-        }
+        self.section(&mut output, scope, data.module_id, &data.name, None)?;
         let members: BTreeSet<_> = owner
             .declared_members(&data.name)
             .chain(scope.extension_names(data))
@@ -169,14 +283,7 @@ impl<'a> DocGenerator<'a> {
             let module = scope
                 .extension_owner(data, member)
                 .unwrap_or(data.module_id);
-            writeln!(output, "\n## {member}")?;
-            if let Some(text) = self.project.declaration_docs(
-                scope,
-                module,
-                &LocalName::attribute(&data.name, member),
-            ) {
-                writeln!(output, "\n{text}")?;
-            }
+            self.section(&mut output, scope, module, &data.name, Some(member))?;
         }
         Ok(())
     }

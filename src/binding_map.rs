@@ -638,6 +638,22 @@ impl BindingMap {
     }
 
     /// Look up a type name, including families that still require arguments.
+    pub(crate) fn typeclasses(&self) -> impl Iterator<Item = &Typeclass> {
+        self.name_to_typeclass
+            .iter()
+            .filter_map(|(name, class)| (&class.name == name).then_some(class))
+    }
+
+    pub(crate) fn typeclass_extension_names(
+        &self,
+        class: &Typeclass,
+    ) -> impl Iterator<Item = &str> {
+        self.typeclass_extensions
+            .get(class)
+            .into_iter()
+            .flat_map(|members| members.keys().map(String::as_str))
+    }
+
     /// Canonical datatype names visible in this environment, excluding aliases and built-ins.
     pub(crate) fn datatypes(&self) -> impl Iterator<Item = &Datatype> {
         self.typename_to_type

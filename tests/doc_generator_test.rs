@@ -347,3 +347,60 @@ fn only_visible_extensions_contribute_their_own_documentation() {
         b"# Item\n\n## first\n\nExtension.\n\n## last\n\nNative.\n"
     );
 }
+
+#[test]
+fn interfaces_include_inherited_requirements_laws_and_visible_extensions() {
+    let root = OutputDir::new();
+    let mut project = Project::new_mock();
+    let source = "typeclass B: Base {\n    /// The flag.\n    flag: Bool\n    /// Its law.\n    law {\n        B.flag\n    }\n}";
+    let parsed = venticorn::statement::Statement::parse_str(source).unwrap();
+    assert_eq!(parsed.to_string(), source);
+    project.mock("/mock/detail/base.ac", source);
+    project.expect_ok("detail.base");
+    project.mock("/mock/detail/extended.ac", "from detail.base import Base\nattributes B: Base {\n /// Available by import.\n let extra = true\n}");
+    project.mock("/mock/main.ac", "from detail.extended import Base\n/// A stronger class.\ntypeclass C: Child extends Base {\n /// Detached.\n\n own: Bool\n}");
+    project.expect_ok("main");
+    let generator = DocGenerator::new(&project);
+    let mut page = Vec::new();
+    generator
+        .document_typeclass("main", "Child", &mut page)
+        .unwrap();
+    assert_eq!(String::from_utf8(page).unwrap(), "# Child\n\nA stronger class.\n\n## extra\n\nAvailable by import.\n\n## flag\n\nThe flag.\n\n## law\n\nIts law.\n\n## own\n");
+    assert_eq!(generator.generate(&root.0).unwrap(), 1);
+    assert!(root.0.join("Child.md").exists());
+}
+
+#[test]
+fn type_and_interface_conflicts_are_checked_together() {
+    let root = OutputDir::new();
+    let mut project = Project::new_mock();
+    project.mock("/mock/alpha.ac", "type Item: axiom");
+    project.mock("/mock/beta.ac", "typeclass T: Item {\n flag: Bool\n}");
+    let error = DocGenerator::new(&project).generate(&root.0).unwrap_err();
+    assert!(
+        error.to_string().contains("Item in alpha and beta"),
+        "{error}"
+    );
+    assert!(!root.0.join("Item.md").exists());
+}
+
+#[test]
+fn a_matching_public_module_can_enrich_the_same_top_level_definition() {
+    // Exercise both lexical discovery orders.
+    for base in ["base", "real_base"] {
+        let root = OutputDir::new();
+        let mut project = Project::new_mock();
+        project.mock(
+            &format!("/mock/{base}.ac"),
+            "/// A real number.\ntype Real: axiom",
+        );
+        project.mock(
+            "/mock/real.ac",
+            &format!("from {base} import Real\nattributes Real {{\n let extra = true\n}}"),
+        );
+        project.expect_ok("real");
+        assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
+        let page = fs::read_to_string(root.0.join("Real.md")).unwrap();
+        assert!(page.starts_with("# Real\n\nA real number.\n\n## extra\n"));
+    }
+}
