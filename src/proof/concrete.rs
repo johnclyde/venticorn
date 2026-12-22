@@ -31,6 +31,21 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        if let Rule::Specialization(info) = &step.rule {
+            if info.pattern_id != trace.base_id {
+                return Err(invalid("wrong specialization pattern"));
+            }
+            let pattern = ProofStepId::Active(info.pattern_id);
+            let (map, mut inputs) = self.reconstruct_trace(
+                step,
+                &output,
+                self.input_clause(pattern)?,
+                &trace.literals,
+                None,
+            )?;
+            inputs.push((pattern, map));
+            return Ok(inputs);
+        }
         if let Rule::Rewrite(info) = &step.rule {
             if trace.base_id != info.target_id {
                 return Err(invalid("wrong rewrite target"));
