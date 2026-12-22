@@ -923,7 +923,8 @@ impl Normalizer {
         Ok(())
     }
 
-    /// Variables are left unbound. Their types are accumulated.
+    /// Collect free variable types in first-use order. Proof choices are
+    /// already named Skolem constants and never take up a binder slot.
     fn denormalize_atom(
         &self,
         atom_type: TypeId,
@@ -988,6 +989,7 @@ impl Normalizer {
     }
 
     /// Converts backwards, from a clause to a value.
+    /// Bind all remaining free variables with one universal quantifier.
     /// Skolem witnesses retain their reserved module for diagnostic rendering.
     pub fn denormalize(&self, clause: &Clause) -> AcornValue {
         if clause.is_impossible() {
@@ -1576,6 +1578,18 @@ mod tests {
             AcornValue::Bool(true)
         );
         assert_eq!(n.witness_counts(), (0, 0));
+    }
+
+    #[test]
+    fn proof_choices_do_not_capture_free_variables_of_the_same_type() {
+        use crate::term::BOOL;
+        let mut n = Normalizer::new();
+        let chosen = n.arbitrary_for_proof(BOOL).unwrap();
+        let free = Term::atom(BOOL, Atom::Variable(0));
+        let clause = Clause::new(vec![Literal::equals(chosen, free)]);
+        let value = n.denormalize(&clause);
+        value.validate().unwrap();
+        assert!(matches!(value,AcornValue::ForAll(types,_) if types==vec![AcornType::Bool]));
     }
 
     #[test]
