@@ -84,7 +84,7 @@ pub struct BindingMap {
     documentation: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
 
     // Checked source declarations are presentation metadata. They carry no proof authority.
-    declaration_text: HashMap<LocalName, std::sync::Arc<str>>,
+    declaration_text: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
 
     /// Ordinary constant declarations and aliases in this scope. Instance member
     /// records are stored separately, with all lookups sharing stored_info.
@@ -1241,7 +1241,7 @@ impl BindingMap {
     }
 
     pub(crate) fn record_declaration(&mut self, name: LocalName, text: String) {
-        self.declaration_text.insert(name, text.into());
+        std::sync::Arc::make_mut(&mut self.declaration_text).insert(name, text.into());
     }
 
     /// The printed source of a checked declaration in this scope.

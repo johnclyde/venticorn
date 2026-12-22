@@ -74,10 +74,7 @@ impl Environment {
         let result = self.admit_statement(project, statement);
         let pending = std::mem::replace(&mut self.token_map, previous);
         if result.is_ok() {
-            self.record_declaration(statement);
-            if let Some(text) = docs {
-                self.document_declaration(statement, text);
-            }
+            self.record_declaration(statement, docs);
             self.token_map.commit(pending);
         } else {
             // Some declarations reserve their source lines before resolving the body.
@@ -86,24 +83,9 @@ impl Environment {
         result
     }
 
-    fn record_declaration(&mut self, statement: &Statement) {
+    fn record_declaration(&mut self, statement: &Statement, docs: Option<String>) {
         let name = match &statement.statement {
-            StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
-            StatementInfo::Structure(ss) => ss.name_token.text(),
-            StatementInfo::Inductive(is) => is.name_token.text(),
-            _ => return,
-        };
-        self.bindings
-            .record_declaration(LocalName::unqualified(name), statement.to_string());
-    }
-
-    fn document_declaration(&mut self, statement: &Statement, text: String) {
-        let name = match &statement.statement {
-            StatementInfo::Typeclass(ts) => {
-                self.bindings
-                    .document(LocalName::unqualified(ts.typeclass_name.text()), text);
-                return;
-            }
+            StatementInfo::Typeclass(ts) => ts.typeclass_name.text(),
             StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
             StatementInfo::Structure(ss) => ss.name_token.text(),
             StatementInfo::Inductive(is) => is.name_token.text(),
@@ -116,16 +98,23 @@ impl Environment {
             StatementInfo::FunctionSatisfy(fs) => fs.name_token.text(),
             StatementInfo::VariableSatisfy(vs) => {
                 for declaration in &vs.declarations {
-                    self.bindings.document(
-                        LocalName::unqualified(declaration.token().text()),
-                        text.clone(),
-                    );
+                    let key = LocalName::unqualified(declaration.token().text());
+                    self.bindings
+                        .record_declaration(key.clone(), statement.to_string());
+                    if let Some(text) = &docs {
+                        self.bindings.document(key, text.clone());
+                    }
                 }
                 return;
             }
             _ => return,
         };
-        self.bindings.document(LocalName::unqualified(name), text);
+        let key = LocalName::unqualified(name);
+        self.bindings
+            .record_declaration(key.clone(), statement.to_string());
+        if let Some(text) = docs {
+            self.bindings.document(key, text);
+        }
     }
 
     fn admit_statement(
@@ -1796,14 +1785,16 @@ impl Environment {
                         .error("only let and define statements are allowed in attributes blocks"))
                 }
             }
+            let member = match &substatement.statement {
+                StatementInfo::Let(ls) => ls.name_token.text(),
+                StatementInfo::Define(ds) => ds.name_token.text(),
+                _ => unreachable!(),
+            };
+            let key = LocalName::attribute(owner, member);
+            self.bindings
+                .record_declaration(key.clone(), substatement.to_string());
             if let Some(text) = member_docs.take(substatement.first_line()) {
-                let member = match &substatement.statement {
-                    StatementInfo::Let(ls) => ls.name_token.text(),
-                    StatementInfo::Define(ds) => ds.name_token.text(),
-                    _ => unreachable!(),
-                };
-                self.bindings
-                    .document(LocalName::attribute(owner, member), text);
+                self.bindings.document(key, text);
             }
         }
         for param in params {
