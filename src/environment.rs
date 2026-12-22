@@ -368,7 +368,7 @@ impl Environment {
         body: &Body,
         if_claim: Option<AcornValue>,
     ) -> compilation::Result<Option<AcornValue>> {
-        if body.statements.is_empty() {
+        if body.is_empty() {
             // Conditional blocks with an empty body can just be ignored
             return Ok(None);
         }
@@ -1741,6 +1741,7 @@ impl Environment {
         };
         for substatement in &cs.body.statements {
             match &substatement.statement {
+                StatementInfo::DocComment(_) => continue,
                 StatementInfo::Let(ls) => {
                     self.bindings
                         .check_extension(family, &ls.name, project, &ls.name_token)?;
@@ -2182,6 +2183,9 @@ impl Environment {
             })?;
         let mut checked_members = BTreeMap::new();
         for member in instance.body.iter().flat_map(|body| &body.statements) {
+            if matches!(member.statement, StatementInfo::DocComment(_)) {
+                continue;
+            }
             let (member_name, member_token) = match &member.statement {
                 StatementInfo::Let(ls) => (&ls.name, &ls.name_token),
                 StatementInfo::Define(ds) => (&ds.name, &ds.name_token),
@@ -2500,7 +2504,7 @@ impl Environment {
         statement: &Statement,
         fas: &crate::statement::ForAllStatement,
     ) -> compilation::Result<()> {
-        if fas.body.statements.is_empty() {
+        if fas.body.is_empty() {
             // ForAll statements with an empty body can just be ignored
             return Ok(());
         }
@@ -2806,12 +2810,17 @@ impl Environment {
         project: &mut Project,
         statement: &Statement,
     ) -> compilation::Result<()> {
+        if matches!(statement.statement, StatementInfo::DocComment(_)) {
+            self.add_other_lines(statement);
+            return Ok(());
+        }
         if self.includes_explicit_false {
             return Err(
                 statement.error("an explicit 'false' may not be followed by other statements")
             );
         }
         match &statement.statement {
+            StatementInfo::DocComment(_) => unreachable!("handled before proof statements"),
             StatementInfo::Type(ts) => self.add_type_statement(project, statement, ts),
 
             StatementInfo::Let(ls) => {

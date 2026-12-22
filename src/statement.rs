@@ -243,6 +243,14 @@ pub struct Statement {
     pub statement: StatementInfo,
 }
 
+impl Body {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.statements
+            .iter()
+            .all(|s| matches!(s.statement, StatementInfo::DocComment(_)))
+    }
+}
+
 impl ErrorSource for Statement {
     fn error(&self, message: &str) -> Error {
         Error::new(&self.first_token, &self.last_token, message)
@@ -251,6 +259,8 @@ impl ErrorSource for Statement {
 
 /// The payload of each statement form.
 pub enum StatementInfo {
+    /// Single documentation line, without the leading delimiter.
+    DocComment(String),
     Let(LetStatement),
     Define(DefineStatement),
     Theorem(TheoremStatement),
@@ -571,7 +581,7 @@ fn parse_else_body(tokens: &mut TokenIter) -> Result<Option<Body>> {
     loop {
         match tokens.peek() {
             Some(token) => match token.token_type {
-                TokenType::NewLine | TokenType::DocComment => {
+                TokenType::NewLine => {
                     tokens.next();
                 }
                 TokenType::Else => {
@@ -1222,6 +1232,14 @@ impl Statement {
                 write!(f, "{}}}", indentation)
             }
 
+            StatementInfo::DocComment(text) => {
+                if text.is_empty() {
+                    write!(f, "///")
+                } else {
+                    write!(f, "/// {text}")
+                }
+            }
+
             StatementInfo::Import(is) => {
                 if is.names.is_empty() {
                     write!(f, "import {}", is.module_path())
@@ -1316,7 +1334,17 @@ impl Statement {
         loop {
             if let Some(token) = tokens.peek() {
                 match token.token_type {
-                    TokenType::NewLine | TokenType::DocComment => {
+                    TokenType::DocComment => {
+                        let token = tokens.next().unwrap();
+                        let text = token.text()[3..].trim().to_owned();
+                        let statement = Statement {
+                            first_token: token.clone(),
+                            last_token: token,
+                            statement: StatementInfo::DocComment(text),
+                        };
+                        return Ok((Some(statement), None));
+                    }
+                    TokenType::NewLine => {
                         tokens.next();
                         continue;
                     }
@@ -2075,5 +2103,13 @@ mod tests {
             "let x<T>: T satisfy { true }",
             "witness declarations cannot have type parameters",
         );
+    }
+    #[test]
+    fn documentation_is_a_positioned_non_executable_statement() {
+        let s = Statement::parse_str("  ///  Example text  ").unwrap();
+        assert_eq!(s.to_string(), "/// Example text");
+        assert_eq!(s.range().start.character, 2);
+        assert!(matches!(s.statement, StatementInfo::DocComment(text) if text == "Example text"));
+        ok("///");
     }
 }
