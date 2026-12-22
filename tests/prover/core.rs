@@ -1361,7 +1361,7 @@ fn test_concrete_proof_with_free_variable() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     assert!(proof.indirect.is_empty(), "{proof:?}");
     assert_eq!(
         proof.direct,
@@ -1384,7 +1384,7 @@ fn arbitrary_proof_values_avoid_existing_source_names() {
         theorem goal { g }
     "#,
     );
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(
         proof.direct,
         ["let s1: Foo satisfy { true }", "f(s1)", "not f(s1) or g"]
