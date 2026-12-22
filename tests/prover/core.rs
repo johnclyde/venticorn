@@ -2020,10 +2020,13 @@ fn test_concrete_proof_using_unimported_function() {
     );
 
     let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let first = "not lib(foo).g(Foo.foo) or h(Foo.foo)";
+    let second = "not f(Foo.foo) or lib(foo).g(Foo.foo)";
+    let denial = "not lib(foo).g(Foo.foo)";
+    // The scorer may close the branch immediately after the second rule
+    // or derive both sides of the intermediate contradiction explicitly.
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("lib(foo).g(Foo.foo)")),
+        lines == [first, denial, second] || lines == [first, second, denial, "lib(foo).g(Foo.foo)"],
         "{lines:?}"
     );
 }
