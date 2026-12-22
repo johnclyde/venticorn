@@ -226,6 +226,21 @@ impl Normalizer {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
     }
 
+    /// Cover the requested witnesses once each, in order of first use.
+    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
+        let mut seen = std::collections::HashSet::new();
+        let mut groups = Vec::new();
+        for id in ids {
+            let info = self
+                .get_skolem_info(*id)
+                .ok_or_else(|| format!("no definition for witness {id}"))?;
+            if seen.insert(info.ids[0]) {
+                groups.push(info);
+            }
+        }
+        Ok(groups)
+    }
+
     pub fn is_skolem(&self, atom: &Atom) -> bool {
         matches!(atom, Atom::Skolem(_))
     }
@@ -1136,6 +1151,23 @@ mod tests {
         assert_eq!(generic[2], generic[0]);
         assert_eq!(generic[3], clauses[3]);
         assert!(Normalizer::generalize_witnesses(&clauses, &[2, 2]).is_err());
+    }
+
+    #[test]
+    fn witness_cover_expands_each_group_once() {
+        let mut n = Normalizer::new();
+        let value = AcornValue::exists(
+            vec![AcornType::Bool, AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        n.normalize(&value, true).expect_clauses();
+        n.normalize(&value, true).expect_clauses();
+        let records = n.find_skolem_info(&[3, 1, 2, 3]).unwrap();
+        assert_eq!(
+            records.iter().map(|r| r.ids()).collect::<Vec<_>>(),
+            vec![&[2, 3][..], &[0, 1][..]]
+        );
+        assert!(n.find_skolem_info(&[1, 4]).is_err());
     }
 
     #[test]
