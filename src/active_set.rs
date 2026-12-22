@@ -208,13 +208,16 @@ impl ActiveSet {
 
         // Do some heuristic filtering before trying unification, because unification is expensive.
 
-        // We need only the simplest form of two-long-clause resolution.
-        // Concluding from "A or B" and "not A or B" that "B" is true.
-        // So let's allow that case, and return None otherwise.
-        if short_clause.len() > 1 {
-            if short_clause.len() != 2 || long_clause.len() != 2 {
-                return None;
-            }
+        // Resolve two non-unit clauses only for ground A ∨ B and ¬A ∨ B.
+        // A variable in either pivot would require a second non-unit
+        // substitution during reconstruction.
+        if short_clause.len() > 1
+            && (short_clause.len() != 2
+                || long_clause.len() != 2
+                || short_clause.has_any_variable()
+                || long_clause.has_any_variable())
+        {
+            return None;
         }
 
         // Check the non-matching short literal.
@@ -222,9 +225,6 @@ impl ActiveSet {
         for (i, literal) in short_clause.literals.iter().enumerate() {
             if i == short_index {
                 continue;
-            }
-            if literal.has_any_variable() {
-                return None;
             }
             if let Some(index) = long_clause.literals.iter().position(|lit| lit == literal) {
                 if index == long_index {
@@ -857,6 +857,32 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn restrict_binary_resolution_to_ground_pivots() {
+        let set = ActiveSet::new();
+        for (a, b) in [
+            ("c0(x0) or c1", "not c0(c2) or c1"),
+            ("c0(c2) or c1", "not c0(x0) or c1"),
+        ] {
+            let first = ProofStep::mock(a);
+            let second = ProofStep::mock(b);
+            let i = first
+                .clause
+                .literals
+                .iter()
+                .position(|l| l.to_string() != "c1")
+                .unwrap();
+            let j = second
+                .clause
+                .literals
+                .iter()
+                .position(|l| !l.positive)
+                .unwrap();
+            assert!(set
+                .try_resolution(0, &first, i, 1, &second, j, false)
+                .is_none());
+        }
+    }
     #[test]
     fn active_reductions_keep_the_first_assumption() {
         let mut set = ActiveSet::new();
