@@ -1161,6 +1161,22 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_compound_equality_alone_triggers_opposing_units() {
+        let mut g = TermGraph::new();
+        for (i, s) in [
+            "not g4(g6,g5(c1,g0))",
+            "g4(g6,g6) or g3(g6,g6)",
+            "not g3(g6,g6) or g4(g6,g6)",
+            "g5(c1,g0) = g6",
+        ]
+        .iter()
+        .enumerate()
+        {
+            g.insert_clause_str(s, StepId(i));
+            assert_eq!(g.has_contradiction(), i == 3, "after {s}");
+        }
+    }
+    #[test]
     fn entailment_distinguishes_an_unresolved_clause_from_a_closed_branch() {
         let mut graph = TermGraph::new();
         let clause = Clause::parse("c1 or c2");
