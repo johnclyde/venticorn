@@ -3343,6 +3343,7 @@ mod reference_tests {
             NamedEntity::Type(AcornType::Bool)
         );
         assert!(env.get_token_info(5, 25).is_none());
+        assert_eq!(env.get_token_info(5, 30).unwrap().to_string(), "type Nat");
         assert_eq!(env.get_token_info(6, 4).unwrap().to_string(), "odd: Bool");
         assert_eq!(env.get_token_info(7, 2).unwrap().text, "one");
         assert_eq!(env.get_token_info(9, 6).unwrap().text, "suc");
@@ -3419,6 +3420,9 @@ mod reference_tests {
         let mut env = Environment::test();
         env.add("define constant(p: Bool) -> Bool -> Bool { function(q: Bool) { p } }");
         assert_eq!(env.get_token_info(0, 19).unwrap().text, "Bool");
+        assert_eq!(env.get_token_info(0, 28).unwrap().text, "Bool");
+        assert!(env.get_token_info(0, 33).is_none());
+        assert_eq!(env.get_token_info(0, 36).unwrap().text, "Bool");
         assert_eq!(env.get_token_info(0, 55).unwrap().text, "Bool");
         assert_eq!(env.get_token_info(0, 63).unwrap().to_string(), "p: Bool");
     }
