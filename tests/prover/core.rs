@@ -1327,7 +1327,15 @@ fn test_concrete_proof_with_skolem() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let (proof, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert_eq!(
+        lines.first().map(String::as_str),
+        Some("let s0: Foo -> Foo satisfy { forall(x0: Foo) { not f(x0) or g(x0, s0(x0)) } }")
+    );
+    assert_eq!(
+        lines.iter().filter(|line| line.starts_with("let ")).count(),
+        1
+    );
     assert_eq!(
         proof.direct,
         [
