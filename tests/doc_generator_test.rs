@@ -84,3 +84,17 @@ fn conflicting_pages_are_reported_before_writing() {
     assert!(err.to_string().contains("Item in alpha and beta"), "{err}");
     assert!(!root.0.join("Earlier.md").exists());
 }
+
+#[test]
+fn only_the_matching_public_import_documents_a_nested_type() {
+    let root = OutputDir::new();
+    let mut project = Project::new_mock();
+    project.mock("/mock/detail/inner.ac", "type MyItem: axiom");
+    project.mock("/mock/client.ac", "from detail.inner import MyItem");
+    project.expect_ok("client");
+    assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 0);
+    project.mock("/mock/my_item.ac", "from detail.inner import MyItem");
+    project.expect_ok("my_item");
+    assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
+    assert!(root.0.join("MyItem.md").is_file());
+}

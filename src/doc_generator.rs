@@ -59,6 +59,9 @@ impl<'a> DocGenerator<'a> {
                 )
             })?;
             for data in bindings.datatypes() {
+                if id != data.module_id && !module.is_authoritative_name(&data.name) {
+                    continue;
+                }
                 let mut contents = Vec::new();
                 self.write_type(data, &mut contents)?;
                 if let Some((other, _)) =

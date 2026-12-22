@@ -229,6 +229,11 @@ pub enum ModuleRef {
 }
 
 impl ModuleRef {
+    /// A public entry point can collect declarations from nested modules.
+    pub fn is_authoritative_name(&self, name: &str) -> bool {
+        matches!(self, Self::Name(module) if module.replace(['_', '.'], "") == name.to_lowercase())
+    }
+
     /// A public import with a single name component.
     pub fn is_top_level(&self) -> bool {
         matches!(self, Self::Name(name) if !name.is_empty() && !name.contains('.'))
