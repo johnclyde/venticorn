@@ -78,6 +78,35 @@ impl Checker {
             .map_err(CheckError::Normalization)
     }
 
+    /// Validate every part of a line against prior evidence. Interning a
+    /// ground term makes congruence visible without asserting the relation.
+    pub fn check_line(&mut self, clauses: &[Clause]) -> Result<(), CheckError> {
+        if clauses.iter().any(Clause::has_any_variable) {
+            return Err(CheckError::Unsupported(
+                "expected a ground statement".into(),
+            ));
+        }
+        for clause in clauses {
+            self.prepare_terms(clause);
+            if !self.check_clause(clause) {
+                return Err(CheckError::Unproved(format!(
+                    "no ground evidence for {clause}"
+                )));
+            }
+        }
+        for clause in clauses {
+            self.insert_clause(clause);
+        }
+        Ok(())
+    }
+
+    fn prepare_terms(&mut self, clause: &Clause) {
+        for literal in &clause.literals {
+            self.graph.insert_term(&literal.left);
+            self.graph.insert_term(&literal.right);
+        }
+    }
+
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
@@ -209,6 +238,23 @@ mod tests {
         assert_eq!(checker.evaluate_clause(&Clause::parse("c0 != c2")), None);
         assert_eq!(checker.evaluate_clause(&Clause::parse("c0 = x0")), None);
         assert_eq!(checker.evaluate_clause(&Clause::impossible()), Some(false));
+    }
+
+    #[test]
+    fn one_unknown_conjunct_rejects_the_line_without_adding_evidence() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0 = c1"));
+        let congruent = Clause::parse("c2(c0) = c2(c1)");
+        let unknown = Clause::parse("c1 = c3");
+        assert!(checker
+            .check_line(&[congruent.clone(), unknown.clone()])
+            .is_err());
+        assert_eq!(checker.next, 1);
+        assert_eq!(checker.evaluate_clause(&unknown), None);
+        checker.check_line(&[congruent]).unwrap();
+        assert_eq!(checker.next, 2);
+        assert!(checker.check_line(&[Clause::parse("c0 != c1")]).is_err());
+        assert!(!checker.has_contradiction());
     }
 
     #[test]
