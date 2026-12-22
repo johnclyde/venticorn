@@ -136,6 +136,16 @@ pub fn sub_invariant_term_cmp(
 #[cfg(test)]
 mod order_tests {
     #[test]
+    fn compound_substitution_must_agree_on_both_sides() {
+        let mut clause_set = ClauseSet::new();
+        let general = Clause::parse("g2(g1, x0) = x0");
+        clause_set.insert(general, 1);
+        let special = Clause::parse("g2(g1, g2(c2, c3)) = g2(c2, c3)");
+        assert_eq!(clause_set.find_generalization(special), Some(1));
+        let mismatch = Clause::parse("g2(g1, g2(c2, c3)) = g2(c3, c2)");
+        assert_eq!(clause_set.find_generalization(mismatch), None);
+    }
+    #[test]
     fn substituted_arguments_can_exchange_the_first_two_literals() {
         let mut set = ClauseSet::new();
         set.insert(Clause::parse("c0(x0) or c0(c2) or c1(x0)"), 3);
