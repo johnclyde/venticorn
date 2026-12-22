@@ -434,7 +434,7 @@ impl<'a> CodeGenerator<'a> {
             .ok_or_else(|| Error::UnimportedModule(module, spelling))?;
         Ok(parts.iter().fold(
             Expression::generate_identifier(module_name),
-            |left, part| Expression::generate_dot(left, Expression::generate_identifier(part)),
+            |left, part| left.add_dot_str(part),
         ))
     }
 
