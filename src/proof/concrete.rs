@@ -421,6 +421,18 @@ pub enum ConcreteStepId {
 }
 
 impl ConcreteStepId {
+    /// Only a simplified assumption has a source distinct from its output.
+    fn assumption(id: ProofStepId, step: &ProofStep) -> Option<Self> {
+        let Rule::Assumption(info) = &step.rule else {
+            return None;
+        };
+        Some(if info.original.is_some() {
+            Self::Assumption(id)
+        } else {
+            Self::Output(id)
+        })
+    }
+
     pub fn proof_step(self) -> ProofStepId {
         match self {
             Self::Assumption(id) | Self::Output(id) => id,
@@ -837,18 +849,10 @@ impl Proof<'_> {
             .all_steps
             .iter()
             .filter_map(|(id, step)| {
-                let Rule::Assumption(info) = &step.rule else {
-                    return None;
-                };
-                let clause = step.initial_assumption()?;
-                if !step.rule.is_negated_goal() || !clause.has_any_variable() {
+                if !step.rule.is_negated_goal() || !step.initial_assumption()?.has_any_variable() {
                     return None;
                 }
-                Some(if info.original.is_some() {
-                    ConcreteStepId::Assumption(*id)
-                } else {
-                    ConcreteStepId::Output(*id)
-                })
+                ConcreteStepId::assumption(*id, step)
             })
             .collect();
         for (i, step) in steps.iter().enumerate() {
@@ -951,6 +955,12 @@ mod tests {
         proof.nodes.clear();
         proof.id_map.clear();
         assert!(proof.has_active_id(id));
+        let source = ProofStepId::Active(id);
+        assert_eq!(
+            ConcreteStepId::assumption(source, &original),
+            Some(ConcreteStepId::Output(source))
+        );
+        assert!(ConcreteStepId::assumption(source, step).is_none());
         assert!(proof
             .generic_clause(ConcreteStepId::Assumption(ProofStepId::Active(id)))
             .is_err());
