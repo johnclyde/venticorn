@@ -9,7 +9,7 @@ use crate::display::DisplayClause;
 use crate::environment::Environment;
 use crate::fact::Fact;
 use crate::literal::Literal;
-use crate::module::SKOLEM;
+use crate::module::ModuleId;
 use crate::monomorphizer::Monomorphizer;
 use crate::names::{GlobalName, LocalName};
 use crate::normalization_map::NormalizationMap;
@@ -308,7 +308,7 @@ impl Normalizer {
                     let LocalName::Skolem(index) = c.global_name().local_name else {
                         return Err("invalid structured skolem name".into());
                     };
-                    if c.global_name().declaring_module() != SKOLEM {
+                    if c.global_name().declaring_module() != ModuleId::UNUSED {
                         return Err("witness has a declaration module".into());
                     }
                     if self.skolem_types.get(usize::from(index)) != Some(&c.instance_type) {
@@ -1625,7 +1625,7 @@ mod skolemization_error_tests {
             "", "s", "s0", "x0", "s00", "s+0", "s-1", "s65536", "λ", "s1",
         ] {
             let value = AcornValue::constant_named(
-                GlobalName::unqualified(SKOLEM, raw.to_owned()),
+                GlobalName::unqualified(ModuleId::UNUSED, raw.to_owned()),
                 vec![],
                 AcornType::Bool,
             );

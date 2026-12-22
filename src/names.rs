@@ -102,13 +102,13 @@ impl fmt::Display for GlobalName {
 
 impl GlobalName {
     pub(crate) fn skolem(id: crate::atom::AtomId) -> Self {
-        Self::new(ModuleId::SKOLEM, LocalName::Skolem(id))
+        Self::new(ModuleId::UNUSED, LocalName::Skolem(id))
     }
 
     /// Reject both malformed reserved names and witnesses with a forged owner
     /// at any boundary accepting ordinary declarations.
     pub(crate) fn is_internal(&self) -> bool {
-        self.module_id == ModuleId::SKOLEM || matches!(self.local_name, LocalName::Skolem(_))
+        self.module_id == ModuleId::UNUSED || matches!(self.local_name, LocalName::Skolem(_))
     }
 
     /// The module that declared the constant, including an extension's own module.
