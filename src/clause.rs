@@ -329,3 +329,44 @@ impl ClauseTrace {
         Clause::update_trace(output, &mut self.literals)
     }
 }
+
+impl Clause {
+    /// Preserve shared variable positions across the entire witness group.
+    /// Ordinary clause normalization would renumber each clause separately.
+    pub fn with_variable_prefix(
+        &self,
+        prefix: &crate::atom::VariablePrefix,
+    ) -> Result<Self, &'static str> {
+        Ok(Self {
+            literals: self
+                .literals
+                .iter()
+                .map(|lit| lit.with_variable_prefix(prefix))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+#[test]
+fn variable_prefix_preserves_function_types_and_nested_sharing() {
+    use crate::term::Term;
+    let symbol = Atom::Skolem(8);
+    let prefix = crate::atom::VariablePrefix::new(&[Atom::Skolem(9), symbol]).unwrap();
+    let function = Term::new(3, 7, symbol, vec![Term::atom(2, Atom::Variable(0))]);
+    let result = Term::new(
+        3,
+        7,
+        Atom::Variable(1),
+        vec![Term::atom(2, Atom::Variable(2))],
+    );
+    let literal = Literal::new(false, function.clone(), function);
+    let clause = Clause {
+        literals: vec![literal],
+    };
+    let rewritten = clause.with_variable_prefix(&prefix).unwrap();
+    assert_eq!(
+        rewritten.literals,
+        vec![Literal::new(false, result.clone(), result)]
+    );
+    assert!(clause.has_skolem());
+}

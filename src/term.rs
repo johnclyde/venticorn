@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -657,5 +658,24 @@ mod tests {
         let new_term = Term::parse("c0(x0)");
         let replaced = old_term.replace_at_path(&[1], new_term);
         assert_eq!(replaced, Term::parse("c2(x0, c0(x0))"));
+    }
+}
+
+impl Term {
+    /// Change only the atoms. Function heads retain their full type.
+    pub fn with_variable_prefix(
+        &self,
+        prefix: &crate::atom::VariablePrefix,
+    ) -> Result<Self, &'static str> {
+        Ok(Self {
+            term_type: self.term_type,
+            head_type: self.head_type,
+            head: prefix.convert(self.head)?,
+            args: self
+                .args
+                .iter()
+                .map(|arg| arg.with_variable_prefix(prefix))
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
