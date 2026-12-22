@@ -456,14 +456,33 @@ impl Proof<'_> {
                     let ([a], [b]) = (left.literals.as_slice(), right.literals.as_slice()) else {
                         return Err(invalid("expected passive units"));
                     };
-                    if a.negate() != *b || a.has_any_variable() {
-                        return Err(invalid("passive units do not give a ground contradiction"));
+                    if a.negate() != *b {
+                        return Err(invalid("passive units are not complementary"));
                     }
-                    step.rule
-                        .premises()
-                        .into_iter()
-                        .map(|p| (p, VariableMap::new()))
-                        .collect()
+                    let mut maps = [VariableMap::new(), VariableMap::new()];
+                    if a.has_any_variable() {
+                        if choices.0.is_none() {
+                            return Err(invalid(
+                                "passive units do not give a ground contradiction",
+                            ));
+                        }
+                        maps[0].keep_unmapped(left).map_err(invalid)?;
+                        maps[1].keep_unmapped(right).map_err(invalid)?;
+                        choices.ground(&mut maps)?;
+                        let grounded_left = maps[0]
+                            .ground_literal(a)
+                            .ok_or_else(|| invalid("unbound passive unit"))?;
+                        let grounded_right = maps[1]
+                            .ground_literal(b)
+                            .ok_or_else(|| invalid("unbound passive unit"))?;
+                        if grounded_left.negate() != grounded_right {
+                            return Err(invalid("ground instances are not complementary"));
+                        }
+                    }
+                    vec![
+                        (ProofStepId::Passive(0), maps[0].clone()),
+                        (ProofStepId::Passive(1), maps[1].clone()),
+                    ]
                 } else if let Rule::MultipleRewrite(_) = &step.rule {
                     let premises = step.rule.premises();
                     // A chain may lift equalities through function applications.
@@ -941,6 +960,18 @@ mod tests {
             proof.add_step(ProofStepId::Final, &last);
             assert_eq!(proof.reconstruct_instances().is_ok(), ok);
         }
+    }
+
+    #[test]
+    fn strict_reconstruction_does_not_turn_generic_passive_units_into_ground_facts() {
+        let n = Normalizer::new();
+        let steps = [ProofStep::mock("c0(x0)"), ProofStep::mock("not c0(x0)")];
+        let last = ProofStep::passive_contradiction(&steps);
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Passive(0), &steps[0]);
+        proof.add_step(ProofStepId::Passive(1), &steps[1]);
+        proof.add_step(ProofStepId::Final, &last);
+        assert!(proof.reconstruct_instances().is_err());
     }
 
     #[test]
