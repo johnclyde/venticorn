@@ -1763,6 +1763,43 @@ impl Environment {
         attributes: &AttributesStatement,
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
+        if let Some(class) = self
+            .bindings
+            .get_typeclass_for_name(&attributes.name)
+            .cloned()
+        {
+            if class.module_id != self.module_id {
+                return Err(attributes
+                    .name_token
+                    .error("expected a locally declared typeclass"));
+            }
+            if let Some(param) = attributes.type_params.first() {
+                return Err(param.error("typeclass attributes do not accept extra parameters"));
+            }
+            let token = attributes.instance_name.as_ref().ok_or_else(|| {
+                attributes
+                    .name_token
+                    .error("typeclass attributes require a representative name")
+            })?;
+            self.bindings
+                .check_typename_available(token.text(), token)?;
+            let param = TypeParam {
+                name: token.text().to_owned(),
+                typeclass: Some(class.clone()),
+            };
+            let receiver = self.bindings.add_arbitrary_type_param(param.clone());
+            return self.add_attribute_body(
+                project,
+                attributes,
+                None,
+                &class.name,
+                receiver,
+                vec![param],
+            );
+        }
+        if let Some(token) = &attributes.instance_name {
+            return Err(token.error("a representative requires a typeclass"));
+        }
         let potential = self
             .bindings
             .get_type_for_typename(&attributes.name)
@@ -1807,6 +1844,25 @@ impl Environment {
         let AcornType::Data(family, _) = &receiver_type else {
             return Err(attributes.name_token.error("expected a data type"));
         };
+        self.add_attribute_body(
+            project,
+            attributes,
+            Some(family),
+            &family.name,
+            receiver_type.clone(),
+            params,
+        )
+    }
+
+    fn add_attribute_body(
+        &mut self,
+        project: &mut Project,
+        attributes: &AttributesStatement,
+        family: Option<&Datatype>,
+        owner: &str,
+        receiver_type: AcornType,
+        params: Vec<TypeParam>,
+    ) -> compilation::Result<()> {
         let mut member_docs = PendingDocs::default();
         for substatement in &attributes.body.statements {
             match &substatement.statement {
@@ -1815,22 +1871,26 @@ impl Environment {
                     continue;
                 }
                 StatementInfo::Let(ls) => {
-                    self.bindings
-                        .check_extension(family, &ls.name, project, &ls.name_token)?;
+                    if let Some(family) = family {
+                        self.bindings
+                            .check_extension(family, &ls.name, project, &ls.name_token)?;
+                    }
                     self.add_let_statement(
                         project,
-                        GlobalName::datatype_attribute(self.module_id, family, &ls.name).into(),
+                        DefinedName::attribute(owner, &ls.name),
                         &params,
                         ls,
                         substatement.range(),
                     )?;
                 }
                 StatementInfo::Define(ds) => {
-                    self.bindings
-                        .check_extension(family, &ds.name, project, &ds.name_token)?;
+                    if let Some(family) = family {
+                        self.bindings
+                            .check_extension(family, &ds.name, project, &ds.name_token)?;
+                    }
                     self.add_define_statement(
                         project,
-                        GlobalName::datatype_attribute(self.module_id, family, &ds.name).into(),
+                        DefinedName::attribute(owner, &ds.name),
                         Some(&receiver_type),
                         &params,
                         ds,
@@ -1849,7 +1909,7 @@ impl Environment {
                     _ => unreachable!(),
                 };
                 self.bindings
-                    .document(LocalName::attribute(&family.name, member), text);
+                    .document(LocalName::attribute(owner, member), text);
             }
         }
         for param in params {

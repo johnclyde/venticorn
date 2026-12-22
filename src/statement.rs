@@ -185,6 +185,8 @@ impl ImportStatement {
 
 /// An attributes block adds members accessible through a type or its values.
 pub struct AttributesStatement {
+    /// The representative in an interface extension such as attributes G: Group.
+    pub instance_name: Option<Token>,
     pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
@@ -819,7 +821,13 @@ fn parse_from_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
 
 /// Parse the block after either supported keyword.
 fn parse_attributes_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
-    let name_token = tokens.expect_type_name()?;
+    let first = tokens.expect_type_name()?;
+    let (instance_name, name_token) = if tokens.peek_type() == Some(TokenType::Colon) {
+        tokens.next();
+        (Some(first), tokens.expect_type_name()?)
+    } else {
+        (None, first)
+    };
     let type_params = TypeParamExpr::parse_list(tokens)?;
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
     let (statements, right_brace) = parse_block(tokens)?;
@@ -829,6 +837,7 @@ fn parse_attributes_statement(keyword: Token, tokens: &mut TokenIter) -> Result<
         right_brace: right_brace.clone(),
     };
     let attributes = AttributesStatement {
+        instance_name,
         name: name_token.to_string(),
         name_token,
         type_params,
@@ -1255,7 +1264,11 @@ impl Statement {
             }
 
             StatementInfo::Attributes(attributes) => {
-                write!(f, "{} {}", self.first_token.text(), attributes.name)?;
+                write!(f, "{} ", self.first_token.text())?;
+                if let Some(representative) = &attributes.instance_name {
+                    write!(f, "{}: ", representative.text())?;
+                }
+                write!(f, "{}", attributes.name)?;
                 write_type_params(f, &attributes.type_params)?;
                 write_block(f, &attributes.body.statements, indentation)
             }
