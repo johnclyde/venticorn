@@ -441,6 +441,16 @@ impl ConcreteStepId {
     }
 }
 
+/// Backward reconstruction knows the required substitutions before it
+/// knows the positions of the corresponding premises in the final proof.
+struct PendingStep {
+    output: ConcreteStepId,
+    substitution: VariableMap,
+    clause: Clause,
+    inputs: Vec<(ProofStepId, VariableMap)>,
+    assumption: Option<Clause>,
+}
+
 /// One ground use of a proof step. Premises index earlier entries in the same result.
 #[derive(Debug, PartialEq, Eq)]
 pub struct GroundStep {
@@ -623,11 +633,17 @@ impl Proof<'_> {
                             step.clause
                         ))
                     })?;
-                pending.push(((output, map), clause, inputs, assumption));
+                pending.push(PendingStep {
+                    output,
+                    substitution: map,
+                    clause,
+                    inputs,
+                    assumption,
+                });
             }
             // Ordering is local to uses of one step. Reversing pending below
             // then puts smaller instances before nested uses of the same rule.
-            pending[first..].sort_by(|a, b| a.1.literals.cmp(&b.1.literals));
+            pending[first..].sort_by(|a, b| a.clause.literals.cmp(&b.clause.literals));
         }
         if !needed.is_empty() {
             return Err(CodeGenError::internal(
@@ -637,7 +653,14 @@ impl Proof<'_> {
 
         let mut indices = HashMap::new();
         let mut instances = Vec::with_capacity(pending.len());
-        for (key, clause, inputs, assumption) in pending.into_iter().rev() {
+        for PendingStep {
+            output,
+            substitution,
+            clause,
+            inputs,
+            assumption,
+        } in pending.into_iter().rev()
+        {
             let mut premises = Vec::new();
             for (source, map) in inputs {
                 let input = (ConcreteStepId::Output(source), map);
@@ -648,7 +671,6 @@ impl Proof<'_> {
                     premises.push(index);
                 }
             }
-            let output = key.0;
             if let Some(original) = assumption {
                 premises.push(instances.len());
                 instances.push(GroundStep {
@@ -657,7 +679,7 @@ impl Proof<'_> {
                     premises: vec![],
                 });
             }
-            indices.insert(key, instances.len());
+            indices.insert((output, substitution), instances.len());
             instances.push(GroundStep {
                 id: output,
                 clause,
