@@ -2076,3 +2076,62 @@ fn deep_library_qualifiers_survive_a_local_name_collision() {
     );
     check_both_proofs(&mut p, "main", "goal");
 }
+
+fn list_constraint_project(separate: bool) -> Project {
+    let mut p = Project::new_mock();
+    let list = r#"
+        inductive List<T> {
+            nil
+            cons(T, List<T>)
+        }
+
+        attributes List<T> {
+            define contains(self, elem: T) -> Bool {
+                match self {
+                    List.nil {
+                        false
+                    }
+                    List.cons(head, tail) {
+                        if head = elem {
+                            true
+                        } else {
+                            tail.contains(elem)
+                        }
+                    }
+                }
+            }
+        }
+        "#;
+    let constraint = r#"
+
+        define finite_constraint<T>(contains: T -> Bool) -> Bool {
+            exists(superset: List<T>) {
+                forall(x: T) {
+                    contains(x) implies superset.contains(x)
+                }
+            }
+        }
+
+        theorem goal<T>(ts: List<T>) {
+            finite_constraint(ts.contains)
+        }
+        "#;
+    if separate {
+        p.mock("/mock/list.ac", list);
+        p.mock(
+            "/mock/main.ac",
+            &format!("from list import List\n{constraint}"),
+        );
+    } else {
+        p.mock("/mock/main.ac", &format!("{list}\n{constraint}"));
+    }
+    p
+}
+
+#[test]
+fn list_membership_as_a_predicate() {
+    for separate in [true, false] {
+        let mut p = list_constraint_project(separate);
+        p.expect_ok("main");
+    }
+}
