@@ -124,6 +124,56 @@ impl Checker {
         ))
     }
 
+    /// Rebuild the proof context from the selected goal. Do not copy the
+    /// prover graph, which may already contain the negated goal and learned facts.
+    pub fn check_proof(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        proof: &crate::proof::ConcreteProof,
+    ) -> Result<(), CheckError> {
+        use crate::{goal::Goal, normalizer::Normalizer, source::SourceType};
+        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        if context.goal.has_generic() {
+            return Err(CheckError::Unsupported("unresolved generic goal".into()));
+        }
+        let Goal::Prove(prop) = context.goal else {
+            return Err(CheckError::Unsupported("expected a proposition".into()));
+        };
+        let env = node.goal_env().map_err(CheckError::Unsupported)?;
+        let bindings = node.bindings_for_codegen();
+        if env.bindings.module_id() != bindings.module_id()
+            || bindings.proof_scope() != &context.proof_scope
+        {
+            return Err(CheckError::Unsupported("wrong goal scope".into()));
+        }
+        let mut symbols = Normalizer::with_scope(context.proof_scope);
+        let mut steps = Vec::new();
+        for fact in node.usable_facts(project) {
+            let source = fact.source();
+            if matches!(source.source_type, SourceType::NegatedGoal)
+                || (matches!(source.source_type, SourceType::ConstantDefinition(..))
+                    && source.module == prop.source.module
+                    && source.range == prop.source.range)
+            {
+                continue;
+            }
+            symbols
+                .normalize_fact(fact, &mut steps)
+                .map_err(CheckError::Normalization)?;
+        }
+        let (hypothesis, negated) = prop.value.negate_goal();
+        let mut checker = Self::from_assumptions(&steps);
+        if let Some(value) = hypothesis {
+            let clauses = symbols
+                .normalize_value(&value, true)
+                .map_err(CheckError::Normalization)?;
+            for clause in clauses {
+                checker.insert_clause(&clause);
+            }
+        }
+        checker.check_direct(proof, project, &bindings, &symbols, &negated)
+    }
+
     /// Replay a direct proof in a private context. Only known premises
     /// can justify the first statement. Failed attempts are never reused.
     pub fn check_direct(
@@ -359,4 +409,33 @@ mod tests {
         assert!(checker.check_clause(&fact));
         assert!(!checker.check_clause(&Clause::parse("c0 = c2")));
     }
+}
+
+#[test]
+fn proof_context_excludes_later_facts_and_the_goal_itself() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "let p: Bool = axiom\ntheorem goal { p }\naxiom later { p }",
+    );
+    let module = project.expect_ok("main");
+    let node = project
+        .get_env_by_id(module)
+        .unwrap()
+        .get_node_by_name("goal");
+    let mut proof = crate::proof::ConcreteProof {
+        direct: vec![],
+        indirect: vec![],
+    };
+    assert!(matches!(
+        Checker::check_proof(&project, &node, &proof),
+        Err(CheckError::Unproved(_))
+    ));
+    proof.direct.push("p".into());
+    assert!(matches!(
+        Checker::check_proof(&project, &node, &proof),
+        Err(CheckError::Unproved(_))
+    ));
+    proof.direct = vec!["later".into()];
+    assert!(Checker::check_proof(&project, &node, &proof).is_err());
 }
