@@ -27,6 +27,13 @@ impl<'a> DocGenerator<'a> {
                 format!("{} is not a directory", root.display()),
             ));
         }
+        let marker = root.join("_category_.json");
+        if !fs::symlink_metadata(&marker).is_ok_and(|metadata| metadata.is_file()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("expected a regular file at {}", marker.display()),
+            ));
+        }
         let pages = self.pages()?;
         for (name, (_, contents)) in &pages {
             fs::File::create_new(root.join(format!("{name}.md")))?.write_all(contents)?;
