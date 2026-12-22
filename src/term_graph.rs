@@ -50,6 +50,9 @@ pub struct RewriteStep {
     pub inspiration_id: Option<StepId>,
     /// Depth supplied by callers without a concrete inspiration step.
     pub subterm_depth: Option<u32>,
+    // Endpoint order belongs to the pattern, independent of graph traversal.
+    left: TermId,
+    right: TermId,
 }
 
 /// The goal of the TermGraph is to find a contradiction.
@@ -700,6 +703,8 @@ impl TermGraph {
                         pattern_id: info.step,
                         inspiration_id: None,
                         subterm_depth: None,
+                        left: unit.left,
+                        right: unit.right,
                     };
                     SemanticOperation::Identify(unit.left, unit.right, Some(reason))
                 } else {
@@ -768,6 +773,8 @@ impl TermGraph {
             pattern_id,
             inspiration_id,
             subterm_depth,
+            left: term1,
+            right: term2,
         };
         self.pending
             .push(SemanticOperation::Identify(term1, term2, Some(step)));
@@ -1057,6 +1064,18 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn path_reversal_preserves_pattern_endpoints() {
+        let mut graph = TermGraph::new();
+        let a = graph.insert_str("c3");
+        let b = graph.insert_str("c1");
+        graph.set_eq(a, b, StepId(7));
+        for (start, end) in [(a, b), (b, a)] {
+            let path = graph.get_path(start, end);
+            let source = path[0].2.unwrap();
+            assert_eq!((source.left, source.right), (a, b));
+        }
+    }
     #[test]
     fn clause_evaluation_preserves_unknowns_without_interning() {
         let mut g = TermGraph::new();
