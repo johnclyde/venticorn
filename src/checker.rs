@@ -91,7 +91,12 @@ impl Checker {
         }
         for clause in clauses {
             self.prepare_terms(clause);
-            if !self.check_clause(clause) {
+            // A counterexample may entail the opposite of an instance
+            // of a universal premise. The instance is still justified.
+            // Insert it below so the graph detects that contradiction.
+            if self.graph.evaluate_clause(clause) != Some(true)
+                && self.universal.find_generalization(clause.clone()).is_none()
+            {
                 return Err(CheckError::Unproved(format!(
                     "no ground evidence for {clause}"
                 )));
@@ -174,7 +179,7 @@ impl Checker {
                 checker.insert_clause(&clause);
             }
         }
-        checker.check_direct(proof, project, &bindings, &symbols, &negated)
+        checker.replay(proof, project, &bindings, &symbols, &negated)
     }
 
     /// Replay a direct proof in a private context. Only known premises
@@ -192,6 +197,17 @@ impl Checker {
                 "indirect proof steps require a separate branch".into(),
             ));
         }
+        self.replay(proof, project, bindings, normalizer, negated)
+    }
+
+    fn replay(
+        &self,
+        proof: &crate::proof::ConcreteProof,
+        project: &Project,
+        bindings: &BindingMap,
+        normalizer: &crate::normalizer::Normalizer,
+        negated: &AcornValue,
+    ) -> Result<(), CheckError> {
         if self.has_contradiction() {
             return Err(CheckError::Unsupported(
                 "inconsistent starting premises".into(),
@@ -199,36 +215,46 @@ impl Checker {
         }
         let mut graph = self.clone();
         let mut symbols = normalizer.clone();
-        for (i, code) in proof.direct.iter().enumerate() {
-            let clauses = Self::normalize_line(code, project, bindings, &mut symbols)?;
-            graph.check_line(&clauses).map_err(|err| match err {
-                CheckError::Unproved(msg) => {
-                    CheckError::Unproved(format!("direct line {}: {msg}", i + 1))
-                }
-                other => other,
-            })?;
+        let replay_lines = |graph: &mut Checker,
+                            symbols: &mut crate::normalizer::Normalizer,
+                            lines: &[String],
+                            phase: &str|
+         -> Result<(), CheckError> {
+            for (i, code) in lines.iter().enumerate() {
+                let clauses = Self::normalize_line(code, project, bindings, symbols)?;
+                graph.check_line(&clauses).map_err(|err| match err {
+                    CheckError::Unproved(msg) => {
+                        CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
+                    }
+                    other => other,
+                })?;
+            }
+            Ok(())
+        };
+        replay_lines(&mut graph, &mut symbols, &proof.direct, "direct")?;
+        if proof.indirect.is_empty() {
+            let clauses = symbols
+                .clone()
+                .normalize_value(&negated.clone().pretty_negate(), true)
+                .map_err(CheckError::Normalization)?;
+            if graph.check_line(&clauses).is_ok() {
+                return Ok(());
+            }
         }
-        // Require every conjunct of the positive goal. A single proved
-        // conjunct cannot justify the others.
-        let clauses = symbols
-            .clone()
-            .normalize_value(&negated.clone().pretty_negate(), true)
-            .map_err(CheckError::Normalization)?;
-        if graph.clone().check_line(&clauses).is_ok() {
-            return Ok(());
-        }
-        // Keep any fresh symbols from the positive attempt private.
+        // This invocation owns the graph and symbols. Nothing learned after
+        // assuming the negation can affect the direct phase or the caller.
         let counterexample = symbols
             .normalize_value(negated, true)
             .map_err(CheckError::Normalization)?;
-        if graph
-            .with_counterexample(&counterexample)
-            .has_contradiction()
-        {
+        for clause in counterexample {
+            graph.insert_clause(&clause);
+        }
+        replay_lines(&mut graph, &mut symbols, &proof.indirect, "indirect")?;
+        if graph.has_contradiction() {
             Ok(())
         } else {
             Err(CheckError::Unproved(
-                "the negated goal is consistent with the checked lines".into(),
+                "no contradiction found under the negated goal".into(),
             ))
         }
     }
@@ -296,6 +322,32 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_denied_instance_closes_the_branch_only_with_matching_evidence() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c1(x0,x0)"));
+        checker.insert_clause(&Clause::parse("not c1(c2,c2)"));
+        assert!(checker.check_line(&[Clause::parse("c1(c2,c3)")]).is_err());
+        assert!(!checker.has_contradiction());
+        checker.check_line(&[Clause::parse("c1(c2,c2)")]).unwrap();
+        assert!(checker.has_contradiction());
+    }
+    #[test]
+    fn indirect_evidence_cannot_be_used_before_the_goal_is_negated() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac", "type T: axiom\nlet a: T = axiom\nlet b: T = axiom\nlet f: T -> Bool = axiom\naxiom all(x: T) { f(x) }\naxiom denied { f(a) implies a != b }\ntheorem goal { a != b }");
+        let id = p.expect_ok("main");
+        let node = p.get_env_by_id(id).unwrap().get_node_by_name("goal");
+        let mut proof = crate::proof::ConcreteProof {
+            direct: vec![],
+            indirect: vec!["a = b".into()],
+        };
+        assert!(Checker::check_proof(&p, &node, &proof).is_err());
+        proof.indirect.push("f(a)".into());
+        Checker::check_proof(&p, &node, &proof).unwrap();
+        proof.direct.push(proof.indirect.remove(0));
+        assert!(Checker::check_proof(&p, &node, &proof).is_err());
+    }
     #[test]
     fn refutation_needs_a_real_contradiction() {
         let mut c = Checker::new();
@@ -591,9 +643,14 @@ fn check_each_direct_line_before_the_goal() {
     }
     proof.direct.clear();
     Checker::check_proof(&project, &node, &proof).unwrap();
-    proof.indirect.push("true".into());
+    proof.indirect.push("a = d".into());
     assert!(matches!(
         Checker::check_proof(&project, &node, &proof),
-        Err(CheckError::Unsupported(_))
+        Err(CheckError::Unproved(_))
+    ));
+    proof.indirect[0] = "bad input".into();
+    assert!(matches!(
+        Checker::check_proof(&project, &node, &proof),
+        Err(CheckError::Source(_))
     ));
 }
