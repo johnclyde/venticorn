@@ -422,7 +422,9 @@ impl Checker {
         normalizer: &crate::normalizer::Normalizer,
         negated: &AcornValue,
     ) -> Result<(), CheckError> {
-        if self.has_contradiction() {
+        // A local case split may already prove an explicit false goal.
+        // Still check every submitted line, even in a closed branch.
+        if self.has_contradiction() && !matches!(negated, AcornValue::Bool(true)) {
             return Err(CheckError::Unsupported(
                 "inconsistent starting premises".into(),
             ));
@@ -588,13 +590,44 @@ impl Checker {
         })
     }
 
+    /// Logical entailment on a branch. Proof lines need their own evidence
+    /// even when a previous step has already closed that branch.
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        self.disjunctions.contains(clause) || self.evaluate_clause(clause) == Some(true)
+        self.has_contradiction()
+            || self.disjunctions.contains(clause)
+            || self.evaluate_clause(clause) == Some(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_closed_branch_entails_a_claim_but_cannot_supply_arbitrary_proof_lines() {
+        let mut checker = Checker::new();
+        let other = Clause::parse("c1");
+        assert!(!checker.check_clause(&other));
+        checker.insert_clause(&Clause::impossible());
+        assert!(checker.check_clause(&other));
+        assert_eq!(checker.evaluate_clause(&other), None);
+        assert!(checker.check_line(&[other]).is_err());
+        let p = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let symbols = crate::normalizer::Normalizer::new();
+        let mut proof = crate::proof::ConcreteProof {
+            direct: vec![],
+            indirect: vec![],
+        };
+        checker
+            .check_direct(&proof, &p, &bindings, &symbols, &AcornValue::Bool(true))
+            .unwrap();
+        assert!(checker
+            .check_direct(&proof, &p, &bindings, &symbols, &AcornValue::Bool(false))
+            .is_err());
+        proof.direct.push("false".into());
+        assert!(checker
+            .check_direct(&proof, &p, &bindings, &symbols, &AcornValue::Bool(true))
+            .is_err());
+    }
     #[test]
     fn a_source_disjunction_must_match_before_simplification() {
         let project = Project::new_mock();
