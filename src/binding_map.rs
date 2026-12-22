@@ -2415,7 +2415,7 @@ impl BindingMap {
                 )
             }
         };
-        let entity = Evaluator::for_scope(bindings, project, tokens).evaluate_name(
+        let entity = Evaluator::for_scope(project, bindings, tokens).evaluate_name(
             name_token,
             &Stack::new(),
             None,
@@ -2660,13 +2660,13 @@ impl BindingMap {
         AcornType,
     )> {
         // Bind only after the entire list and its bounds have been validated.
-        let type_param_names = Evaluator::for_scope(self, project, tokens.as_deref_mut())
+        let type_param_names = Evaluator::for_scope(project, self, tokens.as_deref_mut())
             .evaluate_type_params(type_params)?;
         for param in &type_param_names {
             self.add_type_variable(&param.name, param.typeclass.clone());
         }
         let mut stack = Stack::new();
-        let (arg_names, arg_types) = Evaluator::for_scope(self, project, tokens.as_deref_mut())
+        let (arg_names, arg_types) = Evaluator::for_scope(project, self, tokens.as_deref_mut())
             .bind_args(&mut stack, args, receiver_type)?;
 
         if let Some(name) = &function_name {
@@ -2678,7 +2678,7 @@ impl BindingMap {
         // Evaluate the inner value using our modified bindings
         let value_type = match value_type_expr {
             Some(e) => {
-                Evaluator::for_scope(self, project, tokens.as_deref_mut()).evaluate_type(e)?
+                Evaluator::for_scope(project, self, tokens.as_deref_mut()).evaluate_type(e)?
             }
             None => AcornType::Bool,
         };
@@ -2702,7 +2702,7 @@ impl BindingMap {
         let value = if value_expr.is_axiom() {
             None
         } else {
-            let value = Evaluator::for_scope(self, project, tokens).evaluate_value_with_stack(
+            let value = Evaluator::for_scope(project, self, tokens).evaluate_value_with_stack(
                 &mut stack,
                 value_expr,
                 Some(&value_type),
