@@ -854,7 +854,7 @@ impl BindingMap {
         {
             return Err(source.error("invalid canonical class member metadata"));
         }
-        let AcornType::Data(target_class, actuals) = target else {
+        let AcornType::Data(target_datatype, actuals) = target else {
             return Err(source.error("instance target must be a concrete data type"));
         };
         if !actuals.is_empty() {
@@ -863,7 +863,7 @@ impl BindingMap {
         let key = InstanceName {
             typeclass: class.clone(),
             attribute: member.to_owned(),
-            datatype: target_class.clone(),
+            datatype: target_datatype.clone(),
         };
         let expected =
             template_type.instantiate(&[(info.instance_param.name.clone(), target.clone())]);
@@ -2003,18 +2003,18 @@ impl BindingMap {
     }
 
     /// Parses a list of named argument declarations and adds them to the stack.
-    /// class_type should be provided if these are the arguments of a new member function.
+    /// receiver_type should be provided if these are the arguments of a new member function.
     pub fn bind_args<'a, I>(
         &self,
         stack: &mut Stack,
         project: &Project,
         declarations: I,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
     ) -> compilation::Result<(Vec<String>, Vec<AcornType>)>
     where
         I: IntoIterator<Item = &'a Declaration>,
     {
-        Evaluator::new(self, project).bind_args(stack, declarations, class_type)
+        Evaluator::new(self, project).bind_args(stack, declarations, receiver_type)
     }
 
     pub(crate) fn constructor_info(
@@ -2250,7 +2250,7 @@ impl BindingMap {
     ///   the value type
     ///
     /// Generic parameters in the argument and value types are represented by type variables.
-    /// class_type should be provided if this is the definition of a member function.
+    /// receiver_type should be provided if this is the definition of a member function.
     ///
     /// The return value is "unbound" in the sense that it has variable atoms that are not
     /// bound within any lambda, exists, or forall value.
@@ -2260,7 +2260,7 @@ impl BindingMap {
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
         function_name: Option<&str>,
         project: &Project,
     ) -> compilation::Result<(
@@ -2276,7 +2276,7 @@ impl BindingMap {
             args,
             value_type_expr,
             value_expr,
-            class_type,
+            receiver_type,
             function_name.as_ref(),
             project,
         )
@@ -2288,7 +2288,7 @@ impl BindingMap {
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
         function_name: Option<&LocalName>,
         project: &Project,
     ) -> compilation::Result<(
@@ -2303,7 +2303,7 @@ impl BindingMap {
             args,
             value_type_expr,
             value_expr,
-            class_type,
+            receiver_type,
             function_name,
             project,
             None,
@@ -2316,7 +2316,7 @@ impl BindingMap {
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
         function_name: Option<&LocalName>,
         project: &Project,
         tokens: Option<&mut TokenMap<TokenInfo>>,
@@ -2333,7 +2333,7 @@ impl BindingMap {
             args,
             value_type_expr,
             value_expr,
-            class_type,
+            receiver_type,
             function_name.map(|name| GlobalName::new(self.module_id, name.clone())),
             project,
             tokens,
@@ -2346,7 +2346,7 @@ impl BindingMap {
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
         value_expr: &Expression,
-        class_type: Option<&AcornType>,
+        receiver_type: Option<&AcornType>,
         function_name: Option<GlobalName>,
         project: &Project,
         mut tokens: Option<&mut TokenMap<TokenInfo>>,
@@ -2365,7 +2365,7 @@ impl BindingMap {
         }
         let mut stack = Stack::new();
         let (arg_names, arg_types) = Evaluator::for_scope(self, project, tokens.as_deref_mut())
-            .bind_args(&mut stack, args, class_type)?;
+            .bind_args(&mut stack, args, receiver_type)?;
 
         if let Some(name) = &function_name {
             if self.constant_name_in_use(&name.local_name) {
