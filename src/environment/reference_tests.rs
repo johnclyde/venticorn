@@ -23,6 +23,9 @@ fn child_references_are_visible_only_inside_their_proof() {
     assert!(!std::ptr::eq(scope, &env));
     assert_eq!(range.start, position);
     assert_eq!(info.text, "p");
+    let key = LocalName::unqualified("p");
+    assert_eq!(scope.bindings.declaration_text(&key), Some("p: Bool"));
+    assert!(env.bindings.declaration_text(&key).is_none());
     assert!(env.find_token(Position::new(2, 1)).is_none());
 }
 

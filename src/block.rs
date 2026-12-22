@@ -153,10 +153,7 @@ impl Block {
         let mut internal_args = Vec::new();
         for (arg_name, generic_arg_type) in &args {
             let specific_arg_type = generic_arg_type.instantiate(&param_pairs);
-            let value =
-                subenv
-                    .bindings
-                    .add_unqualified_constant(arg_name, vec![], specific_arg_type, None);
+            let value = subenv.bindings.bind_parameter(arg_name, specific_arg_type);
             if needs_internal_args {
                 internal_args.push(
                     value
@@ -244,10 +241,7 @@ impl Block {
                 // Each pattern variable is a local constant constrained by this case.
                 let mut arg_values = vec![];
                 for (arg_name, arg_type) in pattern_args {
-                    let value = subenv
-                        .bindings
-                        .add_unqualified_constant(&arg_name, vec![], arg_type, None)
-                        .clone();
+                    let value = subenv.bindings.bind_parameter(&arg_name, arg_type).clone();
                     arg_values.push(
                         value
                             .resolved()
