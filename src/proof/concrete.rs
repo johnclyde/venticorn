@@ -241,15 +241,9 @@ impl Proof<'_> {
                         .literals
                         .get(index)
                         .ok_or_else(|| invalid("invalid trace output index"))?;
-                    let lit = crate::literal::Literal {
-                        positive: lit.positive,
-                        left: output
-                            .ground_term(&lit.left)
-                            .ok_or_else(|| invalid("nonground left term"))?,
-                        right: output
-                            .ground_term(&lit.right)
-                            .ok_or_else(|| invalid("nonground right term"))?,
-                    };
+                    let lit = output
+                        .ground_literal(lit)
+                        .ok_or_else(|| invalid("unbound or mistyped conclusion"))?;
                     used[index] = true;
                     lit.positive == original.positive
                         && u.unify_literals(scope, original, Scope::OUTPUT, &lit, flipped)
@@ -671,6 +665,18 @@ mod tests {
         let mut wrong = step.clone();
         wrong.trace.as_mut().unwrap().literals.swap(0, 1);
         assert!(proof.reconstruct_step(&wrong, VariableMap::new()).is_err());
+    }
+
+    #[test]
+    fn substitution_keeps_source_positions_even_when_the_larger_term_changes() {
+        let mut map = VariableMap::new();
+        let literal = crate::literal::Literal::parse("c3(x0) = c2(x1)");
+        assert!(map.ground_literal(&literal).is_none());
+        map.set(0, crate::term::Term::parse("c1"));
+        map.set(1, crate::term::Term::parse("c4(c5)"));
+        let output = map.ground_literal(&literal).unwrap();
+        assert_eq!(output.left, crate::term::Term::parse("c3(c1)"));
+        assert_eq!(output.right, crate::term::Term::parse("c2(c4(c5))"));
     }
 
     #[test]

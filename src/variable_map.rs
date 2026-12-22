@@ -156,6 +156,15 @@ impl VariableMap {
         t.args.iter().all(|a| self.grounds(a))
     }
 
+    /// Preserve side positions until trace replay has accounted for direction.
+    pub(crate) fn ground_literal(&self, literal: &Literal) -> Option<Literal> {
+        Some(Literal {
+            positive: literal.positive,
+            left: self.ground_term(&literal.left)?,
+            right: self.ground_term(&literal.right)?,
+        })
+    }
+
     pub(crate) fn ground_term(&self, t: &Term) -> Option<Term> {
         let mut out = match t.head {
             Atom::Variable(i) => {
