@@ -93,3 +93,32 @@ fn provided_members_render_through_an_unambiguous_receiver() {
     roundtrip_member(&env, "Foo.flag<Item>", "Item.flag");
     roundtrip_member(&env, "Foo.check<Item>(Item.item)", "Item.item.check");
 }
+
+#[test]
+fn explicit_class_members_keep_their_identity_across_overrides() {
+    let mut env = Environment::test();
+    env.add(PROVIDED);
+    env.add("attributes Item {\n let flag = false\n define check(self) -> Bool { false }\n}");
+    for spelling in [
+        "Foo.flag<Item>",
+        "Foo.check<Item>(Item.item)",
+        "Item.flag",
+        "Item.item.check",
+    ] {
+        roundtrip_member(&env, spelling, spelling);
+    }
+}
+
+#[test]
+fn independent_providers_are_never_shortened_to_ambiguous_receivers() {
+    let mut env = Environment::test();
+    env.add(PROVIDED);
+    env.add("typeclass S: Second {\n item: S\n}\nattributes S: Second {\n let flag = false\n define check(self) -> Bool { false }\n}\ninstance Item: Second");
+    for spelling in [
+        "Foo.flag<Item>",
+        "Foo.check<Item>(Item.item)",
+        "Second.check<Item>(Item.item)",
+    ] {
+        roundtrip_member(&env, spelling, spelling);
+    }
+}
