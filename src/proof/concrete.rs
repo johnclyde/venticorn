@@ -536,24 +536,21 @@ impl Proof<'_> {
                             "passive units are not complementary",
                         ));
                     }
-                    let mut maps = [VariableMap::new(), VariableMap::new()];
+                    // The units are exact complements. Ground the shared variables
+                    // once, then verify both literal instances using the same assignment.
+                    let mut map = VariableMap::new();
                     if a.has_any_variable() {
                         if choices.0.is_none() {
                             return Err(CodeGenError::internal(
                                 "passive units do not give a ground contradiction",
                             ));
                         }
-                        maps[0]
-                            .keep_unmapped(left)
-                            .map_err(CodeGenError::internal)?;
-                        maps[1]
-                            .keep_unmapped(right)
-                            .map_err(CodeGenError::internal)?;
-                        choices.ground(&mut maps)?;
-                        let grounded_left = maps[0]
+                        map.keep_unmapped(left).map_err(CodeGenError::internal)?;
+                        choices.ground(std::slice::from_mut(&mut map))?;
+                        let grounded_left = map
                             .ground_literal(a)
                             .ok_or_else(|| CodeGenError::internal("unbound passive unit"))?;
-                        let grounded_right = maps[1]
+                        let grounded_right = map
                             .ground_literal(b)
                             .ok_or_else(|| CodeGenError::internal("unbound passive unit"))?;
                         if grounded_left.negate() != grounded_right {
@@ -563,8 +560,8 @@ impl Proof<'_> {
                         }
                     }
                     vec![
-                        (ProofStepId::Passive(0), maps[0].clone()),
-                        (ProofStepId::Passive(1), maps[1].clone()),
+                        (ProofStepId::Passive(0), map.clone()),
+                        (ProofStepId::Passive(1), map),
                     ]
                 } else if let Rule::MultipleRewrite(_) = &step.rule {
                     let premises = step.rule.premises();
