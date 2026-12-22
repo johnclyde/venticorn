@@ -1,11 +1,22 @@
 //! Independent checking for concrete statements in a proof.
 use crate::clause::Clause;
+use crate::term_graph::{StepId, TermGraph};
 
 /// Ground facts for a single proof attempt. No search result or learned
 /// clause is admissible as an initial fact.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Checker {
-    facts: std::collections::HashSet<Clause>,
+    graph: TermGraph,
+    next: usize,
+}
+
+impl Default for Checker {
+    fn default() -> Self {
+        Self {
+            graph: TermGraph::new(),
+            next: 0,
+        }
+    }
 }
 
 impl Checker {
@@ -18,18 +29,30 @@ impl Checker {
         if clause.has_any_variable() {
             return false;
         }
-        self.facts.insert(clause.clone());
+        self.graph.insert_clause(clause, StepId(self.next));
+        self.next += 1;
         true
     }
 
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        self.facts.contains(clause)
+        !clause.has_any_variable() && self.graph.evaluate_clause(clause) == Some(true)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transitive_equalities_include_function_congruence() {
+        let mut checker = Checker::new();
+        for text in ["c0 = c1", "c1 = c2", "c3(c0) = c4", "c3(c2) = c5"] {
+            checker.insert_clause(&Clause::parse(text));
+        }
+        assert!(checker.check_clause(&Clause::parse("c0 = c2")));
+        assert!(checker.check_clause(&Clause::parse("c4 = c5")));
+        assert!(!checker.check_clause(&Clause::parse("c4 != c5")));
+    }
+
     #[test]
     fn requires_a_known_ground_fact() {
         let mut checker = Checker::new();
