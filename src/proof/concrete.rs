@@ -663,13 +663,13 @@ impl Proof<'_> {
             }
         };
         let mut emitted = HashSet::new();
+        let mut generator = crate::code_generator::CodeGenerator::new(bindings);
         let mut render =
             |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
                 if redundant(i, positive) {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                let mut generator = crate::code_generator::CodeGenerator::new(bindings);
                 for code in generator.clause_to_code(clause, positive, self.normalizer)? {
                     if emitted.insert(code.clone()) {
                         lines.push(code);
