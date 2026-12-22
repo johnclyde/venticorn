@@ -389,11 +389,15 @@ impl Proof<'_> {
             .all_steps
             .iter()
             .filter_map(|(_, s)| {
-                (s.rule.is_assumption()
-                    && !s.rule.is_negated_goal()
-                    && s.simplification_rules.is_empty()
-                    && !s.clause.has_any_variable())
-                .then_some(&s.clause)
+                let Rule::Assumption(info) = &s.rule else {
+                    return None;
+                };
+                let clause = match &info.original {
+                    Some(original) => &original.0,
+                    None if s.simplification_rules.is_empty() => &s.clause,
+                    None => return None,
+                };
+                (!s.rule.is_negated_goal() && !clause.has_any_variable()).then_some(clause)
             })
             .collect();
         // A reduced rule can itself discharge the negated goal. Show its
@@ -405,15 +409,19 @@ impl Proof<'_> {
             let [only] = step.simplification_rules.as_slice() else {
                 return None;
             };
-            Some(ProofStepId::Active(*only))
+            let premise = ProofStepId::Active(*only);
+            self.all_steps.iter().find_map(|(id, s)| match &s.rule {
+                Rule::Assumption(info) if *id == premise && info.original.is_some() => {
+                    Some(premise)
+                }
+                _ => None,
+            })
         });
         let redundant = |i: usize, positive: bool| {
             let step = &steps[i];
             if positive {
-                implicit.contains(&step.clause) ||
-                (Some(step.id)==discharge && !step.premises.is_empty() &&
-                self.all_steps.iter().any(|(id, s)| *id==step.id &&
-                    matches!(&s.rule, Rule::Assumption(info) if info.original.is_some())))
+                implicit.contains(&step.clause)
+                    || (Some(step.id) == discharge && !step.premises.is_empty())
             } else if let [unit] = step.clause.literals.as_slice() {
                 implicit.contains(&Clause::new(vec![unit.negate()]))
             } else {
@@ -445,6 +453,7 @@ impl Proof<'_> {
                 .collect::<Result<_, _>>()?,
             indirect: indirect
                 .into_iter()
+                .filter(|i| !implicit.contains(&steps[*i].clause))
                 .map(|i| render(i, true))
                 .filter(|line| first_use(&mut emitted, line))
                 .collect::<Result<_, _>>()?,
