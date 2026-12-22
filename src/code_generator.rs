@@ -26,23 +26,51 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
+    /// A declaration can outlive the temporary bindings for its formals. Only
+    /// hover is allowed to display those names without a proof-scope lookup.
+    pub(crate) fn hover_type(&self, ty: &AcornType) -> Result<String, Error> {
+        Ok(self.type_expr(ty, true)?.to_string())
+    }
+
+    pub(crate) fn hover_value(&self, value: &AcornValue, spelling: &str) -> Result<String, Error> {
+        let label = match value {
+            AcornValue::Variable(..) => spelling.to_owned(),
+            AcornValue::Constant(c) => self.name_to_expr(c.global_name())?.to_string(),
+            _ => Self::new(self.bindings).value_to_code(value)?,
+        };
+        Ok(format!("{label}: {}", self.hover_type(&value.get_type())?))
+    }
+
     /// Returns an error if this type can't be encoded. For example, it could be a type that
     /// is not obviously accessible from this scope.
     pub(crate) fn type_to_expr(&self, acorn_type: &AcornType) -> Result<Expression, Error> {
+        self.type_expr(acorn_type, false)
+    }
+
+    fn type_expr(
+        &self,
+        acorn_type: &AcornType,
+        display_formals: bool,
+    ) -> Result<Expression, Error> {
+        if display_formals {
+            if let AcornType::Variable(param) | AcornType::Arbitrary(param) = acorn_type {
+                return Ok(Expression::generate_identifier(&param.name));
+            }
+        }
         if let Some(name) = self.bindings.typename_for_type(acorn_type) {
             return Ok(Expression::generate_identifier(name));
         }
         if let AcornType::Function(ft) = acorn_type {
             let mut args = vec![];
             for arg_type in &ft.arg_types {
-                args.push(self.type_to_expr(arg_type)?);
+                args.push(self.type_expr(arg_type, display_formals)?);
             }
             let lhs = if args.len() == 1 && !matches!(ft.arg_types[0], AcornType::Function(_)) {
                 args.pop().unwrap()
             } else {
                 Expression::generate_grouping(args)
             };
-            let rhs = self.type_to_expr(&ft.return_type)?;
+            let rhs = self.type_expr(&ft.return_type, display_formals)?;
             return Ok(Expression::Binary(
                 Box::new(lhs),
                 TokenType::RightArrow.generate(),
@@ -62,7 +90,7 @@ impl<'a> CodeGenerator<'a> {
             let head = self
                 .class_to_expr(class, actuals.len())
                 .ok_or_else(|| Error::unnamed_type(acorn_type))?;
-            return self.parametrize_type_expr(head, actuals);
+            return self.parametrize_type_expr(head, actuals, display_formals);
         }
         Err(Error::unnamed_type(acorn_type))
     }
@@ -87,13 +115,14 @@ impl<'a> CodeGenerator<'a> {
         &self,
         head: Expression,
         actuals: &[AcornType],
+        display_formals: bool,
     ) -> Result<Expression, Error> {
         if actuals.is_empty() {
             return Ok(head);
         }
         let arguments = actuals
             .iter()
-            .map(|t| self.type_to_expr(t))
+            .map(|t| self.type_expr(t, display_formals))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Expression::Apply(
             Box::new(head),
@@ -322,7 +351,7 @@ impl<'a> CodeGenerator<'a> {
             }
         }
         // Only an application with enough typed arguments can omit these.
-        self.parametrize_type_expr(self.name_to_expr(c.global_name())?, &c.params)
+        self.parametrize_type_expr(self.name_to_expr(c.global_name())?, &c.params, false)
     }
 
     /// Convert an AcornValue to an Expression.
