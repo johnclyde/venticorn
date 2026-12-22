@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::{fmt, io};
 
 use tower_lsp::lsp_types::{
-    CompletionItem, Hover, HoverContents, MarkupContent, MarkupKind, Position, Url,
+    CompletionItem, Hover, HoverContents, LanguageString, MarkedString, Position, Url,
 };
 use walkdir::WalkDir;
 
@@ -1495,10 +1495,10 @@ impl Project {
     pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
         let (_, range, info) = env.find_token(Position::new(line, character))?;
         Some(Hover {
-            contents: HoverContents::Markup(MarkupContent {
-                kind: MarkupKind::PlainText,
+            contents: HoverContents::Scalar(MarkedString::LanguageString(LanguageString {
+                language: "acorn".to_owned(),
                 value: self.hover_label(info),
-            }),
+            })),
             range: Some(range),
         })
     }

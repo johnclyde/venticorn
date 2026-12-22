@@ -49,7 +49,7 @@ class CompletionTest(unittest.TestCase):
     def test_hover_is_limited_to_saved_document_positions(self):
         self.open("from nat import Nat, saved\nlet alias: Nat = saved\n")
         self.assertEqual(self.hover(1, 19), {
-            "contents": {"kind": "plaintext", "value": "saved: Nat"},
+            "contents": {"language": "acorn", "value": "saved: Nat"},
             "range": {"start": {"line": 1, "character": 17},
                       "end": {"line": 1, "character": 22}},
         })
