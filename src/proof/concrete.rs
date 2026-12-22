@@ -1094,6 +1094,16 @@ mod tests {
         proof.add_step(ProofStepId::Active(0), &base);
         proof.add_step(ProofStepId::Active(1), &unit);
         proof.add_step(ProofStepId::Final, &step);
+        // One scope per literal use, even before the proof is deduplicated.
+        let inputs = proof.reconstruct_step(&step, VariableMap::new()).unwrap();
+        assert_eq!(inputs.len(), 3);
+        for ((id, map), literal) in inputs[1..].iter().zip(&base.clause.literals) {
+            assert_eq!(*id, ProofStepId::Active(1));
+            assert_eq!(
+                map.specialize_clause(&unit.clause),
+                Some(Clause::new(vec![literal.negate()]))
+            );
+        }
         let steps = proof.reconstruct_instances().unwrap();
         assert_eq!(steps.len(), 4);
         let units: HashSet<_> = steps
