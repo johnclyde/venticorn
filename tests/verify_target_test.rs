@@ -707,3 +707,42 @@ fn replay_rejects_circular_and_ambiguous_imports_before_search() {
         text(&ambiguous)
     );
 }
+
+#[test]
+fn concrete_replay_sees_local_arguments_in_recursive_definitions() {
+    let fixture = Fixture::new("concrete_local");
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        r#"
+        inductive Nat {
+            0
+            suc(Nat)
+        }
+        attributes Nat {
+            define add(self, other: Nat) -> Nat {
+                match other {
+                    Nat.0 {
+                        self
+                    }
+                    Nat.suc(pred) {
+                        self.add(pred).suc
+                    }
+                }
+            }
+        }
+
+        numerals Nat
+
+        theorem goal(a: Nat) {
+            a + 0 = a
+        }
+    "#,
+    )
+    .unwrap();
+    let output = fixture.run(&["--concrete", "main"]);
+    assert!(
+        output.status.success() && text(&output).contains("1/1 OK"),
+        "{}",
+        text(&output)
+    );
+}
