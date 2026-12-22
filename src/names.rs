@@ -109,8 +109,8 @@ impl GlobalName {
     }
 
     /// The declaring module of a data member may differ from its receiver's module.
-    pub(crate) fn datatype_attribute(module: ModuleId, class: &Datatype, member: &str) -> Self {
-        Self::new(module, LocalName::attribute(&class.name, member))
+    pub(crate) fn datatype_attribute(module: ModuleId, datatype: &Datatype, member: &str) -> Self {
+        Self::new(module, LocalName::attribute(&datatype.name, member))
     }
 
     pub(crate) fn typeclass_attribute(class: &Typeclass, member: &str) -> Self {
@@ -129,9 +129,9 @@ impl GlobalName {
     }
 
     /// A constructor can only take its arguments from the family that owns it.
-    pub fn is_attribute_of(&self, class: &Datatype) -> bool {
+    pub fn is_attribute_of(&self, datatype: &Datatype) -> bool {
         matches!(self.attribute_parts(), Some((module, owner, _))
-            if module == class.module_id && owner == class.name)
+            if module == datatype.module_id && owner == datatype.name)
     }
 
     /// Match both parts of a typeclass identity before borrowing its member.

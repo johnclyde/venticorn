@@ -45,7 +45,7 @@ impl PotentialType {
 
     pub fn base_datatype(&self) -> Option<&Datatype> {
         match self {
-            Self::Resolved(AcornType::Data(class, _)) => Some(class),
+            Self::Resolved(AcornType::Data(datatype, _)) => Some(datatype),
             Self::Unresolved(family) => Some(&family.datatype),
             _ => None,
         }

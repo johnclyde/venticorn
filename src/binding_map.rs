@@ -1184,10 +1184,11 @@ impl BindingMap {
         self.set_numerals(Datatype::new(module, type_name));
     }
 
-    pub fn set_numerals(&mut self, class: Datatype) {
+    pub fn set_numerals(&mut self, datatype: Datatype) {
         self.position += 1;
-        self.numerals_history.push((self.position, class.clone()));
-        self.numerals = Some(class);
+        self.numerals_history
+            .push((self.position, datatype.clone()));
+        self.numerals = Some(datatype);
     }
 
     /// Adds a constant.
@@ -1885,8 +1886,8 @@ impl BindingMap {
         self.module_to_name.get(&module).map(String::as_str)
     }
 
-    pub(crate) fn datatype_alias(&self, class: &Datatype) -> Option<(&str, usize)> {
-        let (arity, alias) = self.datatype_aliases.get(class)?;
+    pub(crate) fn datatype_alias(&self, datatype: &Datatype) -> Option<(&str, usize)> {
+        let (arity, alias) = self.datatype_aliases.get(datatype)?;
         Some((alias, *arity))
     }
 
@@ -1926,21 +1927,21 @@ impl BindingMap {
     /// Resolve methods through the same extension table as the evaluator.
     pub(crate) fn data_member<'a>(
         &self,
-        class: &Datatype,
+        datatype: &Datatype,
         name: &'a GlobalName,
     ) -> Option<&'a str> {
         let (module, family, member) = name.attribute_parts()?;
-        if family != class.name {
+        if family != datatype.name {
             return None;
         }
         let owner = self
-            .extension_owner(class, member)
-            .unwrap_or(class.module_id);
+            .extension_owner(datatype, member)
+            .unwrap_or(datatype.module_id);
         (module == owner).then_some(member)
     }
 
-    pub(crate) fn extension_owner(&self, class: &Datatype, member: &str) -> Option<ModuleId> {
-        self.extension(class, member).map(|ext| ext.owner)
+    pub(crate) fn extension_owner(&self, datatype: &Datatype, member: &str) -> Option<ModuleId> {
+        self.extension(datatype, member).map(|ext| ext.owner)
     }
 
     pub(crate) fn is_alias(&self, name: &LocalName) -> bool {
@@ -2051,25 +2052,25 @@ impl BindingMap {
         Evaluator::new(self, project).evaluate_pattern(expected_type, pattern)
     }
 
-    fn extension(&self, class: &Datatype, member: &str) -> Option<&Extension> {
-        self.extensions.get(class)?.get(member)
+    fn extension(&self, datatype: &Datatype, member: &str) -> Option<&Extension> {
+        self.extensions.get(datatype)?.get(member)
     }
 
     pub(crate) fn check_extension(
         &self,
-        class: &Datatype,
+        datatype: &Datatype,
         name: &str,
         project: &Project,
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
-        if class.module_id != self.module_id
+        if datatype.module_id != self.module_id
             && Evaluator::new(self, project)
-                .evaluate_type_attribute(class, name)
+                .evaluate_type_attribute(datatype, name)
                 .is_some()
         {
             return Err(source.error(&format!(
                 "attribute {}.{} already defined",
-                class.name, name
+                datatype.name, name
             )));
         }
         Ok(())
