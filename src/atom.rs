@@ -52,18 +52,27 @@ impl fmt::Display for Atom {
 
 impl Atom {
     pub fn new(s: &str) -> Atom {
-        Atom::parse(s).unwrap()
+        Atom::parse(s).unwrap_or_else(|| panic!("failed to parse atom: {s:?}"))
     }
 
     pub fn parse(s: &str) -> Option<Atom> {
-        let mut chars = s.trim().chars();
-        let first = chars.next()?;
-        let rest = chars.as_str();
-        match first {
-            'g' => Some(Atom::GlobalConstant(rest.parse().unwrap())),
-            'c' => Some(Atom::LocalConstant(rest.parse().unwrap())),
-            'x' => Some(Atom::Variable(rest.parse().unwrap())),
-            's' => Some(Atom::Skolem(rest.parse().ok()?)),
+        let text = s.trim();
+        if text == "true" {
+            return Some(Atom::True);
+        }
+        let mut chars = text.chars();
+        let kind = chars.next()?;
+        let digits = chars.as_str();
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let id = digits.parse().ok()?;
+        match kind {
+            'g' => Some(Atom::GlobalConstant(id)),
+            'c' => Some(Atom::LocalConstant(id)),
+            'x' => Some(Atom::Variable(id)),
+            's' => Some(Atom::Skolem(id)),
+            'm' => Some(Atom::Monomorph(id)),
             _ => None,
         }
     }
@@ -180,5 +189,22 @@ fn variable_prefix_rejects_collisions_and_overflow() {
     assert!(prefix.convert(Atom::Variable(AtomId::MAX)).is_err());
     for invalid in [selected, Atom::Variable(0), Atom::True] {
         assert!(VariablePrefix::new(&[selected, invalid]).is_err());
+    }
+}
+
+#[test]
+fn parse_displayed_atoms_without_panicking_on_bad_indices() {
+    for atom in [
+        Atom::True,
+        Atom::GlobalConstant(1),
+        Atom::LocalConstant(2),
+        Atom::Variable(3),
+        Atom::Monomorph(4),
+        Atom::Skolem(AtomId::MAX),
+    ] {
+        assert_eq!(Atom::parse(&atom.to_string()), Some(atom));
+    }
+    for text in ["", "c", "x-1", "s+2", "gno", "m65536", "q3", "true1"] {
+        assert_eq!(Atom::parse(text), None, "{text}");
     }
 }
