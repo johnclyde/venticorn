@@ -1169,3 +1169,37 @@ fn test_concrete_proof_with_equality_factoring() {
     assert_eq!(c.direct, vec!["g(y) = h(y)", "h(y) != f(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
+
+#[test]
+fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+        let h: Foo -> Foo = axiom
+
+        axiom rule1(x: Foo) {
+            h(x) != f(x)
+        }
+
+        axiom rule2(x: Foo) {
+            g(x) = h(x)
+        }
+
+        theorem goal(y: Foo) {
+            not (g(y) = f(y) or h(y) = f(y))
+        }
+        "#,
+    );
+
+    let c = prove_concrete(&mut p, "main", "goal");
+    assert_eq!(c.direct, vec!["g(y) = h(y)", "f(y) != h(y)"]);
+    assert_eq!(c.indirect, Vec::<String>::new());
+}
