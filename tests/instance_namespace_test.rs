@@ -176,3 +176,64 @@ fn reexported_type_alias_retains_its_canonical_instance_namespace() {
         value
     );
 }
+
+#[test]
+fn replay_a_generated_witness_using_a_provided_method() {
+    let source = r#"
+typeclass A: Addable {
+    zero: A
+    add: (A, A) -> A
+}
+attributes A: Addable {
+    define plus_zero(self) -> A { A.add(self, A.zero) }
+}
+inductive Item {
+    item
+    other
+}
+instance Item: Addable {
+    let zero = Item.item
+    define add(self, other: Item) -> Item { axiom }
+}
+define marked(n: Item) -> Bool { exists(d: Item) { Item.add(n, d) = n } }
+axiom chosen_right(a: Item, b: Item) { b = Item.other.plus_zero implies Item.add(a,b) = Item.other.plus_zero }
+theorem goal { marked(Item.other.plus_zero) }"#;
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", source);
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let node = env.get_node_by_name("goal");
+    let mut prover = project.prover_for_node(&node, false);
+    prover.set_goal(&node.goal_context().unwrap());
+    assert_eq!(prover.quick_search(), Outcome::Success);
+    let code = prover
+        .get_and_print_proof()
+        .unwrap()
+        .to_code(&env.bindings)
+        .unwrap()
+        .join("\n");
+    assert!(code.contains("plus_zero"), "{code}");
+    assert_eq!(
+        verify_scoped(&format!("{source} by {{\n{code}\n}}")),
+        Outcome::Success
+    );
+    assert!(matches!(
+        verify_scoped(&format!("{source} by {{ exists(d: Item) {{ d != d }} }}")),
+        Outcome::Exhausted | Outcome::Timeout | Outcome::Constrained
+    ));
+}
+
+fn verify_scoped(source: &str) -> Outcome {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", source);
+    let id = project.expect_ok("main");
+    for node in project.get_env_by_id(id).unwrap().iter_goals() {
+        let mut prover = project.prover_for_node(&node, false);
+        prover.set_goal(&node.goal_context().unwrap());
+        let result = prover.quick_verification_search();
+        if result != Outcome::Success {
+            return result;
+        }
+    }
+    Outcome::Success
+}

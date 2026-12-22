@@ -69,3 +69,27 @@ fn derived_bounds_keep_required_methods_and_constants() {
     env.add("define check<B: Bar>(b: B) -> Bool { b.foo = B.flag }");
     env.bad("define wrong<F: Foo>(f: F) -> Bool { F.other }");
 }
+
+fn roundtrip_member(env: &Environment, source: &str, expected: &str) {
+    use venticorn::{expression::Expression, project::Project};
+    let project = Project::new_mock();
+    let eval = |s| {
+        env.bindings
+            .evaluate_value(&Expression::expect_value(s), None, &project)
+            .unwrap()
+    };
+    let original = eval(source);
+    let rendered = env.bindings.value_to_code(&original).unwrap();
+    assert_eq!(rendered, expected);
+    assert_eq!(eval(&rendered), original);
+}
+
+const PROVIDED:&str="typeclass F: Foo {\n item: F\n}\nattributes F: Foo {\n let flag = true\n define check(self) -> Bool { true }\n}\ninductive Item {\n item\n}\ninstance Item: Foo";
+
+#[test]
+fn provided_members_render_through_an_unambiguous_receiver() {
+    let mut env = Environment::test();
+    env.add(PROVIDED);
+    roundtrip_member(&env, "Foo.flag<Item>", "Item.flag");
+    roundtrip_member(&env, "Foo.check<Item>(Item.item)", "Item.item.check");
+}
