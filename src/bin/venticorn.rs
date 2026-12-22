@@ -1,7 +1,9 @@
-//! Verify a library or serve the editor over standard input and output.
+//! Verify a library, write reference pages or serve the editor.
 use clap::Parser;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use venticorn::doc_generator::DocGenerator;
+use venticorn::project::Project;
 use venticorn::server::{run_server, ServerArgs};
 use venticorn::verifier::VerificationArgs;
 
@@ -27,6 +29,10 @@ struct Args {
     #[arg(long, conflicts_with_all = ["dataset", "extension_root"])]
     line: Option<u32>,
 
+    /// Write Markdown reference pages into a directory containing _category_.json.
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["version", "target", "module", "line", "dataset", "cache", "no_cache", "filtered", "extension_root", "workspace_root"])]
+    doc_root: Option<PathBuf>,
+
     #[command(flatten)]
     verification: VerificationArgs,
 }
@@ -36,6 +42,18 @@ fn main() -> ExitCode {
     if args.version {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if let Some(root) = args.doc_root {
+        return match generate_docs(&root) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!(
+                    "Could not generate documentation in {}: {error}",
+                    root.display()
+                );
+                ExitCode::FAILURE
+            }
+        };
     }
     if let Some(line) = args.line {
         let result = std::env::current_dir()
@@ -57,6 +75,14 @@ fn main() -> ExitCode {
         workspace_root: args.workspace_root,
         extension_root: Some(root),
     })
+}
+
+fn generate_docs(root: &std::path::Path) -> Result<usize, Box<dyn std::error::Error>> {
+    let mut project = Project::new_local().map_err(|error| error.to_string())?;
+    project
+        .add_all_targets()
+        .map_err(|error| error.to_string())?;
+    Ok(DocGenerator::new(&project).generate(root)?)
 }
 
 #[tokio::main]

@@ -173,3 +173,45 @@ fn a_manual_page_blocks_the_entire_update() {
         assert!(!root.0.join("Earlier.md").exists());
     }
 }
+
+fn cli(root: &OutputDir, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .env("VENTICORN_LIBRARY", root.0.join("lib"))
+        .current_dir(&root.0)
+        .arg("--doc-root")
+        .arg(&root.0)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn cli_loads_sources_and_rejects_incompatible_modes_and_broken_sources() {
+    let root = OutputDir::new();
+    let library = root.0.join("lib");
+    fs::create_dir(&library).unwrap();
+    let source = library.join("item.ac");
+    fs::write(&source, "type Item: axiom").unwrap();
+    for args in [
+        &["item"][..],
+        &["--cache"],
+        &["--line", "1"],
+        &["--extension-root", "."],
+        &["--version"],
+    ] {
+        assert_eq!(cli(&root, args).status.code(), Some(2));
+    }
+    let ok = cli(&root, &[]);
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let page = root.0.join("Item.md");
+    let previous = fs::read(&page).unwrap();
+    fs::write(&source, "type Item: Missing").unwrap();
+    let error = cli(&root, &[]);
+    assert_eq!(error.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&error.stderr).contains("item.ac"));
+    assert_eq!(fs::read(&page).unwrap(), previous);
+}
