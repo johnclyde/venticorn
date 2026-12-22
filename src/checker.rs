@@ -107,6 +107,23 @@ impl Checker {
         }
     }
 
+    /// A direct proof closes a goal by refuting at least one clause of
+    /// its negation. Never assume that an unknown proposition is false.
+    pub fn check_negated_goal(&mut self, clauses: &[Clause]) -> Result<(), CheckError> {
+        for clause in clauses {
+            if clause.has_any_variable() {
+                continue;
+            }
+            self.prepare_terms(clause);
+            if self.evaluate_clause(clause) == Some(false) {
+                return Ok(());
+            }
+        }
+        Err(CheckError::Unproved(
+            "no clause of the negated goal was refuted".into(),
+        ))
+    }
+
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
@@ -255,6 +272,23 @@ mod tests {
         assert_eq!(checker.next, 2);
         assert!(checker.check_line(&[Clause::parse("c0 != c1")]).is_err());
         assert!(!checker.has_contradiction());
+    }
+
+    #[test]
+    fn goal_check_needs_a_refuted_alternative() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0 = c1"));
+        let unknown = Clause::parse("c0 != c2");
+        assert!(checker.check_negated_goal(&[]).is_err());
+        assert!(checker
+            .check_negated_goal(std::slice::from_ref(&unknown))
+            .is_err());
+        assert!(checker
+            .check_negated_goal(&[Clause::parse("c0 = c1")])
+            .is_err());
+        checker
+            .check_negated_goal(&[unknown, Clause::parse("c0 != c1")])
+            .unwrap();
     }
 
     #[test]
