@@ -3,6 +3,7 @@ use crate::atom::{Atom, AtomId};
 use crate::clause::Clause;
 use crate::literal::Literal;
 use crate::term::{Term, TypeId};
+use crate::variable_map::VariableMap;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct Scope(usize);
@@ -36,7 +37,7 @@ impl Scope {
 // scope that we need to unify, and during this unification we may discover that previously
 // unrelated variables now need to relate to each other.
 pub struct Unifier {
-    maps: Vec<Vec<Option<Term>>>,
+    maps: Vec<VariableMap>,
 }
 
 // Information for how to replace a subterm
@@ -55,63 +56,54 @@ impl Unifier {
     pub fn with_scopes(count: usize) -> Self {
         assert!(count > 0, "unification requires an output scope");
         Self {
-            maps: vec![vec![]; count],
+            maps: vec![VariableMap::new(); count],
         }
     }
     pub fn scope(&self, index: usize) -> Option<Scope> {
         (index < self.maps.len()).then_some(Scope(index))
     }
 
-    pub fn with_output_map(output: Vec<Option<Term>>) -> Self {
-        Self { maps: vec![output] }
+    pub fn with_output_map(output: impl Into<VariableMap>) -> Self {
+        Self {
+            maps: vec![output.into()],
+        }
     }
-    pub fn into_maps(self) -> impl Iterator<Item = (Scope, Vec<Option<Term>>)> {
+    pub fn into_maps(self) -> impl Iterator<Item = (Scope, VariableMap)> {
         self.maps
             .into_iter()
             .enumerate()
             .map(|(i, map)| (Scope(i), map))
     }
 
-    fn mut_map(&mut self, scope: Scope) -> &mut Vec<Option<Term>> {
+    fn mut_map(&mut self, scope: Scope) -> &mut VariableMap {
         &mut self.maps[scope.get()]
     }
 
-    fn map(&self, scope: Scope) -> &Vec<Option<Term>> {
+    fn map(&self, scope: Scope) -> &VariableMap {
         &self.maps[scope.get()]
     }
 
     fn has_mapping(&self, scope: Scope, i: AtomId) -> bool {
-        let i = i as usize;
-        i < self.map(scope).len() && self.map(scope)[i].is_some()
+        self.map(scope).has_mapping(i)
     }
 
     fn set_mapping(&mut self, scope: Scope, i: AtomId, term: Term) {
-        let i = i as usize;
-        let map = self.mut_map(scope);
-        if i >= map.len() {
-            map.resize(i + 1, None);
-        }
-        map[i] = Some(term);
+        self.mut_map(scope).set(i, term);
     }
 
     fn get_mapping(&self, scope: Scope, i: AtomId) -> Option<&Term> {
-        match self.map(scope).get(i as usize) {
-            Some(t) => t.as_ref(),
-            None => None,
-        }
+        self.map(scope).get_mapping(i)
     }
 
     pub fn print_scope(&self, scope: Scope) -> i32 {
         let map = self.map(scope);
         let mut count = 0;
-        for (i, t) in map.iter().enumerate() {
-            if let Some(t) = t {
-                if count == 0 {
-                    println!("{:?} scope:", scope);
-                }
-                println!("x{} -> {}", i, t);
-                count += 1;
+        for (i, t) in map.iter() {
+            if count == 0 {
+                println!("{:?} scope:", scope);
             }
+            println!("x{} -> {}", i, t);
+            count += 1;
         }
         count
     }
@@ -148,7 +140,7 @@ impl Unifier {
                     // We need to create a new variable to send this one to.
                     let var_id = AtomId::try_from(self.maps[Scope::OUTPUT.get()].len())
                         .expect("unifier variable capacity");
-                    self.maps[Scope::OUTPUT.get()].push(None);
+                    self.maps[Scope::OUTPUT.get()].push_none();
                     let new_var = Term::new(
                         term.head_type,
                         term.head_type,
@@ -241,9 +233,7 @@ impl Unifier {
         }
 
         for mapping in &mut self.maps {
-            for t in mapping.iter_mut().flatten() {
-                *t = t.replace_variable(id, &term);
-            }
+            mapping.apply_to_all(|t| t.replace_variable(id, &term));
         }
         self.set_mapping(Scope::OUTPUT, id, term);
         true
@@ -468,7 +458,10 @@ mod tests {
         let mut u = Unifier::with_output_map(vec![None, Some(value.clone())]);
         assert_eq!(u.apply(Scope::OUTPUT, &Term::parse("x1")), value);
         let pairs: Vec<_> = u.into_maps().collect();
-        assert_eq!(pairs, vec![(Scope::OUTPUT, vec![None, Some(value)])]);
+        assert_eq!(
+            pairs,
+            vec![(Scope::OUTPUT, VariableMap::from(vec![None, Some(value)]))]
+        );
     }
     #[test]
     fn remapping_reaches_every_input_scope() {
