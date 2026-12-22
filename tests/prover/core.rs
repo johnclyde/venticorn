@@ -1099,3 +1099,39 @@ fn test_concrete_proof_with_multiple_rewrite() {
     );
     assert_eq!(c.indirect, Vec::<String>::new());
 }
+
+#[test]
+fn reconstruct_reversed_equalities_in_a_disjunction() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+        let h: Foo -> Foo = axiom
+        let z: Foo = axiom
+
+        axiom rule1(x: Foo) {
+            f(x) = g(x) or f(x) = h(x) or f(x) = z
+        }
+
+        theorem goal(y: Foo) {
+            g(y) = h(y) implies f(y) = h(y) or f(y) = z
+        }
+        "#,
+    );
+
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert_eq!(proof.direct, ["h(y) = f(y) or (g(y) = f(y) or f(y) = z)"]);
+    // Search can derive both sides of the contradiction passively or
+    // activate the positive equality first.
+    assert!(
+        proof.indirect == ["g(y) != f(y)"] || proof.indirect == ["g(y) = f(y)", "g(y) != f(y)"],
+        "{proof:?}"
+    );
+}
