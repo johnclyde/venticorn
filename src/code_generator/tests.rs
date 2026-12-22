@@ -494,3 +494,22 @@ fn numeric_qualification_uses_the_visible_datatype_alias() {
     p.mock("/mock/other.ac", "import nat");
     p.check_code("other", "nat.Nat.0");
 }
+
+#[test]
+fn selectively_imported_calls_infer_only_after_the_determining_argument() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/source.ac",
+        "typeclass M: Choices {\n choose: (Bool, M) -> M\n flag: Bool -> Bool\n}",
+    );
+    p.mock("/mock/main.ac", "from source import Choices\ninductive Item {\n one\n}\ninstance Item: Choices {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}");
+    p.check_code("main", "Choices.choose<Item>(true)");
+    p.check_code("main", "Choices.flag<Item>(true)");
+    p.check_code_into(
+        "main",
+        "Choices.choose<Item>(true, Item.one)",
+        "Choices.choose(true, Item.one)",
+    );
+    p.mock("/mock/overridden.ac", "from source import Choices\ninductive Item {\n one\n}\nattributes Item {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}\ninstance Item: Choices");
+    p.check_code("overridden", "Choices.choose<Item>(true, Item.one)");
+}

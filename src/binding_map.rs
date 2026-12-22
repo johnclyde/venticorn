@@ -832,6 +832,20 @@ impl BindingMap {
         ancestors.iter().any(matches).then_some(member)
     }
 
+    /// A qualified call can infer its type argument from an imported
+    /// signature without turning the call into a receiver expression.
+    pub(crate) fn can_infer_qualified_member(&self, data: &Datatype, name: &GlobalName) -> bool {
+        let Some((_, _, member)) = name.attribute_parts() else {
+            return false;
+        };
+        data.module_id == self.module_id
+            && self.imported_inference_prefixes.contains_key(name)
+            && self.extension_owner(data, member).is_none()
+            && self
+                .stored_info(&LocalName::attribute(&data.name, member))
+                .is_none()
+    }
+
     /// Shorten a specialized class member only when this scope can prove
     /// that concrete lookup selects exactly the same declaration.
     pub(crate) fn concrete_member<'a>(
