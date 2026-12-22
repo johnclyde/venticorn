@@ -1222,6 +1222,24 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_shortened_clause_replays_in_either_insertion_order() {
+        let denial = "not g0(c2,c3)";
+        let premise = "not g1(c2,c3) or g0(c2,c3) or c3 = c2";
+        let query = Clause::parse("not g1(c2,c3) or c3 = c2");
+        for facts in [[denial, premise], [premise, denial]] {
+            let g = TermGraph::with_clauses(&facts);
+            assert!(g.check_clause(&query));
+            assert!(!g.check_clause(&Clause::parse("not g1(c2,c3)")));
+            assert!(!g.check_clause(&Clause::parse("c3 = c2")));
+            let mut checker = crate::checker::Checker::new();
+            for fact in facts {
+                checker.insert_clause(&Clause::parse(fact));
+            }
+            checker.check_line(std::slice::from_ref(&query)).unwrap();
+            assert!(checker.check_line(&[Clause::parse("g1(c2,c3)")]).is_err());
+        }
+    }
+    #[test]
     fn disjunction_lookup_respects_congruence_sign_and_all_alternatives() {
         let graph = TermGraph::with_clauses(&["g0 = g1 or g2 != g3", "g4 = g0"]);
         let old_len = graph.terms.len();
