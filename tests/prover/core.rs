@@ -1269,7 +1269,7 @@ fn test_concrete_proof_with_function_elimination() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "distinct");
+    let proof = prove_and_check_concrete(&mut p, "main", "distinct");
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
@@ -1288,7 +1288,7 @@ fn eliminating_a_function_needs_no_intermediate_line() {
         theorem different { a != b }
     "#,
     );
-    let proof = prove_concrete(&mut p, "main", "different");
+    let proof = prove_and_check_concrete(&mut p, "main", "different");
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
