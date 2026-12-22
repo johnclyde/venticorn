@@ -632,8 +632,8 @@ impl Normalizer {
         Normalization::from_result(self.normalize_value(value, local))
     }
 
-    // Converts a checked Boolean value to CNF.
-    fn normalize_value(&mut self, value: &AcornValue, local: bool) -> Result<Vec<Clause>> {
+    /// Convert a checked Boolean value to CNF, preserving conversion errors.
+    pub fn normalize_value(&mut self, value: &AcornValue, local: bool) -> Result<Vec<Clause>> {
         // Validate every value before transformations inspect application or match types.
         if let Err(error) = value.validate() {
             return Err(format!(
