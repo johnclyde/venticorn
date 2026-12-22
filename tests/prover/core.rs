@@ -1393,7 +1393,7 @@ fn arbitrary_proof_values_avoid_existing_source_names() {
 }
 
 #[test]
-fn test_concrete_proof_term_graph_only() {
+fn test_concrete_proof_rewrite_only() {
     let mut p = Project::new_mock();
     p.mock(
         "/mock/main.ac",
@@ -1423,4 +1423,50 @@ fn test_concrete_proof_term_graph_only() {
     let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, Vec::<String>::new());
+}
+
+#[test]
+fn test_concrete_proof_modus_ponens_only() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+          foo
+          bar
+          baz
+        }
+
+        let f: Foo -> Bool = axiom
+
+        axiom rule1 {
+          f(Foo.foo) implies f(Foo.bar)
+        }
+
+        axiom rule2 {
+          f(Foo.bar) implies f(Foo.baz)
+        }
+
+        theorem goal {
+          f(Foo.foo) implies f(Foo.baz)
+        }
+        "#,
+    );
+
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    assert_eq!(c.direct, ["f(Foo.bar)"]);
+    assert!(c.indirect.is_empty());
+
+    // The graph can also close this goal without the generated intermediate fact.
+    let id = p.expect_ok("main");
+    let node = p.get_env_by_id(id).unwrap().get_node_by_name("goal");
+    venticorn::prover::Prover::check_proof(
+        &p,
+        &node,
+        &venticorn::proof::ConcreteProof {
+            direct: vec![],
+            indirect: vec![],
+        },
+    )
+    .unwrap();
 }
