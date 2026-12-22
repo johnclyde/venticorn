@@ -60,6 +60,29 @@ impl NormalizationMap {
         self.add_constant(name, local)
     }
 
+    pub(crate) fn constant_for_policy(
+        &mut self,
+        constant: &ConstantInstance,
+        policy: NewConstantType,
+    ) -> Result<Term, String> {
+        if policy != NewConstantType::Disallowed {
+            return self.term_from_constant(constant, policy == NewConstantType::Local);
+        }
+        let name = constant.global_name();
+        let atom = self
+            .constants
+            .atom_for_name(name)
+            .ok_or_else(|| format!("unrecognized constant: {name}"))?;
+        let ty = *self
+            .constant_types
+            .get(name)
+            .ok_or_else(|| format!("missing type for {name}"))?;
+        if self.get_type(ty) != &constant.instance_type {
+            return Err("constant identity already has a different type".into());
+        }
+        Ok(Term::atom(ty, atom))
+    }
+
     /// Intern a fixed non-generic constant while recording its effective type.
     pub fn term_from_constant(
         &mut self,

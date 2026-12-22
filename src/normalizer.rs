@@ -513,13 +513,7 @@ impl Normalizer {
                     let constant_atom = Atom::Skolem(index);
                     Ok(Term::new(type_id, type_id, constant_atom, vec![]))
                 } else if c.params.is_empty() {
-                    if policy == NewConstantType::Disallowed
-                        && !self.map.has_constant_named(c.global_name())
-                    {
-                        return Err(format!("unrecognized constant: {}", c.global_name()));
-                    }
-                    self.map
-                        .term_from_constant(c, policy == NewConstantType::Local)
+                    self.map.constant_for_policy(c, policy)
                 } else {
                     if policy == NewConstantType::Disallowed {
                         return self
@@ -1060,6 +1054,20 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lookup_only_names_require_the_original_type() {
+        let mut n = Normalizer::new();
+        let flag = |ty| AcornValue::constant(ModuleId::FIRST_NORMAL, "flag".into(), vec![], ty);
+        let original = n.term_from_value(&flag(AcornType::Bool), true).unwrap();
+        assert!(n
+            .term_from_value(&flag(AcornType::Empty), NewConstantType::Disallowed)
+            .is_err());
+        assert_eq!(
+            n.term_from_value(&flag(AcornType::Bool), NewConstantType::Disallowed)
+                .unwrap(),
+            original
+        );
+    }
     #[test]
     fn witness_queries_leave_the_next_allocation_unchanged() {
         let mut n = Normalizer::new();
