@@ -1155,6 +1155,42 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn opposing_alternatives_close_after_a_compound_merge() {
+        let strs = [
+            "c1 != g0",
+            "not c2(g0)",
+            "g4(g6, g5(c1, g0)) = c2(g0)",
+            "not g4(g6, g5(c1, g0))",
+            "g4(g6, g6) or g3(g6, g6)",
+            "g4(g6, g6) != g3(g6, g6) or g3(g6, g6)",
+            "not g3(g6, g6) or g4(g6, g6)",
+            "g5(c1, g0) = g6",
+            "not g4(g6, g6)",
+        ];
+
+        // The graph stops at a conflict. Check each polarity in a consistent
+        // subset so the test does not depend on which unit propagates first.
+        let query = Clause::parse("g3(g6, g6)");
+        for expected in [Some(true), Some(false), None] {
+            let mut g = TermGraph::new();
+            for (i, s) in strs.iter().enumerate() {
+                match (expected, i) {
+                    (Some(true), 6) | (Some(false), 4 | 5) => continue,
+                    _ => (),
+                }
+                g.insert_clause_str(s, StepId(i));
+                if i < 7 {
+                    assert!(!g.has_contradiction());
+                } else if let Some(value) = expected {
+                    assert!(!g.has_contradiction());
+                    assert_eq!(g.evaluate_clause(&query), Some(value));
+                } else {
+                    assert!(g.has_contradiction());
+                }
+            }
+        }
+    }
+    #[test]
     fn a_refuted_alternative_propagates_the_remaining_application() {
         for reverse in [false, true] {
             let mut g = TermGraph::new();
