@@ -60,13 +60,11 @@ impl<'a> ProofRenderer<'a> {
         } else {
             value.pretty_negate()
         };
-        let mut terms = vec![];
-        signed.into_conjuncts(&mut terms);
-        for term in terms {
+        signed.try_for_each_conjunct(|term| {
             self.emitted
                 .append(lines, self.generator.render_value(&term)?);
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }
 

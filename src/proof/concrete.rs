@@ -1079,6 +1079,18 @@ mod tests {
     }
 
     #[test]
+    fn stop_rendering_at_the_first_failed_conjunct() {
+        let mut seen = Vec::new();
+        let claim = AcornValue::and(AcornValue::Bool(false), AcornValue::Bool(true));
+        let result = claim.try_for_each_conjunct(|value| {
+            seen.push(value);
+            Err("stop")
+        });
+        assert_eq!(result, Err("stop"));
+        assert_eq!(seen, vec![AcornValue::Bool(false)]);
+    }
+
+    #[test]
     fn rendering_errors_reach_the_caller_before_emitting_lines() {
         let mut env = crate::environment::Environment::new_test();
         env.add("let b: Bool = axiom");
