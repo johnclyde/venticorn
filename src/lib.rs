@@ -25,6 +25,7 @@ pub mod expression;
 pub mod fact;
 pub mod features;
 pub mod fingerprint;
+pub mod generalization_set;
 pub mod goal;
 pub mod interfaces;
 pub mod literal;
