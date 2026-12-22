@@ -40,6 +40,12 @@ use crate::term_graph::{StepId, TermGraph};
 pub struct Checker {
     graph: TermGraph,
     universal: ClauseSet,
+    // A graph retires a disjunction after a reduction. Keep its original
+    // literals so both sides of a final conflict can still be justified.
+    disjunctions: Vec<Clause>,
+    // A graph stores only one verdict for a pair. Preserve explicit
+    // signed facts as well when a later assertion closes the branch.
+    units: std::collections::HashSet<crate::literal::Literal>,
     next: usize,
 }
 
@@ -48,6 +54,8 @@ impl Default for Checker {
         Self {
             graph: TermGraph::new(),
             universal: ClauseSet::new(),
+            disjunctions: Vec::new(),
+            units: Default::default(),
             next: 0,
         }
     }
@@ -96,6 +104,7 @@ impl Checker {
             // Insert it below so the graph detects that contradiction.
             if self.graph.evaluate_clause(clause) != Some(true)
                 && self.universal.find_generalization(clause.clone()).is_none()
+                && !self.reduced_disjunct(clause)
             {
                 return Err(CheckError::Unproved(format!(
                     "no ground evidence for {clause}"
@@ -106,6 +115,23 @@ impl Checker {
             self.insert_clause(clause);
         }
         Ok(())
+    }
+
+    /// Removing individually refuted alternatives is sound even if
+    /// the remaining literal clashes with a counterexample assumption.
+    fn reduced_disjunct(&self, clause: &Clause) -> bool {
+        let [unit] = clause.literals.as_slice() else {
+            return false;
+        };
+        self.units.contains(unit)
+            || self.disjunctions.iter().any(|premise| {
+                premise.literals.contains(unit)
+                    && premise.literals.iter().all(|lit| {
+                        lit == unit
+                            || self.graph.evaluate_literal(lit) == Some(false)
+                            || self.units.contains(&lit.negate())
+                    })
+            })
     }
 
     fn prepare_terms(&mut self, clause: &Clause) {
@@ -292,6 +318,11 @@ impl Checker {
         if clause.has_any_variable() {
             self.universal.insert(clause.clone(), self.next);
         } else {
+            if let [unit] = clause.literals.as_slice() {
+                self.units.insert(unit.clone());
+            } else if clause.len() > 1 {
+                self.disjunctions.push(clause.clone());
+            }
             self.graph.insert_clause(clause, StepId(self.next));
         }
         self.next += 1;
@@ -322,6 +353,33 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_late_conflict_preserves_the_alternative_it_denies() {
+        let mut checker = Checker::new();
+        for fact in [
+            "c1 = c2",
+            "c1 = c3 or c2 = c3 or c3 = c4",
+            "c1 != c3",
+            "c3 != c4",
+        ] {
+            checker.insert_clause(&Clause::parse(fact));
+        }
+        assert!(checker.has_contradiction());
+        checker.check_line(&[Clause::parse("c2 = c3")]).unwrap();
+        checker.check_line(&[Clause::parse("c2 != c3")]).unwrap();
+        assert!(checker.check_line(&[Clause::parse("c3 = c5")]).is_err());
+    }
+    #[test]
+    fn a_conflict_justifies_only_the_reduced_alternative() {
+        let mut c = Checker::new();
+        for text in ["c1 or c2 or c3", "not c1", "not c2", "not c3"] {
+            c.insert_clause(&Clause::parse(text));
+        }
+        assert!(c.has_contradiction());
+        c.check_line(&[Clause::parse("c3")]).unwrap();
+        assert!(c.check_line(&[Clause::parse("c4")]).is_err());
+        assert!(c.check_line(&[Clause::impossible()]).is_err());
+    }
     #[test]
     fn a_denied_instance_closes_the_branch_only_with_matching_evidence() {
         let mut checker = Checker::new();

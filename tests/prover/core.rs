@@ -1059,7 +1059,7 @@ fn test_concrete_proof_with_passive_contradiction() {
         "#,
     );
 
-    let c = prove_concrete(&mut p, "main", "goal");
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["f(Foo.foo) = g(Foo.foo)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1088,7 +1088,7 @@ fn test_concrete_proof_with_multiple_rewrite() {
         "#,
     );
 
-    let c = prove_concrete(&mut p, "main", "goal");
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(
         c.direct,
         vec![
@@ -1126,7 +1126,7 @@ fn reconstruct_reversed_equalities_in_a_disjunction() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(proof.direct, ["h(y) = f(y) or (g(y) = f(y) or f(y) = z)"]);
     // Search can derive both sides of the contradiction passively or
     // activate the positive equality first.
@@ -1165,7 +1165,7 @@ fn test_concrete_proof_with_equality_factoring() {
         "#,
     );
 
-    let c = prove_concrete(&mut p, "main", "goal");
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["g(y) = h(y)", "h(y) != f(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1199,7 +1199,7 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
         "#,
     );
 
-    let c = prove_concrete(&mut p, "main", "goal");
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["g(y) = h(y)", "f(y) != h(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
