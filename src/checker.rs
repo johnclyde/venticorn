@@ -285,6 +285,7 @@ impl Checker {
         code: &str,
         project: &Project,
         bindings: &mut Cow<'_, BindingMap>,
+        premises: &crate::normalizer::Normalizer,
         symbols: &mut crate::normalizer::Normalizer,
     ) -> Result<(), CheckError> {
         use crate::statement::{Statement, StatementInfo};
@@ -292,7 +293,7 @@ impl Checker {
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
             StatementInfo::VariableSatisfy(decl) => {
-                let names = Self::witness_declaration(&decl, project, bindings, symbols)?;
+                let names = Self::witness_declaration(&decl, project, bindings, premises)?;
                 for (name, ty) in names {
                     bindings.to_mut().add_unqualified_constant(
                         &name,
@@ -302,9 +303,16 @@ impl Checker {
                         code.to_owned(),
                     );
                 }
-                // Resolve with the fresh constants in scope. A well-typed
-                // condition is not itself evidence for the next claim.
-                Self::evaluate_claim(&decl.condition, project, bindings)?;
+                // Only conditions justified by the original premises may
+                // enter the graph. Neither a goal nor an earlier query can
+                // manufacture the existential that authorizes this step.
+                let value = Self::evaluate_claim(&decl.condition, project, bindings)?;
+                let clauses = symbols
+                    .normalize_value(&value, true)
+                    .map_err(CheckError::Normalization)?;
+                for clause in clauses {
+                    self.insert_clause(&clause);
+                }
                 return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
@@ -348,7 +356,7 @@ impl Checker {
          -> Result<(), CheckError> {
             for (i, code) in lines.iter().enumerate() {
                 graph
-                    .check_code(code, project, &mut scope, symbols)
+                    .check_code(code, project, &mut scope, normalizer, symbols)
                     .map_err(|err| match err {
                         CheckError::Unproved(msg) => {
                             CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
@@ -467,6 +475,35 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_scratch_witness_never_authorizes_a_declaration() {
+        let mut c = Checker::new();
+        let p = Project::new_mock();
+        let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut scope = Cow::Borrowed(&b);
+        let facts = crate::normalizer::Normalizer::new();
+        let mut scratch = facts.clone();
+        scratch
+            .normalize_value(
+                &AcornValue::exists(
+                    vec![AcornType::Bool],
+                    AcornValue::Variable(0, AcornType::Bool),
+                ),
+                true,
+            )
+            .unwrap();
+        assert!(c
+            .check_code(
+                "let picked: Bool satisfy { picked }",
+                &p,
+                &mut scope,
+                &facts,
+                &mut scratch
+            )
+            .is_err());
+        assert!(!scope.name_in_use("picked"));
+        assert_eq!(c.next, 0);
+    }
+    #[test]
     fn declaration_conditions_resolve_to_local_constants() {
         let mut c = Checker::new();
         let p = Project::new_mock();
@@ -485,6 +522,7 @@ mod tests {
             "let picked: Bool satisfy { picked }",
             &p,
             &mut scope,
+            &n.clone(),
             &mut n,
         )
         .unwrap();
@@ -494,6 +532,12 @@ mod tests {
             Ok(AcornValue::Constant(_))
         ));
         assert!(Checker::evaluate_claim(&expr, &p, &b).is_err());
+        let input = n.clone();
+        c.check_code("picked", &p, &mut scope, &input, &mut n)
+            .unwrap();
+        assert!(c
+            .check_code("not picked", &p, &mut scope, &input, &mut n)
+            .is_err());
     }
     #[test]
     fn only_a_fresh_typed_choice_changes_the_private_scope() {
@@ -503,18 +547,40 @@ mod tests {
         let mut n = crate::normalizer::Normalizer::new();
         let mut scope = Cow::Borrowed(&b);
         assert!(c
-            .check_code("let s: Bool satisfy { s }", &p, &mut scope, &mut n)
+            .check_code(
+                "let s: Bool satisfy { s }",
+                &p,
+                &mut scope,
+                &n.clone(),
+                &mut n
+            )
             .is_err());
         assert!(matches!(scope, Cow::Borrowed(_)));
-        c.check_code("let s: Bool satisfy { true }", &p, &mut scope, &mut n)
-            .unwrap();
+        c.check_code(
+            "let s: Bool satisfy { true }",
+            &p,
+            &mut scope,
+            &n.clone(),
+            &mut n,
+        )
+        .unwrap();
         assert!(scope.name_in_use("s"));
         assert!(!b.name_in_use("s"));
         assert!(c
-            .check_code("let s: Bool satisfy { true }", &p, &mut scope, &mut n)
+            .check_code(
+                "let s: Bool satisfy { true }",
+                &p,
+                &mut scope,
+                &n.clone(),
+                &mut n
+            )
             .is_err());
-        assert!(c.check_code("s", &p, &mut scope, &mut n).is_err());
-        assert!(c.check_code("not s", &p, &mut scope, &mut n).is_err());
+        assert!(c
+            .check_code("s", &p, &mut scope, &n.clone(), &mut n)
+            .is_err());
+        assert!(c
+            .check_code("not s", &p, &mut scope, &n.clone(), &mut n)
+            .is_err());
     }
     #[test]
     fn witness_conditions_use_their_declared_names_and_types() {
@@ -563,11 +629,13 @@ mod tests {
             "",
         ] {
             assert!(
-                c.check_code(text, &p, &mut scope, &mut n).is_err(),
+                c.check_code(text, &p, &mut scope, &n.clone(), &mut n)
+                    .is_err(),
                 "{text}"
             );
         }
-        c.check_code("true", &p, &mut scope, &mut n).unwrap();
+        c.check_code("true", &p, &mut scope, &n.clone(), &mut n)
+            .unwrap();
         assert!(matches!(scope, Cow::Borrowed(_)));
         assert_eq!(c.next, 0);
     }
