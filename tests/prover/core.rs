@@ -1292,3 +1292,42 @@ fn eliminating_a_function_needs_no_intermediate_line() {
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
+
+#[test]
+fn test_concrete_proof_with_skolem() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: (Foo, Foo) -> Bool = axiom
+
+        axiom rule1(x: Foo) {
+            f(x) implies exists(y: Foo) {
+                g(x, y)
+            }
+        }
+
+        theorem goal(x: Foo) {
+            f(x) implies exists(y: Foo) {
+                g(x, y)
+            }
+        }
+        "#,
+    );
+
+    let (outcome, proof) = prove_with_concrete(&mut p, "main", "goal");
+    assert_eq!(outcome, Outcome::Success);
+    assert!(
+        matches!(
+            proof,
+            Err(venticorn::code_gen_error::CodeGenError::Skolem(_))
+        ),
+        "{proof:?}"
+    );
+}
