@@ -450,17 +450,14 @@ impl TermGraph {
         if term.args.is_empty() {
             return head_term_id;
         }
+        // Inserting a later argument can trigger congruence closure. Resolve
+        // representatives after all recursive insertions have finished.
+        let arg_term_ids: Vec<_> = term.args.iter().map(|arg| self.insert_term(arg)).collect();
         let head_group_id = self.get_group_id(head_term_id);
-
-        let mut arg_term_ids = vec![];
-        let mut arg_group_ids = vec![];
-        for arg in &term.args {
-            let arg_term_id = self.insert_term(arg);
-            arg_term_ids.push(arg_term_id);
-            let arg_group_id = self.get_group_id(arg_term_id);
-            arg_group_ids.push(arg_group_id);
-        }
-
+        let arg_group_ids = arg_term_ids
+            .iter()
+            .map(|&id| self.get_group_id(id))
+            .collect();
         let result_term_id = self.insert_term_compound(term, head_term_id, arg_term_ids);
         self.insert_group_compound(head_group_id, arg_group_ids, result_term_id);
         self.process_pending();
@@ -1036,6 +1033,15 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subterm_congruence_refutes_both_disequalities() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1(c2) != c1(c3) or c4(c2) != c4(c3)", StepId(0));
+        assert!(!g.has_contradiction());
+        g.insert_clause_str("c2 = c3", StepId(1));
+        assert!(g.has_contradiction());
+        assert!(g.get_contradiction_trace().is_none());
+    }
     #[test]
     fn retiring_one_clause_preserves_shared_group_membership() {
         let mut g = TermGraph::new();
