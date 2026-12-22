@@ -193,17 +193,14 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
-    /// Render the complete clause before the caller commits any statement.
-    pub(crate) fn clause_to_code(
+    fn define_witnesses(
         &mut self,
-        clause: &crate::clause::Clause,
-        positive: bool,
+        ids: &[crate::atom::AtomId],
         normalizer: &crate::normalizer::Normalizer,
-    ) -> Result<Vec<String>, Error> {
-        let ids = clause.find_skolems();
-        let mut output = vec![];
+        output: &mut Vec<String>,
+    ) -> Result<(), Error> {
         if !ids.is_empty() {
-            let groups = normalizer.find_skolem_info(&ids).map_err(Error::Skolem)?;
+            let groups = normalizer.find_skolem_info(ids).map_err(Error::Skolem)?;
             for group in groups {
                 let first = group.ids()[0];
                 if self.witnesses.contains_key(&first) {
@@ -228,6 +225,19 @@ impl<'a> CodeGenerator<'a> {
                 output.push(format!("let {names} satisfy {{ {code} }}"));
             }
         }
+        Ok(())
+    }
+
+    /// Render the complete clause before the caller commits any statement.
+    pub(crate) fn clause_to_code(
+        &mut self,
+        clause: &crate::clause::Clause,
+        positive: bool,
+        normalizer: &crate::normalizer::Normalizer,
+    ) -> Result<Vec<String>, Error> {
+        let ids = clause.find_skolems();
+        let mut output = vec![];
+        self.define_witnesses(&ids, normalizer, &mut output)?;
         for term in Self::clause_values(clause, positive, normalizer) {
             output.push(self.render_value(&term)?);
         }
