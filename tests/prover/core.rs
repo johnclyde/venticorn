@@ -1363,11 +1363,31 @@ fn test_concrete_proof_with_free_variable() {
 
     let proof = prove_concrete(&mut p, "main", "goal");
     assert!(proof.indirect.is_empty(), "{proof:?}");
-    assert!(
-        proof
-            .direct
-            .iter()
-            .any(|line| line == "let s0: Foo satisfy { true }"),
-        "{proof:?}"
+    assert_eq!(
+        proof.direct,
+        ["let s0: Foo satisfy { true }", "f(s0)", "not f(s0) or g"]
     );
+}
+
+#[test]
+fn arbitrary_proof_values_avoid_existing_source_names() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type Foo: axiom
+        let s0: Foo = axiom
+        let f: Foo -> Bool = axiom
+        let g: Bool = axiom
+        axiom rule1(x: Foo){ f(x) }
+        axiom rule2(x: Foo){ f(x) implies g }
+        theorem goal { g }
+    "#,
+    );
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert_eq!(
+        proof.direct,
+        ["let s1: Foo satisfy { true }", "f(s1)", "not f(s1) or g"]
+    );
+    assert!(proof.indirect.is_empty());
 }
