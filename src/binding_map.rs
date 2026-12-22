@@ -1389,6 +1389,7 @@ impl BindingMap {
         param: &TypeParam,
         ty: AcornType,
         definition: Option<AcornValue>,
+        source: String,
     ) {
         assert_eq!(owner.module_id, self.module_id);
         assert_eq!(param.typeclass.as_ref(), Some(owner));
@@ -1399,6 +1400,7 @@ impl BindingMap {
             definition,
             None,
         );
+        self.record_declaration(LocalName::attribute(&owner.name, member), source);
     }
 
     /// Structured declaration names do not by themselves grant instance membership.
