@@ -1,6 +1,6 @@
 //! Markdown reference pages for a loaded library.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -160,14 +160,19 @@ impl<'a> DocGenerator<'a> {
         ) {
             writeln!(output, "\n{text}")?;
         }
-        for member in owner
+        let members: BTreeSet<_> = owner
             .declared_members(&data.name)
+            .chain(scope.extension_names(data))
             .filter(|name| !name.chars().all(char::is_numeric))
-        {
+            .collect();
+        for member in members {
+            let module = scope
+                .extension_owner(data, member)
+                .unwrap_or(data.module_id);
             writeln!(output, "\n## {member}")?;
             if let Some(text) = self.project.declaration_docs(
                 scope,
-                data.module_id,
+                module,
                 &LocalName::attribute(&data.name, member),
             ) {
                 writeln!(output, "\n{text}")?;
