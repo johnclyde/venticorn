@@ -203,11 +203,20 @@ pub struct ImportStatement {
 
 impl ImportStatement {
     pub fn module_path(&self) -> String {
-        self.components
+        let bytes = self
+            .components
             .iter()
-            .map(Token::text)
-            .collect::<Vec<_>>()
-            .join(".")
+            .map(|t| t.text().len())
+            .sum::<usize>()
+            + self.components.len().saturating_sub(1);
+        let mut path = String::with_capacity(bytes);
+        for (i, component) in self.components.iter().enumerate() {
+            if i != 0 {
+                path.push('.');
+            }
+            path.push_str(component.text());
+        }
+        path
     }
 }
 
