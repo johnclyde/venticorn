@@ -224,6 +224,25 @@ impl Normalizer {
         (self.witnesses.by_shape.len(), self.witnesses.by_id.len())
     }
 
+    /// Only use on a private rendering copy. A fresh local choice has a
+    /// vacuous defining conjunction and must never enter the search state.
+    pub fn arbitrary_for_proof(&mut self, ty: TypeId) -> Result<Term> {
+        let signature = self.denormalize_type(ty)?.clone();
+        if matches!(signature, AcornType::Empty) {
+            return Err("cannot introduce an arbitrary value of the empty type".into());
+        }
+        let id = AtomId::try_from(self.skolem_types.len()).map_err(|_| "too many witnesses")?;
+        self.skolem_types.push(signature);
+        self.witnesses.by_id.insert(
+            id,
+            Arc::new(SkolemInfo {
+                ids: vec![id],
+                clauses: vec![],
+            }),
+        );
+        Ok(Term::atom(ty, Atom::Skolem(id)))
+    }
+
     /// Retrieve a term type without trusting an ID from a proof trace.
     pub fn denormalize_type(&self, ty: TypeId) -> Result<&AcornType> {
         self.map
@@ -1206,6 +1225,21 @@ mod tests {
             n.denormalize_skolems(2).unwrap()
         );
         assert!(n.denormalize_skolems(4).is_err());
+    }
+
+    #[test]
+    fn arbitrary_values_only_exist_on_a_rendering_copy() {
+        let n = Normalizer::new();
+        let mut rendering = n.clone();
+        assert!(rendering.arbitrary_for_proof(crate::term::EMPTY).is_err());
+        assert!(rendering.arbitrary_for_proof(TypeId::MAX).is_err());
+        let value = rendering.arbitrary_for_proof(crate::term::BOOL).unwrap();
+        assert_eq!(value.get_head(), &Atom::Skolem(0));
+        assert_eq!(
+            rendering.denormalize_skolems(0).unwrap(),
+            AcornValue::Bool(true)
+        );
+        assert_eq!(n.witness_counts(), (0, 0));
     }
 
     #[test]
