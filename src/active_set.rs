@@ -642,6 +642,10 @@ impl ActiveSet {
         let mut new_rules = vec![];
         let initial_num_literals = step.clause.literals.len();
         let mut output_literals = vec![];
+        let mut incremental = step
+            .trace
+            .as_ref()
+            .map(|_| Vec::with_capacity(initial_num_literals));
         for literal in std::mem::take(&mut step.clause.literals) {
             match self.evaluate_literal(&literal) {
                 Some((true, _)) => {
@@ -652,12 +656,21 @@ impl ActiveSet {
                 Some((false, trace)) => {
                     // This literal is already known to be false.
                     // Thus, we can just omit it from the disjunction.
+                    if let Some(entries) = &mut incremental {
+                        entries.push(trace)
+                    }
                     if let Some(id) = trace.step_id() {
                         new_rules.push((id, self.get_step(id)));
                     }
                     continue;
                 }
                 None => {
+                    if let Some(entries) = &mut incremental {
+                        entries.push(LiteralTrace::Output {
+                            index: output_literals.len(),
+                            flipped: false,
+                        });
+                    }
                     output_literals.push(literal);
                 }
             }
@@ -669,14 +682,23 @@ impl ActiveSet {
             return Some(step);
         }
 
-        let simplified_clause = Clause::new(output_literals);
+        let mut trace = step.trace.take();
+        let simplified_clause = match (&mut trace, incremental) {
+            (Some(base), Some(entries)) => {
+                LiteralTrace::compose(base, &entries);
+                Clause::update_trace(output_literals, base)
+            }
+            _ => Clause::new(output_literals),
+        };
         if simplified_clause.is_tautology() {
             return None;
         }
         if self.is_known_long_clause(&simplified_clause) {
             return None;
         }
-        Some(ProofStep::simplified(step, &new_rules, simplified_clause))
+        let mut result = ProofStep::simplified(step, &new_rules, simplified_clause);
+        result.trace = trace;
+        Some(result)
     }
 
     fn add_resolution_targets(
@@ -868,6 +890,42 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn simplification_composes_positions_with_elimination() {
+        let mut set = ActiveSet::new();
+        let premise = set.activate(ProofStep::mock("c1 != c2")).0;
+        let mut step = ProofStep::mock("c1 = c2 or c3 = c4");
+        let i = step
+            .clause
+            .literals
+            .iter()
+            .position(|l| l.left == set.get_step(premise).clause.literals[0].left)
+            .unwrap();
+        step.trace = Some(
+            (0..2)
+                .map(|index| LiteralTrace::Output {
+                    index,
+                    flipped: true,
+                })
+                .collect(),
+        );
+        let step = set.simplify(step).unwrap();
+        assert_eq!(
+            step.literal_trace()[i],
+            LiteralTrace::Eliminated {
+                step: premise,
+                flipped: true
+            }
+        );
+        assert_eq!(
+            step.literal_trace()[1 - i],
+            LiteralTrace::Output {
+                index: 0,
+                flipped: true
+            }
+        );
+        assert_eq!(step.simplification_rules, vec![premise]);
+    }
     #[test]
     fn pivot_reversal_does_not_reverse_an_unrelated_output() {
         let set = ActiveSet::new();
