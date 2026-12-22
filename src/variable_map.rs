@@ -129,6 +129,27 @@ impl VariableMap {
         self.map.is_empty()
     }
 
+    /// Collect outstanding variable slots in the output scope, including
+    /// higher-order heads. A slot must have a single type throughout.
+    pub fn unresolved_types(
+        &self,
+        slots: &mut std::collections::BTreeMap<AtomId, TypeId>,
+    ) -> Result<(), &'static str> {
+        for (_, term) in self.iter() {
+            if !term.has_any_variable() {
+                continue;
+            }
+            for (ty, atom) in term.typed_atoms() {
+                if let Atom::Variable(id) = atom {
+                    if slots.insert(id, ty).is_some_and(|prev| prev != ty) {
+                        return Err("conflicting types for unresolved proof variable");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Specialize every literal with one consistent ground substitution.
     /// Incomplete and mistyped substitutions cannot produce concrete evidence.
     pub fn specialize_clause(&self, clause: &Clause) -> Option<Clause> {
@@ -232,4 +253,23 @@ impl std::fmt::Display for VariableMap {
         }
         write!(f, ")")
     }
+}
+
+#[test]
+fn unresolved_types_include_nested_arguments_and_heads() {
+    let mut map = VariableMap::new();
+    let term = Term::new(
+        1,
+        3,
+        Atom::Variable(7),
+        vec![Term::atom(2, Atom::Variable(4))],
+    );
+    map.set(1, term);
+    let mut slots = std::collections::BTreeMap::new();
+    map.unresolved_types(&mut slots).unwrap();
+    assert_eq!(slots.into_iter().collect::<Vec<_>>(), vec![(4, 2), (7, 3)]);
+    map.set(2, Term::atom(4, Atom::Variable(7)));
+    assert!(map
+        .unresolved_types(&mut std::collections::BTreeMap::new())
+        .is_err());
 }
