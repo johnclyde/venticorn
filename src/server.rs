@@ -772,16 +772,9 @@ impl Backend {
         let Ok(module) = project.module_ref_from_path(&path) else {
             return Ok(None);
         };
-        let Module::Ok(env) = project.get_module_by_ref(&module) else {
-            return Ok(None);
-        };
-        Ok(env.find_token(position).map(|(_, range, info)| Hover {
-            contents: HoverContents::Markup(MarkupContent {
-                kind: MarkupKind::PlainText,
-                value: info.to_string(),
-            }),
-            range: Some(range),
-        }))
+        Ok(project
+            .get_env_by_ref(&module)
+            .and_then(|env| project.hover(env, position.line, position.character)))
     }
 
     async fn completion(
