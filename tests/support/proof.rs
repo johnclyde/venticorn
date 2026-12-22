@@ -160,3 +160,10 @@ pub(super) fn prove_thing(text: &str, goal_name: &str) -> Outcome {
     let text = format!("{}\n{}", THING, text);
     prove_text(&text, goal_name)
 }
+
+/// Require both the search and reconstruction to succeed.
+pub(super) fn prove_concrete(project: &mut Project, module: &str, goal: &str) -> ConcreteProof {
+    let (outcome, proof) = prove_with_concrete(project, module, goal);
+    assert_eq!(outcome, Outcome::Success);
+    proof.expect("concrete proof generation failed")
+}
