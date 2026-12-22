@@ -2115,6 +2115,10 @@ impl Environment {
         let AcornType::Data(target_class, _) = &target else {
             unreachable!("validated concrete instance target")
         };
+        self.token_map.record(
+            &instance.type_name,
+            TokenInfo::resolved(&instance.type_name, NamedEntity::Type(target.clone())),
+        );
         let class = self
             .evaluator(project)
             .evaluate_typeclass(&instance.typeclass)?;
@@ -3468,6 +3472,18 @@ mod reference_tests {
             env.get_token_info(0, 29).unwrap().value(),
             Some(AcornValue::Variable(..))
         ));
+    }
+    fn zero_instance() -> Environment {
+        let mut env = Environment::test();
+        env.add("inductive Nat {\n 0\n suc(Nat)\n}\ntypeclass Z: HasZero {\n 0: Z\n}\ninstance Nat: HasZero {\n let 0 = Nat.0\n}");
+        env
+    }
+
+    #[test]
+    fn instance_target_records_the_validated_concrete_type() {
+        let env = zero_instance();
+        assert_eq!(env.get_token_info(7, 9).unwrap().to_string(), "type Nat");
+        assert!(env.get_token_info(7, 12).is_none());
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
