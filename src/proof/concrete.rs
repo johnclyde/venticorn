@@ -39,6 +39,13 @@ fn invalid(message: &str) -> CodeGenError {
     CodeGenError::InternalError(message.into())
 }
 
+/// The base scope belongs to the rule being replayed. Each eliminated
+/// literal has its own scope, even when several refer to the same step.
+struct TraceInputs {
+    base: VariableMap,
+    eliminations: Vec<(ProofStepId, VariableMap)>,
+}
+
 impl Proof<'_> {
     fn input_clause(&self, id: ProofStepId) -> Result<&Clause, CodeGenError> {
         let node = self
@@ -107,7 +114,10 @@ impl Proof<'_> {
                 left: left.args[argument].clone(),
                 right: right.args[argument].clone(),
             };
-            let (map, mut inputs) = self.reconstruct_literals(
+            let TraceInputs {
+                base: map,
+                eliminations: mut inputs,
+            } = self.reconstruct_literals(
                 step,
                 output,
                 &intermediate,
@@ -137,7 +147,10 @@ impl Proof<'_> {
                 return Err(invalid("inconsistent equality resolution pivot"));
             }
             let id = ProofStepId::Active(info.id);
-            let (map, mut inputs) = self.reconstruct_trace(
+            let TraceInputs {
+                base: map,
+                eliminations: mut inputs,
+            } = self.reconstruct_trace(
                 step,
                 output,
                 self.input_clause(id)?,
@@ -196,7 +209,10 @@ impl Proof<'_> {
             );
             let mut positions = vec![LiteralTrace::Impossible];
             positions.extend_from_slice(&trace.literals);
-            let (map, mut inputs) =
+            let TraceInputs {
+                base: map,
+                eliminations: mut inputs,
+            } =
                 self.reconstruct_literals(step, output, &base_literals, &positions, None, choices)?;
             inputs.push((id, map));
             return Ok(inputs);
@@ -206,7 +222,10 @@ impl Proof<'_> {
                 return Err(invalid("wrong specialization pattern"));
             }
             let pattern = ProofStepId::Active(info.pattern_id);
-            let (map, mut inputs) = self.reconstruct_trace(
+            let TraceInputs {
+                base: map,
+                eliminations: mut inputs,
+            } = self.reconstruct_trace(
                 step,
                 output,
                 self.input_clause(pattern)?,
@@ -237,7 +256,10 @@ impl Proof<'_> {
             let (literal, _) =
                 target.replace_at_path(info.target_left, &info.path, (*info.replacement).clone());
 
-            let (substitution, mut inputs) = self.reconstruct_literals(
+            let TraceInputs {
+                base: substitution,
+                eliminations: mut inputs,
+            } = self.reconstruct_literals(
                 step,
                 output,
                 &[literal],
@@ -284,8 +306,10 @@ impl Proof<'_> {
         }
         let base_id = ProofStepId::Active(source);
         let base = self.input_clause(base_id)?;
-        let (map, mut inputs) =
-            self.reconstruct_trace(step, output, base, positions, Some(rule.short_id), choices)?;
+        let TraceInputs {
+            base: map,
+            eliminations: mut inputs,
+        } = self.reconstruct_trace(step, output, base, positions, Some(rule.short_id), choices)?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
@@ -299,7 +323,7 @@ impl Proof<'_> {
         positions: &[LiteralTrace],
         pivot_id: Option<usize>,
         choices: &mut ProofChoices,
-    ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
+    ) -> Result<TraceInputs, CodeGenError> {
         self.reconstruct_literals(step, output, &base.literals, positions, pivot_id, choices)
     }
 
@@ -311,7 +335,7 @@ impl Proof<'_> {
         positions: &[LiteralTrace],
         pivot_id: Option<usize>,
         choices: &mut ProofChoices,
-    ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
+    ) -> Result<TraceInputs, CodeGenError> {
         if base.len() != positions.len() {
             return Err(invalid("incomplete literal trace"));
         }
@@ -366,7 +390,7 @@ impl Proof<'_> {
         if !pivot || used.contains(&false) {
             return Err(invalid("trace omits a pivot or output"));
         }
-        let mut result = vec![];
+        let mut result = Vec::with_capacity(inputs.len());
         let mut maps: Vec<_> = u.into_maps().skip(1).map(|(_, map)| map).collect();
         choices.ground(&mut maps)?;
         let mut maps = maps.into_iter();
@@ -378,6 +402,9 @@ impl Proof<'_> {
             return Err(CodeGenError::UnhandledValue(
                 "base clause remains generic".into(),
             ));
+        }
+        if inputs.len() != maps.len() {
+            return Err(invalid("missing or extra elimination scope"));
         }
         for (id, map) in inputs.into_iter().zip(maps) {
             if !self
@@ -392,7 +419,10 @@ impl Proof<'_> {
             }
             result.push((id, map));
         }
-        Ok((base_map, result))
+        Ok(TraceInputs {
+            base: base_map,
+            eliminations: result,
+        })
     }
 }
 
@@ -432,8 +462,10 @@ impl Proof<'_> {
                     _ => None,
                 };
                 let inputs = if let Some((base, positions)) = original {
-                    let (base_map, inputs) =
-                        self.reconstruct_trace(step, &map, base, positions, None, choices)?;
+                    let TraceInputs {
+                        base: base_map,
+                        eliminations: inputs,
+                    } = self.reconstruct_trace(step, &map, base, positions, None, choices)?;
                     if base.has_any_variable() && !step.rule.is_negated_goal() {
                         assumption = Some(
                             base_map
