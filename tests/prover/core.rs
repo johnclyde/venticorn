@@ -918,7 +918,7 @@ fn generate_a_ground_implication() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(proof.direct, ["not g(y) or (not f(y) or h(y))"]);
     assert!(proof.indirect.is_empty());
 }
