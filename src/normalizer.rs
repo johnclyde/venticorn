@@ -1078,7 +1078,7 @@ mod ownership_tests {
             typeclass: Some(class.clone()),
         });
         let data = AcornType::Data(
-            crate::acorn_type::Class::new(crate::module::ModuleId(3), "Item".into()),
+            crate::acorn_type::Datatype::new(crate::module::ModuleId(3), "Item".into()),
             vec![],
         );
         let generic = AcornValue::constant(
@@ -1330,12 +1330,12 @@ mod append_fact_tests {
 #[cfg(test)]
 mod checked_instance_alias_tests {
     use super::*;
-    use crate::acorn_type::{Class, Typeclass};
+    use crate::acorn_type::{Datatype, Typeclass};
     use crate::fact::DefinitionFact;
     use crate::project::Project;
     use crate::proof_step::Rule;
 
-    fn fixture() -> (DefinitionFact, ProofScope, Class, Typeclass) {
+    fn fixture() -> (DefinitionFact, ProofScope, Datatype, Typeclass) {
         let mut project = Project::new_mock();
         project.mock("/mock/main.ac", "typeclass M: Marked {\n flag: Bool\n}\ninductive Item {\n only\n}\nlet selected: Bool = axiom\ninstance Item: Marked {\n let flag: Bool = selected\n}\ntheorem goal { true }\n");
         let module = project.expect_ok("main");
@@ -1356,7 +1356,7 @@ mod checked_instance_alias_tests {
         (
             definition,
             scope,
-            Class::new(module, "Item".into()),
+            Datatype::new(module, "Item".into()),
             env.bindings
                 .get_typeclass_for_name("Marked")
                 .unwrap()

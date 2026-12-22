@@ -1,4 +1,4 @@
-use crate::acorn_type::Class;
+use crate::acorn_type::Datatype;
 // Modified for Venticorn: bounded, finalized verification metadata on disk.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
@@ -505,7 +505,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
             AcornType::Empty => self.tag(0),
             AcornType::Bool => self.tag(1),
             AcornType::Data(
-                Class {
+                Datatype {
                     module_id: module,
                     name,
                 },
@@ -668,7 +668,7 @@ mod tests {
 
     fn annotated_value(id: ModuleId) -> AcornValue {
         let ty = AcornType::Data(
-            Class::new(id, "Box".into()),
+            Datatype::new(id, "Box".into()),
             vec![AcornType::Variable(crate::acorn_type::TypeParam {
                 name: "T".into(),
                 typeclass: Some(TypeClass {
@@ -822,14 +822,14 @@ mod tests {
             implementations: Default::default(),
             memberships: Arc::new(BTreeSet::from([
                 MembershipKey {
-                    data: crate::acorn_type::Class::new(first, "One".into()),
+                    data: crate::acorn_type::Datatype::new(first, "One".into()),
                     class: crate::acorn_type::Typeclass {
                         module_id: second,
                         name: "Left".into(),
                     },
                 },
                 MembershipKey {
-                    data: crate::acorn_type::Class::new(second, "Two".into()),
+                    data: crate::acorn_type::Datatype::new(second, "Two".into()),
                     class: crate::acorn_type::Typeclass {
                         module_id: first,
                         name: "Right".into(),
@@ -837,7 +837,7 @@ mod tests {
                 },
             ])),
             denied_memberships: Arc::new(BTreeSet::from([MembershipKey {
-                data: crate::acorn_type::Class::new(first, "Denied".into()),
+                data: crate::acorn_type::Datatype::new(first, "Denied".into()),
                 class: crate::acorn_type::Typeclass {
                     module_id: second,
                     name: "Left".into(),
@@ -1218,7 +1218,7 @@ mod constant_identity_tests {
         };
         specialized.params = vec![
             AcornType::Bool,
-            AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]),
+            AcornType::Data(Datatype::new(ModuleId(10), "Item".into()), vec![]),
         ];
         let first = AcornValue::Constant(specialized.clone());
         specialized.params.reverse();
@@ -1228,7 +1228,7 @@ mod constant_identity_tests {
         );
         specialized.params.clear();
         specialized.instance_type =
-            AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]);
+            AcornType::Data(Datatype::new(ModuleId(10), "Item".into()), vec![]);
         assert_ne!(
             digest(&original, &resolve),
             digest(&AcornValue::Constant(specialized), &resolve)

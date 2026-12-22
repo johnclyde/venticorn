@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Range};
 
-use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass, UnresolvedType};
+use crate::acorn_type::{AcornType, Datatype, PotentialType, TypeParam, Typeclass, UnresolvedType};
 use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::code_gen_error::CodeGenError;
 use crate::code_generator::CodeGenerator;
@@ -37,12 +37,12 @@ pub struct BindingMap {
     position: usize,
     name_positions: HashMap<String, usize>,
     instance_member_positions: HashMap<(ModuleId, String), usize>,
-    numerals_history: Vec<(usize, Class)>,
+    numerals_history: Vec<(usize, Datatype)>,
     hidden_codegen_names: HashSet<String>,
 
     /// Only extensions live here. Native methods and constructors stay in the
     /// defining module. Positions keep later imports out of generated proofs.
-    extensions: BTreeMap<Class, BTreeMap<String, Extension>>,
+    extensions: BTreeMap<Datatype, BTreeMap<String, Extension>>,
     /// Maps the name of a type to the type object.
     typename_to_type: BTreeMap<String, PotentialType>,
 
@@ -50,10 +50,10 @@ pub struct BindingMap {
     type_to_typename: HashMap<AcornType, String>,
 
     /// Family aliases are distinct from aliases for one complete specialized type.
-    class_aliases: HashMap<Class, (usize, String)>,
+    class_aliases: HashMap<Datatype, (usize, String)>,
     typeclass_aliases: HashMap<Typeclass, String>,
 
-    /// Class names have their own kind, while sharing the declaration namespace.
+    /// Datatype names have their own kind, while sharing the declaration namespace.
     name_to_typeclass: BTreeMap<String, Typeclass>,
     /// Definitions owned by this module; imported aliases do not create new owners.
     typeclass_definitions: HashMap<Typeclass, TypeclassInfo>,
@@ -112,7 +112,7 @@ pub struct BindingMap {
     module_to_name: HashMap<ModuleId, String>,
 
     /// The default data type to use for numeric literals.
-    numerals: Option<Class>,
+    numerals: Option<Datatype>,
 }
 
 #[derive(Clone)]
@@ -602,7 +602,7 @@ impl BindingMap {
             return PotentialType::Resolved(self.add_data_type(name));
         }
         let potential = PotentialType::Unresolved(UnresolvedType {
-            class: Class::new(self.module_id, name.into()),
+            class: Datatype::new(self.module_id, name.into()),
             params,
         });
         self.insert_type_name(name.to_string(), potential.clone());
@@ -626,7 +626,7 @@ impl BindingMap {
     /// Adds a new data type to the binding map.
     /// Panics if the name is already bound.
     pub fn add_data_type(&mut self, name: &str) -> AcornType {
-        let data_type = AcornType::Data(Class::new(self.module_id, name.to_string()), vec![]);
+        let data_type = AcornType::Data(Datatype::new(self.module_id, name.to_string()), vec![]);
         self.insert_type_name(name.to_string(), PotentialType::Resolved(data_type.clone()));
         data_type
     }
@@ -909,13 +909,13 @@ impl BindingMap {
         self.proof_scope.deny_instance(module, name, class);
     }
 
-    fn instance_target(&self, target: &str) -> Class {
+    fn instance_target(&self, target: &str) -> Datatype {
         match self.get_type_for_name(target) {
             Some(AcornType::Data(class, args)) if class.name == target && args.is_empty() => {
                 class.clone()
             }
             // Low-level declaration records can precede the local type binding.
-            _ => Class::new(self.module_id, target.to_owned()),
+            _ => Datatype::new(self.module_id, target.to_owned()),
         }
     }
 
@@ -1181,10 +1181,10 @@ impl BindingMap {
     }
 
     pub fn set_default(&mut self, module: ModuleId, type_name: String) {
-        self.set_numerals(Class::new(module, type_name));
+        self.set_numerals(Datatype::new(module, type_name));
     }
 
-    pub fn set_numerals(&mut self, class: Class) {
+    pub fn set_numerals(&mut self, class: Datatype) {
         self.position += 1;
         self.numerals_history.push((self.position, class.clone()));
         self.numerals = Some(class);
@@ -1229,7 +1229,7 @@ impl BindingMap {
     /// Generated members belong to the data family declared in this module.
     pub(crate) fn add_class_attribute(
         &mut self,
-        owner: &Class,
+        owner: &Datatype,
         member: &str,
         params: Vec<TypeParam>,
         ty: AcornType,
@@ -1725,7 +1725,7 @@ impl BindingMap {
                 let local_name = match &entity {
                     None => Some(name.to_string()),
                     Some(NamedEntity::Type(AcornType::Data(
-                        Class {
+                        Datatype {
                             module_id: module,
                             name: type_name,
                         },
@@ -1733,7 +1733,7 @@ impl BindingMap {
                     ))) if *module == self.module_id => Some(format!("{}.{}", type_name, name)),
                     Some(NamedEntity::Value(value)) => match value.get_type() {
                         AcornType::Data(
-                            Class {
+                            Datatype {
                                 module_id: module,
                                 name: type_name,
                             },
@@ -1772,7 +1772,7 @@ impl BindingMap {
                 NamedEntity::Unresolved(_) => Some(vec![]),
                 NamedEntity::UnresolvedType(t) => self.get_member_completions(
                     project,
-                    &AcornType::Data(Class::new(t.class.module_id, t.class.name), vec![]),
+                    &AcornType::Data(Datatype::new(t.class.module_id, t.class.name), vec![]),
                     partial,
                     None,
                     visible,
@@ -1822,7 +1822,7 @@ impl BindingMap {
             if importing {
                 let canonical = match self.typename_to_type.get(name) {
                     Some(PotentialType::Resolved(AcornType::Data(
-                        Class {
+                        Datatype {
                             module_id: module,
                             name: canonical,
                         },
@@ -1885,7 +1885,7 @@ impl BindingMap {
         self.module_to_name.get(&module).map(String::as_str)
     }
 
-    pub(crate) fn class_alias(&self, class: &Class) -> Option<(&str, usize)> {
+    pub(crate) fn class_alias(&self, class: &Datatype) -> Option<(&str, usize)> {
         let (arity, alias) = self.class_aliases.get(class)?;
         Some((alias, *arity))
     }
@@ -1924,7 +1924,11 @@ impl BindingMap {
     }
 
     /// Resolve methods through the same extension table as the evaluator.
-    pub(crate) fn data_member<'a>(&self, class: &Class, name: &'a GlobalName) -> Option<&'a str> {
+    pub(crate) fn data_member<'a>(
+        &self,
+        class: &Datatype,
+        name: &'a GlobalName,
+    ) -> Option<&'a str> {
         let (module, family, member) = name.attribute_parts()?;
         if family != class.name {
             return None;
@@ -1935,7 +1939,7 @@ impl BindingMap {
         (module == owner).then_some(member)
     }
 
-    pub(crate) fn extension_owner(&self, class: &Class, member: &str) -> Option<ModuleId> {
+    pub(crate) fn extension_owner(&self, class: &Datatype, member: &str) -> Option<ModuleId> {
         self.extension(class, member).map(|ext| ext.owner)
     }
 
@@ -1947,7 +1951,7 @@ impl BindingMap {
         self.name_to_module.get(name)
     }
 
-    pub(crate) fn default_numerals(&self) -> Option<&Class> {
+    pub(crate) fn default_numerals(&self) -> Option<&Datatype> {
         self.numerals.as_ref()
     }
 
@@ -2047,13 +2051,13 @@ impl BindingMap {
         Evaluator::new(self, project).evaluate_pattern(expected_type, pattern)
     }
 
-    fn extension(&self, class: &Class, member: &str) -> Option<&Extension> {
+    fn extension(&self, class: &Datatype, member: &str) -> Option<&Extension> {
         self.extensions.get(class)?.get(member)
     }
 
     pub(crate) fn check_extension(
         &self,
-        class: &Class,
+        class: &Datatype,
         name: &str,
         project: &Project,
         source: &dyn ErrorSource,
@@ -2129,7 +2133,7 @@ impl BindingMap {
             }
             NamedEntity::Type(acorn_type) => {
                 if let AcornType::Data(
-                    Class {
+                    Datatype {
                         module_id: owner,
                         name: _,
                     },
@@ -2658,7 +2662,7 @@ mod tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.import_module("early", ModuleId(FIRST_NORMAL.get() + 1));
         let item = AcornType::Data(
-            Class::new(ModuleId(FIRST_NORMAL.get() + 1), "Item".into()),
+            Datatype::new(ModuleId(FIRST_NORMAL.get() + 1), "Item".into()),
             vec![],
         );
         let numeral = AcornValue::new_constant(
@@ -2752,7 +2756,7 @@ mod tests {
         let mut stack = Stack::new();
         stack.insert(
             "value".to_string(),
-            AcornType::Data(Class::new(FIRST_NORMAL, "Foo".to_string()), vec![]),
+            AcornType::Data(Datatype::new(FIRST_NORMAL, "Foo".to_string()), vec![]),
         );
         let expression = Expression::expect_value("match value { Foo.bar(local) { unknown } }");
         let error = env
@@ -2770,7 +2774,7 @@ mod tests {
         let mut stack = Stack::new();
         stack.insert(
             "value".to_string(),
-            AcornType::Data(Class::new(FIRST_NORMAL, "Foo".to_string()), vec![]),
+            AcornType::Data(Datatype::new(FIRST_NORMAL, "Foo".to_string()), vec![]),
         );
         let expression = Expression::expect_value(
             "match value { Foo.bar(first) { first } Foo.bar(second) { second } }",
@@ -2790,7 +2794,7 @@ mod tests {
         let mut env = crate::environment::Environment::new_test();
         env.add("inductive Foo {\n bar(Bool)\n baz\n }\n");
         env.add("structure Pair {\n first: Bool\n second: Bool\n }\n");
-        let foo = AcornType::Data(Class::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
+        let foo = AcornType::Data(Datatype::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
         assert_eq!(
             env.bindings
                 .constant_info_by_spelling("Foo.bar")
@@ -2811,7 +2815,7 @@ mod tests {
                 .unwrap()
                 .constructor,
             Some((
-                AcornType::Data(Class::new(FIRST_NORMAL, "Pair".to_string()), vec![]),
+                AcornType::Data(Datatype::new(FIRST_NORMAL, "Pair".to_string()), vec![]),
                 0,
                 1
             ))
@@ -2828,7 +2832,7 @@ mod tests {
     fn pattern_arguments_infer_constructor_parameter_types() {
         let mut env = crate::environment::Environment::new_test();
         env.add("inductive Foo {\n end\n pair(Bool, Foo)\n }\n");
-        let foo = AcornType::Data(Class::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
+        let foo = AcornType::Data(Datatype::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
         let expression = Expression::expect_value("Foo.pair(left, right)");
         let (constructor, args, index, total) = env
             .bindings
@@ -2884,7 +2888,7 @@ mod tests {
         let mut env = crate::environment::Environment::new_test();
         env.add("inductive Foo {\n end\n pair(Bool, Foo)\n }\n");
         env.add("let existing: Bool = true");
-        let foo = AcornType::Data(Class::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
+        let foo = AcornType::Data(Datatype::new(FIRST_NORMAL, "Foo".to_string()), vec![]);
         let project = Project::new_mock();
         let pattern = Expression::expect_value("Foo.pair(left, right)");
         let (constructor, args, index, total) = env
@@ -3051,7 +3055,7 @@ mod name_insertion_tests {
             bindings
                 .type_to_typename
                 .get(&AcornType::Data(
-                    Class::new(FIRST_NORMAL, "Data".into()),
+                    Datatype::new(FIRST_NORMAL, "Data".into()),
                     vec![]
                 ))
                 .map(String::as_str),
@@ -3077,7 +3081,7 @@ mod name_insertion_tests {
                 b.add_type_alias(
                     name,
                     AcornType::Data(
-                        Class::new(ModuleId(FIRST_NORMAL.get() + 1), "Foreign".into()),
+                        Datatype::new(ModuleId(FIRST_NORMAL.get() + 1), "Foreign".into()),
                         vec![],
                     ),
                 )
@@ -3358,7 +3362,7 @@ mod theorem_metadata_tests {
     #[test]
     fn a_foreign_member_cannot_resolve_by_local_spelling() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
-        let receiver = Class::new(ModuleId(FIRST_NORMAL.get() + 1), "State".into());
+        let receiver = Datatype::new(ModuleId(FIRST_NORMAL.get() + 1), "State".into());
         let extension = GlobalName::class_attribute(FIRST_NORMAL, &receiver, "flag");
         let foreign = GlobalName::class_attribute(receiver.module_id, &receiver, "flag");
         bindings.add_constant_named(&extension.local_name, vec![], AcornType::Bool, None, None);
@@ -3833,7 +3837,7 @@ mod canonical_alias_inventory_tests {
     #[test]
     fn a_family_alias_never_consumes_a_specialized_type_name() {
         let mut bindings = BindingMap::new(ModuleId(20));
-        let class = Class::new(ModuleId(10), "Shape".into());
+        let class = Datatype::new(ModuleId(10), "Shape".into());
         bindings.add_type_alias(
             "Concrete",
             AcornType::Data(class.clone(), vec![AcornType::Bool]),
@@ -3860,11 +3864,11 @@ mod canonical_alias_inventory_tests {
     #[test]
     fn class_aliases_retain_the_first_visible_name_without_occupying_a_constant_key() {
         let mut bindings = BindingMap::new(ModuleId(20));
-        let ty = AcornType::Data(Class::new(ModuleId(10), "Shape".into()), vec![]);
+        let ty = AcornType::Data(Datatype::new(ModuleId(10), "Shape".into()), vec![]);
         bindings.add_type_alias("First", ty.clone());
         let first = bindings.codegen_position();
         bindings.add_type_alias("Later", ty);
-        let data = Class::new(ModuleId(10), "Shape".into());
+        let data = Datatype::new(ModuleId(10), "Shape".into());
         let key = GlobalName::unqualified(ModuleId(10), "Shape".into());
         let earlier = bindings.for_codegen_at(first, &ProofScope::default());
         for view in [&bindings, &earlier] {

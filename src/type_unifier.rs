@@ -1,7 +1,7 @@
 //! One-way type matching shared by call inference and proof specialization.
 use std::collections::HashMap;
 
-use crate::acorn_type::{AcornType, Class, Typeclass};
+use crate::acorn_type::{AcornType, Datatype, Typeclass};
 use crate::acorn_value::AcornValue;
 use crate::compilation::{self, ErrorSource};
 use crate::expression::Expression;
@@ -11,7 +11,7 @@ use crate::unresolved_constant::UnresolvedConstant;
 
 /// Read-only evidence available to a single attempt at specialization.
 pub(crate) trait TypeclassRegistry {
-    fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool;
+    fn is_instance_of(&self, data: &Datatype, bound: &Typeclass) -> bool;
     fn extends(&self, child: &Typeclass, base: &Typeclass) -> bool;
 }
 
@@ -22,7 +22,7 @@ impl TypeclassRegistry for ProofScope {
             .is_some_and(|parents| parents.contains(base))
     }
 
-    fn is_instance_of(&self, data: &Class, bound: &Typeclass) -> bool {
+    fn is_instance_of(&self, data: &Datatype, bound: &Typeclass) -> bool {
         self.has_class_membership(data, bound)
     }
 }
@@ -30,7 +30,7 @@ impl TypeclassRegistry for ProofScope {
 /// Borrow the exact failed relation so speculative matches do not copy class names.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum UnificationError<'t> {
-    MissingInstance(&'t Class, &'t Typeclass),
+    MissingInstance(&'t Datatype, &'t Typeclass),
     IncompatibleBounds(&'t Typeclass, &'t Typeclass),
     ConflictingBinding,
     Mismatch,
@@ -284,7 +284,7 @@ mod tests {
             Err(UnificationError::IncompatibleBounds(&other, &bound))
         );
         let family = AcornType::Data(
-            Class::new(crate::module::ModuleId(3), "Box".into()),
+            Datatype::new(crate::module::ModuleId(3), "Box".into()),
             vec![AcornType::Bool],
         );
         assert_eq!(check(&family), Err(UnificationError::Mismatch));
@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn a_function_and_its_nested_result_share_one_binding() {
         let var = AcornType::Variable(TypeParam::unconstrained("T"));
-        let wrap = |module, args| AcornType::Data(Class::new(module, "Box".into()), args);
+        let wrap = |module, args| AcornType::Data(Datatype::new(module, "Box".into()), args);
         let pattern = AcornType::new_functional(
             vec![var.clone()],
             wrap(crate::module::ModuleId(1), vec![var]),
@@ -336,7 +336,10 @@ mod tests {
             name: "T".into(),
             typeclass: Some(class.clone()),
         });
-        let data = AcornType::Data(Class::new(crate::module::ModuleId(2), "Nat".into()), vec![]);
+        let data = AcornType::Data(
+            Datatype::new(crate::module::ModuleId(2), "Nat".into()),
+            vec![],
+        );
         let mut scope = ProofScope::default();
         scope.record_instance(crate::module::ModuleId(2), "Nat", &class);
         let mut mapping = HashMap::new();

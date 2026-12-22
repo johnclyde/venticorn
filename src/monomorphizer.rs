@@ -321,7 +321,7 @@ impl Monomorphizer {
 #[cfg(test)]
 mod membership_fact_tests {
     use super::*;
-    use crate::acorn_type::{Class, TypeParam, Typeclass};
+    use crate::acorn_type::{Datatype, TypeParam, Typeclass};
     use crate::project::Project;
     use crate::proof_scope::ProofScope;
     use crate::proposition::{Source, SourceType};
@@ -333,10 +333,10 @@ mod membership_fact_tests {
             module_id: crate::module::ModuleId(2),
             name: "Marked".into(),
         };
-        let data = Class::new(crate::module::ModuleId(3), "Item".into());
+        let data = Datatype::new(crate::module::ModuleId(3), "Item".into());
         let wrap = |x| {
             AcornType::Data(
-                Class::new(crate::module::ModuleId(4), "Box".into()),
+                Datatype::new(crate::module::ModuleId(4), "Box".into()),
                 vec![x],
             )
         };
@@ -383,7 +383,7 @@ mod membership_fact_tests {
             module_id: crate::module::ModuleId(9),
             name: "Marked".into(),
         };
-        let data = Class::new(crate::module::ModuleId(3), "Item".into());
+        let data = Datatype::new(crate::module::ModuleId(3), "Item".into());
         let actual = AcornType::Data(data.clone(), vec![]);
         let formal = AcornType::Variable(TypeParam {
             name: "T".into(),

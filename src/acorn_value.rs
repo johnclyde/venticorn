@@ -1,4 +1,4 @@
-use crate::acorn_type::Class;
+use crate::acorn_type::Datatype;
 // Modified for Venticorn: preserve Boolean-literal polarity during normalization.
 use std::collections::HashMap;
 use std::fmt;
@@ -552,7 +552,7 @@ impl AcornValue {
     pub fn instance_constant(
         class: Typeclass,
         member: String,
-        target: Class,
+        target: Datatype,
         instance_type: AcornType,
     ) -> Self {
         Self::instance_constant_named(

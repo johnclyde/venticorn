@@ -1120,7 +1120,7 @@ mod equality_provenance_tests {
     #[test]
     fn equality_assumptions_keep_their_source_truthiness_and_distinct_atoms() {
         let typ = AcornType::Data(
-            crate::acorn_type::Class::new(FIRST_NORMAL, "Value".into()),
+            crate::acorn_type::Datatype::new(FIRST_NORMAL, "Value".into()),
             vec![],
         );
         let left = AcornValue::new_constant(FIRST_NORMAL, "left".into(), vec![], typ.clone());
@@ -1239,7 +1239,7 @@ mod normalization_boundary_tests {
             "item".into(),
             vec![],
             crate::acorn_type::AcornType::Data(
-                crate::acorn_type::Class::new(ModuleId(2), "Item".into()),
+                crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
                 vec![],
             ),
         );
@@ -1331,7 +1331,7 @@ mod fact_batch_tests {
                             "item".into(),
                             vec![],
                             AcornType::Data(
-                                crate::acorn_type::Class::new(ModuleId(2), "Item".into()),
+                                crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
                                 vec![],
                             ),
                         ),

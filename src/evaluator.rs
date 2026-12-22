@@ -1,5 +1,5 @@
 //! Evaluate source expressions using one lexical environment and its project.
-use crate::acorn_type::{AcornType, Class, PotentialType, TypeParam, Typeclass};
+use crate::acorn_type::{AcornType, Datatype, PotentialType, TypeParam, Typeclass};
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::binding_map::BindingMap;
 use crate::binding_map::{check_type, PotentialValue, Stack, UnresolvedConstant};
@@ -333,7 +333,7 @@ impl<'ctx> Evaluator<'ctx> {
     fn evaluate_number_with_class(
         &self,
         token: &Token,
-        class: &Class,
+        class: &Datatype,
         s: &str,
     ) -> compilation::Result<AcornValue> {
         if let Some(potential) = self.evaluate_type_attribute(class, s) {
@@ -394,7 +394,7 @@ impl<'ctx> Evaluator<'ctx> {
 
     pub(crate) fn evaluate_type_attribute(
         &self,
-        class: &Class,
+        class: &Datatype,
         member: &str,
     ) -> Option<PotentialValue> {
         let owner = self

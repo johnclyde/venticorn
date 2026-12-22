@@ -1,5 +1,5 @@
 //! Reconstruct source expressions from checked types and values.
-use crate::acorn_type::{AcornType, Class, PotentialType, Typeclass};
+use crate::acorn_type::{AcornType, Datatype, PotentialType, Typeclass};
 use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::binding_map::BindingMap;
 
@@ -95,7 +95,7 @@ impl<'a> CodeGenerator<'a> {
         Err(Error::unnamed_type(acorn_type))
     }
 
-    fn class_to_expr(&self, class: &Class, arity: usize) -> Option<Expression> {
+    fn class_to_expr(&self, class: &Datatype, arity: usize) -> Option<Expression> {
         if let Some((alias, expected)) = self.bindings.class_alias(class) {
             if arity != expected {
                 return None;
@@ -230,7 +230,7 @@ impl<'a> CodeGenerator<'a> {
                 {
                     return Ok(Expression::Singleton(numeral));
                 }
-                let class = Class::new(module, owner.clone());
+                let class = Datatype::new(module, owner.clone());
                 let numeric_type = if module == self.bindings.module_id() {
                     Expression::generate_identifier(owner)
                 } else {
@@ -265,7 +265,7 @@ impl<'a> CodeGenerator<'a> {
                         (*owner == module && key.class == *class && key.data.name == *target)
                             .then(|| key.data.clone())
                     })
-                    .unwrap_or_else(|| Class::new(module, target.clone()));
+                    .unwrap_or_else(|| Datatype::new(module, target.clone()));
                 let data_type = AcornType::Data(data, vec![]);
                 if let Some(alias) = self.bindings.typename_for_type(&data_type) {
                     return Ok(Expression::generate_identifier_chain(&[
@@ -276,7 +276,7 @@ impl<'a> CodeGenerator<'a> {
                 }
             }
             LocalName::Attribute(owner, member) => {
-                let class = Class::new(module, owner.clone());
+                let class = Datatype::new(module, owner.clone());
                 if let Some((alias, _)) = self.bindings.class_alias(&class) {
                     return Ok(Expression::generate_identifier_chain(&[alias, member]));
                 }

@@ -375,7 +375,7 @@ impl Proposition {
 #[cfg(test)]
 mod explicit_parameters_tests {
     use super::*;
-    use crate::acorn_type::{Class, Typeclass};
+    use crate::acorn_type::{Datatype, Typeclass};
     use crate::environment::Environment;
     use crate::fact::Fact;
     use crate::goal::{Goal, GoalContext};
@@ -393,7 +393,7 @@ mod explicit_parameters_tests {
             name: "T".into(),
             typeclass: Some(class.clone()),
         };
-        let data = Class::new(ModuleId(8), "Item".into());
+        let data = Datatype::new(ModuleId(8), "Item".into());
         let actual = AcornType::Data(data.clone(), vec![]);
         let mut allowed = ProofScope::default();
         allowed.record_instance(data.module_id, &data.name, &class);
@@ -520,7 +520,7 @@ mod explicit_parameters_tests {
         });
         for actual in [
             generic.clone(),
-            AcornType::Data(Class::new(ModuleId(8), "List".into()), vec![generic]),
+            AcornType::Data(Datatype::new(ModuleId(8), "List".into()), vec![generic]),
         ] {
             let substitutions = [("T".into(), actual)];
             assert!(original

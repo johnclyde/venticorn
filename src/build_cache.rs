@@ -276,7 +276,7 @@ mod tests {
         Arc::make_mut(&mut unresolved.proof_scope.imports).push(crate::module::ModuleId(999));
         assert!(!cached.matches_goals(std::slice::from_ref(&unresolved)));
         let membership = MembershipKey {
-            data: crate::acorn_type::Class::new(env.module_id, "Item".into()),
+            data: crate::acorn_type::Datatype::new(env.module_id, "Item".into()),
             class: crate::acorn_type::Typeclass {
                 module_id: env.module_id,
                 name: "Magma".into(),
