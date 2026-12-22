@@ -394,3 +394,10 @@ fn duplicate_forall_variables_are_diagnostics_before_block_admission() {
     env.bad("forall(g: Bool, g: Bool) { g = g }");
     env.add("forall(g: Bool) { g = g }");
 }
+
+#[test]
+fn attributes_and_class_extend_the_same_datatype() {
+    let mut env = Environment::test();
+    env.add("type Item: axiom\nclass Item {\n let x: Item = axiom\n}\nattributes Item {\n let y = Item.x\n}\nlet z = Item.y");
+    env.expect_type("z", "Item");
+}
