@@ -1004,6 +1004,16 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    #[should_panic(expected = "missing watch for clause 0")]
+    fn a_missing_right_hand_watch_is_detected() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c3 = c4", StepId(0));
+        let term = g.clauses[0].as_ref().unwrap().literals[0].right;
+        let group = g.get_group_id(term);
+        g.groups[group.0 as usize].as_mut().unwrap().clauses.clear();
+        g.validate();
+    }
+    #[test]
     fn validate_after_reducing_a_disjunction() {
         let mut g = TermGraph::new();
         g.insert_clause_str("c1 = c2 or c3 = c4 or c1 != c5", StepId(0));
