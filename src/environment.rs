@@ -1166,7 +1166,7 @@ impl Environment {
         for ((field, _), field_type) in ss.fields.iter().zip(&field_types) {
             let member_fn_type =
                 AcornType::functional(vec![struct_type.clone()], field_type.clone());
-            let member = self.bindings.add_class_attribute(
+            let member = self.bindings.add_datatype_attribute(
                 owner,
                 field.text(),
                 formals.clone(),
@@ -1181,7 +1181,7 @@ impl Environment {
         let new_fn_type = AcornType::functional(field_types.clone(), struct_type.clone());
         let constructor = self
             .bindings
-            .add_class_attribute(
+            .add_datatype_attribute(
                 owner,
                 "new",
                 formals.clone(),
@@ -1426,7 +1426,7 @@ impl Environment {
                     .name_token
                     .error("generic constructor captures a fixed outer type"));
             }
-            let constructor = self.bindings.add_class_attribute(
+            let constructor = self.bindings.add_datatype_attribute(
                 owner,
                 constructor_name,
                 formals.clone(),
@@ -1637,7 +1637,7 @@ impl Environment {
         let predicate = hyp_type.genericize(&formals);
         let name = LocalName::attribute(&owner.name, "induction");
         let lambda_claim = AcornValue::lambda(vec![predicate.clone()], body.clone());
-        self.bindings.add_class_attribute(
+        self.bindings.add_datatype_attribute(
             owner,
             "induction",
             formals.clone(),
@@ -1817,7 +1817,7 @@ impl Environment {
                         .check_extension(family, &ls.name, project, &ls.name_token)?;
                     self.add_let_statement(
                         project,
-                        GlobalName::class_attribute(self.module_id, family, &ls.name).into(),
+                        GlobalName::datatype_attribute(self.module_id, family, &ls.name).into(),
                         &params,
                         ls,
                         substatement.range(),
@@ -1828,7 +1828,7 @@ impl Environment {
                         .check_extension(family, &ds.name, project, &ds.name_token)?;
                     self.add_define_statement(
                         project,
-                        GlobalName::class_attribute(self.module_id, family, &ds.name).into(),
+                        GlobalName::datatype_attribute(self.module_id, family, &ds.name).into(),
                         Some(&class_type),
                         &params,
                         ds,

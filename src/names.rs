@@ -109,7 +109,7 @@ impl GlobalName {
     }
 
     /// The declaring module of a data member may differ from its receiver's module.
-    pub(crate) fn class_attribute(module: ModuleId, class: &Datatype, member: &str) -> Self {
+    pub(crate) fn datatype_attribute(module: ModuleId, class: &Datatype, member: &str) -> Self {
         Self::new(module, LocalName::attribute(&class.name, member))
     }
 
@@ -290,7 +290,7 @@ mod tests {
             module_id: ModuleId(14),
             name: "Thing".into(),
         };
-        let extension = GlobalName::class_attribute(ModuleId(13), &data, "step");
+        let extension = GlobalName::datatype_attribute(ModuleId(13), &data, "step");
         assert_eq!(
             extension.attribute_parts(),
             Some((ModuleId(13), "Thing", "step"))
@@ -305,7 +305,7 @@ mod tests {
     #[test]
     fn conversion_preserves_extension_ownership_and_instance_boundaries() {
         let receiver = Datatype::new(ModuleId(3), "State".into());
-        let name = GlobalName::class_attribute(ModuleId(4), &receiver, "flag");
+        let name = GlobalName::datatype_attribute(ModuleId(4), &receiver, "flag");
         let declaration = DefinedName::from(name.clone());
         assert_eq!(declaration.as_local(), Some(&name.local_name));
         assert!(declaration.clone().into_identity_in(ModuleId(3)).is_err());

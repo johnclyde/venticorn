@@ -330,7 +330,7 @@ impl<'ctx> Evaluator<'ctx> {
     /// This function evaluates numbers when we already know what type they are.
     /// token is the token to report errors with.
     /// s is the string to parse.
-    fn evaluate_number_with_class(
+    fn evaluate_number_with_datatype(
         &self,
         token: &Token,
         class: &Datatype,
@@ -350,9 +350,9 @@ impl<'ctx> Evaluator<'ctx> {
         }
 
         let last_str = &s[s.len() - 1..];
-        let last_num = self.evaluate_number_with_class(token, class, last_str)?;
+        let last_num = self.evaluate_number_with_datatype(token, class, last_str)?;
         let initial_str = &s[..s.len() - 1];
-        let initial_num = self.evaluate_number_with_class(token, class, initial_str)?;
+        let initial_num = self.evaluate_number_with_datatype(token, class, initial_str)?;
         let read_fn = match self.evaluate_type_attribute(class, "read") {
             Some(PotentialValue::Resolved(value)) => value,
             Some(PotentialValue::Unresolved(_)) => {
@@ -401,7 +401,7 @@ impl<'ctx> Evaluator<'ctx> {
             .bindings
             .extension_owner(class, member)
             .unwrap_or(class.module_id);
-        let name = GlobalName::class_attribute(owner, class, member);
+        let name = GlobalName::datatype_attribute(owner, class, member);
         self.bindings
             .bindings_for_module(name.module_id, self.project)?
             .declared_value(&name)
@@ -529,7 +529,7 @@ impl<'ctx> Evaluator<'ctx> {
                                 name_token.error("numeric literals cannot have type parameters")
                             );
                         }
-                        let value = self.evaluate_number_with_class(
+                        let value = self.evaluate_number_with_datatype(
                             name_token,
                             &data_class,
                             name_token.text(),
@@ -669,8 +669,11 @@ impl<'ctx> Evaluator<'ctx> {
                         let class = self.bindings.default_numerals().ok_or_else(|| {
                             name_token.error("you must set a default type for numeric literals")
                         })?;
-                        let value =
-                            self.evaluate_number_with_class(name_token, class, name_token.text())?;
+                        let value = self.evaluate_number_with_datatype(
+                            name_token,
+                            class,
+                            name_token.text(),
+                        )?;
                         Ok(NamedEntity::Value(value))
                     }
                     TokenType::SelfToken => {
