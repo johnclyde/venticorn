@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::collections::HashMap;
 
 use crate::acorn_type::AcornType;
@@ -56,6 +57,10 @@ impl TypeMap {
         let id = (self.type_id_to_type.len() - 1) as TypeId;
         self.type_to_type_id.insert(acorn_type.clone(), id);
         id
+    }
+
+    pub(crate) fn try_get_type(&self, type_id: TypeId) -> Option<&AcornType> {
+        self.type_id_to_type.get(usize::from(type_id))
     }
 
     pub fn get_type(&self, type_id: TypeId) -> &AcornType {

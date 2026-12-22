@@ -145,6 +145,10 @@ impl NormalizationMap {
         self.types.add_type(acorn_type)
     }
 
+    pub(crate) fn try_get_type(&self, id: TypeId) -> Option<&AcornType> {
+        self.types.try_get_type(id)
+    }
+
     pub fn get_type(&self, id: TypeId) -> &AcornType {
         self.types.get_type(id)
     }

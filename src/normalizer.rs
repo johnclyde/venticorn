@@ -224,6 +224,13 @@ impl Normalizer {
         (self.witnesses.by_shape.len(), self.witnesses.by_id.len())
     }
 
+    /// Retrieve a term type without trusting an ID from a proof trace.
+    pub fn denormalize_type(&self, ty: TypeId) -> Result<&AcornType> {
+        self.map
+            .try_get_type(ty)
+            .ok_or_else(|| format!("unknown type ID {ty}"))
+    }
+
     /// The full signature includes the surrounding universal arguments.
     pub fn get_skolem_type(&self, id: AtomId) -> Option<&AcornType> {
         self.skolem_types.get(usize::from(id))
@@ -1199,6 +1206,16 @@ mod tests {
             n.denormalize_skolems(2).unwrap()
         );
         assert!(n.denormalize_skolems(4).is_err());
+    }
+
+    #[test]
+    fn denormalize_type_checks_the_table_boundary() {
+        let n = Normalizer::new();
+        assert_eq!(
+            n.denormalize_type(crate::term::BOOL).unwrap(),
+            &AcornType::Bool
+        );
+        assert!(n.denormalize_type(TypeId::MAX).is_err());
     }
 
     #[test]
