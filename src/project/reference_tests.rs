@@ -259,3 +259,17 @@ fn proof_local_names_render_in_source_spelling_with_scoped_docs() {
         ("saved: Bool".into(), "Saved hypothesis".into())
     );
 }
+
+#[test]
+fn witness_annotations_resolve_the_declared_type_in_the_loaded_module() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "type Nat: axiom\nlet m: Nat satisfy {\n m = m\n}",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(label(&p, env, 1, 8), "type Nat");
+    assert_eq!(label(&p, env, 2, 1), "m: Nat");
+    assert!(p.hover(env, 1, 10).is_none());
+}
