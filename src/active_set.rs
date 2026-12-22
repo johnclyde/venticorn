@@ -929,6 +929,41 @@ impl ActiveSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn factoring_uses_the_actual_orientation_of_each_equality() {
+        for a in [true, false] {
+            for b in [true, false] {
+                let mut source = ProofStep::mock("c4 = c2 or c4 = c1");
+                if !a {
+                    source.clause.literals[0].flip();
+                }
+                if !b {
+                    source.clause.literals[1].flip();
+                }
+                let mut set = ActiveSet::new();
+                let (_, steps) = set.activate(source.clone());
+                let n = crate::normalizer::Normalizer::new();
+                let mut proof = crate::proof::Proof::new(
+                    &n,
+                    &crate::acorn_value::AcornValue::Bool(false),
+                    crate::proof::Difficulty::Simple,
+                );
+                proof.add_step(crate::proof_step::ProofStepId::Active(0), &source);
+                let step = steps
+                    .iter()
+                    .find(|s| matches!(s.rule, Rule::EqualityFactoring(_)))
+                    .unwrap();
+                let inputs = proof
+                    .reconstruct_step(step, crate::variable_map::VariableMap::new())
+                    .unwrap();
+                assert_eq!(inputs.len(), 1);
+                assert_eq!(
+                    inputs[0].1.specialize_clause(&source.clause),
+                    Some(Clause::parse("c4 = c2 or c4 = c1"))
+                );
+            }
+        }
+    }
+    #[test]
     fn factoring_records_the_selected_terms() {
         let mut set = ActiveSet::new();
         let (id, steps) = set.activate(ProofStep::mock("c3 = c1 or c2 = c1"));
