@@ -396,16 +396,15 @@ mod tests {
 
     #[test]
     fn passive_simplification_composes_the_eliminated_positions() {
-        use crate::clause::ClauseTrace;
         let mut step = ProofStep::mock("c0(c1) or c0(c2) or c3");
-        step.trace = Some(ClauseTrace {
-            literals: (0..3)
+        step.trace = Some(
+            (0..3)
                 .map(|index| LiteralTrace::Output {
                     index,
                     flipped: false,
                 })
                 .collect(),
-        });
+        );
         let trace = step
             .clause
             .literals
@@ -429,7 +428,7 @@ mod tests {
         passive.simplify(5, &ProofStep::mock("not c0(x0)"));
         let result = passive.pop().unwrap();
         assert_eq!(result.clause, Clause::parse("c3"));
-        assert_eq!(result.trace, Some(ClauseTrace { literals: trace }));
+        assert_eq!(result.trace, Some(trace));
     }
 
     #[test]

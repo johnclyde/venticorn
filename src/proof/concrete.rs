@@ -121,14 +121,7 @@ impl Proof<'_> {
             let TraceInputs {
                 base: map,
                 eliminations: mut inputs,
-            } = self.reconstruct_literals(
-                step,
-                output,
-                &intermediate,
-                &trace.literals,
-                None,
-                choices,
-            )?;
+            } = self.reconstruct_literals(step, output, &intermediate, trace, None, choices)?;
             if !source
                 .literals
                 .iter()
@@ -145,21 +138,15 @@ impl Proof<'_> {
             let Some(crate::proof_step::DirectDetail::Resolution { pivot }) = info.detail else {
                 return Err(invalid("missing equality resolution pivot"));
             };
-            if trace.literals.get(pivot) != Some(&LiteralTrace::Impossible) {
+            if trace.get(pivot) != Some(&LiteralTrace::Impossible) {
                 return Err(invalid("inconsistent equality resolution pivot"));
             }
             let id = source_id;
             let TraceInputs {
                 base: map,
                 eliminations: mut inputs,
-            } = self.reconstruct_trace(
-                step,
-                output,
-                self.input_clause(id)?,
-                &trace.literals,
-                None,
-                choices,
-            )?;
+            } =
+                self.reconstruct_trace(step, output, self.input_clause(id)?, trace, None, choices)?;
             inputs.push((id, map));
             return Ok(inputs);
         }
@@ -210,7 +197,7 @@ impl Proof<'_> {
                     .map(|(_, l)| l.clone()),
             );
             let mut positions = vec![LiteralTrace::Impossible];
-            positions.extend_from_slice(&trace.literals);
+            positions.extend_from_slice(trace);
             let TraceInputs {
                 base: map,
                 eliminations: mut inputs,
@@ -228,7 +215,7 @@ impl Proof<'_> {
                 step,
                 output,
                 self.input_clause(pattern)?,
-                &trace.literals,
+                trace,
                 None,
                 choices,
             )?;
@@ -255,14 +242,7 @@ impl Proof<'_> {
             let TraceInputs {
                 base: substitution,
                 eliminations: mut inputs,
-            } = self.reconstruct_literals(
-                step,
-                output,
-                &[literal],
-                &trace.literals,
-                None,
-                choices,
-            )?;
+            } = self.reconstruct_literals(step, output, &[literal], trace, None, choices)?;
             let destination = substitution
                 .ground_term(&info.replacement)
                 .ok_or_else(|| invalid("unbound rewrite replacement"))?;
@@ -291,14 +271,7 @@ impl Proof<'_> {
         let TraceInputs {
             base: map,
             eliminations: mut inputs,
-        } = self.reconstruct_trace(
-            step,
-            output,
-            base,
-            &trace.literals,
-            Some(rule.short_id),
-            choices,
-        )?;
+        } = self.reconstruct_trace(step, output, base, trace, Some(rule.short_id), choices)?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
@@ -814,7 +787,6 @@ impl Proof<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clause::ClauseTrace;
     #[test]
     fn split_conjunctions_without_splitting_alternatives() {
         let a = AcornValue::Bool(true);
@@ -903,7 +875,7 @@ mod tests {
             Some(Clause::parse("c3(c2) = c1 or c3(c2) = c0"))
         );
         let mut wrong = step.clone();
-        wrong.trace.as_mut().unwrap().literals.swap(0, 1);
+        wrong.trace.as_mut().unwrap().swap(0, 1);
         assert!(proof.reconstruct_step(&wrong, VariableMap::new()).is_err());
     }
 
@@ -946,7 +918,7 @@ mod tests {
         wrong.clause = Clause::parse("c2(c3, c4)");
         assert!(proof.reconstruct_step(&wrong, map.clone()).is_err());
         let mut wrong = step.clone();
-        wrong.trace.as_mut().unwrap().literals.swap(0, 1);
+        wrong.trace.as_mut().unwrap().swap(0, 1);
         assert!(proof.reconstruct_step(&wrong, map).is_err());
     }
 
@@ -1074,15 +1046,13 @@ mod tests {
         let base = ProofStep::mock("not c0(c1) or not c0(c2)");
         let unit = ProofStep::mock("c0(x0)");
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::impossible());
-        step.trace = Some(ClauseTrace {
-            literals: vec![
-                LiteralTrace::Eliminated {
-                    step: 1,
-                    flipped: false
-                };
-                2
-            ],
-        });
+        step.trace = Some(vec![
+            LiteralTrace::Eliminated {
+                step: 1,
+                flipped: false
+            };
+            2
+        ]);
         proof.add_step(ProofStepId::Active(0), &base);
         proof.add_step(ProofStepId::Active(1), &unit);
         proof.add_step(ProofStepId::Final, &step);
@@ -1124,9 +1094,8 @@ mod tests {
         proof.add_step(ProofStepId::Active(0), &base);
         proof.add_step(ProofStepId::Active(1), &unit);
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::parse("c0(x0)"));
-        step.trace = Some(ClauseTrace {
-            literals: base
-                .clause
+        step.trace = Some(
+            base.clause
                 .literals
                 .iter()
                 .map(|l| {
@@ -1143,7 +1112,7 @@ mod tests {
                     }
                 })
                 .collect(),
-        });
+        );
         assert!(proof.reconstruct_step(&step, VariableMap::new()).is_err());
         let mut map = VariableMap::new();
         map.set(0, crate::term::Term::parse("c2"));
@@ -1163,12 +1132,10 @@ mod tests {
         proof.add_step(ProofStepId::Active(0), &base);
         proof.add_step(ProofStepId::Active(1), &unit);
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::impossible());
-        step.trace = Some(ClauseTrace {
-            literals: vec![LiteralTrace::Eliminated {
-                step: 1,
-                flipped: false,
-            }],
-        });
+        step.trace = Some(vec![LiteralTrace::Eliminated {
+            step: 1,
+            flipped: false,
+        }]);
         let inputs = proof.reconstruct_step(&step, VariableMap::new()).unwrap();
         assert_eq!(
             inputs[0].1.specialize_clause(&base.clause),
@@ -1199,7 +1166,7 @@ mod tests {
                 flipped: false,
             },
         ] {
-            step.trace.as_mut().unwrap().literals[0] = item;
+            step.trace.as_mut().unwrap()[0] = item;
             assert!(proof.reconstruct_step(&step, VariableMap::new()).is_err());
         }
     }
