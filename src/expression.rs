@@ -427,10 +427,15 @@ impl Expression {
         Expression::Singleton(TokenType::Identifier.new_token(s))
     }
 
+    /// Qualify an identifier with an existing expression.
+    pub(crate) fn add_dot_str(self, name: &str) -> Self {
+        Self::generate_dot(self, Self::generate_identifier(name))
+    }
+
     pub fn generate_identifier_chain(parts: &[&str]) -> Expression {
         let mut answer = Expression::generate_identifier(parts[0]);
         for part in &parts[1..] {
-            answer = Expression::generate_dot(answer, Expression::generate_identifier(part));
+            answer = answer.add_dot_str(part);
         }
         answer
     }
