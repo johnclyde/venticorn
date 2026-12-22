@@ -307,7 +307,7 @@ impl<'a> DocGenerator<'a> {
                     continue;
                 }
                 let name = scope.class_member_name(origin, member);
-                if members.insert(member, name).is_some() {
+                if members.insert(member, (origin, name)).is_some() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
                         format!("ambiguous member {}.{member}", class.name),
@@ -320,16 +320,55 @@ impl<'a> DocGenerator<'a> {
             scope,
             GlobalName::unqualified(class.module_id, class.name.clone()),
         )?;
-        for name in members.into_values() {
-            let inherited = name.attribute_parts().and_then(|(_, owner, member)| {
-                (owner != class.name).then(|| format!("Inherited from {owner}.{member}."))
-            });
+        for (member, (origin, name)) in members {
+            let module = name.module_id;
             self.section(&mut output, scope, name)?;
-            if let Some(note) = inherited {
-                writeln!(output, "\n{note}")?;
+            if origin != class {
+                if self.has_public_section(origin, member, module) {
+                    writeln!(
+                        output,
+                        "\nInherited from [{}]({}.md#{}).",
+                        origin.name,
+                        origin.name,
+                        member.to_lowercase()
+                    )?;
+                } else {
+                    writeln!(output, "\nInherited from {}.{member}.", origin.name)?;
+                }
             }
         }
         Ok(())
+    }
+
+    // Only link to an exported interface that includes this exact declaration.
+    // A private base or an extension visible solely in the child has no such anchor.
+    fn has_public_section(&self, class: &Typeclass, member: &str, module: ModuleId) -> bool {
+        let mut found = false;
+        for (key, id) in self
+            .project
+            .iter_modules()
+            .filter(|(key, _)| key.is_top_level())
+        {
+            let facade = key.is_authoritative_name(&class.name);
+            if !facade && id != class.module_id {
+                continue;
+            }
+            let Some(scope) = self.project.get_bindings(id) else {
+                continue;
+            };
+            if scope.get_typeclass_for_name(&class.name) != Some(class) {
+                continue;
+            }
+            let visible = scope
+                .typeclass_extension_owner(class, member)
+                .unwrap_or(class.module_id)
+                == module;
+            if facade {
+                return visible;
+            }
+            found = visible;
+        }
+        found
     }
 
     fn write_type(
