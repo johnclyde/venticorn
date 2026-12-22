@@ -56,7 +56,7 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
-    universal: GeneralizationSet,
+    generalizations: GeneralizationSet,
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
@@ -71,7 +71,7 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::new(),
-            universal: GeneralizationSet::new(),
+            generalizations: GeneralizationSet::new(),
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
@@ -122,7 +122,10 @@ impl Checker {
             // of a universal premise. The instance is still justified.
             // Insert it below so the graph detects that contradiction.
             if self.graph.evaluate_clause(clause) != Some(true)
-                && self.universal.find_generalization(clause.clone()).is_none()
+                && self
+                    .generalizations
+                    .find_generalization(clause.clone())
+                    .is_none()
                 && !self.disjunctions.contains(clause)
                 && !self.graph.contains_disjunction(clause)
                 && !self.reduced_disjunct(clause)
@@ -554,7 +557,7 @@ impl Checker {
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
                 pending.extend(current.function_eliminations());
-                self.universal.insert(current, self.next);
+                self.generalizations.insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
                     if !self.units.insert(unit.clone()) {
@@ -585,7 +588,7 @@ impl Checker {
             return None;
         }
         self.graph.evaluate_clause(clause).or_else(|| {
-            self.universal
+            self.generalizations
                 .find_generalization(clause.clone())
                 .map(|_| true)
         })
@@ -597,7 +600,10 @@ impl Checker {
         self.graph.check_clause(clause)
             || self.disjunctions.contains(clause)
             || (!clause.has_any_variable()
-                && self.universal.find_generalization(clause.clone()).is_some())
+                && self
+                    .generalizations
+                    .find_generalization(clause.clone())
+                    .is_some())
     }
 }
 
@@ -1139,11 +1145,11 @@ mod tests {
         assert!(!branch.check_clause(&generic));
         let instance = Clause::parse("c0(c1)");
         assert_eq!(
-            branch.universal.find_generalization(instance.clone()),
+            branch.generalizations.find_generalization(instance.clone()),
             Some(0)
         );
         assert_eq!(branch.graph.evaluate_clause(&instance), None);
-        assert_eq!(checker.universal.find_generalization(instance), None);
+        assert_eq!(checker.generalizations.find_generalization(instance), None);
         assert_eq!(branch.next, 1);
     }
 
