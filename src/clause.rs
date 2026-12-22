@@ -93,14 +93,7 @@ impl Clause {
     /// Removes any duplicate or impossible literals.
     /// An empty clause indicates an impossible clause.
     pub fn new(literals: Vec<Literal>) -> Clause {
-        let mut literals = literals
-            .into_iter()
-            .filter(|x| !x.is_impossible())
-            .collect::<Vec<_>>();
-        literals.sort();
-        literals.dedup();
-
-        let mut clause = Clause { literals };
+        let mut clause = Self::new_without_normalizing_ids(literals);
         clause.normalize_var_ids();
         clause
     }
@@ -314,6 +307,16 @@ pub enum LiteralTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn ordinary_clauses_compact_variables_after_cleaning() {
+        let input = ["c1(x3)", "c1(x3)", "x3 != x3"]
+            .map(Literal::parse)
+            .to_vec();
+        let raw = Clause::new_without_normalizing_ids(input.clone());
+        assert_eq!(raw.literals, [Literal::parse("c1(x3)")]);
+        assert_eq!(Clause::new(input), Clause::parse("c1(x0)"));
+    }
+
     #[test]
     fn resolution_shares_a_substitution_across_surviving_literals() {
         let clause = Clause::parse("c0(x0) != c0(x1) or c1(x0) or c2(x1)");
