@@ -1,6 +1,7 @@
 use qp_trie::{Entry, SubTrie, Trie};
 
 use crate::atom::{Atom, AtomId};
+use crate::clause::Clause;
 use crate::literal::Literal;
 use crate::term::{Term, TypeId};
 
@@ -266,6 +267,9 @@ const VARIABLE: u8 = 105;
 const SKOLEM: u8 = 106;
 const TERM: u8 = 107;
 const TERM_PAIR: u8 = 108;
+const POSITIVE: u8 = 109;
+const NEGATIVE: u8 = 110;
+const END_CLAUSE: u8 = 111;
 
 /// A discrimination tree compares category edges exactly, then matches the
 /// preorder stream of heads and atoms with one substitution environment.
@@ -277,6 +281,9 @@ enum Edge {
     Atom(Atom),
     TermCategory(TypeId),
     PairCategory(TypeId),
+    Positive(TypeId),
+    Negative(TypeId),
+    EndClause,
 }
 
 impl Edge {
@@ -293,6 +300,9 @@ impl Edge {
             },
             Edge::TermCategory(..) => TERM,
             Edge::PairCategory(..) => TERM_PAIR,
+            Edge::Positive(..) => POSITIVE,
+            Edge::Negative(..) => NEGATIVE,
+            Edge::EndClause => END_CLAUSE,
         }
     }
 
@@ -309,7 +319,8 @@ impl Edge {
                 Atom::Skolem(s) => *s,
             },
             Edge::TermCategory(t) => *t,
-            Edge::PairCategory(t) => *t,
+            Edge::PairCategory(t) | Edge::Positive(t) | Edge::Negative(t) => *t,
+            Edge::EndClause => 0,
         };
         v.extend_from_slice(&id.to_ne_bytes());
     }
@@ -325,6 +336,9 @@ impl Edge {
             SKOLEM => Edge::Atom(Atom::Skolem(id)),
             TERM => Edge::TermCategory(id),
             TERM_PAIR => Edge::PairCategory(id),
+            POSITIVE => Edge::Positive(id),
+            NEGATIVE => Edge::Negative(id),
+            END_CLAUSE => Edge::EndClause,
             num_args => {
                 if num_args > MAX_ARGS {
                     panic!("invalid discriminant byte");
@@ -388,6 +402,28 @@ fn key_from_pair(term1: &Term, term2: &Term) -> Vec<u8> {
     key_from_term_helper(&term1, &mut key);
     key_from_term_helper(&term2, &mut key);
     key
+}
+
+// Match polarity and type exactly before any substitutions. Terminate the
+// prefix explicitly so a shorter clause cannot match a longer one, and the
+// empty clause has its own nonempty key.
+fn clause_key_prefix(clause: &Clause) -> Vec<u8> {
+    let mut key = Vec::with_capacity(3 * (clause.len() + 1));
+    for literal in &clause.literals {
+        let ty = literal.left.term_type;
+        let tag = if literal.positive {
+            Edge::Positive(ty)
+        } else {
+            Edge::Negative(ty)
+        };
+        tag.append_to(&mut key);
+    }
+    Edge::EndClause.append_to(&mut key);
+    key
+}
+
+fn clause_terms(clause: &Clause) -> impl Iterator<Item = &Term> {
+    clause.literals.iter().flat_map(|l| [&l.left, &l.right])
 }
 
 // Each recursive match consumes at least one flattened component. Bound the
@@ -615,6 +651,29 @@ impl<T> PatternTree<T> {
         }
     }
 
+    /// Index one ordering of a well-typed clause. The caller chooses the
+    /// order and direction of the literals before insertion.
+    pub fn insert_clause(&mut self, mut clause: Clause, value: T) {
+        clause.normalize_var_ids();
+        let mut key = clause_key_prefix(&clause);
+        for term in clause_terms(&clause) {
+            key_from_term_helper(term, &mut key);
+        }
+        let id = self.values.len();
+        self.values.push(value);
+        self.trie.insert(key, id);
+    }
+
+    /// Match one ordered clause using a single substitution shared by all literals.
+    pub fn find_clause(&self, clause: &Clause) -> Option<&T> {
+        let mut key = clause_key_prefix(clause);
+        let mut flat = Vec::new();
+        for term in clause_terms(clause) {
+            TermComponent::flatten_next(term, &mut flat);
+        }
+        self.find_one_match(&mut key, &flat).map(|(value, _)| value)
+    }
+
     fn find_pair<'a>(&'a self, left: &Term, right: &Term) -> Option<&'a T> {
         let flat = TermComponent::flatten_pair(left, right);
         let mut key = pair_key_prefix(left.term_type);
@@ -737,6 +796,53 @@ mod tests {
             assert_eq!(Edge::from_bytes(bytes[0], bytes[1], bytes[2]), edge);
         }
         assert_ne!(term_key_prefix(42), pair_key_prefix(42));
+    }
+
+    #[test]
+    fn ordered_clauses_share_substitutions_and_require_matching_categories() {
+        fn example(x: &str, y: &str) -> Clause {
+            // Preserve the chosen direction. Canonical literal ordering can
+            // change when a variable is replaced with a heavier ground term.
+            let make = |positive, head: &str, arg: &str, right: &str| Literal {
+                positive,
+                left: Term::parse(&format!("{head}({arg})")),
+                right: Term::parse(right),
+            };
+            Clause {
+                literals: vec![make(true, "c1", x, "c2"), make(false, "c3", y, "c4")],
+            }
+        }
+        let mut tree = PatternTree::new();
+        tree.insert_clause(example("x7", "x7"), 17);
+        let mut query = example("c5", "c5");
+        assert_eq!(tree.find_clause(&query), Some(&17));
+        assert_eq!(tree.find_clause(&example("c5", "c6")), None);
+        let mut reversed = query.clone();
+        let first = &mut reversed.literals[0];
+        std::mem::swap(&mut first.left, &mut first.right);
+        assert_eq!(tree.find_clause(&reversed), None);
+        query.literals[1].positive = true;
+        assert_eq!(tree.find_clause(&query), None);
+        query.literals[1].positive = false;
+        query.literals[1].left.term_type = 2;
+        query.literals[1].right.term_type = 2;
+        assert_eq!(tree.find_clause(&query), None);
+        query.literals.pop();
+        assert_eq!(tree.find_clause(&query), None);
+    }
+
+    #[test]
+    fn empty_clauses_pairs_and_unit_clauses_have_distinct_keys() {
+        let mut tree = PatternTree::new();
+        let unit = Clause::parse("c1 = c2");
+        let l = &unit.literals[0];
+        tree.insert_pair(&l.left, &l.right, 1);
+        assert_eq!(tree.find_clause(&Clause::impossible()), None);
+        tree.insert_clause(Clause::impossible(), 2);
+        tree.insert_clause(unit.clone(), 3);
+        assert_eq!(tree.find_pair(&l.left, &l.right), Some(&1));
+        assert_eq!(tree.find_clause(&Clause::impossible()), Some(&2));
+        assert_eq!(tree.find_clause(&unit), Some(&3));
     }
 
     fn check_term(s: &str) {

@@ -38,13 +38,19 @@ impl Clause {
         literals.sort();
         literals.dedup();
 
-        // Normalize the variable ids
-        let mut var_ids = vec![];
-        for literal in &mut literals {
+        let mut clause = Clause { literals };
+        clause.normalize_var_ids();
+        clause
+    }
+
+    /// Number variables by first occurrence across both sides of every literal.
+    /// Retain literal order and orientation after a caller has selected them.
+    pub(crate) fn normalize_var_ids(&mut self) {
+        let mut var_ids = Vec::new();
+        for literal in &mut self.literals {
             literal.left.normalize_var_ids(&mut var_ids);
             literal.right.normalize_var_ids(&mut var_ids);
         }
-        Clause { literals }
     }
 
     // An unsatisfiable clause. Like a lone "false".
