@@ -719,20 +719,18 @@ impl Proof<'_> {
             .collect();
         // A reduced rule can itself discharge the negated goal. Show its
         // instantiation and the reduction premises without restating the goal.
-        let discharge = self.all_steps.iter().find_map(|(id, step)| {
-            if *id != ProofStepId::Final || !step.rule.is_negated_goal() {
+        let discharge = self.proof_step(ProofStepId::Final).and_then(|step| {
+            if !step.rule.is_negated_goal() {
                 return None;
             }
             let [only] = step.simplification_rules.as_slice() else {
                 return None;
             };
             let premise = ProofStepId::Active(*only);
-            self.all_steps.iter().find_map(|(id, s)| match &s.rule {
-                Rule::Assumption(info) if *id == premise && info.original.is_some() => {
-                    Some(premise)
-                }
+            match &self.proof_step(premise)?.rule {
+                Rule::Assumption(info) if info.original.is_some() => Some(premise),
                 _ => None,
-            })
+            }
         });
         let redundant = |i: usize, positive: bool| {
             let step = &steps[i];
@@ -911,6 +909,7 @@ mod tests {
         // Replaying the inference cannot depend on a printable proof.
         proof.nodes.clear();
         proof.id_map.clear();
+        assert!(proof.has_active_id(id));
         let inputs = proof.reconstruct_step(step, VariableMap::new()).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!(

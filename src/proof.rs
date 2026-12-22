@@ -163,7 +163,7 @@ pub struct Proof<'a> {
     // Whether we have called condense().
     condensed: bool,
 
-    // A map from proof step ids to the ids nodes that correspond to them.
+    // Only graph construction needs the presentation node for each step.
     id_map: HashMap<ProofStepId, NodeId>,
 
     // The difficulty of finding this proof.
@@ -270,7 +270,7 @@ impl<'a> Proof<'a> {
 
     pub fn has_active_id(&self, active_id: usize) -> bool {
         let id = ProofStepId::Active(active_id);
-        self.id_map.contains_key(&id)
+        self.proof_step(id).is_some()
     }
 
     /// Bypass an intermediate clause by linking each premise to every
