@@ -1124,6 +1124,27 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn two_hypotheses_close_an_implication_in_every_order() {
+        let facts = ["c1(c0)", "c2(c0)", "not c1(c0) or not c2(c0) or c3(c0)"];
+        for order in [
+            [0, 1, 2],
+            [1, 0, 2],
+            [2, 0, 1],
+            [2, 1, 0],
+            [0, 2, 1],
+            [1, 2, 0],
+        ] {
+            let mut g = TermGraph::new();
+            let goal = Clause::parse("c3(c0)");
+            for i in order {
+                assert_eq!(g.evaluate_clause(&goal), None);
+                g.insert_clause_str(facts[i], StepId(i));
+            }
+            assert_eq!(g.evaluate_clause(&goal), Some(true));
+            assert!(g.pending.is_empty());
+        }
+    }
+    #[test]
     fn path_reversal_preserves_pattern_endpoints() {
         let mut graph = TermGraph::new();
         let a = graph.insert_str("c3");
