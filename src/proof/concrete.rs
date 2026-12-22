@@ -511,13 +511,6 @@ pub struct ConcreteProof {
     pub indirect: Vec<String>,
 }
 
-fn first_use(emitted: &mut HashSet<String>, line: &Result<String, CodeGenError>) -> bool {
-    match line {
-        Ok(code) => emitted.insert(code.clone()),
-        Err(_) => true,
-    }
-}
-
 // Process the ground graph in dependency order. After forward propagation,
 // a false conclusion with one unresolved input forces that input to be false.
 // New negative facts can only travel backwards, so two passes suffice.
@@ -676,20 +669,10 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                if let Some(&id) = clause.find_skolems().first() {
-                    return Err(CodeGenError::Skolem(format!(
-                        "missing declaration for s{id}"
-                    )));
-                }
-                let terms = crate::code_generator::CodeGenerator::clause_values(
-                    clause,
-                    positive,
-                    self.normalizer,
-                );
-                for term in terms {
-                    let line = bindings.value_to_code(&term);
-                    if first_use(&mut emitted, &line) {
-                        lines.push(line?);
+                let generator = crate::code_generator::CodeGenerator::new(bindings);
+                for code in generator.clause_to_code(clause, positive, self.normalizer)? {
+                    if emitted.insert(code.clone()) {
+                        lines.push(code);
                     }
                 }
                 Ok(())
@@ -724,12 +707,20 @@ mod tests {
     }
 
     #[test]
-    fn deduplicate_lines_without_swallowing_rendering_errors() {
-        let mut seen = HashSet::new();
-        for (line, expected) in [("f(y)", true), ("g(y)", true), ("f(y)", false)] {
-            assert_eq!(first_use(&mut seen, &Ok(line.into())), expected);
-        }
-        assert!(first_use(&mut seen, &Err(CodeGenError::NoProof)));
+    fn rendering_errors_reach_the_caller_before_emitting_lines() {
+        let mut env = crate::environment::Environment::new_test();
+        env.add("let b: Bool = axiom");
+        let n = Normalizer::new();
+        let c = Clause {
+            literals: vec![crate::literal::Literal::new(
+                true,
+                crate::term::Term::atom(crate::term::BOOL, crate::atom::Atom::Skolem(3)),
+                crate::term::Term::new_true(),
+            )],
+        };
+        let result =
+            crate::code_generator::CodeGenerator::new(&env.bindings).clause_to_code(&c, true, &n);
+        assert!(matches!(result, Err(CodeGenError::Skolem(_))));
     }
 
     #[test]

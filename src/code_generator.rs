@@ -165,6 +165,22 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
+    /// Render the complete clause before the caller commits any statement.
+    pub(crate) fn clause_to_code(
+        &self,
+        clause: &crate::clause::Clause,
+        positive: bool,
+        normalizer: &crate::normalizer::Normalizer,
+    ) -> Result<Vec<String>, Error> {
+        if let Some(&id) = clause.find_skolems().first() {
+            return Err(Error::Skolem(format!("missing declaration for s{id}")));
+        }
+        Self::clause_values(clause, positive, normalizer)
+            .into_iter()
+            .map(|term| self.bindings.value_to_code(&term))
+            .collect()
+    }
+
     /// Prepare each statement after applying the deduction sign. A negated
     /// disjunction can yield several independent lines.
     pub(crate) fn clause_values(
