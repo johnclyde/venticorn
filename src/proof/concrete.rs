@@ -614,6 +614,29 @@ mod tests {
     }
 
     #[test]
+    fn recover_a_variable_shared_by_two_factored_equalities() {
+        let mut set = crate::active_set::ActiveSet::new();
+        let original = ProofStep::mock("c3(x0) = c1 or c3(c2) = c0");
+        let (id, steps) = set.activate(original.clone());
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Active(id), &original);
+        let step = steps
+            .iter()
+            .find(|s| matches!(s.rule, Rule::EqualityFactoring(_)))
+            .unwrap();
+        let inputs = proof.reconstruct_step(step, VariableMap::new()).unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(
+            inputs[0].1.specialize_clause(&original.clause),
+            Some(Clause::parse("c3(c2) = c1 or c3(c2) = c0"))
+        );
+        let mut wrong = step.clone();
+        wrong.trace.as_mut().unwrap().literals.swap(0, 1);
+        assert!(proof.reconstruct_step(&wrong, VariableMap::new()).is_err());
+    }
+
+    #[test]
     fn require_a_chain_to_connect_the_disequality() {
         let n = Normalizer::new();
         for (other, ok) in [("c1 = c2", true), ("c1 = c3", false), ("c1 != c2", false)] {
