@@ -37,9 +37,9 @@ impl fmt::Display for StepId {
     }
 }
 
-/// The rationale for a single rewrite step.
+/// Why an equality holds, independent of how a proof traverses its edge.
 #[derive(Debug, Eq, PartialEq, Copy, Clone, Ord, PartialOrd)]
-pub struct RewriteStep {
+pub struct RewriteSource {
     /// The id of the rule used for this rewrite.
     /// We know this rewrite is true based on the pattern step alone.
     pub pattern_id: StepId,
@@ -55,6 +55,16 @@ pub struct RewriteStep {
     right: TermId,
 }
 
+impl RewriteSource {
+    fn direction(self, start: TermId, end: TermId) -> Option<bool> {
+        match (start, end) {
+            p if p == (self.left, self.right) => Some(true),
+            p if p == (self.right, self.left) => Some(false),
+            _ => None,
+        }
+    }
+}
+
 /// The goal of the TermGraph is to find a contradiction.
 /// When we do, we need to explain to the outside world why this is actually a contradiction.
 /// The TermGraphContradiction encodes this.
@@ -65,7 +75,7 @@ pub struct TermGraphContradiction {
     pub inequality_id: usize,
 
     /// The rewrites that turn one side of the inequality into the other.
-    pub rewrite_chain: Vec<(Term, Term, RewriteStep)>,
+    pub rewrite_chain: Vec<(Term, Term, RewriteSource)>,
 }
 
 // Each term has a Decomposition that describes how it is created.
@@ -86,7 +96,7 @@ struct TermInfo {
 
     // The terms that this one can be directly turned into.
     // When the step id is not provided, we concluded it from composition.
-    adjacent: Vec<(TermId, Option<RewriteStep>)>,
+    adjacent: Vec<(TermId, Option<RewriteSource>)>,
 }
 
 // Each term belongs to a group.
@@ -224,7 +234,7 @@ impl ClauseInfo {
 enum SemanticOperation {
     Recheck(ClauseId),
     Inequality(TermId, TermId, StepId),
-    Identify(TermId, TermId, Option<RewriteStep>),
+    Identify(TermId, TermId, Option<RewriteSource>),
 }
 
 /// The TermGraph stores concrete terms, along with relationships between them that represent
@@ -527,7 +537,7 @@ impl TermGraph {
         old_group: GroupId,
         new_term: TermId,
         new_group: GroupId,
-        step: Option<RewriteStep>,
+        step: Option<RewriteSource>,
     ) {
         let old_info = self.groups[old_group.0 as usize]
             .take()
@@ -699,7 +709,7 @@ impl TermGraph {
             [unit] => {
                 self.used_reduction = true;
                 let op = if unit.positive {
-                    let reason = RewriteStep {
+                    let reason = RewriteSource {
                         pattern_id: info.step,
                         inspiration_id: None,
                         subterm_depth: None,
@@ -738,7 +748,7 @@ impl TermGraph {
     // Set two terms to be equal.
     // Doesn't repeat to find the logical closure.
     // For that, use identify_terms.
-    fn set_terms_equal_once(&mut self, term1: TermId, term2: TermId, step: Option<RewriteStep>) {
+    fn set_terms_equal_once(&mut self, term1: TermId, term2: TermId, step: Option<RewriteSource>) {
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
@@ -769,7 +779,7 @@ impl TermGraph {
         inspiration_id: Option<StepId>,
         subterm_depth: Option<u32>,
     ) {
-        let step = RewriteStep {
+        let step = RewriteSource {
             pattern_id,
             inspiration_id,
             subterm_depth,
@@ -824,7 +834,11 @@ impl TermGraph {
     // Gets a step of edges that demonstrate that term1 and term2 are equal.
     // The step is None if the edge is composite.
     // Panics if there is no path.
-    fn get_path(&self, term1: TermId, term2: TermId) -> Vec<(TermId, TermId, Option<RewriteStep>)> {
+    fn get_path(
+        &self,
+        term1: TermId,
+        term2: TermId,
+    ) -> Vec<(TermId, TermId, Option<RewriteSource>)> {
         if term1 == term2 {
             return vec![];
         }
@@ -871,7 +885,7 @@ impl TermGraph {
         &self,
         term1: TermId,
         term2: TermId,
-        output: &mut Vec<(Term, Term, RewriteStep)>,
+        output: &mut Vec<(Term, Term, RewriteSource)>,
     ) {
         if term1 == term2 {
             return;
@@ -893,6 +907,7 @@ impl TermGraph {
             let term_b = self.get_term(b_id);
 
             if let Some(step) = step {
+                debug_assert!(step.direction(a_id, b_id).is_some());
                 output.push((term_a.clone(), term_b.clone(), step));
             }
         }
@@ -1074,6 +1089,8 @@ mod tests {
             let path = graph.get_path(start, end);
             let source = path[0].2.unwrap();
             assert_eq!((source.left, source.right), (a, b));
+            assert_eq!(source.direction(start, end), Some(start == a));
+            assert_eq!(source.direction(a, a), None);
         }
     }
     #[test]
