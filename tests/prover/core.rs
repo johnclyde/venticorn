@@ -892,3 +892,32 @@ fn concrete_generation_requires_a_completed_search() {
         Err(venticorn::code_gen_error::CodeGenError::NoProof)
     ));
 }
+
+#[test]
+fn generate_a_ground_implication() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+          foo
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Foo -> Bool = axiom
+        let h: Foo -> Bool = axiom
+
+        axiom rule(x: Foo) {
+          f(x) and g(x) implies h(x)
+        }
+
+        theorem goal(y: Foo) {
+          f(y) and g(y) implies h(y)
+        }
+        "#,
+    );
+
+    let (outcome, concrete) = prove_with_concrete(&mut p, "main", "goal");
+    assert_eq!(outcome, Outcome::Success);
+    concrete.expect("concrete proof generation failed");
+}
