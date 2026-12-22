@@ -662,3 +662,19 @@ impl fmt::Display for Error {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn shared_rendering_drops_binders_after_a_nested_error() {
+    let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+    let mut generator = CodeGenerator::new(&bindings);
+    let x = AcornValue::Variable(0, AcornType::Bool);
+    let invalid = AcornValue::forall(
+        vec![AcornType::Bool],
+        AcornValue::Variable(1, AcornType::Bool),
+    );
+    assert!(generator.render_value(&invalid).is_err());
+    assert!(generator.render_value(&x).is_err());
+    let valid = AcornValue::forall(vec![AcornType::Bool], x);
+    let first = generator.render_value(&valid).unwrap();
+    assert_eq!(generator.render_value(&valid).unwrap(), first);
+}
