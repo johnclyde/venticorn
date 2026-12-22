@@ -216,7 +216,9 @@ impl ClauseInfo {
 }
 
 #[derive(Clone, Copy)]
-enum PendingOperation {
+// Complete index repairs before processing any new logical consequences.
+enum SemanticOperation {
+    Recheck(ClauseId),
     Identify(TermId, TermId, Option<RewriteStep>),
 }
 
@@ -244,7 +246,7 @@ pub struct TermGraph {
     decompositions: HashMap<Decomposition, TermId>,
 
     // Pairs of terms that we have discovered are identical
-    pending: Vec<PendingOperation>,
+    pending: Vec<SemanticOperation>,
 
     // Set when we discover a contradiction.
     // The provided step sets these terms to be unequal. However, the term graph also
@@ -392,7 +394,7 @@ impl TermGraph {
         if let Some(&existing_result_term) = self.compound_map.get(&key) {
             let existing_result_group = self.get_group_id(existing_result_term);
             if existing_result_group != result_group {
-                self.pending.push(PendingOperation::Identify(
+                self.pending.push(SemanticOperation::Identify(
                     existing_result_term,
                     result_term,
                     None,
@@ -519,7 +521,7 @@ impl TermGraph {
                 // An compound for the new relationship already exists.
                 // Instead of inserting compound.result, we need to delete this compound, and merge the
                 // intended result with result_group.
-                self.pending.push(PendingOperation::Identify(
+                self.pending.push(SemanticOperation::Identify(
                     compound.result_term,
                     existing_result_term,
                     None,
@@ -554,7 +556,16 @@ impl TermGraph {
         let new_info = self.groups[new_group.0 as usize]
             .as_mut()
             .expect("group is remapped");
+        // A merge can identify two watched terms or transfer a disequality.
+        // Revisit both groups only after the reverse links are consistent.
         new_info.clauses.extend(old_info.clauses);
+        self.pending.extend(
+            new_info
+                .clauses
+                .iter()
+                .copied()
+                .map(SemanticOperation::Recheck),
+        );
         new_info.terms.extend(old_info.terms);
         new_info.compounds.extend(keep_compounds);
         for (group, value) in old_info.inequalities {
@@ -571,6 +582,31 @@ impl TermGraph {
             .push((old_term, step));
     }
 
+    fn unwatch(&mut self, id: ClauseId, info: &ClauseInfo) {
+        for term in info.terms() {
+            let group = self.get_group_id(term);
+            self.groups[group.0 as usize]
+                .as_mut()
+                .unwrap()
+                .clauses
+                .remove(&id);
+        }
+    }
+
+    fn discard_satisfied(&mut self, id: ClauseId) {
+        let Some(info) = &self.clauses[id.0] else {
+            return;
+        };
+        if info
+            .literals
+            .iter()
+            .any(|l| l.positive && self.get_group_id(l.left) == self.get_group_id(l.right))
+        {
+            let info = self.clauses[id.0].take().unwrap();
+            self.unwatch(id, &info);
+        }
+    }
+
     fn process_pending(&mut self) {
         while let Some(op) = self.pending.pop() {
             if self.has_contradiction() {
@@ -578,7 +614,8 @@ impl TermGraph {
                 break;
             }
             match op {
-                PendingOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
+                SemanticOperation::Recheck(id) => self.discard_satisfied(id),
+                SemanticOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
             }
         }
     }
@@ -623,7 +660,7 @@ impl TermGraph {
             subterm_depth,
         };
         self.pending
-            .push(PendingOperation::Identify(term1, term2, Some(step)));
+            .push(SemanticOperation::Identify(term1, term2, Some(step)));
         self.process_pending();
     }
 
@@ -868,6 +905,13 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn satisfaction_retires_the_other_watches_after_a_merge() {
+        let mut g = TermGraph::new();
+        g.insert_clause(&Clause::parse("c0 = c2 or c1 != c3"), StepId(0));
+        g.set_eq(g.get_str("c0"), g.get_str("c2"), StepId(1));
+        assert_eq!(g.clause_count(g.get_str("c3")), 0);
+    }
     #[test]
     fn group_merges_preserve_one_watch_per_disjunction() {
         let mut g = TermGraph::new();
