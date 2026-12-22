@@ -488,3 +488,29 @@ fn a_cold_filtered_failure_cannot_pass_just_because_there_was_no_retry() {
         "{text}"
     );
 }
+
+#[test]
+fn nested_targets_reuse_only_their_own_verified_goals_across_processes() {
+    let library = Library::new();
+    library.write("part/nested.ac", "theorem goal { true }");
+    library.write("nested.ac", "theorem goal { false }");
+    let run = |name: &str| {
+        let result = library.cli(&["--cache", name]);
+        (
+            result.status.success(),
+            String::from_utf8(result.stdout).unwrap(),
+        )
+    };
+    let (passed, cold) = run("part.nested");
+    assert!(passed && cold.contains("1 searches performed"), "{cold}");
+    let (passed, warm) = run("part.nested");
+    assert!(
+        passed && warm.contains("1 goals reused") && warm.contains("0 searches performed"),
+        "{warm}"
+    );
+    let (passed, other) = run("nested");
+    assert!(
+        !passed && other.contains("0/1 OK") && !other.contains("goals reused"),
+        "{other}"
+    );
+}
