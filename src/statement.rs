@@ -571,7 +571,7 @@ fn parse_else_body(tokens: &mut TokenIter) -> Result<Option<Body>> {
     loop {
         match tokens.peek() {
             Some(token) => match token.token_type {
-                TokenType::NewLine => {
+                TokenType::NewLine | TokenType::DocComment => {
                     tokens.next();
                 }
                 TokenType::Else => {
@@ -627,7 +627,7 @@ fn parse_structure_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     let mut fields = Vec::new();
     while let Some(token) = tokens.peek() {
         match token.token_type {
-            TokenType::NewLine => {
+            TokenType::NewLine | TokenType::DocComment => {
                 tokens.next();
             }
             TokenType::RightBrace => {
@@ -698,7 +698,7 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
             None => break,
         };
         match next_type {
-            TokenType::NewLine => {
+            TokenType::NewLine | TokenType::DocComment => {
                 tokens.next();
                 continue;
             }
@@ -724,7 +724,7 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
             Some(token) => token.token_type,
             None => break,
         };
-        if next_type == TokenType::NewLine {
+        if matches!(next_type, TokenType::NewLine | TokenType::DocComment) {
             // A no-argument constructor
             constructors.push((name_token, None));
             continue;
@@ -785,7 +785,7 @@ fn parse_from_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
         let token = tokens.expect_type(TokenType::Identifier)?;
         let separator = tokens.expect_token()?;
         match separator.token_type {
-            TokenType::NewLine => {
+            TokenType::NewLine | TokenType::DocComment => {
                 names.push(token.clone());
                 break token;
             }
@@ -859,7 +859,7 @@ fn parse_match_statement(keyword: Token, tokens: &mut TokenIter) -> Result<State
             Some(token) => token.token_type,
             None => return Err(keyword.error("unterminated match statement")),
         };
-        if next_type == TokenType::NewLine {
+        if matches!(next_type, TokenType::NewLine | TokenType::DocComment) {
             tokens.next();
             continue;
         }
@@ -937,7 +937,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     let mut conditions = vec![];
     while let Some(token) = tokens.next() {
         match token.token_type {
-            TokenType::NewLine => continue,
+            TokenType::NewLine | TokenType::DocComment => continue,
             TokenType::RightBrace => {
                 if constants.is_empty() && conditions.is_empty() && extends.len() < 2 {
                     return Err(token.error("typeclasses must have some constants or conditions unless they combine multiple bases"));
@@ -1316,7 +1316,7 @@ impl Statement {
         loop {
             if let Some(token) = tokens.peek() {
                 match token.token_type {
-                    TokenType::NewLine => {
+                    TokenType::NewLine | TokenType::DocComment => {
                         tokens.next();
                         continue;
                     }

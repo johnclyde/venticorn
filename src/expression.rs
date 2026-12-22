@@ -700,7 +700,8 @@ fn parse_type_arguments(less_than: &Token, tokens: &mut TokenIter) -> Result<Opt
             | TokenType::Comma
             | TokenType::Dot
             | TokenType::RightArrow
-            | TokenType::NewLine => {}
+            | TokenType::NewLine
+            | TokenType::DocComment => {}
             _ => return Ok(None),
         }
         length += 1;
@@ -910,7 +911,7 @@ fn parse_partial_expressions(
                 partials.push_back(PartialExpression::Expression(exp));
             }
 
-            TokenType::NewLine => {
+            TokenType::NewLine | TokenType::DocComment => {
                 // Ignore newlines. The case where the newline is a terminator, we already caught.
             }
 

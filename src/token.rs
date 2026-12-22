@@ -15,6 +15,8 @@ pub enum TokenType {
     RightParen,
     LeftBrace,
     RightBrace,
+    /// A standalone line beginning with three slashes.
+    DocComment,
     NewLine,
     Comma,
     Colon,
@@ -303,6 +305,7 @@ impl TokenType {
             TokenType::RightParen => ")",
             TokenType::LeftBrace => "{",
             TokenType::RightBrace => "}",
+            TokenType::DocComment => "///",
             TokenType::NewLine => "\n",
             TokenType::Comma => ",",
             TokenType::Colon => ":",
@@ -523,6 +526,7 @@ impl Token {
             | TokenType::Extends
             | TokenType::Instance => Some(SemanticTokenType::KEYWORD),
 
+            TokenType::DocComment => Some(SemanticTokenType::COMMENT),
             TokenType::NewLine => {
                 // Comments are encoded as newlines because syntactically they act like newlines.
                 if self.len > 1 {
@@ -610,13 +614,15 @@ impl Token {
                     },
                     '/' => match char_indices.next_if_eq(&(char_index + 1, '/')) {
                         Some(_) => {
-                            // Advance to the end of the line
-                            while let Some((_, ch)) = char_indices.next() {
-                                if ch == '\n' {
-                                    break;
-                                }
+                            // Inline comments terminate the statement even with extra slashes.
+                            let doc = line[char_index..].starts_with("///")
+                                && line[..char_index].trim().is_empty();
+                            char_indices.by_ref().for_each(drop);
+                            if doc {
+                                TokenType::DocComment
+                            } else {
+                                TokenType::NewLine
                             }
-                            TokenType::NewLine
                         }
                         None => TokenType::Slash,
                     },
@@ -873,5 +879,25 @@ mod tests {
         assert_eq!(tokens.len(), 12);
         assert_eq!(tokens[3].token_type, TokenType::Axiom);
         assert_eq!(tokens[4].token_type, TokenType::NewLine);
+    }
+    #[test]
+    fn documentation_requires_a_standalone_comment() {
+        let tokens = Token::scan("  /// café\n// ordinary\ntrue /// inline\n\t///");
+        let docs = tokens
+            .iter()
+            .filter(|t| t.token_type == TokenType::DocComment)
+            .collect::<Vec<_>>();
+        assert_eq!(docs.len(), 2);
+        assert_eq!(docs[0].text(), "/// café");
+        assert_eq!(docs[0].lsp_type(), Some(SemanticTokenType::COMMENT));
+        assert_eq!(docs[1].text(), "///");
+        assert_eq!(
+            tokens
+                .iter()
+                .find(|t| t.text() == "/// inline")
+                .unwrap()
+                .token_type,
+            TokenType::NewLine
+        );
     }
 }
