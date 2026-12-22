@@ -2096,6 +2096,20 @@ impl BindingMap {
         (module == owner).then_some(member)
     }
 
+    /// Preserve both the defining class and the module that supplied the method.
+    /// A caller walking inherited members passes the original class here.
+    pub(crate) fn class_member_name(&self, origin: &Typeclass, member: &str) -> GlobalName {
+        let module = self
+            .typeclass_extension_owner(origin, member)
+            .unwrap_or(origin.module_id);
+        GlobalName::new(module, LocalName::attribute(&origin.name, member))
+    }
+
+    pub(crate) fn datatype_member_name(&self, data: &Datatype, member: &str) -> GlobalName {
+        let module = self.extension_owner(data, member).unwrap_or(data.module_id);
+        GlobalName::datatype_attribute(module, data, member)
+    }
+
     pub(crate) fn typeclass_extension_owner(
         &self,
         class: &Typeclass,
