@@ -1,5 +1,6 @@
 // Modified for Venticorn: staged match binding and constructor metadata.
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, Range};
 
@@ -121,6 +122,8 @@ pub struct BindingMap {
 
     /// The local name for imported modules.
     module_to_name: HashMap<ModuleId, String>,
+    /// Canonical source paths indexed by the direct import that makes them visible.
+    module_paths: BTreeMap<ModuleId, Arc<HashMap<ModuleId, Arc<str>>>>,
 
     /// The default data type to use for numeric literals.
     numerals: Option<Datatype>,
@@ -302,6 +305,7 @@ impl BindingMap {
             constant_to_alias: HashMap::new(),
             name_to_module: BTreeMap::new(),
             module_to_name: HashMap::new(),
+            module_paths: BTreeMap::new(),
             numerals: None,
         };
         answer.add_type_alias("Bool", AcornType::Bool);
@@ -442,6 +446,9 @@ impl BindingMap {
         result.typeclass_aliases.clear();
         result.constant_to_alias.clear();
         result.module_to_name.clear();
+        result
+            .module_paths
+            .retain(|provider, _| scope.imports().contains(provider));
         let mut names = result
             .name_positions
             .iter()
@@ -1648,6 +1655,20 @@ impl BindingMap {
         self.name_to_module.insert(name.to_string(), module);
         self.module_to_name.insert(module, name.to_string());
         self.proof_scope.import(module);
+    }
+
+    pub(crate) fn import_named_module(&mut self, local: &str, path: String, owner: &Self) {
+        let id = owner.module_id();
+        self.import_module(local, id);
+        self.module_paths
+            .insert(id, Arc::new(HashMap::from([(id, Arc::from(path))])));
+        debug_assert!(self.module_path(id).is_some());
+    }
+
+    fn module_path(&self, id: ModuleId) -> Option<&str> {
+        self.module_paths
+            .values()
+            .find_map(|paths| paths.get(&id).map(AsRef::as_ref))
     }
 
     /// Called inside transactional import admission. Seeing the same
@@ -2959,6 +2980,19 @@ impl BindingMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_import_keeps_its_source_path_separate_from_the_local_name() {
+        let source = BindingMap::new(ModuleId(5));
+        let mut b = BindingMap::new(ModuleId(6));
+        let pos = b.codegen_position();
+        let scope = b.proof_scope().clone();
+        b.import_named_module("inner", "outer.inner".into(), &source);
+        assert_eq!(b.module_name(ModuleId(5)), Some("inner"));
+        assert_eq!(b.module_path(ModuleId(5)), Some("outer.inner"));
+        let before = b.for_codegen_at(pos, &scope);
+        assert_eq!(before.module_path(ModuleId(5)), None);
+    }
 
     #[test]
     fn codegen_positions_restore_prior_aliases_module_spelling_and_numeric_default() {

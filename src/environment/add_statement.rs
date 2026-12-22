@@ -2704,7 +2704,8 @@ impl Environment {
             component,
             TokenInfo::resolved(component, NamedEntity::Module(module_id)),
         );
-        self.bindings.import_module(local_name, module_id);
+        self.bindings
+            .import_named_module(local_name, full_name, owner);
         self.bindings
             .import_extensions(owner, local_name, statement)?;
         self.bindings.import_typeclass_signatures(owner);
