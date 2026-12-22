@@ -83,23 +83,34 @@ impl Environment {
         result
     }
 
+    fn record_members<T>(
+        &mut self,
+        owner: &crate::token::Token,
+        members: &[(crate::token::Token, T)],
+        docs: &std::collections::BTreeMap<String, String>,
+    ) {
+        for (token, _) in members {
+            let key = LocalName::attribute(owner.text(), token.text());
+            self.bindings
+                .definition_targets
+                .insert(key.clone(), token.range());
+            if let Some(text) = docs.get(token.text()) {
+                self.bindings.document(key, text.clone());
+            }
+        }
+    }
+
     fn record_declaration(&mut self, statement: &Statement, docs: Option<String>) {
         let name = match &statement.statement {
             StatementInfo::Typeclass(ts) => ts.typeclass_name.text(),
             StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
-            StatementInfo::Structure(ss) => ss.name_token.text(),
+            StatementInfo::Structure(ss) => {
+                self.record_members(&ss.name_token, &ss.fields, &ss.member_docs);
+                ss.name_token.text()
+            }
             StatementInfo::Inductive(is) => {
-                let owner = is.name_token.text();
-                for (token, _) in &is.constructors {
-                    let key = LocalName::attribute(owner, token.text());
-                    self.bindings
-                        .definition_targets
-                        .insert(key.clone(), token.range());
-                    if let Some(text) = is.member_docs.get(token.text()) {
-                        self.bindings.document(key, text.clone());
-                    }
-                }
-                owner
+                self.record_members(&is.name_token, &is.constructors, &is.member_docs);
+                is.name_token.text()
             }
             StatementInfo::Let(ls) => ls.name_token.text(),
             StatementInfo::Define(ds) => ds.name_token.text(),
