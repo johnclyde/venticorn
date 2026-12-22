@@ -394,3 +394,21 @@ fn typeclass_extensions_keep_their_source_across_imports() {
     );
     p.expect_module_err("plain");
 }
+
+#[test]
+fn imported_typeclass_diamonds_compare_declarations_not_import_paths() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", "typeclass A: Addable {\n zero: A\n}");
+    for (module, value) in [("first", "true"), ("second", "false")] {
+        p.mock(&format!("/mock/{module}.ac"), &format!("from base import Addable\nattributes A: Addable {{\n define helper(self) -> Bool {{ {value} }}\n}}"));
+    }
+    p.mock("/mock/left.ac", "import first");
+    p.mock("/mock/right.ac", "import first");
+    p.mock("/mock/shared.ac","import left\nimport right\nfrom base import Addable\ntheorem use_it<A: Addable>(a: A) { a.helper }");
+    p.expect_ok("shared");
+    p.mock("/mock/conflict.ac", "import left\nimport second");
+    p.expect_module_err("conflict");
+    assert!(p.errors().iter().any(|(_, e)| e
+        .message()
+        .contains("conflicting definitions of Addable.helper")));
+}
