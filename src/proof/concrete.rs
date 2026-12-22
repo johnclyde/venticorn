@@ -27,6 +27,14 @@ impl Proof<'_> {
         step: &ProofStep,
         output: VariableMap,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
+        self.reconstruct_step_ref(step, &output)
+    }
+
+    fn reconstruct_step_ref(
+        &self,
+        step: &ProofStep,
+        output: &VariableMap,
+    ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         if output.output_has_any_variable() {
             return Err(invalid("inference output contains an unresolved variable"));
         }
@@ -46,7 +54,7 @@ impl Proof<'_> {
             let id = ProofStepId::Active(info.id);
             let (map, mut inputs) = self.reconstruct_trace(
                 step,
-                &output,
+                output,
                 self.input_clause(id)?,
                 &trace.literals,
                 None,
@@ -103,7 +111,7 @@ impl Proof<'_> {
             let mut positions = vec![LiteralTrace::Impossible];
             positions.extend_from_slice(&trace.literals);
             let (map, mut inputs) =
-                self.reconstruct_literals(step, &output, &base_literals, &positions, None)?;
+                self.reconstruct_literals(step, output, &base_literals, &positions, None)?;
             inputs.push((id, map));
             return Ok(inputs);
         }
@@ -114,7 +122,7 @@ impl Proof<'_> {
             let pattern = ProofStepId::Active(info.pattern_id);
             let (map, mut inputs) = self.reconstruct_trace(
                 step,
-                &output,
+                output,
                 self.input_clause(pattern)?,
                 &trace.literals,
                 None,
@@ -143,7 +151,7 @@ impl Proof<'_> {
                 target.replace_at_path(info.target_left, &info.path, (*info.replacement).clone());
 
             let (substitution, mut inputs) =
-                self.reconstruct_literals(step, &output, &[literal], &trace.literals, None)?;
+                self.reconstruct_literals(step, output, &[literal], &trace.literals, None)?;
             let destination = substitution
                 .ground_term(&info.replacement)
                 .ok_or_else(|| invalid("unbound rewrite replacement"))?;
@@ -164,7 +172,7 @@ impl Proof<'_> {
             inputs.push((target_id, VariableMap::new()));
             return Ok(inputs);
         }
-        self.reconstruct_resolution(step, &output, trace)
+        self.reconstruct_resolution(step, output, trace)
     }
 
     fn reconstruct_resolution(
@@ -312,13 +320,6 @@ impl Proof<'_> {
             };
             let first = pending.len();
             for map in maps {
-                let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
-                    CodeGenError::UnhandledValue(format!(
-                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
-                        step.rule.name(),
-                        step.clause
-                    ))
-                })?;
                 let mut assumption = None;
                 let original = match &step.rule {
                     Rule::Assumption(info) => info.original.as_deref(),
@@ -377,7 +378,7 @@ impl Proof<'_> {
                         .map(|p| (p, VariableMap::new()))
                         .collect()
                 } else if step.trace.is_some() {
-                    self.reconstruct_step(step, map.clone())?
+                    self.reconstruct_step_ref(step, &map)?
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(format!(
@@ -406,6 +407,13 @@ impl Proof<'_> {
                         uses.push(binding.clone());
                     }
                 }
+                let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
+                    CodeGenError::UnhandledValue(format!(
+                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
+                        step.rule.name(),
+                        step.clause
+                    ))
+                })?;
                 pending.push(((id, map), clause, inputs, assumption));
             }
             // Ordering is local to uses of one step. Reversing pending below
