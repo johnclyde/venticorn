@@ -161,3 +161,24 @@ fn neither_lambdas_nor_named_functions_can_shadow_an_imported_module() {
         project.expect_ok("valid");
     }
 }
+
+#[test]
+fn module_inventory_distinguishes_public_names_from_nested_dependencies() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/detail/item.ac", "type Item: axiom");
+    project.mock("/mock/main.ac", "import detail.item");
+    let main = project.expect_ok("main");
+    let mut public = vec![];
+    let mut nested = vec![];
+    for (key, id) in project.iter_modules() {
+        if key.is_top_level() {
+            public.push((key.to_string(), id));
+        } else {
+            nested.push(key.to_string());
+        }
+    }
+    assert_eq!(public, [("main".to_owned(), main)]);
+    assert!(nested.iter().any(|name| name == "detail.item"));
+    assert!(!ModuleRef::Anonymous.is_top_level());
+    assert!(!ModuleRef::File(PathBuf::from("item.ac")).is_top_level());
+}

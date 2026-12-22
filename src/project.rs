@@ -1585,6 +1585,11 @@ impl Project {
         })
     }
 
+    /// The set of known module identities, including dependencies, in unspecified order.
+    pub fn iter_modules(&self) -> impl Iterator<Item = (&ModuleRef, ModuleId)> {
+        self.module_map.iter().map(|(key, &id)| (key, id))
+    }
+
     pub fn get_env_by_id(&self, module_id: ModuleId) -> Option<&Environment> {
         if let Module::Ok(env) = self.get_module_by_id(module_id) {
             Some(env)
