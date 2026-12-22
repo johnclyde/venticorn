@@ -228,6 +228,31 @@ impl Checker {
         self.replay(proof, project, bindings, normalizer, negated)
     }
 
+    fn check_code(
+        &mut self,
+        code: &str,
+        project: &Project,
+        bindings: &BindingMap,
+        symbols: &mut crate::normalizer::Normalizer,
+    ) -> Result<(), CheckError> {
+        use crate::statement::{Statement, StatementInfo};
+        let statement = Statement::parse_str_with_options(code, true)?;
+        let claim = match statement.statement {
+            StatementInfo::Claim(line) => line.claim,
+            StatementInfo::VariableSatisfy(_) => {
+                return Err(CheckError::Unsupported(
+                    "witness declaration needs a matching premise".into(),
+                ))
+            }
+            _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
+        };
+        let value = bindings.evaluate_value(&claim, Some(&AcornType::Bool), project)?;
+        let clauses = symbols
+            .normalize_value(&value, true)
+            .map_err(CheckError::Normalization)?;
+        self.check_line(&clauses)
+    }
+
     fn replay(
         &self,
         proof: &crate::proof::ConcreteProof,
@@ -249,13 +274,14 @@ impl Checker {
                             phase: &str|
          -> Result<(), CheckError> {
             for (i, code) in lines.iter().enumerate() {
-                let clauses = Self::normalize_line(code, project, bindings, symbols)?;
-                graph.check_line(&clauses).map_err(|err| match err {
-                    CheckError::Unproved(msg) => {
-                        CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
-                    }
-                    other => other,
-                })?;
+                graph
+                    .check_code(code, project, bindings, symbols)
+                    .map_err(|err| match err {
+                        CheckError::Unproved(msg) => {
+                            CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
+                        }
+                        other => other,
+                    })?;
             }
             Ok(())
         };
@@ -367,6 +393,24 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn proof_statements_cannot_introduce_axioms() {
+        let mut c = Checker::new();
+        let p = Project::new_mock();
+        let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut n = crate::normalizer::Normalizer::new();
+        for text in [
+            "true\nfalse",
+            "axiom made_up { true }",
+            "let a: Bool = axiom",
+            "true }",
+            "",
+        ] {
+            assert!(c.check_code(text, &p, &b, &mut n).is_err(), "{text}");
+        }
+        c.check_code("true", &p, &b, &mut n).unwrap();
+        assert_eq!(c.next, 0);
+    }
     #[test]
     fn resolution_accepts_only_instances_of_the_unified_diagonal() {
         let mut c = Checker::new();
