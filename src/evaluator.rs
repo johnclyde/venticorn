@@ -333,38 +333,39 @@ impl<'ctx> Evaluator<'ctx> {
     fn evaluate_number_with_datatype(
         &self,
         token: &Token,
-        class: &Datatype,
+        datatype: &Datatype,
         s: &str,
     ) -> compilation::Result<AcornValue> {
-        if let Some(potential) = self.evaluate_type_attribute(class, s) {
+        if let Some(potential) = self.evaluate_type_attribute(datatype, s) {
             return match potential {
                 PotentialValue::Resolved(value) => Ok(value),
-                PotentialValue::Unresolved(_) => {
-                    Err(token.error(&format!("number {}.{} has unresolved type", class.name, s)))
-                }
+                PotentialValue::Unresolved(_) => Err(token.error(&format!(
+                    "number {}.{} has unresolved type",
+                    datatype.name, s
+                ))),
             };
         }
 
         if s.len() == 1 {
-            return Err(token.error(&format!("digit {}.{} is not defined", class.name, s)));
+            return Err(token.error(&format!("digit {}.{} is not defined", datatype.name, s)));
         }
 
         let last_str = &s[s.len() - 1..];
-        let last_num = self.evaluate_number_with_datatype(token, class, last_str)?;
+        let last_num = self.evaluate_number_with_datatype(token, datatype, last_str)?;
         let initial_str = &s[..s.len() - 1];
-        let initial_num = self.evaluate_number_with_datatype(token, class, initial_str)?;
-        let read_fn = match self.evaluate_type_attribute(class, "read") {
+        let initial_num = self.evaluate_number_with_datatype(token, datatype, initial_str)?;
+        let read_fn = match self.evaluate_type_attribute(datatype, "read") {
             Some(PotentialValue::Resolved(value)) => value,
             Some(PotentialValue::Unresolved(_)) => {
                 return Err(token.error(&format!(
                     "read function {}.read requires type arguments",
-                    class.name
+                    datatype.name
                 )))
             }
             None => {
                 return Err(token.error(&format!(
                     "{}.read must be defined to read numeric literals",
-                    class.name
+                    datatype.name
                 )))
             }
         };
@@ -394,14 +395,14 @@ impl<'ctx> Evaluator<'ctx> {
 
     pub(crate) fn evaluate_type_attribute(
         &self,
-        class: &Datatype,
+        datatype: &Datatype,
         member: &str,
     ) -> Option<PotentialValue> {
         let owner = self
             .bindings
-            .extension_owner(class, member)
-            .unwrap_or(class.module_id);
-        let name = GlobalName::datatype_attribute(owner, class, member);
+            .extension_owner(datatype, member)
+            .unwrap_or(datatype.module_id);
+        let name = GlobalName::datatype_attribute(owner, datatype, member);
         self.bindings
             .bindings_for_module(name.module_id, self.project)?
             .declared_value(&name)
@@ -667,12 +668,12 @@ impl<'ctx> Evaluator<'ctx> {
                         }
                     }
                     TokenType::Numeral => {
-                        let class = self.bindings.default_numerals().ok_or_else(|| {
+                        let datatype = self.bindings.default_numerals().ok_or_else(|| {
                             name_token.error("you must set a default type for numeric literals")
                         })?;
                         let value = self.evaluate_number_with_datatype(
                             name_token,
-                            class,
+                            datatype,
                             name_token.text(),
                         )?;
                         Ok(NamedEntity::Value(value))
