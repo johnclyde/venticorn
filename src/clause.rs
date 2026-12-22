@@ -80,6 +80,15 @@ impl Clause {
         output
     }
 
+    /// Preserve the variable slots shared across a group of clauses.
+    /// Only a stand-alone clause can safely renumber its own variables.
+    pub fn new_without_normalizing_ids(mut literals: Vec<Literal>) -> Self {
+        literals.retain(|l| !l.is_impossible());
+        literals.sort();
+        literals.dedup();
+        Self { literals }
+    }
+
     /// Sorts literals.
     /// Removes any duplicate or impossible literals.
     /// An empty clause indicates an impossible clause.
