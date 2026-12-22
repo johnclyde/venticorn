@@ -8,6 +8,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 use crate::acorn_type::Datatype;
+use crate::binding_map::BindingMap;
 use crate::module::ModuleRef;
 use crate::names::LocalName;
 use crate::project::Project;
@@ -102,7 +103,7 @@ impl<'a> DocGenerator<'a> {
                     continue;
                 }
                 let mut contents = Vec::new();
-                self.write_type(data, &mut contents)?;
+                self.write_type(bindings, data, &mut contents)?;
                 if let Some((other, _)) =
                     pages.insert(data.name.clone(), (module.to_string(), contents))
                 {
@@ -138,16 +139,25 @@ impl<'a> DocGenerator<'a> {
                     format!("unknown type {module}.{name}"),
                 )
             })?;
-        self.write_type(data, output)
+        self.write_type(&env.bindings, data, output)
     }
 
-    fn write_type(&self, data: &Datatype, mut output: impl Write) -> io::Result<()> {
+    fn write_type(
+        &self,
+        scope: &BindingMap,
+        data: &Datatype,
+        mut output: impl Write,
+    ) -> io::Result<()> {
         let owner = self
             .project
             .get_bindings(data.module_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing type definition"))?;
         writeln!(output, "# {}", data.name)?;
-        if let Some(text) = owner.documentation(&LocalName::unqualified(&data.name)) {
+        if let Some(text) = self.project.declaration_docs(
+            scope,
+            data.module_id,
+            &LocalName::unqualified(&data.name),
+        ) {
             writeln!(output, "\n{text}")?;
         }
         for member in owner
@@ -155,7 +165,11 @@ impl<'a> DocGenerator<'a> {
             .filter(|name| !name.chars().all(char::is_numeric))
         {
             writeln!(output, "\n## {member}")?;
-            if let Some(text) = owner.documentation(&LocalName::attribute(&data.name, member)) {
+            if let Some(text) = self.project.declaration_docs(
+                scope,
+                data.module_id,
+                &LocalName::attribute(&data.name, member),
+            ) {
                 writeln!(output, "\n{text}")?;
             }
         }

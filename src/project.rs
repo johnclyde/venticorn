@@ -25,6 +25,7 @@ use crate::module::{
     Module, ModuleHash, ModuleHasher, ModuleId, ModuleRecord, ModuleRef, FIRST_NORMAL,
 };
 use crate::named_entity::NamedEntity;
+use crate::names::LocalName;
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
 use crate::prover::{Outcome, Prover};
 use crate::token::{Token, TokenType};
@@ -1524,15 +1525,22 @@ impl Project {
         Ok(label)
     }
 
+    /// Follow the declaration identity while retaining proof-local bindings.
+    pub(crate) fn declaration_docs<'a>(
+        &'a self,
+        scope: &'a BindingMap,
+        module: ModuleId,
+        name: &LocalName,
+    ) -> Option<&'a str> {
+        scope.bindings_for_module(module, self)?.documentation(name)
+    }
+
     fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
         if let NamedEntity::Module(id) = &info.entity {
             return self.get_env_by_id(*id)?.module_docs();
         }
         let (module, name) = info.documentation_key()?;
-        scope
-            .bindings
-            .bindings_for_module(module, self)?
-            .documentation(&name)
+        self.declaration_docs(&scope.bindings, module, &name)
     }
 
     fn definition_link(&self, scope: &Environment, info: &TokenInfo) -> Option<MarkedString> {
