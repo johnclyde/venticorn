@@ -253,7 +253,11 @@ impl Checker {
         if clause.has_any_variable() {
             return None;
         }
-        self.graph.evaluate_clause(clause)
+        self.graph.evaluate_clause(clause).or_else(|| {
+            self.universal
+                .find_generalization(clause.clone())
+                .map(|_| true)
+        })
     }
 
     pub fn check_clause(&self, clause: &Clause) -> bool {
@@ -263,6 +267,19 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn specialization_requires_one_substitution_for_the_entire_line() {
+        let mut c = Checker::new();
+        c.insert_clause(&Clause::parse("not c0(x0) or c1(x0)"));
+        for text in ["c1(c2)", "not c0(c2) or c1(c3)", "c0(c2) or c1(c2)"] {
+            assert_eq!(c.evaluate_clause(&Clause::parse(text)), None);
+        }
+        c.check_line(&[Clause::parse("not c0(c2) or c1(c2)")])
+            .unwrap();
+        c.insert_clause(&Clause::parse("c0(c2)"));
+        assert!(c.check_clause(&Clause::parse("c1(c2)")));
+        assert!(!c.check_clause(&Clause::parse("c1(c3)")));
+    }
     use super::*;
     #[test]
     fn transitive_equalities_include_function_congruence() {
