@@ -584,61 +584,23 @@ impl ActiveSet {
         id: usize,
         mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
-        let Some(st_literal) = clause.literals.first() else {
-            return;
-        };
-        if !st_literal.positive {
-            return;
-        }
-        for (first_forwards, s, t) in st_literal.both_term_pairs() {
-            for i in 1..clause.literals.len() {
-                let uv_literal = &clause.literals[i];
-                if !uv_literal.positive {
-                    continue;
-                }
-
-                for (second_forwards, u, v) in uv_literal.both_term_pairs() {
-                    // The variables are all in the same scope, which we will call "left".
-                    let mut unifier = Unifier::new();
-                    if !unifier.unify(Scope::LEFT, s, Scope::LEFT, u) {
-                        continue;
-                    }
-                    let mut literals = Vec::with_capacity(clause.len());
-                    let mut positions = Vec::with_capacity(clause.len());
-                    let mut push = |(literal, flipped)| {
-                        positions.push(LiteralTrace::Output {
-                            index: literals.len(),
-                            flipped,
-                        });
-                        literals.push(literal);
-                    };
-                    push(Literal::new_with_flip(
-                        false,
-                        unifier.apply(Scope::LEFT, t),
-                        unifier.apply(Scope::LEFT, v),
-                    ));
-                    push(unifier.apply_with_direction(Scope::LEFT, uv_literal));
-                    for (j, lit) in clause.literals.iter().enumerate().skip(1) {
-                        if j != i {
-                            push(unifier.apply_with_direction(Scope::LEFT, lit));
-                        }
-                    }
-                    let (clause, trace) = Clause::new_with_trace(literals, positions);
-                    emit(
-                        clause,
-                        Rule::EqualityFactoring(DirectInfo {
-                            id,
-                            detail: Some(DirectDetail::Factoring {
-                                second: i,
-                                first_forwards,
-                                second_forwards,
-                            }),
+        clause.visit_equality_factorings(
+            |i, first_forwards, second_forwards, literals, positions| {
+                let (clause, trace) = Clause::new_with_trace(literals, positions);
+                emit(
+                    clause,
+                    Rule::EqualityFactoring(DirectInfo {
+                        id,
+                        detail: Some(DirectDetail::Factoring {
+                            second: i,
+                            first_forwards,
+                            second_forwards,
                         }),
-                        trace,
-                    );
-                }
-            }
-        }
+                    }),
+                    trace,
+                );
+            },
+        );
     }
 
     pub fn get_clause(&self, index: usize) -> &Clause {
