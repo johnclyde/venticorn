@@ -215,3 +215,38 @@ fn cli_loads_sources_and_rejects_incompatible_modes_and_broken_sources() {
     assert!(String::from_utf8_lossy(&error.stderr).contains("item.ac"));
     assert_eq!(fs::read(&page).unwrap(), previous);
 }
+
+#[test]
+fn cli_counts_public_pages_after_loading_nested_sources() {
+    let root = OutputDir::new();
+    let library = root.0.join("lib");
+    fs::create_dir_all(library.join("item")).unwrap();
+    fs::write(
+        library.join("item/inner.ac"),
+        "type Item: axiom\ntype Hidden: axiom",
+    )
+    .unwrap();
+    fs::write(
+        library.join("item/default.ac"),
+        "from item.inner import Item",
+    )
+    .unwrap();
+    fs::write(
+        library.join("user.ac"),
+        "from item import Item\ntype Other: axiom",
+    )
+    .unwrap();
+    for _ in 0..2 {
+        let output = cli(&root, &[]);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let message = String::from_utf8(output.stdout).unwrap();
+        assert!(message.contains("Generated 2 reference pages"), "{message}");
+        assert!(root.0.join("Item.md").is_file());
+        assert!(root.0.join("Other.md").is_file());
+        assert!(!root.0.join("Hidden.md").exists());
+    }
+}
