@@ -90,6 +90,10 @@ pub struct RewriteInfo {
     // Which clauses were used as the sources.
     pub pattern_id: usize,
     pub target_id: usize,
+    pub target_left: bool,
+    pub path: Box<[usize]>,
+    /// True for a left-to-right use of the pattern equality.
+    pub forwards: bool,
 }
 
 // Always a contradiction, found by rewriting one side of an inequality into the other.
@@ -490,6 +494,40 @@ impl ProofStep {
         path: &[usize],
         new_subterm: &Term,
     ) -> ProofStep {
+        // Older callers do not supply the orientation. Search already knows it.
+        let target = &target_step.clause.literals[0];
+        let side = if target_left {
+            &target.left
+        } else {
+            &target.right
+        };
+        let source = side.get_term_at_path(path).expect("rewrite position");
+        let pattern = &pattern_step.clause.literals[0];
+        let mut bindings = crate::variable_map::VariableMap::new();
+        let forwards = bindings.match_terms(&pattern.left, source)
+            && bindings.match_terms(&pattern.right, new_subterm);
+        Self::directed_rewrite(
+            pattern_id,
+            pattern_step,
+            target_id,
+            target_step,
+            target_left,
+            path,
+            forwards,
+            new_subterm,
+        )
+    }
+
+    pub(crate) fn directed_rewrite(
+        pattern_id: usize,
+        pattern_step: &ProofStep,
+        target_id: usize,
+        target_step: &ProofStep,
+        target_left: bool,
+        path: &[usize],
+        forwards: bool,
+        new_subterm: &Term,
+    ) -> ProofStep {
         assert_eq!(target_step.clause.literals.len(), 1);
         let target_literal = &target_step.clause.literals[0];
         let (u, v) = if target_left {
@@ -507,6 +545,9 @@ impl ProofStep {
         let rule = Rule::Rewrite(RewriteInfo {
             pattern_id,
             target_id,
+            target_left,
+            path: path.into(),
+            forwards,
         });
 
         let proof_size = pattern_step.proof_size + target_step.proof_size + 1;

@@ -354,13 +354,14 @@ impl ActiveSet {
                         continue;
                     }
 
-                    let ps = ProofStep::rewrite(
+                    let ps = ProofStep::directed_rewrite(
                         rewrite.pattern_id,
                         &pattern_step,
                         target_id,
                         target_step,
                         target_left,
                         &path,
+                        rewrite.forwards,
                         &rewrite.term,
                     );
                     output.push(ps);
@@ -427,13 +428,14 @@ impl ActiveSet {
                         continue;
                     }
 
-                    let ps = ProofStep::rewrite(
+                    let ps = ProofStep::directed_rewrite(
                         pattern_id,
                         pattern_step,
                         target_id,
                         target_step,
                         location.left,
                         &location.path,
+                        forwards,
                         &new_subterm,
                     );
                     output.push(ps);
