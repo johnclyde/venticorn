@@ -477,3 +477,24 @@ fn generated_members_have_checked_signatures() {
         assert!(source.starts_with(expected), "{source}");
     }
 }
+
+#[test]
+fn aliases_retain_their_source_without_taking_ownership_of_the_target() {
+    let mut env = Environment::test();
+    env.add(
+        "type Item: axiom\nlet original: Item = axiom\n/// A shortcut.\nlet shortcut = original",
+    );
+    let alias = LocalName::unqualified("shortcut");
+    let target = LocalName::unqualified("original");
+    assert!(env.bindings.is_alias(&alias));
+    assert_eq!(
+        env.bindings.declaration_text(&alias),
+        Some("let shortcut = original")
+    );
+    assert_eq!(env.bindings.documentation(&alias), Some("A shortcut."));
+    assert_eq!(
+        env.bindings.declaration_text(&target),
+        Some("let original: Item = axiom")
+    );
+    assert!(env.bindings.documentation(&target).is_none());
+}
