@@ -595,3 +595,24 @@ fn reexported_interfaces_keep_requirement_and_law_comments_separate() {
         "# Predicate\n\nA predicate.\n\n## holds\n\nThe law.\n\n## test\n\nThe test.\n"
     );
 }
+
+#[test]
+fn inherited_members_link_to_the_public_base_page() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/base.ac", "typeclass B: Base {\n flag: Bool\n}");
+    p.mock(
+        "/mock/main.ac",
+        "from base import Base\ntypeclass C: Child extends Base {\n extra: Bool\n}",
+    );
+    p.expect_ok("main");
+    let root = OutputDir::new();
+    DocGenerator::new(&p).generate(&root.0).unwrap();
+    let child = fs::read_to_string(root.0.join("Child.md")).unwrap();
+    assert!(
+        child.contains("Inherited from [Base](Base.md#flag)."),
+        "{child}"
+    );
+    let base = fs::read_to_string(root.0.join("Base.md")).unwrap();
+    assert!(base.contains("## flag\n"));
+    assert!(!base.contains("Inherited from"));
+}
