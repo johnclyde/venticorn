@@ -408,6 +408,20 @@ impl<'ctx> Evaluator<'ctx> {
             .declared_value(&name)
     }
 
+    fn specialize_member(
+        &self,
+        source: &dyn ErrorSource,
+        value: PotentialValue,
+        receiver: AcornType,
+    ) -> compilation::Result<AcornValue> {
+        match value {
+            PotentialValue::Resolved(value) => Ok(value),
+            PotentialValue::Unresolved(decl) => {
+                decl.resolve(source, vec![receiver], self.bindings.proof_scope())
+            }
+        }
+    }
+
     /// Concrete members take precedence. A fallback may only use an implementation
     /// already visible in the proof scope where the expression is checked.
     fn concrete_attribute(
@@ -439,15 +453,9 @@ impl<'ctx> Evaluator<'ctx> {
             }
         }
         found
-            .map(|value| match value {
-                PotentialValue::Resolved(_) => Ok(value),
-                PotentialValue::Unresolved(decl) => decl
-                    .resolve(
-                        source,
-                        vec![AcornType::Data(datatype.clone(), vec![])],
-                        scope,
-                    )
-                    .map(PotentialValue::Resolved),
+            .map(|value| {
+                self.specialize_member(source, value, AcornType::Data(datatype.clone(), vec![]))
+                    .map(PotentialValue::Resolved)
             })
             .transpose()
     }
@@ -555,16 +563,9 @@ impl<'ctx> Evaluator<'ctx> {
                                         class.name, name
                                     ))
                                 })?;
-                        return match member {
-                            PotentialValue::Resolved(value) => Ok(NamedEntity::Value(value)),
-                            PotentialValue::Unresolved(unresolved) => {
-                                Ok(NamedEntity::Value(unresolved.resolve(
-                                    name_token,
-                                    vec![t],
-                                    self.bindings.proof_scope(),
-                                )?))
-                            }
-                        };
+                        return self
+                            .specialize_member(name_token, member, t)
+                            .map(NamedEntity::Value);
                     }
                 }
                 if let AcornType::Data(datatype, actuals) = t {
