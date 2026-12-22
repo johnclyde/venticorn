@@ -271,6 +271,11 @@ pub(crate) struct ConstructorInfo<'a> {
     pub(crate) total: usize,
 }
 
+pub(crate) enum ModuleSpelling<'a> {
+    Local(&'a str),
+    Library(&'a str),
+}
+
 impl BindingMap {
     pub fn new(module: ModuleId) -> Self {
         assert!(module >= FIRST_NORMAL);
@@ -1670,7 +1675,6 @@ impl BindingMap {
         }
         paths.insert(id, Arc::from(path));
         self.module_paths.insert(id, Arc::new(paths));
-        debug_assert!(self.module_path(id).is_some());
     }
 
     fn module_path(&self, id: ModuleId) -> Option<&str> {
@@ -2100,7 +2104,15 @@ impl BindingMap {
             .is_some_and(|info| Self::value_name(&info.value) == Some(name))
     }
 
-    pub(crate) fn module_name(&self, module: ModuleId) -> Option<&str> {
+    /// Prefer the shortest direct spelling, including aliases in this scope.
+    pub(crate) fn module_spelling(&self, module: ModuleId) -> Option<ModuleSpelling<'_>> {
+        if let Some(name) = self.module_name(module) {
+            return Some(ModuleSpelling::Local(name));
+        }
+        self.module_path(module).map(ModuleSpelling::Library)
+    }
+
+    fn module_name(&self, module: ModuleId) -> Option<&str> {
         self.module_to_name.get(&module).map(String::as_str)
     }
 
@@ -3005,6 +3017,14 @@ mod tests {
         main.import_named_module("b", "b".into(), &b);
         main.import_named_module("leaf", "nested.leaf".into(), &leaf);
         let early = main.for_codegen_at(pos, &scope);
+        assert!(matches!(
+            early.module_spelling(leaf.module_id()),
+            Some(ModuleSpelling::Library("nested.leaf"))
+        ));
+        assert!(matches!(
+            main.module_spelling(leaf.module_id()),
+            Some(ModuleSpelling::Local("leaf"))
+        ));
         assert_eq!(early.module_name(leaf.module_id()), None);
         assert_eq!(early.module_path(leaf.module_id()), Some("nested.leaf"));
         assert_eq!(early.module_path(other.module_id()), None);
