@@ -6,7 +6,6 @@ use crate::atom::{Atom, AtomId};
 use crate::clause::Clause;
 use crate::constant_map::ConstantMap;
 use crate::literal::Literal;
-use crate::module::SKOLEM;
 use crate::names::GlobalName;
 use crate::term::{Term, TypeId};
 use crate::type_map::TypeMap;
@@ -49,7 +48,7 @@ impl NormalizationMap {
         constant: &ConstantInstance,
         local: bool,
     ) -> Result<Term, String> {
-        if !constant.params.is_empty() || constant.global_name().declaring_module() == SKOLEM {
+        if !constant.params.is_empty() || constant.global_name().is_internal() {
             return Err("expected a non-parameterized ordinary constant".into());
         }
         if !constant.instance_type.is_normalized() {
@@ -96,8 +95,8 @@ impl NormalizationMap {
         constant_type: &AcornType,
     ) -> Result<(), String> {
         if instance.params.is_empty()
-            || instance.global_name().declaring_module() == SKOLEM
-            || target.declaring_module() == SKOLEM
+            || instance.global_name().is_internal()
+            || target.is_internal()
             || &instance.instance_type != constant_type
             || !constant_type.is_normalized()
             || instance.params.iter().any(|actual| !actual.is_normalized())

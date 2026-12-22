@@ -157,7 +157,7 @@ impl Normalizer {
     }
 
     fn skolem_value(index: AtomId, ty: AcornType) -> AcornValue {
-        let name = GlobalName::unqualified(SKOLEM, format!("s{index}"));
+        let name = GlobalName::skolem(index);
         AcornValue::constant_named(name, vec![], ty)
     }
 
@@ -301,22 +301,16 @@ impl Normalizer {
                 for argument in &c.params {
                     check_normalized_type(argument)?;
                 }
-                if c.global_name().declaring_module() == SKOLEM {
+                if c.global_name().is_internal() {
                     if !c.params.is_empty() {
                         return Err("skolem witnesses cannot have type arguments".into());
                     }
-                    let LocalName::Unqualified(name) = &c.global_name().local_name else {
+                    let LocalName::Skolem(index) = c.global_name().local_name else {
                         return Err("invalid structured skolem name".into());
                     };
-                    let index = name
-                        .strip_prefix('s')
-                        .filter(|s| {
-                            !s.is_empty()
-                                && (s.len() == 1 || !s.starts_with('0'))
-                                && s.bytes().all(|digit| digit.is_ascii_digit())
-                        })
-                        .and_then(|s| s.parse::<AtomId>().ok())
-                        .ok_or_else(|| "invalid skolem identifier".to_owned())?;
+                    if c.global_name().declaring_module() != SKOLEM {
+                        return Err("witness has a declaration module".into());
+                    }
                     if self.skolem_types.get(usize::from(index)) != Some(&c.instance_type) {
                         return Err("unknown skolem identifier or mismatched type".into());
                     }
@@ -1616,7 +1610,15 @@ mod skolemization_error_tests {
     fn only_allocated_canonical_witnesses_of_the_right_type_round_trip() {
         let mut n = Normalizer::new();
         let valid = n.new_skolem_value(AcornType::Bool).unwrap();
-        for raw in ["", "s", "x0", "s00", "s+0", "s-1", "s65536", "λ", "s1"] {
+        let forged = AcornValue::constant_named(
+            GlobalName::new(crate::module::ModuleId::FIRST_NORMAL, LocalName::Skolem(0)),
+            vec![],
+            AcornType::Bool,
+        );
+        assert!(n.term_from_value(&forged, false).is_err());
+        for raw in [
+            "", "s", "s0", "x0", "s00", "s+0", "s-1", "s65536", "λ", "s1",
+        ] {
             let value = AcornValue::constant_named(
                 GlobalName::unqualified(SKOLEM, raw.to_owned()),
                 vec![],

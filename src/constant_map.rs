@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::atom::{Atom, AtomId};
-use crate::module::{ModuleId, SKOLEM};
+use crate::module::ModuleId;
 use crate::names::{GlobalName, LocalName};
 
 /// Compatibility name for the canonical constant identity.
@@ -44,9 +44,8 @@ impl ConstantMap {
 
     /// Intern a complete canonical name without reparsing its display spelling.
     pub fn add_constant_named(&mut self, name: GlobalName, local: bool) -> Atom {
-        assert_ne!(
-            name.declaring_module(),
-            SKOLEM,
+        assert!(
+            !name.is_internal(),
             "skolem constants should not be stored in the ConstantMap"
         );
         if let Some(&atom) = self.name_to_atom.get(&name) {
