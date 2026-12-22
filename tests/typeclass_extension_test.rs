@@ -55,3 +55,9 @@ fn a_method_receives_the_bound_representative_as_self() {
     env.bad("let leaked: F = axiom");
     env.bad("attributes F: Foo {\n define bad(self) -> Bool { self.missing }\n}");
 }
+
+#[test]
+fn operators_dispatch_through_concrete_and_inherited_bounds() {
+    let mut env = Environment::test();
+    env.add("typeclass A: Addable {\n flag: Bool\n}\nattributes A: Addable {\n define add(self, other: A) -> A { self }\n}\ntypeclass B: MoreAddable extends Addable {\n zero: B\n}\ninductive MyNum {\n zero\n}\ninstance MyNum: Addable {\n let flag = true\n}\ninstance MyNum: MoreAddable {\n let zero = MyNum.zero\n}\ntheorem concrete { MyNum.zero + MyNum.zero = MyNum.zero }\ntheorem generic<T: Addable>(a: T, b: T) { a + b = a }\ntheorem inherited<T: MoreAddable>(a: T, b: T) { a + b = a }");
+}
