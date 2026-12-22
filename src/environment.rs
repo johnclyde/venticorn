@@ -2979,7 +2979,10 @@ impl Environment {
                     }
                 }
                 Ok((None, _)) => return Ok(()),
-                Err(e) => return Err(e),
+                Err(e) => {
+                    self.pending_docs = PendingDocs::default();
+                    return Err(e);
+                }
             }
         }
     }
@@ -3687,6 +3690,29 @@ mod reference_tests {
                 .documentation(&LocalName::attribute("Nat", "zero")),
             Some("Origin")
         );
+    }
+    #[test]
+    fn unused_documentation_never_leaks_past_a_boundary() {
+        for gap in ["\n", "// stop\n", "theorem { true }\n"] {
+            let mut env = Environment::test();
+            env.add(&format!("/// Detached\n{gap}let next: Bool = axiom"));
+            assert!(env
+                .bindings
+                .documentation(&LocalName::unqualified("next"))
+                .is_none());
+        }
+        for bad in ["let failed: Bool = missing", "let ="] {
+            let mut env = Environment::test();
+            let input = format!("/// Rejected\n{bad}");
+            assert!(env
+                .add_tokens(&mut Project::new_mock(), Token::scan(&input))
+                .is_err());
+            env.add("let next: Bool = axiom");
+            assert!(env
+                .bindings
+                .documentation(&LocalName::unqualified("next"))
+                .is_none());
+        }
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
