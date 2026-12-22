@@ -96,7 +96,9 @@ fn orientations(clause: &mut Clause, i: usize, visit: &mut impl FnMut(&mut Claus
     }
 }
 /// Order signed terms only when specialization cannot change the decision.
-/// A bare variable can acquire a compound head of a different type.
+/// A decision must hold for every well-typed substitution. A variable can
+/// acquire a compound head of a different type, even inside an application.
+/// Return None when specialization may change the relative order.
 pub fn sub_invariant_term_cmp(
     left: &Term,
     left_neg: bool,
@@ -135,6 +137,22 @@ pub fn sub_invariant_term_cmp(
 
 #[cfg(test)]
 mod order_tests {
+    #[test]
+    fn a_nested_variable_does_not_fix_the_order_of_its_future_head() {
+        let pattern = Term::parse("g2(x0)");
+        let mut middle = Term::parse("g2(g4(c1))");
+        middle.args[0].head_type = 6;
+        let cmp = |left: &Term| sub_invariant_term_cmp(left, false, &middle, false);
+        assert_eq!(cmp(&pattern), None);
+        for (name, expected) in [
+            ("g2(g3(c1))", Ordering::Less),
+            ("g2(g5(c1))", Ordering::Greater),
+        ] {
+            let mut instance = Term::parse(name);
+            instance.args[0].head_type = 6;
+            assert_eq!(cmp(&instance), Some(expected));
+        }
+    }
     #[test]
     fn typed_identity_accepts_a_compound_variable_but_not_a_fixed_local() {
         let general: Clause = serde_json::from_str(
