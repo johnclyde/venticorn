@@ -132,7 +132,13 @@ impl Checker {
             }
         }
         for clause in clauses {
-            self.insert_clause(clause);
+            // Matching needs the original multiplicity. Once justified,
+            // repeated alternatives are a single fact for propagation.
+            if clause.len() > 1 {
+                self.insert_clause(&Clause::new(clause.literals.clone()));
+            } else {
+                self.insert_clause(clause);
+            }
         }
         Ok(())
     }
@@ -565,6 +571,19 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn specialization_may_repeat_a_disjunct_without_proving_either_side_alone() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("not c1(x0,x1) or not c1(x1,x0)"));
+        let a = Clause::parse("not c1(c2,c2)").literals.pop().unwrap();
+        let repeated = Clause {
+            literals: vec![a.clone(), a.clone()],
+        };
+        let wrong = Clause::parse("not c1(c2,c3)");
+        assert!(checker.check_line(&[wrong]).is_err());
+        checker.check_line(&[repeated]).unwrap();
+        assert!(checker.check_clause(&Clause::new(vec![a])));
+    }
     #[test]
     fn function_elimination_preserves_the_other_alternatives() {
         let mut checker = Checker::new();
