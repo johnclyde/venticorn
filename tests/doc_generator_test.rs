@@ -24,7 +24,7 @@ instance Item: Flag {
     generator.document_type("item", "Item", &mut bytes).unwrap();
     assert_eq!(
         String::from_utf8(bytes).unwrap(),
-        "# Item Type Documentation\n\n## first\n\n## second\n"
+        "# Item\n\n## first\n\n## second\n"
     );
     for (module, name) in [("other", "Item"), ("item", "Absent"), ("item", "Bool")] {
         let mut empty = Vec::new();
@@ -249,4 +249,24 @@ fn cli_counts_public_pages_after_loading_nested_sources() {
         assert!(root.0.join("Other.md").is_file());
         assert!(!root.0.join("Hidden.md").exists());
     }
+}
+
+#[test]
+fn numeric_literals_do_not_crowd_out_named_members() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/nat.ac",
+        "type Nat: axiom
+attributes Nat {
+    let 0: Nat = axiom
+    let 1: Nat = axiom
+    let base2: Nat = axiom
+}",
+    );
+    project.expect_ok("nat");
+    let mut page = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("nat", "Nat", &mut page)
+        .unwrap();
+    assert_eq!(page, b"# Nat\n\n## base2\n");
 }
