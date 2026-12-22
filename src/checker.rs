@@ -221,7 +221,16 @@ impl Checker {
         let counterexample = symbols
             .normalize_value(negated, true)
             .map_err(CheckError::Normalization)?;
-        graph.check_negated_goal(&counterexample)
+        if graph
+            .with_counterexample(&counterexample)
+            .has_contradiction()
+        {
+            Ok(())
+        } else {
+            Err(CheckError::Unproved(
+                "the negated goal is consistent with the checked lines".into(),
+            ))
+        }
     }
 
     /// Construct an isolated branch. Its assumptions must never become
@@ -287,6 +296,20 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn refutation_needs_a_real_contradiction() {
+        let mut c = Checker::new();
+        c.insert_clause(&Clause::parse("c0 or c1"));
+        assert!(!c
+            .with_counterexample(&[Clause::parse("not c0")])
+            .has_contradiction());
+        for pair in [["not c0", "not c1"], ["not c1", "not c0"]] {
+            assert!(c
+                .with_counterexample(&pair.map(Clause::parse))
+                .has_contradiction());
+        }
+        assert!(!c.has_contradiction());
+    }
     #[test]
     fn counterexample_propagates_only_in_its_own_branch() {
         let mut checker = Checker::new();
