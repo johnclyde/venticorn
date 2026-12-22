@@ -1252,7 +1252,7 @@ impl Statement {
             }
 
             StatementInfo::Class(cs) => {
-                write!(f, "class {}", cs.name)?;
+                write!(f, "{} {}", self.first_token.text(), cs.name)?;
                 write_type_params(f, &cs.type_params)?;
                 write_block(f, &cs.body.statements, indentation)
             }
@@ -1403,7 +1403,7 @@ impl Statement {
                         let s = parse_import_statement(keyword, tokens)?;
                         return Ok((Some(s), None));
                     }
-                    TokenType::Class => {
+                    TokenType::Class | TokenType::Attributes => {
                         let keyword = tokens.next().unwrap();
                         let s = parse_class_statement(keyword, tokens)?;
                         return Ok((Some(s), None));
@@ -1937,6 +1937,14 @@ mod tests {
     #[test]
     fn test_no_lone_else_statement() {
         fail("else { qux(x) }");
+    }
+
+    #[test]
+    fn attributes_keep_their_keyword() {
+        ok(indoc! {"
+        attributes Foo {
+            let value: Foo = axiom
+        }"});
     }
 
     #[test]
