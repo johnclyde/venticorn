@@ -90,3 +90,17 @@ fn generated_boolean_goals_retain_their_proof_outcome() {
             .is_some_and(|message| message.contains("error:"))));
     }
 }
+
+#[test]
+fn result_only_parameters_survive_a_call_and_a_function_reference() {
+    let mut env = Environment::new_test();
+    env.add("define project<T, U>(x: T) -> U { axiom }");
+    env.add("define keep<T>(x: T) -> T { x }");
+    roundtrip(
+        &env,
+        "project<Bool, Bool>(true)",
+        "project<Bool, Bool>(true)",
+    );
+    roundtrip(&env, "project<Bool, Bool>", "project<Bool, Bool>");
+    roundtrip(&env, "keep<Bool>(false)", "keep(false)");
+}
