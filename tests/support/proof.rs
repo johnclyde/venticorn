@@ -22,7 +22,7 @@ fn search<'a>(
     let node = env.get_node_by_name(goal_name);
     let facts = node.usable_facts(project);
     let goal_context = node.goal_context().unwrap();
-    let mut prover = Prover::new(&project, false);
+    let mut prover = Prover::with_scope(project, false, goal_context.proof_scope.clone());
     for fact in facts {
         prover.add_fact(fact);
     }
