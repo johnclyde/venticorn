@@ -99,8 +99,13 @@ fn label(p: &Project, env: &Environment, line: u32, col: u32) -> String {
     let (scope, _, info) = env.find_token(Position::new(line, col)).unwrap();
     let expected = p.hover_label(scope, info).unwrap();
     let hover = p.hover(env, line, col).unwrap();
-    let HoverContents::Scalar(MarkedString::LanguageString(code)) = hover.contents else {
-        panic!("expected a single language-tagged signature")
+    let signature = match hover.contents {
+        HoverContents::Scalar(value) => value,
+        HoverContents::Array(values) => values.into_iter().next().unwrap(),
+        _ => panic!("expected an Acorn signature"),
+    };
+    let MarkedString::LanguageString(code) = signature else {
+        panic!("missing signature")
     };
     assert_eq!(code.language, "acorn");
     assert_eq!(code.value, expected);
@@ -167,7 +172,8 @@ fn documented(p: &Project, env: &Environment, line: u32, column: u32) -> (String
     let HoverContents::Array(parts) = hover.contents else {
         panic!("missing docs at {line}:{column}")
     };
-    let [MarkedString::LanguageString(code), MarkedString::LanguageString(docs)] = parts.as_slice()
+    let [MarkedString::LanguageString(code), MarkedString::LanguageString(docs), ..] =
+        parts.as_slice()
     else {
         panic!("unexpected hover {parts:?}")
     };
@@ -321,4 +327,31 @@ fn documentation_follows_a_generic_function_through_a_reexport() {
     let env = p.get_env_by_id(id).unwrap();
     assert_eq!(documented(&p, env, 0, 21).1, "Original generic");
     assert_eq!(documented(&p, env, 1, 15).1, "Original generic");
+}
+
+fn destination(p: &Project, env: &Environment, line: u32, col: u32) -> Option<String> {
+    let HoverContents::Array(parts) = p.hover(env, line, col).unwrap().contents else {
+        return None;
+    };
+    match parts.last()? {
+        MarkedString::String(link) => Some(link.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn hover_links_point_to_the_declaring_module() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/other.ac", "/// Entity\ntype Item: axiom");
+    p.mock(
+        "/mock/main.ac",
+        "from other import Item\nlet x: Item = axiom\nlet flag: Bool = true",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(
+        destination(&p, env, 1, 7).as_deref(),
+        Some("[Go to Item](file:///mock/other.ac#2,6)")
+    );
+    assert_eq!(destination(&p, env, 2, 10), None);
 }

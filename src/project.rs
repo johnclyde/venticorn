@@ -1535,6 +1535,22 @@ impl Project {
             .documentation(&name)
     }
 
+    fn definition_link(&self, scope: &Environment, info: &TokenInfo) -> Option<MarkedString> {
+        let (module, name) = info.documentation_key()?;
+        let bindings = scope.bindings.bindings_for_module(module, self)?;
+        let start = bindings.get_definition_range(&name)?.start;
+        // Only checked names and local file URIs can create active Markdown.
+        let url = Url::from_file_path(self.path_from_module_id(module)?).ok()?;
+        let path = url.as_str().replace('(', "%28").replace(')', "%29");
+        Some(MarkedString::String(format!(
+            "[Go to {}]({}#{},{})",
+            name,
+            path,
+            start.line + 1,
+            start.character + 1
+        )))
+    }
+
     /// Resolve an exact hover span in a checked module.
     pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
         let (scope, range, info) = env.find_token(Position::new(line, character))?;
@@ -1547,17 +1563,21 @@ impl Project {
             language: "acorn".to_owned(),
             value: label,
         });
-        let contents = match self.hover_docs(scope, info) {
-            // Treat source comments as literal text. Markdown links and HTML in
-            // an imported file must not become active content in the editor.
-            Some(text) => HoverContents::Array(vec![
-                signature,
-                MarkedString::LanguageString(LanguageString {
+        let docs = self.hover_docs(scope, info);
+        let link = self.definition_link(scope, info);
+        let contents = if docs.is_none() && link.is_none() {
+            HoverContents::Scalar(signature)
+        } else {
+            let mut parts = vec![signature];
+            // Source comments always stay literal, even next to a generated link.
+            if let Some(text) = docs {
+                parts.push(MarkedString::LanguageString(LanguageString {
                     language: "plaintext".to_owned(),
                     value: text.to_owned(),
-                }),
-            ]),
-            None => HoverContents::Scalar(signature),
+                }));
+            }
+            parts.extend(link);
+            HoverContents::Array(parts)
         };
         Some(Hover {
             contents,
