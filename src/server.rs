@@ -775,7 +775,7 @@ impl Backend {
         let Module::Ok(env) = project.get_module_by_ref(&module) else {
             return Ok(None);
         };
-        Ok(env.reference_at(position).map(|(range, info)| Hover {
+        Ok(env.find_token(position).map(|(_, range, info)| Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::PlainText,
                 value: info.to_string(),

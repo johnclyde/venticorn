@@ -148,10 +148,6 @@ impl Environment {
             .map(|(range, info)| (self, range, info))
     }
 
-    pub(crate) fn reference_at(&self, pos: Position) -> Option<(Range, &TokenInfo)> {
-        self.find_token(pos).map(|(_, range, info)| (range, info))
-    }
-
     fn next_line(&self) -> u32 {
         self.line_types.len() as u32 + self.first_line
     }
