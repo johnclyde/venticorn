@@ -11,6 +11,7 @@ use tower_lsp::lsp_types::{
 };
 use walkdir::WalkDir;
 
+use crate::acorn_type::AcornType;
 use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
 use crate::build_cache::{CachedGoal, PremiseSet};
@@ -1488,21 +1489,33 @@ impl Project {
         env: &Environment,
         info: &TokenInfo,
     ) -> Result<String, crate::code_generator::Error> {
-        match &info.entity {
+        let generator = CodeGenerator::new(&env.bindings);
+        let label = match &info.entity {
+            NamedEntity::Value(value) => generator.hover_value(value, &info.text)?,
+            NamedEntity::Unresolved(value) => {
+                generator.hover_value(&value.clone().to_generic_value(), &info.text)?
+            }
+            NamedEntity::Type(ty) => format!("type {}", generator.hover_type(ty)?),
+            NamedEntity::UnresolvedType(ty) => {
+                let params = ty.params.iter().cloned().map(AcornType::Variable).collect();
+                let display = AcornType::Data(ty.class.clone(), params);
+                format!("type {}", generator.hover_type(&display)?)
+            }
             NamedEntity::Module(id) => {
-                if let Some(ModuleRef::Name(name)) =
-                    self.modules.get(*id as usize).map(|m| &m.descriptor)
-                {
-                    return Ok(format!("module {name}"));
+                match self.modules.get(*id as usize).map(|m| &m.descriptor) {
+                    Some(ModuleRef::Name(name)) => format!("module {name}"),
+                    _ => info.to_string(),
                 }
             }
-            NamedEntity::Type(ty) => {
-                let code = CodeGenerator::new(&env.bindings).type_to_expr(ty)?;
-                return Ok(format!("type {code}"));
-            }
-            _ => {}
-        }
-        Ok(info.to_string())
+            NamedEntity::Typeclass(class) => format!(
+                "typeclass {}",
+                env.bindings
+                    .get_name_for_typeclass(class)
+                    .unwrap_or(&info.text)
+            ),
+            NamedEntity::Instance(..) => info.to_string(),
+        };
+        Ok(label)
     }
 
     /// Resolve an exact hover span in a checked module.
