@@ -10,7 +10,7 @@ use tower_lsp::lsp_types::Url;
 use crate::acorn_value::AcornValue;
 use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
-use crate::clause::Clause;
+use crate::clause::{Clause, ClauseTrace};
 use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
@@ -589,18 +589,24 @@ impl Prover {
 
             // Create a new proof step, without activating it, to express the
             // specific equality used by this rewrite.
-            let literal = Literal::equals(usage.input_term, usage.output_term);
-            let clause = Clause::new(vec![literal]);
+            let pattern_id = rewrite_info.pattern_id.get();
+            // The trace starts at the pattern. Undo a backwards traversal
+            // before accounting for the ordering of the concrete equation.
+            let (literal, flipped) =
+                Literal::new_with_flip(true, usage.input_term, usage.output_term);
+            let (clause, trace) =
+                ClauseTrace::from_literal(pattern_id, literal, flipped ^ !usage.forwards);
             // One specialization can justify repeated uses of the same equality.
             if !new_clauses.insert(clause.clone()) {
                 continue;
             }
-            let step = ProofStep::specialization_with_inspiration(
-                rewrite_info.pattern_id.get(),
+            let mut step = ProofStep::specialization_with_inspiration(
+                pattern_id,
                 rewrite_info.inspiration_id.map(|id| id.get()),
                 rewrite_step,
                 clause,
             );
+            step.trace = Some(trace);
             max_depth = max_depth.max(step.depth);
             let passive_id = self.useful_passive.len() as u32;
             self.useful_passive.push(step);
@@ -1068,6 +1074,26 @@ mod inspiration_tests {
             (pattern_id, Some(target_id))
         );
         assert_eq!(step.active_dependencies(), vec![pattern_id]);
+        assert_eq!(step.trace.as_ref().unwrap().base_id, pattern_id);
+        let mut proof = Proof::new(
+            &prover.normalizer,
+            &AcornValue::Bool(false),
+            crate::proof::Difficulty::Simple,
+        );
+        proof.add_step(
+            ProofStepId::Active(pattern_id),
+            prover.active_set.get_step(pattern_id),
+        );
+        let inputs = proof
+            .reconstruct_step(step, crate::variable_map::VariableMap::new())
+            .unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(
+            inputs[0]
+                .1
+                .specialize_clause(&prover.active_set.get_step(pattern_id).clause),
+            Some(step.clause.clone())
+        );
         assert_eq!(
             step.active_dependencies_with_inspiration(true),
             vec![pattern_id, target_id]
