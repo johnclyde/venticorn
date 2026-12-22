@@ -258,7 +258,7 @@ impl<'a> DocGenerator<'a> {
             let fence = "`".repeat((width + 1).max(3));
             writeln!(output, "\n{fence}acorn\n{source}\n{fence}")?;
         }
-        if let Some(text) = self.project.declaration_docs(scope, module, &name) {
+        if let Some(text) = bindings.documentation(&name) {
             writeln!(output, "\n{text}")?;
         }
         if member.is_none() {
