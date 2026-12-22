@@ -1332,3 +1332,40 @@ fn test_concrete_proof_with_skolem() {
     );
     assert!(proof.indirect.is_empty());
 }
+
+#[test]
+fn test_concrete_proof_with_free_variable() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Bool = axiom
+
+        axiom rule1(x: Foo) {
+            f(x)
+        }
+
+        axiom rule2(x: Foo) {
+            f(x) implies g
+        }
+
+        theorem goal {
+            g
+        }
+        "#,
+    );
+
+    let (outcome, proof) = prove_with_concrete(&mut p, "main", "goal");
+    assert_eq!(outcome, Outcome::Success);
+    assert!(
+        matches!(proof,Err(venticorn::code_gen_error::CodeGenError::InternalError(ref message)) if message=="passive units do not give a ground contradiction")
+            || matches!(proof,Err(venticorn::code_gen_error::CodeGenError::UnhandledValue(ref message)) if message=="base clause remains generic"),
+        "{proof:?}"
+    );
+}
