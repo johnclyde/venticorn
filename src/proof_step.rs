@@ -484,7 +484,7 @@ impl ProofStep {
     }
 
     // Construct a new ProofStep via rewriting.
-    // We are replacing a subterm of the target literal with a new subterm.
+    // A ground unit is the target. The equality and its replacement can still have variables.
     pub fn rewrite(
         pattern_id: usize,
         pattern_step: &ProofStep,
