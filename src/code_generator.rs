@@ -36,15 +36,23 @@ impl<'a> CodeGenerator<'a> {
         let value = value.unapply();
         let label = match value {
             AcornValue::Variable(..) => spelling.to_owned(),
-            AcornValue::Constant(c)
-                if matches!(c.params.as_slice(), [ty] if
-                self.bindings.concrete_member(ty,c.global_name()).is_some() ||
-                ty.as_typeclass_representative().is_some_and(|class|
-                    self.bindings.bound_member(class,c.global_name()).is_some())) =>
-            {
-                self.constant_to_expr(c, 0)?.to_string()
+            AcornValue::Constant(c) => {
+                let receiver = match c.params.as_slice() {
+                    [ty] => self
+                        .bindings
+                        .concrete_member(ty, c.global_name())
+                        .or_else(|| {
+                            self.bindings
+                                .bound_member(ty.as_typeclass_representative()?, c.global_name())
+                        })
+                        .map(|member| (ty, member)),
+                    _ => None,
+                };
+                match receiver {
+                    Some((ty, member)) => format!("{}.{}", self.hover_type(ty)?, member),
+                    None => self.name_to_expr(c.global_name())?.to_string(),
+                }
             }
-            AcornValue::Constant(c) => self.name_to_expr(c.global_name())?.to_string(),
             _ => Self::new(self.bindings).value_to_code(value)?,
         };
         Ok(format!("{label}: {}", self.hover_type(&value.get_type())?))

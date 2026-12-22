@@ -413,3 +413,18 @@ fn hover_follows_the_provided_method_to_its_documentation() {
         .unwrap()
         .contains("main.ac#6,9"));
 }
+
+#[test]
+fn generic_calls_show_the_local_representative_and_the_original_comment() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        &format!("{CLASS_CALL}\ntheorem goal<A: Thing>(a: A) {{ a.is_item }}"),
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    let (signature, doc) = documented(&p, env, 12, 34);
+    assert_eq!(signature, "A.is_item: A -> Bool");
+    assert_eq!(doc, "Check for the distinguished element.");
+    assert_eq!(destination(&p, env, 12, 34), destination(&p, env, 11, 23));
+}
