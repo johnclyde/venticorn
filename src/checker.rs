@@ -249,13 +249,23 @@ impl Checker {
             project,
         )?;
         let exists = AcornValue::exists(types.clone(), condition);
-        if premises
+        let Some(group) = premises
             .find_exact_skolem_info(&exists)
             .map_err(CheckError::Normalization)?
-            .is_none()
-        {
+        else {
             return Err(CheckError::Unproved(
                 "no matching existential premise".into(),
+            ));
+        };
+        if group.ids().len() != types.len()
+            || group
+                .ids()
+                .iter()
+                .zip(&types)
+                .any(|(&id, ty)| premises.get_skolem_type(id) != Some(ty))
+        {
+            return Err(CheckError::Unproved(
+                "witness group has different types".into(),
             ));
         }
         Ok(names.into_iter().zip(types).collect())
@@ -456,6 +466,7 @@ mod tests {
         assert!(check("let chosen: Bool satisfy { not chosen }").is_err());
         assert!(check("let chosen: Bool satisfy { absent }").is_err());
         assert!(check("let (x: Bool, x: Bool) satisfy { x }").is_err());
+        assert!(check("let (x: Bool, y: Bool) satisfy { x }").is_err());
         assert!(!bindings.name_in_use("chosen"));
     }
     #[test]
