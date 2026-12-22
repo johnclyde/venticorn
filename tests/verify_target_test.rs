@@ -588,3 +588,26 @@ fn concrete_truth_closes_without_inventing_a_proof_line() {
         text(&output)
     );
 }
+
+#[test]
+fn concrete_verification_bypasses_cached_module_results() {
+    let fixture = Fixture::new("concrete_cached");
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        "theorem simple_truth { true }",
+    )
+    .unwrap();
+    let run = |mode| {
+        let output = fixture.run(&[mode, "main"]);
+        let report = text(&output);
+        assert!(
+            output.status.success() && report.contains("1/1 OK"),
+            "{report}"
+        );
+        report
+    };
+    run("--cache");
+    assert!(run("--cache").contains("0 searches performed"));
+    assert!(run("--concrete").contains("1 searches performed"));
+    assert!(run("--cache").contains("0 searches performed"));
+}
