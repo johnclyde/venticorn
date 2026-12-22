@@ -550,3 +550,25 @@ fn record_fields_keep_only_adjacent_comments_on_reexport() {
         "# Pair\n\n## first\n\nFirst value.\n\n## second\n"
     );
 }
+
+#[test]
+fn reexports_keep_datatype_and_member_descriptions_distinct() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/original.ac","/// A record.\nstructure Entry {\n /// A field.\n value: Bool\n}\n/// A choice.\ninductive Choice {\n /// One branch.\n only\n}");
+    project.mock("/mock/facade.ac", "from original import Entry, Choice");
+    project.mock("/mock/main.ac", "from facade import Entry, Choice");
+    project.expect_ok("main");
+    for (name, expected) in [
+        ("Entry", "# Entry\n\nA record.\n\n## value\n\nA field.\n"),
+        (
+            "Choice",
+            "# Choice\n\nA choice.\n\n## only\n\nOne branch.\n",
+        ),
+    ] {
+        let mut out = Vec::new();
+        DocGenerator::new(&project)
+            .document_type("main", name, &mut out)
+            .unwrap();
+        assert_eq!(prose(out), expected);
+    }
+}
