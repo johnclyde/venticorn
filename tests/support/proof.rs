@@ -185,8 +185,8 @@ pub(super) fn check_both_proofs(
     let derivation = prover.get_uncondensed_proof(false).unwrap();
     let bindings = node.bindings_for_codegen();
     let proof = derivation.make_concrete(&bindings).unwrap();
-    let lines = derivation.make_refutation(&bindings).unwrap();
-    venticorn::checker::Checker::check_refutation(project, &node, &lines)
+    let lines = prover
+        .check_concrete(project, &node)
         .expect("independent refutation check failed");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
     (proof, lines)

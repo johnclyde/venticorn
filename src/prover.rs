@@ -162,6 +162,23 @@ impl Prover {
         crate::checker::Checker::check_proof(project, node, proof)
     }
 
+    /// Generate and verify a refutation against the original goal environment.
+    pub fn check_concrete(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<Vec<String>, crate::checker::CheckError> {
+        use crate::checker::{CheckError, Checker};
+        let proof = self
+            .get_uncondensed_proof(false)
+            .ok_or_else(|| CheckError::Unsupported("missing proof".into()))?;
+        let lines = proof
+            .make_refutation(&node.bindings_for_codegen())
+            .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
+        Checker::check_refutation(project, node, &lines)?;
+        Ok(lines)
+    }
+
     pub fn get_final_step(&self) -> Option<&ProofStep> {
         self.final_step.as_ref()
     }
