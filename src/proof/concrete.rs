@@ -252,6 +252,30 @@ impl Proof<'_> {
                         .into_iter()
                         .map(|p| (p, VariableMap::new()))
                         .collect()
+                } else if let Rule::MultipleRewrite(_) = &step.rule {
+                    let premises = step.rule.premises();
+                    // A chain may lift equalities through function applications.
+                    // Replay just its cited ground units, without search advice.
+                    let mut graph = crate::term_graph::TermGraph::new();
+                    for (i, id) in premises.iter().enumerate() {
+                        let clause = self.input_clause(*id)?;
+                        let [unit] = clause.literals.as_slice() else {
+                            return Err(invalid("rewrite chain requires units"));
+                        };
+                        if unit.positive != (i != 0) || clause.has_any_variable() {
+                            return Err(invalid(
+                                "expected one disequality followed by ground equalities",
+                            ));
+                        }
+                        graph.insert_clause(clause, crate::term_graph::StepId(i));
+                    }
+                    if !graph.has_contradiction_trace() {
+                        return Err(invalid("rewrite chain does not close its disequality"));
+                    }
+                    premises
+                        .into_iter()
+                        .map(|p| (p, VariableMap::new()))
+                        .collect()
                 } else if step.trace.is_some() {
                     self.reconstruct_step(step, map.clone())?
                 } else {
@@ -494,6 +518,21 @@ mod tests {
         );
         steps[4].premises.push(2);
         assert_eq!(classify(&steps, &goals), (vec![(0, true)], vec![2, 3]));
+    }
+
+    #[test]
+    fn require_a_chain_to_connect_the_disequality() {
+        let n = Normalizer::new();
+        for (other, ok) in [("c1 = c2", true), ("c1 = c3", false), ("c1 != c2", false)] {
+            let target = ProofStep::mock("c4(c1) != c4(c2)");
+            let equality = ProofStep::mock(other);
+            let last = ProofStep::multiple_rewrite(0, vec![1], vec![], target.truthiness, 0);
+            let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+            proof.add_step(ProofStepId::Active(0), &target);
+            proof.add_step(ProofStepId::Active(1), &equality);
+            proof.add_step(ProofStepId::Final, &last);
+            assert_eq!(proof.reconstruct_instances().is_ok(), ok);
+        }
     }
 
     #[test]
