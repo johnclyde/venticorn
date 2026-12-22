@@ -593,9 +593,10 @@ impl Checker {
     /// Logical entailment on a branch. Proof lines need their own evidence
     /// even when a previous step has already closed that branch.
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        self.has_contradiction()
+        self.graph.check_clause(clause)
             || self.disjunctions.contains(clause)
-            || self.evaluate_clause(clause) == Some(true)
+            || (!clause.has_any_variable()
+                && self.universal.find_generalization(clause.clone()).is_some())
     }
 }
 
