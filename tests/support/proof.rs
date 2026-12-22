@@ -1,16 +1,16 @@
 // Modified for Venticorn.
 use venticorn::code_gen_error::CodeGenError;
+use venticorn::environment::Environment;
 use venticorn::module::Module;
 use venticorn::project::Project;
+use venticorn::proof::ConcreteProof;
 use venticorn::prover::{Outcome, Prover};
 
-// Tries to prove one thing from the project.
-// If the proof is successful, try to generate the code.
-pub(super) fn prove(
-    project: &mut Project,
+fn search<'a>(
+    project: &'a mut Project,
     module_name: &str,
     goal_name: &str,
-) -> (Outcome, Result<Vec<String>, CodeGenError>) {
+) -> (&'a Environment, Prover, Outcome) {
     let module_id = project
         .load_module_by_name(module_name)
         .expect("load failed");
@@ -32,6 +32,30 @@ pub(super) fn prove(
     if matches!(outcome, Outcome::Error(_)) {
         panic!("prover error: {}", prover.error().unwrap());
     }
+    (env, prover, outcome)
+}
+
+pub(super) fn prove_with_concrete(
+    project: &mut Project,
+    module_name: &str,
+    goal_name: &str,
+) -> (Outcome, Result<ConcreteProof, CodeGenError>) {
+    let (env, prover, outcome) = search(project, module_name, goal_name);
+    let code = prover
+        .get_proof()
+        .ok_or(CodeGenError::NoProof)
+        .and_then(|proof| proof.make_concrete(&env.bindings));
+    (outcome, code)
+}
+
+// Tries to prove one thing from the project.
+// If the proof is successful, try to generate the code.
+pub(super) fn prove(
+    project: &mut Project,
+    module_name: &str,
+    goal_name: &str,
+) -> (Outcome, Result<Vec<String>, CodeGenError>) {
+    let (env, prover, outcome) = search(project, module_name, goal_name);
     let code = match prover.get_and_print_proof() {
         Some(proof) => proof.to_code(&env.bindings),
         None => Err(CodeGenError::NoProof),

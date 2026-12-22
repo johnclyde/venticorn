@@ -121,6 +121,47 @@ pub struct GroundStep {
 }
 
 impl Proof<'_> {
+    // If the universal unit activates first, passive simplification can
+    // erase the entire negated goal before resolution records a trace.
+    // Recover this single use only when the original ground goal matches.
+    fn simplified_goal_input(&self, premise: ProofStepId) -> Result<VariableMap, CodeGenError> {
+        let [unit] = self.input_clause(premise)?.literals.as_slice() else {
+            return Err(invalid("expected a unit simplifier"));
+        };
+        if !unit.left.has_any_variable() && !unit.right.has_any_variable() {
+            return Ok(VariableMap::new());
+        }
+        let NodeValue::NegatedGoal(goal) = &self.nodes[0].value else {
+            return Err(invalid("missing original goal"));
+        };
+        let unsupported = || {
+            CodeGenError::UnhandledValue(
+                "cannot recover a ground unit for the simplified goal".into(),
+            )
+        };
+        let crate::normalizer::Normalization::Clauses(clauses) =
+            self.normalizer.clone().normalize(goal, true)
+        else {
+            return Err(unsupported());
+        };
+        let [clause] = clauses.as_slice() else {
+            return Err(unsupported());
+        };
+        let [target] = clause.literals.as_slice() else {
+            return Err(unsupported());
+        };
+        if clause.has_any_variable() || clause.has_skolem() || unit.positive == target.positive {
+            return Err(unsupported());
+        }
+        for (left, right) in [(&target.left, &target.right), (&target.right, &target.left)] {
+            let mut map = VariableMap::new();
+            if map.match_terms(&unit.left, left) && map.match_terms(&unit.right, right) {
+                return Ok(map);
+            }
+        }
+        Err(unsupported())
+    }
+
     /// Follow only the substitutions required by the final contradiction.
     /// Keep this separate from the presentation graph, which can be condensed.
     pub fn reconstruct_instances(&self) -> Result<Vec<GroundStep>, CodeGenError> {
@@ -147,6 +188,12 @@ impl Proof<'_> {
                         return Err(invalid("trace omits a dependency"));
                     }
                     inputs
+                } else if id == ProofStepId::Final
+                    && step.rule.is_negated_goal()
+                    && step.simplification_rules.len() == 1
+                {
+                    let premise = ProofStepId::Active(step.simplification_rules[0]);
+                    vec![(premise, self.simplified_goal_input(premise)?)]
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(
@@ -244,7 +291,7 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
 impl Proof<'_> {
     /// Generate candidate lines from the instantiated clauses. The verifier
     /// remains responsible for checking the generated statements.
-    pub fn reconstruct_proof(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
+    pub fn make_concrete(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
         let steps = self.reconstruct_instances()?;
         let goals: HashSet<_> = self
             .all_steps
