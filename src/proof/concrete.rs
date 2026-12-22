@@ -453,6 +453,26 @@ impl RequiredInstances {
         self.0.remove(&id).unwrap_or_default()
     }
 
+    /// Register the substitutions for one complete inference. Check all
+    /// dependencies before changing the work list.
+    fn require_inputs(
+        &mut self,
+        step: &ProofStep,
+        inputs: &[(ProofStepId, VariableMap)],
+    ) -> Result<(), CodeGenError> {
+        if step
+            .dependencies()
+            .iter()
+            .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
+        {
+            return Err(CodeGenError::internal("trace omits a dependency"));
+        }
+        for (p, binding) in inputs {
+            self.require(*p, binding);
+        }
+        Ok(())
+    }
+
     fn require(&mut self, id: ProofStepId, map: &VariableMap) {
         let uses = self.0.entry(id).or_default();
         if !uses.contains(map) {
@@ -646,16 +666,7 @@ impl Proof<'_> {
                         .map(|p| (p, VariableMap::new()))
                         .collect()
                 };
-                if step
-                    .dependencies()
-                    .iter()
-                    .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
-                {
-                    return Err(CodeGenError::internal("trace omits a dependency"));
-                }
-                for (p, binding) in &inputs {
-                    needed.require(*p, binding);
-                }
+                needed.require_inputs(step, &inputs)?;
                 pending.push(PendingStep {
                     output: id,
                     substitution: map,
@@ -1017,6 +1028,16 @@ mod tests {
         );
         step.simplification_rules.push(0);
         assert_eq!(ConcreteStepId::assumption(id, &step), None);
+    }
+
+    #[test]
+    fn missing_trace_inputs_leave_the_work_list_unchanged() {
+        let pair = [ProofStep::mock("g0"), ProofStep::mock("not g0")];
+        let last = ProofStep::passive_contradiction(&pair);
+        let mut needed = RequiredInstances::default();
+        let first = (ProofStepId::Passive(0), VariableMap::new());
+        assert!(needed.require_inputs(&last, &[first]).is_err());
+        assert!(needed.take(ProofStepId::Passive(0)).is_empty());
     }
 
     #[test]
