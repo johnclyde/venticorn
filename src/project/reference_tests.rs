@@ -288,3 +288,19 @@ fn module_preamble_and_first_declaration_have_distinct_docs() {
     assert_eq!(documented(&p, env, 0, 17).1, "Element");
     assert!(env.child(1, false).module_docs().is_none());
 }
+
+#[test]
+fn imported_types_and_values_show_their_own_documentation() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/data.ac","/// Module\n\n/// Enumeration\ninductive Item {\n first\n}\n/// Reflexive\nlet same = (Item.first = Item.first)");
+    p.mock(
+        "/mock/main.ac",
+        "from data import Item, same\nlet use_it = same",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 0, 17).1, "Enumeration");
+    assert_eq!(documented(&p, env, 0, 23).1, "Reflexive");
+    assert_eq!(documented(&p, env, 1, 13).1, "Reflexive");
+    assert!(p.hover(env, 0, 21).is_none());
+}
