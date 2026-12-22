@@ -1375,7 +1375,21 @@ fn test_concrete_proof_with_free_variable() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let (proof, lines) = check_both_proofs(&mut p, "main", "goal");
+    let last = if cfg!(feature = "onnx") {
+        "not f(s0)"
+    } else {
+        "g"
+    };
+    assert_eq!(
+        lines,
+        [
+            "let s0: Foo satisfy { true }",
+            "f(s0)",
+            "not f(s0) or g",
+            last
+        ]
+    );
     assert!(proof.indirect.is_empty(), "{proof:?}");
     assert_eq!(
         proof.direct,
