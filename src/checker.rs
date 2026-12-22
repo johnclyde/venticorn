@@ -439,3 +439,46 @@ fn proof_context_excludes_later_facts_and_the_goal_itself() {
     proof.direct = vec!["later".into()];
     assert!(Checker::check_proof(&project, &node, &proof).is_err());
 }
+
+#[test]
+fn check_each_direct_line_before_the_goal() {
+    use crate::proof::ConcreteProof;
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        r#"
+        type T: axiom
+        let a: T = axiom
+        let b: T = axiom
+        let c: T = axiom
+        let d: T = axiom
+        axiom ab { a = b }
+        axiom bc { b = c }
+        theorem goal { a = c }
+    "#,
+    );
+    let module = project.expect_ok("main");
+    let node = project
+        .get_env_by_id(module)
+        .unwrap()
+        .get_node_by_name("goal");
+    let mut proof = ConcreteProof {
+        direct: vec!["a = b".into(), "a = c".into()],
+        indirect: vec![],
+    };
+    Checker::check_proof(&project, &node, &proof).unwrap();
+    for bad in ["a = d", "a != c", "a = a\nfalse", "a", "unknown", "false"] {
+        proof.direct[1] = bad.into();
+        assert!(
+            Checker::check_proof(&project, &node, &proof).is_err(),
+            "{bad}"
+        );
+    }
+    proof.direct.clear();
+    Checker::check_proof(&project, &node, &proof).unwrap();
+    proof.indirect.push("true".into());
+    assert!(matches!(
+        Checker::check_proof(&project, &node, &proof),
+        Err(CheckError::Unsupported(_))
+    ));
+}
