@@ -389,3 +389,30 @@ fn alternate_entry_point_spelling_cannot_bypass_import_resolution() {
     let output = fixture.run(&["--no-cache", "main"]);
     assert!(output.status.success(), "{}", text(&output));
 }
+
+#[test]
+fn both_commands_fail_when_a_cached_library_stops_verifying() {
+    for (name, binary) in [
+        ("verify", env!("CARGO_BIN_EXE_verify")),
+        ("venticorn", env!("CARGO_BIN_EXE_venticorn")),
+    ] {
+        let fixture = Fixture::new(&format!("cached_{name}"));
+        let library = fixture.0.join("library");
+        let source = library.join("broken.ac");
+        let verify = || {
+            Command::new(binary)
+                .current_dir(&fixture.0)
+                .env("VENTICORN_LIBRARY", &library)
+                .arg("--cache")
+                .output()
+                .unwrap()
+        };
+        fs::write(&source, "theorem claim { true }").unwrap();
+        let good = verify();
+        assert!(good.status.success(), "{}", text(&good));
+        fs::write(&source, "theorem claim { false }").unwrap();
+        let bad = verify();
+        assert_eq!(bad.status.code(), Some(1), "{}", text(&bad));
+        assert!(!text(&bad).contains("Verification succeeded."));
+    }
+}
