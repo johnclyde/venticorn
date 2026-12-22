@@ -10,6 +10,24 @@ use crate::names::GlobalName;
 use crate::term::{Term, TypeId};
 use crate::type_map::TypeMap;
 
+/// Control which constants may be introduced while converting a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewConstantType {
+    Global,
+    Local,
+    Disallowed,
+}
+
+impl From<bool> for NewConstantType {
+    fn from(local: bool) -> Self {
+        if local {
+            Self::Local
+        } else {
+            Self::Global
+        }
+    }
+}
+
 /// Own the rich constant and type identities used by one normalizer.
 ///
 /// The component maps retain their checked interning and reverse lookups. Their

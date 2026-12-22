@@ -26,23 +26,7 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Control which constants may be introduced while converting a value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NewConstantType {
-    Global,
-    Local,
-    Disallowed,
-}
-
-impl From<bool> for NewConstantType {
-    fn from(local: bool) -> Self {
-        if local {
-            Self::Local
-        } else {
-            Self::Global
-        }
-    }
-}
+pub use crate::normalization_map::NewConstantType;
 
 #[derive(Debug)]
 pub enum Normalization {
