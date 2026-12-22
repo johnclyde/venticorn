@@ -1914,3 +1914,43 @@ fn test_concrete_proof_with_duplicate_literals() {
         ["not f(Foo.foo, Foo.foo) or not f(Foo.foo, Foo.foo)"]
     );
 }
+
+#[test]
+fn test_concrete_proof_with_long_skolem_definition() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Foo -> Bool = axiom
+        let h: Foo -> Bool = axiom
+
+        axiom rule {
+            exists(y: Foo) {
+                f(y) implies g(y) and h(y)
+            }
+        }
+
+        theorem goal(x: Foo) {
+            exists(y: Foo) {
+                f(y) implies g(y) and h(y)
+            }
+        }
+        "#,
+    );
+
+    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let witness = lines
+        .iter()
+        .find(|s| s.starts_with("let "))
+        .expect("missing witness");
+    assert!(
+        witness.contains(" and ") && witness.matches(" or ").count() == 2,
+        "{witness}"
+    );
+}
