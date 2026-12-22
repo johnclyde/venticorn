@@ -21,11 +21,21 @@ struct Page {
 
 pub struct DocGenerator<'a> {
     project: &'a Project,
+    source_base: Option<&'a str>,
 }
 
 impl<'a> DocGenerator<'a> {
     pub fn new(project: &'a Project) -> Self {
-        Self { project }
+        Self {
+            project,
+            source_base: project.bundled_source_base(),
+        }
+    }
+
+    /// Supply the public URL of this library's source directory.
+    pub fn with_source_base(mut self, base: &'a str) -> Self {
+        self.source_base = Some(base.trim_end_matches('/'));
+        self
     }
 
     /// Generate a page for each canonical datatype or typeclass in the public modules.
@@ -215,6 +225,13 @@ impl<'a> DocGenerator<'a> {
         };
         if let Some(text) = self.project.declaration_docs(scope, module, &name) {
             writeln!(output, "\n{text}")?;
+        }
+        if member.is_none() {
+            if let Some(base) = self.source_base {
+                if let Some(path) = self.project.module_source_path(module) {
+                    writeln!(output, "\n[Source]({base}/{path})\n\n---")?;
+                }
+            }
         }
         Ok(())
     }

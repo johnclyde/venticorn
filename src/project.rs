@@ -1753,6 +1753,31 @@ impl Project {
         })
     }
 
+    /// Only a checkout of the bundled library has a known public source tree.
+    pub(crate) fn bundled_source_base(&self) -> Option<&'static str> {
+        let root = &self.library_root;
+        (root.ends_with("vscode/extension/acornlib")
+            && root
+                .ancestors()
+                .nth(3)?
+                .join("venticornlib.lock.json")
+                .is_file())
+        .then_some("https://github.com/johnclyde/venticorn/blob/main/vscode/extension/acornlib")
+    }
+
+    pub(crate) fn module_source_path(&self, id: ModuleId) -> Option<String> {
+        let ModuleRef::Name(name) = &self.modules.get(id.index())?.descriptor else {
+            return None;
+        };
+        let path = self.path_from_module_name(name).ok()?;
+        Some(
+            path.strip_prefix(&self.library_root)
+                .ok()?
+                .to_str()?
+                .replace('\\', "/"),
+        )
+    }
+
     pub fn path_from_module_id(&self, module_id: ModuleId) -> Option<PathBuf> {
         self.path_from_module_ref(&self.modules.get(module_id.index())?.descriptor)
     }
