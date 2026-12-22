@@ -1697,6 +1697,16 @@ impl Project {
         let present = |path: &Path| {
             self.open_files.contains_key(path) || (self.use_filesystem && path.is_file())
         };
+        // A nested default.ac belongs to its parent. Loading it again by
+        // the file stem would create a second module ID for the same types.
+        if let Some(parent) = module_name.strip_suffix(".default") {
+            if present(&file) {
+                return Err(LoadError(format!(
+                    "{} is the entry point of '{parent}', import '{parent}' instead of '{module_name}'",
+                    file.display()
+                )));
+            }
+        }
         match (present(&file), present(&default)) {
             (true, true) => Err(LoadError(format!(
                 "ambiguous module '{module_name}': both {} and {} exist",
