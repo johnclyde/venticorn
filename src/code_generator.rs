@@ -33,6 +33,18 @@ impl<'a> CodeGenerator<'a> {
     }
 
     pub(crate) fn hover_value(&self, value: &AcornValue, spelling: &str) -> Result<String, Error> {
+        // The recorded value may have already consumed the receiver.
+        let value = match value {
+            AcornValue::Application(app)
+                if app
+                    .function
+                    .constant_name()
+                    .is_some_and(|name| name.attribute_parts().is_some()) =>
+            {
+                app.function.as_ref()
+            }
+            _ => value,
+        };
         let label = match value {
             AcornValue::Variable(..) => spelling.to_owned(),
             AcornValue::Constant(c) => self.name_to_expr(c.global_name())?.to_string(),
