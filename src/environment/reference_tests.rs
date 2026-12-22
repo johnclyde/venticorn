@@ -459,3 +459,21 @@ fn declarations_are_available_without_comments_and_respect_rollback() {
         .declaration_text(&LocalName::attribute("Item", "temporary"))
         .is_none());
 }
+
+#[test]
+fn generated_members_have_checked_signatures() {
+    let mut env = Environment::test();
+    env.add("structure Pair {\n left: Bool\n right: Bool\n}\ninductive Color {\n red\n blue\n}");
+    for (owner, member, expected) in [
+        ("Pair", "left", "Pair.left: Pair -> Bool"),
+        ("Pair", "new", "Pair.new: (Bool, Bool) -> Pair"),
+        ("Color", "red", "Color.red: Color"),
+        ("Color", "induction", "Color.induction: "),
+    ] {
+        let source = env
+            .bindings
+            .declaration_text(&LocalName::attribute(owner, member))
+            .unwrap();
+        assert!(source.starts_with(expected), "{source}");
+    }
+}
