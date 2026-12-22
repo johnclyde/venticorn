@@ -48,6 +48,17 @@ impl VariableMap {
     }
 
     pub fn match_terms(&mut self, general: &Term, special: &Term) -> bool {
+        self.match_term(general, special, false)
+    }
+
+    // The proof checker matches only towards a known ground instance. Unlike
+    // search, no variable in the submitted line can acquire a binding.
+    pub(crate) fn match_ground_instance(&mut self, general: &Term, special: &Term) -> bool {
+        debug_assert!(!special.has_any_variable());
+        self.match_term(general, special, true)
+    }
+
+    fn match_term(&mut self, general: &Term, special: &Term, partial: bool) -> bool {
         if general.get_term_type() != special.get_term_type() {
             return false;
         }
@@ -57,7 +68,21 @@ impl VariableMap {
             return self.match_var(i, special);
         }
 
-        // These checks mean we won't catch higher-order functions whose head types don't match.
+        if partial && special.args.len() > 1 {
+            if let (Atom::Variable(i), [arg]) = (general.head, general.args.as_slice()) {
+                let (last, prefix) = special.args.split_last().unwrap();
+                if !self.match_term(arg, last, true) {
+                    return false;
+                }
+                let bound = Term::new(
+                    general.head_type,
+                    special.head_type,
+                    special.head,
+                    prefix.to_vec(),
+                );
+                return self.match_var(i, &bound);
+            }
+        }
         if general.head_type != special.head_type {
             return false;
         }
@@ -70,7 +95,7 @@ impl VariableMap {
         }
 
         for (g, s) in general.args.iter().zip(special.args.iter()) {
-            if !self.match_terms(g, s) {
+            if !self.match_term(g, s, partial) {
                 return false;
             }
         }
