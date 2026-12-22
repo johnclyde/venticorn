@@ -3,7 +3,6 @@ from nat import Nat
 import nat_addition
 from rat import Rat
 from util import compose, is_constant
-from real_base import min
 from real_field import Real
 from real_ring import close_and_lt_imp_close, lift_seq, converges, cauchy_bound, converges_to, limit, rat_seq, limit_rat, seq_close, tail_bound
 
@@ -380,13 +379,13 @@ theorem lift_inc_is_inc(f: Rat -> Real) {
                 delta2b.is_positive and
                 Real.from_rat(r2) + delta2b < y
             }
-            let delta2: Real = min(delta2a, delta2b)
+            let delta2: Real = delta2a.min(delta2b)
             delta2.is_positive
             delta2 <= delta2a
             delta2 <= delta2b
 
             // Delta satisfies all these conditions
-            let delta_min = min(delta1, delta2)
+            let delta_min = delta1.min(delta2)
             delta_min.is_positive
             let delta: Real satisfy {
                 delta.is_positive and

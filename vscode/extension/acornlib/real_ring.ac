@@ -3,7 +3,7 @@ from nat import Nat
 import nat_addition
 from rat import Rat
 from util import compose
-from real_base import Real, min, max, is_cut, is_lower, is_greatest, has_greatest, is_dedekind_cut
+from real_base import Real, is_cut, is_lower, is_greatest, has_greatest, is_dedekind_cut
 
 // This file uses Cauchy sequences to define multiplication, and uses that to demonstrate that
 // real numbers are a ring.
@@ -644,6 +644,8 @@ theorem converges_imp_converges_to(q: Nat -> Real) {
             }
             forall(i: Nat) {
                 if n <= i {
+                    n1 <= i
+                    n2 <= i
                     q(i) >= lb
                     q(i) > limit(q) - eps
                     q(i) <= ub
@@ -786,8 +788,8 @@ theorem add_close(a1: Real, b1: Real, a2: Real, b2: Real, a_eps: Real, b_eps: Re
     b2 > b2 - b_eps
     a1 + b1 > (a2 - a_eps) + (b2 - b_eps)
     a2 - a_eps + (b2 - b_eps) != a1 + b1
-    max(a1 + b1, a2 - a_eps + (b2 - b_eps)) = a1 + b1
-    max(a1 + b1, a2 + b2 - (a_eps + b_eps)) != a2 + b2 - (a_eps + b_eps)
+    (a1 + b1).max(a2 - a_eps + (b2 - b_eps)) = a1 + b1
+    (a1 + b1).max(a2 + b2 - (a_eps + b_eps)) != a2 + b2 - (a_eps + b_eps)
     a1 + b1 > (a2 + b2) - (a_eps + b_eps)
 }
 
@@ -1070,9 +1072,9 @@ theorem eps_smaller_than_both(eps1: Real, eps2: Real) {
         eps3.is_positive and eps3 < eps1 and eps3 < eps2
     }
 } by {
-    Real.0 < min(eps1, eps2)
+    Real.0 < eps1.min(eps2)
     let eps3: Real satisfy {
-        Real.0 < eps3 and eps3 < min(eps1, eps2)
+        Real.0 < eps3 and eps3 < eps1.min(eps2)
     }
     eps3.is_positive and eps3 < eps1 and eps3 < eps2
 }
@@ -1313,11 +1315,17 @@ theorem mul_rat_seq_converges(a: Nat -> Rat, b: Nat -> Rat) {
             reps2.is_positive
             let eps2 = Real.from_rat(reps2)
             eps2.is_positive
+            exists(k: Nat) {
+                cauchy_bound(lift_seq(a), k, eps2)
+            }
             let n_a: Nat satisfy {
                 forall(i: Nat, j: Nat) {
                     n_a <= i and n_a <= j implies
                     lift_seq(a)(i).is_close(lift_seq(a)(j), eps2)
                 }
+            }
+            exists(k: Nat) {
+                cauchy_bound(lift_seq(b), k, eps2)
             }
             let n_b: Nat satisfy {
                 forall(i: Nat, j: Nat) {
