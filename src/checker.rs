@@ -494,6 +494,34 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn separate_existentials_do_not_supply_a_shared_witness() {
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            r#"
+            type T: axiom
+            let f: T -> Bool = axiom
+            let g: T -> Bool = axiom
+            axiom first { exists(x: T) { f(x) } }
+            axiom second { exists(x: T) { g(x) } }
+            theorem goal { exists(x: T) { f(x) and g(x) } }
+        "#,
+        );
+        let module = project.expect_ok("main");
+        let node = project
+            .get_env_by_id(module)
+            .unwrap()
+            .get_node_by_name("goal");
+        let proof = crate::proof::ConcreteProof {
+            direct: vec![],
+            indirect: vec![],
+        };
+        assert!(matches!(
+            Checker::check_proof(&project, &node, &proof),
+            Err(CheckError::Unproved(_))
+        ));
+    }
+    #[test]
     fn a_scratch_witness_never_authorizes_a_declaration() {
         let mut c = Checker::new();
         let p = Project::new_mock();
