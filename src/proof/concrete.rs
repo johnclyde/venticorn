@@ -31,6 +31,26 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        if let Rule::EqualityResolution(info) = &step.rule {
+            let Some(crate::proof_step::DirectDetail::Resolution { pivot }) = info.detail else {
+                return Err(invalid("missing equality resolution pivot"));
+            };
+            if info.id != trace.base_id
+                || trace.literals.get(pivot) != Some(&LiteralTrace::Impossible)
+            {
+                return Err(invalid("inconsistent equality resolution pivot"));
+            }
+            let id = ProofStepId::Active(info.id);
+            let (map, mut inputs) = self.reconstruct_trace(
+                step,
+                &output,
+                self.input_clause(id)?,
+                &trace.literals,
+                None,
+            )?;
+            inputs.push((id, map));
+            return Ok(inputs);
+        }
         if let Rule::EqualityFactoring(info) = &step.rule {
             use crate::literal::Literal;
             use crate::proof_step::DirectDetail;
