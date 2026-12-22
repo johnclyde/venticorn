@@ -589,3 +589,48 @@ theorem provided(x: Item) { not Flagged.flag<Item>(x) }
     assert_eq!(report.status, BuildStatus::Good);
     assert_eq!((report.goals_done, report.num_success), (2, 2));
 }
+
+#[test]
+fn default_constructors_prove_a_generic_distinction_but_do_not_assume_laws() {
+    let source = r#"
+typeclass A: Choices {
+    first: A
+    second: A
+}
+inductive Item {
+    first
+    second
+}
+instance Item: Choices
+let distinct<A: Choices> = (A.first != A.second)
+theorem goal { distinct<Item> }
+"#;
+    for (claim, status) in [
+        ("distinct<Item>", BuildStatus::Good),
+        ("not distinct<Item>", BuildStatus::Warning),
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", &source.replace("distinct<Item>", claim));
+        project.expect_ok("main");
+        let report = project.sync_build_report();
+        assert_eq!(report.status, status);
+        assert_eq!(report.goals_done, 1);
+    }
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        r#"
+typeclass A: Marked {
+    flag: Bool
+    required { A.flag }
+}
+type Item: axiom
+attributes Item {
+    let flag = false
+}
+instance Item: Marked
+"#,
+    );
+    project.expect_ok("main");
+    assert_eq!(project.sync_build_report().status, BuildStatus::Warning);
+}
