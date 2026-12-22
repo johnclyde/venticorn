@@ -533,36 +533,45 @@ impl Proof<'_> {
                 false
             }
         };
-        let render = |i: usize, positive: bool| {
-            let clause = &steps[i].clause;
-            if clause.has_skolem() {
-                return Err(CodeGenError::Skolem(
-                    "concrete clause contains a Skolem term".into(),
-                ));
-            }
-            let value = self.normalizer.denormalize(clause);
-            let value = if positive {
-                value
-            } else {
-                value.pretty_negate()
-            };
-            bindings.value_to_code(&value)
-        };
         let mut emitted = HashSet::new();
-        Ok(ConcreteProof {
-            direct: direct
-                .into_iter()
-                .filter(|(i, positive)| !redundant(*i, *positive))
-                .map(|(i, positive)| render(i, positive))
-                .filter(|line| first_use(&mut emitted, line))
-                .collect::<Result<_, _>>()?,
-            indirect: indirect
-                .into_iter()
-                .filter(|i| !implicit.contains(&steps[*i].clause))
-                .map(|i| render(i, true))
-                .filter(|line| first_use(&mut emitted, line))
-                .collect::<Result<_, _>>()?,
-        })
+        let mut render =
+            |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
+                if redundant(i, positive) {
+                    return Ok(());
+                }
+                let clause = &steps[i].clause;
+                if clause.has_skolem() {
+                    return Err(CodeGenError::Skolem(
+                        "concrete clause contains a Skolem term".into(),
+                    ));
+                }
+                let value = self.normalizer.denormalize(clause);
+                let value = if positive {
+                    value
+                } else {
+                    value.pretty_negate()
+                };
+                let mut terms = vec![];
+                value.into_conjuncts(&mut terms);
+                for term in terms {
+                    let line = bindings.value_to_code(&term);
+                    if first_use(&mut emitted, &line) {
+                        lines.push(line?);
+                    }
+                }
+                Ok(())
+            };
+        let mut proof = ConcreteProof {
+            direct: vec![],
+            indirect: vec![],
+        };
+        for (i, positive) in direct {
+            render(i, positive, &mut proof.direct)?;
+        }
+        for i in indirect {
+            render(i, true, &mut proof.indirect)?;
+        }
+        Ok(proof)
     }
 }
 
@@ -570,6 +579,17 @@ impl Proof<'_> {
 mod tests {
     use super::*;
     use crate::clause::ClauseTrace;
+    #[test]
+    fn split_conjunctions_without_splitting_alternatives() {
+        let a = AcornValue::Bool(true);
+        let b = AcornValue::Bool(false);
+        let choice = AcornValue::or(a.clone(), b.clone());
+        let value = AcornValue::and(AcornValue::and(a.clone(), b.clone()), choice.clone());
+        let mut out = vec![];
+        value.into_conjuncts(&mut out);
+        assert_eq!(out, vec![a, b, choice]);
+    }
+
     #[test]
     fn deduplicate_lines_without_swallowing_rendering_errors() {
         let mut seen = HashSet::new();
