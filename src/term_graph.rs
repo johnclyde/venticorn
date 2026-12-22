@@ -726,6 +726,12 @@ impl TermGraph {
         })
     }
 
+    /// Entailment includes explosion. Evaluation keeps the actual truth
+    /// value separate so callers can still demand independent evidence.
+    pub fn check_clause(&self, clause: &Clause) -> bool {
+        self.has_contradiction() || self.evaluate_clause(clause) == Some(true)
+    }
+
     /// A true alternative decides a disjunction even after an unknown one.
     /// False requires every alternative to be refuted.
     pub fn evaluate_clause(&self, clause: &Clause) -> Option<bool> {
@@ -1154,6 +1160,16 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn entailment_distinguishes_an_unresolved_clause_from_a_closed_branch() {
+        let mut graph = TermGraph::new();
+        let clause = Clause::parse("c1 or c2");
+        assert!(!graph.check_clause(&clause));
+        graph.insert_clause_str("c3", StepId(0));
+        graph.insert_clause_str("not c3", StepId(1));
+        assert!(graph.check_clause(&clause));
+        assert_eq!(graph.evaluate_clause(&clause), None);
+    }
     #[test]
     fn opposing_alternatives_close_after_a_compound_merge() {
         let strs = [
