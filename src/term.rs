@@ -210,6 +210,12 @@ impl Term {
         false
     }
 
+    /// Does a variable occur as the head of a nonempty application?
+    pub fn has_any_applied_variable(&self) -> bool {
+        (self.head.is_variable() && !self.args.is_empty())
+            || self.args.iter().any(Self::has_any_applied_variable)
+    }
+
     pub fn has_any_variable(&self) -> bool {
         if self.head.is_variable() {
             return true;

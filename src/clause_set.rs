@@ -321,6 +321,12 @@ mod order_tests {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn distinguish_applied_variables_from_variable_arguments() {
+        assert!(!Clause::parse("c1(x0) or x1 = c2").has_any_applied_variable());
+        assert!(Clause::parse("c1(c2) or c3 = c4(x0(c5, c6))").has_any_applied_variable());
+        assert!(Clause::parse("not x0(c1)").has_any_applied_variable());
+    }
+    #[test]
     fn different_heads_decide_before_arguments() {
         let a = Term::parse("c1(x0)");
         let b = Term::parse("c2(x0, x1)");
