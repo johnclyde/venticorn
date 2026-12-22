@@ -314,7 +314,7 @@ fn datatype_descriptions_keep_paragraphs_before_the_constructor_list() {
         .unwrap();
     assert_eq!(
         prose(page),
-        "# Box\n\nA container.\n\nHolds one value.\n\n## induction\n\n## wrap\n"
+        "# Box\n\nA container.\n\nHolds one value.\n\n## wrap\n"
     );
 }
 
@@ -485,4 +485,19 @@ fn code_fences_delimit_declarations_even_when_comments_contain_backticks() {
     let text = String::from_utf8(page).unwrap();
     assert!(text.contains("````acorn\ntypeclass F: Flag {"), "{text}");
     assert!(text.contains("}\n````\n\n## flag"), "{text}");
+}
+
+#[test]
+fn generated_constructor_is_not_a_separate_section() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "structure Pair {\n first: Bool\n second: Bool\n}",
+    );
+    project.expect_ok("main");
+    let mut out = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("main", "Pair", &mut out)
+        .unwrap();
+    assert_eq!(prose(out), "# Pair\n\n## first\n\n## second\n");
 }
