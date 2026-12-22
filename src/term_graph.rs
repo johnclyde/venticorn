@@ -246,7 +246,7 @@ pub struct TermGraph {
     // Each term has its decomposition stored so that we can look it back up again
     decompositions: HashMap<Decomposition, TermId>,
 
-    // Pairs of terms that we have discovered are identical
+    // Drain newly discovered relations only after group indexes are consistent.
     pending: Vec<SemanticOperation>,
 
     // Set when we discover a contradiction.
@@ -643,6 +643,18 @@ impl TermGraph {
     }
 
     fn reduce_clause(&mut self, id: ClauseId) {
+        // Duplicate notifications can outlive a clause. Keep the watches in
+        // place when a merge has no effect on any of its literals.
+        let Some(current) = &self.clauses[id.0] else {
+            return;
+        };
+        if current
+            .literals
+            .iter()
+            .all(|l| self.literal_truth(l).is_none())
+        {
+            return;
+        }
         let Some(mut info) = self.clauses[id.0].take() else {
             return;
         };
@@ -1024,6 +1036,16 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retiring_one_clause_preserves_shared_group_membership() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c1 = c3", StepId(0));
+        g.insert_clause_str("c1 = c4 or c1 = c5", StepId(1));
+        g.insert_clause_str("c1 = c2", StepId(2));
+        assert_eq!(g.clause_count(g.get_str("c1")), 1);
+        g.insert_clause_str("c2 != c4", StepId(3));
+        g.assert_eq(g.get_str("c1"), g.get_str("c5"));
+    }
     #[test]
     fn a_single_disequality_refutes_two_merged_alternatives() {
         let mut g = TermGraph::new();
