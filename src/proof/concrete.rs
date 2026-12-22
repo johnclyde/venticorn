@@ -81,15 +81,17 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
-        if step.rule.trace_source() != Some(trace.base_id) {
-            return Err(invalid("trace does not belong to this inference"));
-        }
+        let source_id = step
+            .rule
+            .trace_source()
+            .ok_or_else(|| invalid("unexpected inference trace"))?;
+        let source_id = ProofStepId::Active(source_id);
         if let Rule::FunctionElimination(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
                 return Err(invalid("missing function elimination position"));
             };
-            let id = ProofStepId::Active(info.id);
+            let id = source_id;
             let source = self.input_clause(id)?;
             let target = source
                 .literals
@@ -146,7 +148,7 @@ impl Proof<'_> {
             if trace.literals.get(pivot) != Some(&LiteralTrace::Impossible) {
                 return Err(invalid("inconsistent equality resolution pivot"));
             }
-            let id = ProofStepId::Active(info.id);
+            let id = source_id;
             let TraceInputs {
                 base: map,
                 eliminations: mut inputs,
@@ -172,7 +174,7 @@ impl Proof<'_> {
             else {
                 return Err(invalid("missing factoring selection"));
             };
-            let id = ProofStepId::Active(info.id);
+            let id = source_id;
             let base = self.input_clause(id)?;
             if second == 0 || second >= base.len() {
                 return Err(invalid("invalid factoring source"));
@@ -217,8 +219,8 @@ impl Proof<'_> {
             inputs.push((id, map));
             return Ok(inputs);
         }
-        if let Rule::Specialization(info) = &step.rule {
-            let pattern = ProofStepId::Active(info.pattern_id);
+        if let Rule::Specialization(_) = &step.rule {
+            let pattern = source_id;
             let TraceInputs {
                 base: map,
                 eliminations: mut inputs,
@@ -234,7 +236,7 @@ impl Proof<'_> {
             return Ok(inputs);
         }
         if let Rule::Rewrite(info) = &step.rule {
-            let target_id = ProofStepId::Active(info.target_id);
+            let target_id = source_id;
             let [target] = self.input_clause(target_id)?.literals.as_slice() else {
                 return Err(invalid("rewrite target must be a unit"));
             };
@@ -284,7 +286,7 @@ impl Proof<'_> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
-        let base_id = ProofStepId::Active(rule.long_id);
+        let base_id = source_id;
         let base = self.input_clause(base_id)?;
         let TraceInputs {
             base: map,
@@ -1073,7 +1075,6 @@ mod tests {
         let unit = ProofStep::mock("c0(x0)");
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::impossible());
         step.trace = Some(ClauseTrace {
-            base_id: 0,
             literals: vec![
                 LiteralTrace::Eliminated {
                     step: 1,
@@ -1124,7 +1125,6 @@ mod tests {
         proof.add_step(ProofStepId::Active(1), &unit);
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::parse("c0(x0)"));
         step.trace = Some(ClauseTrace {
-            base_id: 0,
             literals: base
                 .clause
                 .literals
@@ -1164,7 +1164,6 @@ mod tests {
         proof.add_step(ProofStepId::Active(1), &unit);
         let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::impossible());
         step.trace = Some(ClauseTrace {
-            base_id: 0,
             literals: vec![LiteralTrace::Eliminated {
                 step: 1,
                 flipped: false,
@@ -1175,12 +1174,16 @@ mod tests {
             inputs[0].1.specialize_clause(&base.clause),
             Some(Clause::parse("c0(c1)"))
         );
-        // An identical clause under another id cannot replace the
-        // recorded premise of this inference.
-        proof.add_step(ProofStepId::Active(2), &base);
-        step.trace.as_mut().unwrap().base_id = 2;
-        assert!(proof.reconstruct_step(&step, VariableMap::new()).is_err());
-        step.trace.as_mut().unwrap().base_id = 0;
+        // Source identity now lives solely in the rule. A missing
+        // premise must fail even with a structurally valid trace.
+        let mut missing = step.clone();
+        let Rule::Resolution(rule) = &mut missing.rule else {
+            unreachable!()
+        };
+        rule.long_id = 2;
+        assert!(proof
+            .reconstruct_step(&missing, VariableMap::new())
+            .is_err());
         for item in [
             LiteralTrace::Impossible,
             LiteralTrace::Output {

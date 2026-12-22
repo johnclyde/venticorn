@@ -399,7 +399,6 @@ mod tests {
         use crate::clause::ClauseTrace;
         let mut step = ProofStep::mock("c0(c1) or c0(c2) or c3");
         step.trace = Some(ClauseTrace {
-            base_id: 4,
             literals: (0..3)
                 .map(|index| LiteralTrace::Output {
                     index,
@@ -430,13 +429,7 @@ mod tests {
         passive.simplify(5, &ProofStep::mock("not c0(x0)"));
         let result = passive.pop().unwrap();
         assert_eq!(result.clause, Clause::parse("c3"));
-        assert_eq!(
-            result.trace,
-            Some(ClauseTrace {
-                base_id: 4,
-                literals: trace
-            })
-        );
+        assert_eq!(result.trace, Some(ClauseTrace { literals: trace }));
     }
 
     #[test]

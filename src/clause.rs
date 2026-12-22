@@ -332,8 +332,7 @@ mod trace_tests {
     use super::*;
     #[test]
     fn a_single_position_retains_its_orientation_unless_impossible() {
-        let (_, trace) = ClauseTrace::from_literal(5, Literal::parse("c3 = c1"), true);
-        assert_eq!(trace.base_id, 5);
+        let (_, trace) = ClauseTrace::from_literal(Literal::parse("c3 = c1"), true);
         assert_eq!(
             trace.literals,
             [LiteralTrace::Output {
@@ -341,7 +340,7 @@ mod trace_tests {
                 flipped: true
             }]
         );
-        let (clause, trace) = ClauseTrace::from_literal(6, Literal::parse("c1 != c1"), true);
+        let (clause, trace) = ClauseTrace::from_literal(Literal::parse("c1 != c1"), true);
         assert!(clause.is_impossible());
         assert_eq!(trace.literals, [LiteralTrace::Impossible]);
     }
@@ -395,31 +394,25 @@ impl LiteralTrace {
 /// Each position in the original active clause has one recorded outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClauseTrace {
-    pub base_id: usize,
     pub literals: Vec<LiteralTrace>,
 }
 
 impl ClauseTrace {
     /// Normalize a single inference result in its premise's orientation.
-    pub fn from_literal(base_id: usize, literal: Literal, flipped: bool) -> (Clause, Self) {
+    pub fn from_literal(literal: Literal, flipped: bool) -> (Clause, Self) {
         Self::from_inference(
-            base_id,
             vec![literal],
             vec![LiteralTrace::Output { index: 0, flipped }],
         )
     }
 
-    /// Attach the source step while advancing positions through normalization.
-    pub fn from_inference(
-        base_id: usize,
-        output: Vec<Literal>,
-        positions: Vec<LiteralTrace>,
-    ) -> (Clause, Self) {
+    /// Advance positions through normalization.
+    pub fn from_inference(output: Vec<Literal>, positions: Vec<LiteralTrace>) -> (Clause, Self) {
         let (clause, literals) = Clause::new_with_trace(output, positions);
-        (clause, Self { base_id, literals })
+        (clause, Self { literals })
     }
 
-    /// Advance the original positions in place, keeping their source step.
+    /// Advance the original positions in place.
     pub fn normalize(&mut self, output: Vec<Literal>, changes: &[LiteralTrace]) -> Clause {
         LiteralTrace::compose(&mut self.literals, changes);
         Clause::update_trace(output, &mut self.literals)
