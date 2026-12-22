@@ -44,6 +44,13 @@ impl Clause {
         clause
     }
 
+    /// Forward the surviving positions through another normalization.
+    pub fn update_trace(literals: Vec<Literal>, trace: &mut [LiteralTrace]) -> Clause {
+        let (clause, normalized) = Self::with_trace(literals);
+        LiteralTrace::compose(trace, &normalized);
+        clause
+    }
+
     /// Preserve input positions through sorting, duplicate removal, and
     /// variable renumbering. The input literals already have their directions.
     pub fn with_trace(literals: Vec<Literal>) -> (Clause, Vec<LiteralTrace>) {
@@ -220,5 +227,24 @@ mod trace_tests {
         assert_eq!(map[0], map[3]);
         assert_ne!(map[0], map[2]);
         assert_eq!(plain.len(), 2);
+    }
+}
+
+impl LiteralTrace {
+    pub(crate) fn compose(trace: &mut [Self], next: &[Self]) {
+        for entry in trace {
+            let Self::Output { index, flipped } = *entry else {
+                continue;
+            };
+            *entry = next[index];
+            if flipped {
+                match entry {
+                    Self::Output { flipped, .. } | Self::Eliminated { flipped, .. } => {
+                        *flipped = !*flipped
+                    }
+                    Self::Impossible => (),
+                }
+            }
+        }
     }
 }

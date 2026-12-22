@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::clause::Clause;
+use crate::clause::{Clause, LiteralTrace};
 use crate::fingerprint::FingerprintUnifier;
 use crate::literal::Literal;
 use crate::pattern_tree::LiteralSet;
@@ -266,17 +266,29 @@ impl ActiveSet {
             return None;
         }
 
-        let mut literals = vec![];
+        let mut literals = Vec::with_capacity(long_clause.len() - 1);
+        let mut trace = Vec::with_capacity(long_clause.len());
         for (i, literal) in long_clause.literals.iter().enumerate() {
             if i == long_index {
+                trace.push(LiteralTrace::Eliminated {
+                    step: short_id,
+                    flipped,
+                });
                 continue;
             }
-            literals.push(unifier.apply_to_literal(Scope::Right, literal));
+            let left = unifier.apply(Scope::Right, &literal.left);
+            let right = unifier.apply(Scope::Right, &literal.right);
+            // The pivot direction applies only to the eliminated literal.
+            let (literal, reversed) = Literal::new_with_flip(literal.positive, left, right);
+            trace.push(LiteralTrace::Output {
+                index: literals.len(),
+                flipped: reversed,
+            });
+            literals.push(literal);
         }
-
-        // Gather the output data
-        let clause = Clause::new(literals);
-        let step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
+        let clause = Clause::update_trace(literals, &mut trace);
+        let mut step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
+        step.trace = Some(trace);
         Some(step)
     }
 
@@ -859,6 +871,35 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pivot_reversal_does_not_reverse_an_unrelated_output() {
+        let set = ActiveSet::new();
+        let mut long = ProofStep::mock("c2 = c1 or c4 = c3");
+        let short = ProofStep::mock("c2 != c1");
+        let i = long
+            .clause
+            .literals
+            .iter()
+            .position(|l| l.left == short.clause.literals[0].left)
+            .unwrap();
+        long.clause.literals[i].flip();
+        let step = set.try_resolution(0, &long, i, 1, &short, 0, true).unwrap();
+        let trace = step.trace.unwrap();
+        assert_eq!(
+            trace[i],
+            LiteralTrace::Eliminated {
+                step: 1,
+                flipped: true
+            }
+        );
+        assert_eq!(
+            trace[1 - i],
+            LiteralTrace::Output {
+                index: 0,
+                flipped: false
+            }
+        );
+    }
     #[test]
     fn a_synthetic_assumption_has_no_resolution_history() {
         let assumption = ProofStep::mock("c0 = c1");
