@@ -450,3 +450,20 @@ fn a_reexport_preserves_documentation_for_the_type_and_its_direct_methods() {
         .unwrap();
     assert_eq!(page, b"# Item\n\nAn item.\n\n## flag\n\nDirect.\n");
 }
+
+#[test]
+fn hover_follows_a_reexport_to_the_module_that_added_the_method() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/base.ac", "type Item: axiom");
+    project.mock("/mock/extra.ac", "from base import Item\nattributes Item {\n /// From the extension.\n define flag(self) -> Bool { true }\n}");
+    project.mock("/mock/bridge.ac", "from extra import Item");
+    project.mock(
+        "/mock/main.ac",
+        "from bridge import Item\nlet x: Item = axiom\nlet test = x.flag",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&project, env, 2, 14).1, "From the extension.");
+    let hover = project.hover(env, 2, 14).unwrap();
+    assert!(format!("{:?}", hover.contents).contains("extra.ac"));
+}
