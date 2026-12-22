@@ -1521,12 +1521,23 @@ impl Statement {
 
     /// Parse a statement from source text.
     pub fn parse_str(input: &str) -> Result<Statement> {
-        let tokens = Token::scan(input);
-        let mut tokens = TokenIter::new(tokens);
-        match Statement::parse(&mut tokens, false)? {
-            (Some(statement), _) => Ok(statement),
-            _ => panic!("expected statement, got EOF"),
+        Self::parse_str_with_options(input, false)
+    }
+
+    /// Parse one complete statement. Block syntax permits bare claims, but
+    /// a proof line must not close the enclosing block or hide a second line.
+    pub fn parse_str_with_options(input: &str, in_block: bool) -> Result<Statement> {
+        let mut tokens = TokenIter::new(Token::scan(input));
+        let (statement, brace) = Self::parse(&mut tokens, in_block)?;
+        if let Some(end) = brace {
+            return Err(end.error("unexpected closing brace"));
         }
+        let statement = statement.ok_or_else(|| tokens.error("expected a statement"))?;
+        tokens.skip_newlines();
+        if tokens.peek().is_some() {
+            return Err(tokens.error("expected exactly one statement"));
+        }
+        Ok(statement)
     }
 
     /// Return the source range including the last token.

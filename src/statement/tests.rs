@@ -654,3 +654,20 @@ fn comments_before_continuations_do_not_split_statements() {
     Statement::parse(&mut tokens, false).unwrap();
     assert_eq!(tokens.peek_type(), Some(TokenType::DocComment));
 }
+
+#[test]
+fn standalone_block_statements_have_a_strict_boundary() {
+    assert!(Statement::parse_str("true").is_err());
+    for s in ["true", "let x: Bool satisfy { x }", "true\n\n"] {
+        assert!(Statement::parse_str_with_options(s, true).is_ok(), "{s}");
+    }
+    for s in [
+        "",
+        "}",
+        "true }",
+        "true\nfalse",
+        "let x: Bool satisfy { x }\nfalse",
+    ] {
+        assert!(Statement::parse_str_with_options(s, true).is_err(), "{s}");
+    }
+}
