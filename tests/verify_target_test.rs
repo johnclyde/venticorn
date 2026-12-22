@@ -536,3 +536,43 @@ fn append_reports_invalid_targets_and_unreadable_files() {
         text(&out)
     );
 }
+
+#[test]
+fn concrete_replay_checks_piped_claims_in_both_commands() {
+    let fixture = Fixture::new("concrete");
+    for binary in [
+        env!("CARGO_BIN_EXE_verify"),
+        env!("CARGO_BIN_EXE_venticorn"),
+    ] {
+        let args = ["--concrete", "-"];
+        let good = pipe(
+            &fixture,
+            binary,
+            &args,
+            b"import base\ntheorem identity { base.item = base.item }",
+        );
+        assert!(
+            good.status.success() && text(&good).contains("1/1 OK"),
+            "{}",
+            text(&good)
+        );
+        let bad = pipe(&fixture, binary, &args, b"theorem impossible { false }");
+        assert!(
+            !bad.status.success() && text(&bad).contains("<stdin>"),
+            "{}",
+            text(&bad)
+        );
+        for option in ["--cache", "--filtered", "--dataset"] {
+            let output = Command::new(binary)
+                .args(["--concrete", option, "main"])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(2), "{}", text(&output));
+        }
+    }
+    let line = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .args(["--concrete", "--line", "1", "main"])
+        .output()
+        .unwrap();
+    assert_eq!(line.status.code(), Some(2));
+}
