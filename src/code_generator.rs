@@ -356,12 +356,13 @@ impl<'a> CodeGenerator<'a> {
 
     /// Keep the supplied argument count with the decision to omit actual types.
     fn constant_to_expr(&self, c: &ConstantInstance, supplied: usize) -> Result<Expression, Error> {
-        // A qualified class call must keep its actual type if concrete
-        // receiver lookup would resolve to an override or be ambiguous.
-        let keep_actual = matches!(c.params.as_slice(), [receiver @ AcornType::Data(_, _) ]
+        // An imported signature may support inference even when we lack
+        // the full member inventory required to switch to receiver syntax.
+        let keep_actual = matches!(c.params.as_slice(), [receiver @ AcornType::Data(data, _) ]
             if c.global_name().attribute_parts().is_some_and(|(_,owner,_)|
                 self.bindings.get_typeclass_for_name(owner).is_some_and(|class|
                     self.bindings.bound_member(class, c.global_name()).is_some()))
+            && !self.bindings.can_infer_qualified_member(data, c.global_name())
             && self.bindings.concrete_member(receiver, c.global_name()).is_none());
         if supplied > 0
             && !keep_actual
