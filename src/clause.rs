@@ -1,11 +1,12 @@
+// Modified for Venticorn.
 use std::fmt;
 
 use crate::atom::{Atom, AtomId};
 use crate::literal::Literal;
 
-// A clause is a disjunction (an "or") of literals, universally quantified over some variables.
-// We include the types of the universal variables it is quantified over.
-// It cannot contain existential quantifiers.
+/// A clause is a disjunction (an "or") of literals, universally quantified over some variables.
+/// We include the types of the universal variables it is quantified over.
+/// It cannot contain existential quantifiers.
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
 pub struct Clause {
     pub literals: Vec<Literal>,
@@ -27,9 +28,9 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
-    // Sorts literals.
-    // Removes any duplicate or impossible literals.
-    // An empty clause indicates an impossible clause.
+    /// Sorts literals.
+    /// Removes any duplicate or impossible literals.
+    /// An empty clause indicates an impossible clause.
     pub fn new(literals: Vec<Literal>) -> Clause {
         let mut literals = literals
             .into_iter()
@@ -53,7 +54,7 @@ impl Clause {
         }
     }
 
-    // An unsatisfiable clause. Like a lone "false".
+    /// An unsatisfiable clause. Like a lone "false".
     pub fn impossible() -> Clause {
         Clause::new(vec![])
     }
@@ -120,7 +121,7 @@ impl Clause {
         self.literals.iter().filter(|x| x.positive).count()
     }
 
-    // Whether every literal in this clause is exactly contained by the other clause.
+    /// Whether this clause contains every literal of the other clause exactly.
     pub fn contains(&self, other: &Clause) -> bool {
         for literal in &other.literals {
             if !self.literals.iter().any(|x| x == literal) {
@@ -130,12 +131,12 @@ impl Clause {
         true
     }
 
-    // Whether any top level term has the given atom as its head.
+    /// Whether any top level term has the given atom as its head.
     pub fn has_head(&self, atom: &Atom) -> bool {
         self.literals.iter().any(|x| x.has_head(atom))
     }
 
-    // Whether we are willing to turn this clause into a line of code in a proof.
+    /// Whether we are willing to turn this clause into a line of code in a proof.
     pub fn is_printable(&self) -> bool {
         if self.len() > 1 {
             return false;

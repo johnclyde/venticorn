@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use qp_trie::{Entry, SubTrie, Trie};
 
 use crate::atom::{Atom, AtomId};
@@ -5,20 +6,20 @@ use crate::clause::Clause;
 use crate::literal::Literal;
 use crate::term::{Term, TypeId};
 
-// The TermComponent is designed so that a &[TermComponent] represents a preorder
-// traversal of the term, and each subterm is represented by a subslice.
+/// The TermComponent is designed so that a &[TermComponent] represents a preorder
+/// traversal of the term, and each subterm is represented by a subslice.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum TermComponent {
-    // The u8 is the number of args in the term.
-    // The u16 is the number of term components in the term, including this one.
-    // Must be at least 3. Otherwise this would just be an atom.
+    /// The u8 is the number of args in the term.
+    /// The u16 is the number of term components in the term, including this one.
+    /// Must be at least 3. Otherwise this would just be an atom.
     Composite(TypeId, u8, u16),
 
     Atom(TypeId, Atom),
 }
 
 impl TermComponent {
-    // The number of TermComponents in the component starting with this one
+    /// The number of TermComponents in the component starting with this one
     pub fn size(&self) -> usize {
         match self {
             TermComponent::Composite(_, _, size) => *size as usize,
@@ -71,8 +72,8 @@ impl TermComponent {
         output
     }
 
-    // Constructs a term, starting at components[i].
-    // Returns the next unused index and the term.
+    /// Constructs a term, starting at the supplied component index.
+    /// Returns the next unused index and the term.
     fn unflatten_next(components: &[TermComponent], i: usize) -> (usize, Term) {
         match components[i] {
             TermComponent::Composite(term_type, num_args, size) => {
@@ -118,8 +119,8 @@ impl TermComponent {
         (term1, term2)
     }
 
-    // Validates the subterm starting at the given position.
-    // Returns the position the next subterm should start at.
+    /// Validates the subterm starting at the given position.
+    /// Returns the position the next subterm should start at.
     fn validate_one(components: &[TermComponent], position: usize) -> Result<usize, String> {
         if position > components.len() {
             return Err(format!("ran off the end, position {}", position));
@@ -179,9 +180,9 @@ impl TermComponent {
         }
     }
 
-    // In components, replace the variable x_i with the contents of replacements[i].
-    // If there is no replacement, shift it by shift.
-    // Appends the result to output.
+    /// In components, replace the variable x_i with the corresponding replacement slice.
+    /// If there is no replacement, shift it by shift.
+    /// Appends the result to output.
     pub fn replace_or_shift(
         components: &[TermComponent],
         replacements: &[&[TermComponent]],
@@ -436,16 +437,9 @@ enum MatchResult {
     Limit,
 }
 
-// Finds leaves in the trie that match the given term components.
-// These term components could represent a single term, or they could represent a
-// sequence of terms that are a suffix of a subterm. The "right part" of a subterm cut by a path.
-// Kind of confusing, just be aware that it does not correspond to a single term.
-//
-// For each match, it calls the callback with the value id matched, and the replacements used.
-// If the callback returns false, the search is stopped early.
-// The function returns whether the search fully completed (without stopping early).
-//
-// Only a match selected by the caller should retain its substitutions.
+// A recursive call consumes a suffix of the flattened terms and explores
+// the corresponding subtrie. A callback that selects a leaf retains its
+// substitutions. On a depth cutoff the caller restores the input buffers.
 fn find_matches_while<'a, F>(
     subtrie: &SubTrie<Vec<u8>, usize>,
     remaining: usize,
@@ -592,7 +586,7 @@ impl<T> PatternTree<T> {
         self.trie.insert(path, value_id);
     }
 
-    // The pair needs to have normalized variable numbering, with term1's variables preceding term2's.
+    /// The pair needs to have normalized variable numbering, with term1's variables preceding term2's.
     pub fn insert_pair(&mut self, term1: &Term, term2: &Term, value: T) {
         let key = key_from_pair(term1, term2);
         let value_id = self.values.len();
@@ -632,8 +626,8 @@ impl<T> PatternTree<T> {
         }
     }
 
-    // Finds a single match, if possible.
-    // Returns the value id of the match, and the set of replacements used for the match.
+    /// Finds a single match, if possible.
+    /// Returns the value id of the match, and the set of replacements used for the match.
     pub fn find_one_match<'a, 'b>(
         &'a self,
         key: &mut Vec<u8>,
@@ -685,7 +679,7 @@ impl<T> PatternTree<T> {
 }
 
 impl PatternTree<()> {
-    // Appends to the existing value if possible. Otherwises, inserts a vec![U].
+    /// Appends to the existing value if possible. Otherwise, create a new vector.
     pub fn insert_or_append<U>(pt: &mut PatternTree<Vec<U>>, term: &Term, value: U) {
         let key = key_from_term(term);
         match pt.trie.entry(key) {
@@ -702,8 +696,8 @@ impl PatternTree<()> {
     }
 }
 
-// The LiteralSet stores a bunch of literals in a way that makes it quick to check whether
-// the set contains a generalization for a new literal.
+/// The LiteralSet stores a bunch of literals in a way that makes it quick to check whether
+/// the set contains a generalization for a new literal.
 #[derive(Clone)]
 pub struct LiteralSet {
     // Stores (sign, id) for each literal.
@@ -717,13 +711,8 @@ impl LiteralSet {
         }
     }
 
-    // Inserts a literal along with its id.
-    // This always inserts the left->right direction.
-    // When the literal is strictly kbo ordered, it can't be reversed and unify with
-    // another literal, so we don't need to insert the right->left direction.
-    // Otherwise, we do insert the right->left direction.
-    //
-    // Overwrites if the negation already exists.
+    /// Store the supplied direction and any reverse direction that could match
+    /// after substitution. Inserting the opposite sign replaces the old entry.
     pub fn insert(&mut self, literal: &Literal, id: usize) {
         self.tree
             .insert_pair(&literal.left, &literal.right, (literal.positive, id));
@@ -733,10 +722,10 @@ impl LiteralSet {
         }
     }
 
-    // Checks whether any literal in the tree is a generalization of the provided literal.
-    // If so, returns a pair with:
-    //   1. whether the sign of the generalization matches the literal
-    //   2. the id of the generalization
+    /// Checks whether any literal in the tree is a generalization of the provided literal.
+    /// If so, returns a pair with:
+    ///   1. whether the sign of the generalization matches the literal
+    ///   2. the id of the generalization
     pub fn find_generalization(&self, literal: &Literal) -> Option<(bool, usize)> {
         match self.tree.find_pair(&literal.left, &literal.right) {
             Some(&(sign, id)) => Some((sign == literal.positive, id)),
