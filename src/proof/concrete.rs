@@ -733,6 +733,17 @@ impl Proof<'_> {
         });
         let redundant = |i: usize, positive: bool| {
             let step = &steps[i];
+            // A refutation can use one negated unit per disjunct. Omit
+            // the reconstructed conclusion only when all alternatives
+            // match. A subset would be a stronger, useful intermediate.
+            if positive
+                && !step.premises.is_empty()
+                && targets.len() > 1
+                && step.clause.len() == targets.len()
+                && step.clause.literals.iter().all(|l| targets.contains(l))
+            {
+                return true;
+            }
             if let [unit] = step.clause.literals.as_slice() {
                 // Preserve explicit instances of a universal axiom even if
                 // one happens to be the requested conclusion.
