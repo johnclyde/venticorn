@@ -65,6 +65,19 @@ impl Checker {
         Ok(bindings.evaluate_value(&expr, Some(&AcornType::Bool), project)?)
     }
 
+    /// Use the same type and constant tables as the checked premises.
+    pub fn normalize_line(
+        code: &str,
+        project: &Project,
+        bindings: &BindingMap,
+        normalizer: &mut crate::normalizer::Normalizer,
+    ) -> Result<Vec<Clause>, CheckError> {
+        let value = Self::evaluate_source(code, project, bindings)?;
+        normalizer
+            .normalize_value(&value, true)
+            .map_err(CheckError::Normalization)
+    }
+
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
@@ -160,6 +173,17 @@ mod tests {
                 matches!(Checker::evaluate_source(input,&project,&env.bindings),Err(CheckError::Source(message)) if !message.is_empty())
             );
         }
+    }
+
+    #[test]
+    fn distinguish_trivial_false_and_malformed_lines() {
+        let project = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut n = crate::normalizer::Normalizer::new();
+        let mut parse = |code: &str| Checker::normalize_line(code, &project, &bindings, &mut n);
+        assert!(parse("true").unwrap().is_empty());
+        assert_eq!(parse("false").unwrap(), vec![Clause::impossible()]);
+        assert!(parse("unresolved").is_err());
     }
 
     #[test]
