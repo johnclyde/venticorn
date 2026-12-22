@@ -47,3 +47,11 @@ fn inherited_constants_share_a_single_origin() {
     env.add("typeclass F: Foo {\n value: F -> Bool\n}\nattributes F: Foo {\n let flag = true\n}\ntypeclass B: Bar extends Foo {\n other: B -> Bool\n}\ntype Item: axiom\ninstance Item: Foo {\n let value = function(x: Item) { true }\n}\ninstance Item: Bar {\n let other = function(x: Item) { false }\n}\ntheorem inherited { Bar.flag<Item> = Item.flag }");
     env.bad("attributes B: Bar {\n let flag = false\n}");
 }
+
+#[test]
+fn a_method_receives_the_bound_representative_as_self() {
+    let mut env = Environment::test();
+    env.add("typeclass F: Foo {\n tag: F\n}\nattributes F: Foo {\n define is_tag(self) -> Bool { self = F.tag }\n}\ninductive Bar {\n bar\n}\ninstance Bar: Foo {\n let tag = Bar.bar\n}\ntheorem concrete(x: Bar) { x.is_tag = (x = Bar.bar) }\ntheorem generic<T: Foo>(x: T) { x.is_tag = (x = T.tag) }");
+    env.bad("let leaked: F = axiom");
+    env.bad("attributes F: Foo {\n define bad(self) -> Bool { self.missing }\n}");
+}
