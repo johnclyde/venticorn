@@ -494,17 +494,31 @@ impl ActiveSet {
                 continue;
             }
 
-            // We can do equality resolution
-            let mut new_literals = vec![];
+            // One position for each original literal, including the pivot.
+            let mut literals = Vec::with_capacity(clause.len() - 1);
+            let mut positions = Vec::with_capacity(clause.len());
             for (j, lit) in clause.literals.iter().enumerate() {
-                if j != i {
-                    new_literals.push(unifier.apply_to_literal(Scope::LEFT, lit));
+                if j == i {
+                    positions.push(LiteralTrace::Impossible);
+                } else {
+                    let (literal, flipped) = unifier.apply_with_direction(Scope::LEFT, lit);
+                    positions.push(LiteralTrace::Output {
+                        index: literals.len(),
+                        flipped,
+                    });
+                    literals.push(literal);
                 }
             }
-
-            let new_clause = Clause::new(new_literals);
-            if !new_clause.is_tautology() {
-                emit(new_clause, Rule::EqualityResolution(id.into()), None);
+            let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
+            if !clause.is_tautology() {
+                emit(
+                    clause,
+                    Rule::EqualityResolution(DirectInfo {
+                        id,
+                        detail: Some(DirectDetail::Resolution { pivot: i }),
+                    }),
+                    Some(trace),
+                );
             }
         }
     }
@@ -928,6 +942,26 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn equality_resolution_records_the_pivot_and_survivor() {
+        let mut set = ActiveSet::new();
+        let (_, steps) = set.activate(ProofStep::mock("c1(x0) != c1(x1) or c2(x0, x1)"));
+        let step = steps
+            .iter()
+            .find(|s| matches!(s.rule, Rule::EqualityResolution(_)))
+            .unwrap();
+        assert_eq!(step.clause, Clause::parse("c2(x0, x0)"));
+        assert_eq!(
+            step.literal_trace(),
+            [
+                LiteralTrace::Impossible,
+                LiteralTrace::Output {
+                    index: 0,
+                    flipped: false
+                }
+            ]
+        );
+    }
     #[test]
     fn factoring_uses_the_actual_orientation_of_each_equality() {
         for a in [true, false] {

@@ -126,6 +126,9 @@ pub struct DirectInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectDetail {
+    Resolution {
+        pivot: usize,
+    },
     Factoring {
         second: usize,
         first_forwards: bool,
