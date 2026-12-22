@@ -535,7 +535,12 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
             .copied()
             .filter(|&p| known[p] != Some(true));
         if let Some(p) = missing.next() {
-            if missing.next().is_none() && known[p].is_none() && !is_goal[p] {
+            // The negation of an existential goal is universal. Refuting
+            // its instance at a specific witness gives a useful positive
+            // statement, distinct from restating the existential itself.
+            let witness_instance =
+                is_goal[p] && steps[p].clause.has_skolem() && steps[p].clause.len() == 1;
+            if missing.next().is_none() && known[p].is_none() && (!is_goal[p] || witness_instance) {
                 known[p] = Some(false);
                 direct.push((p, false));
             }
@@ -666,7 +671,7 @@ impl Proof<'_> {
         let mut generator = crate::code_generator::CodeGenerator::new(bindings);
         let mut render =
             |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
-                if redundant(i, positive) {
+                if aliases.contains(&steps[i].id) || redundant(i, positive) {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;

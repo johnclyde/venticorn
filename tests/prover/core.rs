@@ -1323,16 +1323,12 @@ fn test_concrete_proof_with_skolem() {
 
     let proof = prove_concrete(&mut p, "main", "goal");
     assert_eq!(
-        proof
-            .direct
-            .iter()
-            .filter(|line| line.starts_with("let "))
-            .count(),
-        1
-    );
-    assert!(
-        proof.direct[0].starts_with("let s0: Foo -> Foo satisfy"),
-        "{proof:?}"
+        proof.direct,
+        [
+            "let s0: Foo -> Foo satisfy { forall(x0: Foo) { not f(x0) or g(x0, s0(x0)) } }",
+            "not f(x) or g(x, s0(x))",
+            "g(x, s0(x))",
+        ]
     );
     assert!(proof.indirect.is_empty());
 }
