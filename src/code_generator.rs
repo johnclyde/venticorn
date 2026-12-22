@@ -9,22 +9,6 @@ use crate::names::{GlobalName, LocalName};
 
 use crate::token::TokenType;
 
-/// A refutation uses the clause as written. A direct proof can instead
-/// establish its negation when the other premises force a contradiction.
-#[derive(Clone, Copy)]
-enum Claim<'a> {
-    Assert(&'a crate::clause::Clause),
-    Deny(&'a crate::clause::Clause),
-}
-
-impl<'a> Claim<'a> {
-    fn clause(self) -> &'a crate::clause::Clause {
-        match self {
-            Self::Assert(c) | Self::Deny(c) => c,
-        }
-    }
-}
-
 /// Track claims across the direct proof and its counterexample branch.
 /// Declarations are emitted separately as each new witness receives a name.
 #[derive(Default)]
@@ -69,13 +53,20 @@ impl<'a> ProofRenderer<'a> {
         positive: bool,
         lines: &mut Vec<String>,
     ) -> Result<(), Error> {
-        let claim = if positive {
-            Claim::Assert(&step.clause)
+        self.witnesses(step, lines)?;
+        let value = self.normalizer.denormalize(&step.clause);
+        let signed = if positive {
+            value
         } else {
-            Claim::Deny(&step.clause)
+            value.pretty_negate()
         };
-        self.generator
-            .append_claim(claim, self.normalizer, &mut self.emitted, lines)
+        let mut terms = vec![];
+        signed.into_conjuncts(&mut terms);
+        for term in terms {
+            self.emitted
+                .append(lines, self.generator.render_value(&term)?);
+        }
+        Ok(())
     }
 }
 
@@ -317,38 +308,6 @@ impl<'a> CodeGenerator<'a> {
         lines: &mut Vec<String>,
     ) -> Result<(), Error> {
         self.define_witnesses(&clause.find_skolems(), normalizer, lines)
-    }
-
-    /// Append directly to the current proof branch. The caller owns the
-    /// buffer for the whole attempt and discards it on a rendering error.
-    fn append_claim(
-        &mut self,
-        claim: Claim<'_>,
-        normalizer: &crate::normalizer::Normalizer,
-        emitted: &mut EmittedClaims,
-        lines: &mut Vec<String>,
-    ) -> Result<(), Error> {
-        self.clause_witnesses(claim.clause(), normalizer, lines)?;
-        for term in Self::clause_values(claim, normalizer) {
-            emitted.append(lines, self.render_value(&term)?);
-        }
-        Ok(())
-    }
-
-    /// Prepare each statement after applying the deduction sign. A negated
-    /// disjunction can yield several independent lines.
-    fn clause_values(
-        claim: Claim<'_>,
-        normalizer: &crate::normalizer::Normalizer,
-    ) -> Vec<AcornValue> {
-        let value = normalizer.denormalize(claim.clause());
-        let signed = match claim {
-            Claim::Assert(_) => value,
-            Claim::Deny(_) => value.pretty_negate(),
-        };
-        let mut terms = vec![];
-        signed.into_conjuncts(&mut terms);
-        terms
     }
 
     /// Always leave a clean binder stack after success or failure. Bound
