@@ -1157,7 +1157,8 @@ impl Statement {
                 if let Some(ty) = &ls.type_expr {
                     write!(f, ": {}", ty)?;
                 }
-                write!(f, " = {}", ls.value)
+                write!(f, " = ")?;
+                ls.value.write_indented(f, indentation)
             }
 
             StatementInfo::Define(ds) => {
@@ -1165,11 +1166,9 @@ impl Statement {
                 write!(f, "define {}", ds.name_token.text())?;
                 write_type_params(f, &ds.type_params)?;
                 write_args(f, &ds.args)?;
-                write!(
-                    f,
-                    " -> {} {{\n{}{}\n{}}}",
-                    ds.return_type, new_indentation, ds.return_value, indentation
-                )
+                write!(f, " -> {} {{\n{}", ds.return_type, new_indentation)?;
+                ds.return_value.write_indented(f, &new_indentation)?;
+                write!(f, "\n{}}}", indentation)
             }
 
             StatementInfo::Theorem(ts) => {
@@ -1646,7 +1645,7 @@ mod tests {
     fn test_definition_statements() {
         ok("let a: int = x + 2");
         ok("let f: int -> bool = compose(g, h)");
-        ok("let f: int -> int = function(x: int) { x + 1 }");
+        ok("let f: int -> int = function(x: int) {\n    x + 1\n}");
         ok("let g: (int, int, int) -> bool = swap(h)");
         ok(indoc! {"
         define orx(p: bool, q: bool) -> bool {
@@ -1709,8 +1708,13 @@ mod tests {
     }
 
     #[test]
+    fn definitions_indent_both_branches_of_a_conditional() {
+        ok("define flip(x: Bool) -> Bool {\n    if x {\n        false\n    } else {\n        true\n    }\n}");
+    }
+
+    #[test]
     fn test_forall_value_in_statement() {
-        ok("let p: bool = forall(b: bool) { b or not b }");
+        ok("let p: bool = forall(b: bool) {\n    b or not b\n}");
     }
 
     #[test]
