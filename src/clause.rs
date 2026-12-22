@@ -28,6 +28,58 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
+    /// Resolve one negative equality at a time, preserving the position
+    /// and orientation of each surviving literal before normalization.
+    pub(crate) fn visit_equality_resolutions(
+        &self,
+        mut emit: impl FnMut(usize, Vec<Literal>, Vec<LiteralTrace>),
+    ) {
+        use crate::unifier::{Scope, Unifier};
+        for i in 0..self.literals.len() {
+            // See if we can eliminate the ith literal.
+            let literal = &self.literals[i];
+            if literal.positive {
+                // Negative literals come before positive ones so we're done
+                break;
+            }
+
+            // The variables are in the same scope, which we will call "left".
+            let mut unifier = Unifier::new();
+            if !unifier.unify(Scope::LEFT, &literal.left, Scope::LEFT, &literal.right) {
+                continue;
+            }
+
+            // One position for each original literal, including the pivot.
+            let mut literals = Vec::with_capacity(self.len() - 1);
+            let mut positions = Vec::with_capacity(self.len());
+            for (j, lit) in self.literals.iter().enumerate() {
+                if j == i {
+                    positions.push(LiteralTrace::Impossible);
+                } else {
+                    let (literal, flipped) = unifier.apply_with_direction(Scope::LEFT, lit);
+                    positions.push(LiteralTrace::Output {
+                        index: literals.len(),
+                        flipped,
+                    });
+                    literals.push(literal);
+                }
+            }
+
+            emit(i, literals, positions);
+        }
+    }
+
+    pub fn equality_resolutions(&self) -> Vec<Clause> {
+        let mut output = vec![];
+        self.visit_equality_resolutions(|_, literals, _| {
+            let clause = Clause::new(literals);
+            if !clause.is_tautology() {
+                output.push(clause);
+            }
+        });
+        output
+    }
+
     /// Sorts literals.
     /// Removes any duplicate or impossible literals.
     /// An empty clause indicates an impossible clause.
@@ -253,6 +305,18 @@ pub enum LiteralTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn resolution_shares_a_substitution_across_surviving_literals() {
+        let clause = Clause::parse("c0(x0) != c0(x1) or c1(x0) or c2(x1)");
+        assert_eq!(
+            clause.equality_resolutions(),
+            [Clause::parse("c1(x0) or c2(x0)")]
+        );
+        assert!(Clause::parse("x0 != c1(x0) or c2(x0)")
+            .equality_resolutions()
+            .is_empty());
+    }
+
     use super::*;
     #[test]
     fn a_single_position_retains_its_orientation_unless_impossible() {
