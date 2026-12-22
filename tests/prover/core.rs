@@ -955,7 +955,7 @@ fn test_concrete_proof_with_passive_resolution() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     // The scorers may activate the rules in different orders.
     let mut lines = proof.direct;
     lines.sort();
