@@ -224,6 +224,16 @@ impl Checker {
         graph.check_negated_goal(&counterexample)
     }
 
+    /// Construct an isolated branch. Its assumptions must never become
+    /// evidence for a direct line or for a future proof.
+    pub fn with_counterexample(&self, clauses: &[Clause]) -> Self {
+        let mut branch = self.clone();
+        for clause in clauses {
+            branch.insert_clause(clause);
+        }
+        branch
+    }
+
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
@@ -277,6 +287,16 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn counterexample_propagates_only_in_its_own_branch() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0 or c1"));
+        let branch = checker.with_counterexample(&[Clause::parse("not c0")]);
+        assert!(branch.check_clause(&Clause::parse("c1")));
+        assert!(!branch.has_contradiction());
+        assert_eq!(checker.evaluate_clause(&Clause::parse("c1")), None);
+        assert_eq!(checker.next, 1);
+    }
     #[test]
     fn refuting_one_part_of_a_counterexample_is_sufficient() {
         let mut checker = Checker::new();
