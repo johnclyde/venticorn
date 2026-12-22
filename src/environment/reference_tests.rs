@@ -371,3 +371,18 @@ fn type_navigation_selects_the_name_inside_the_statement() {
         assert_eq!(env.bindings.definition_ranges[&key].start.character, 0);
     }
 }
+
+#[test]
+fn typeclass_navigation_distinguishes_members() {
+    let mut env = Environment::test();
+    env.add("typeclass Z: HasZero {\n 0: Z\n}");
+    let lookup = |key| env.bindings.get_definition_range(&key).unwrap().start;
+    assert_eq!(
+        lookup(LocalName::unqualified("HasZero")),
+        Position::new(0, 13)
+    );
+    assert_eq!(
+        lookup(LocalName::attribute("HasZero", "0")),
+        Position::new(1, 1)
+    );
+}
