@@ -2335,4 +2335,23 @@ mod reference_tests {
         let value = env.get_token_info(0, 22).unwrap().value().unwrap();
         assert_eq!(value.constant_name().unwrap().module_id, owner);
     }
+    #[test]
+    fn proof_header_and_body_references_select_distinct_environments() {
+        use tower_lsp::lsp_types::Position;
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            "theorem identity(p: Bool) { p implies p } by {\n p\n}",
+        );
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        let (outer, _, annotation) = env.find_token(Position::new(0, 21)).unwrap();
+        assert!(std::ptr::eq(outer, env));
+        assert_eq!(annotation.text, "Bool");
+        let (inner, span, arg) = env.find_token(Position::new(1, 1)).unwrap();
+        assert!(!std::ptr::eq(outer, inner));
+        assert_eq!(arg.text, "p");
+        assert_eq!(span.end, Position::new(1, 2));
+        assert!(env.find_token(span.end).is_none());
+    }
 }
