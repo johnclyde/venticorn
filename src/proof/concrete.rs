@@ -30,7 +30,7 @@ impl Proof<'_> {
         let trace = step
             .trace
             .as_ref()
-            .ok_or_else(|| invalid("missing resolution trace"))?;
+            .ok_or_else(|| invalid(&format!("missing resolution trace for {}", step.clause)))?;
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
@@ -176,7 +176,10 @@ impl Proof<'_> {
             };
             for map in maps {
                 let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
-                    CodeGenError::UnhandledValue("missing ground substitution".into())
+                    CodeGenError::UnhandledValue(format!(
+                        "missing ground substitution for {id:?} ({})",
+                        step.clause
+                    ))
                 })?;
                 let inputs = if step.trace.is_some() {
                     let inputs = self.reconstruct_step(step, map.clone())?;
@@ -196,9 +199,10 @@ impl Proof<'_> {
                     vec![(premise, self.simplified_goal_input(premise)?)]
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
-                        return Err(CodeGenError::UnhandledValue(
-                            "generic deduction without a trace".into(),
-                        ));
+                        return Err(CodeGenError::UnhandledValue(format!(
+                            "generic deduction without a trace for {id:?} ({})",
+                            step.clause
+                        )));
                     }
                     // Already-ground deductions need no substitution. An unmet
                     // demand on a universal premise will fail at specialization.
