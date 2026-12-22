@@ -3486,6 +3486,24 @@ mod reference_tests {
         assert!(env.get_token_info(7, 12).is_none());
     }
     #[test]
+    fn instance_references_distinguish_interface_from_implementation() {
+        let env = zero_instance();
+        assert_eq!(
+            env.get_token_info(7, 14).unwrap().to_string(),
+            "typeclass HasZero"
+        );
+        assert_eq!(
+            env.get_token_info(8, 9).unwrap().entity,
+            env.get_token_info(7, 9).unwrap().entity
+        );
+        let zero = env.get_token_info(8, 13).unwrap();
+        assert_eq!(zero.text, "0");
+        assert_eq!(
+            zero.value().unwrap().constant_name().unwrap().module_id,
+            env.module_id
+        );
+    }
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
