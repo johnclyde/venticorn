@@ -92,6 +92,8 @@ pub struct Environment {
     pub nodes: Vec<Node>,
 
     // Source locations belong to this scope and must not follow cloned bindings.
+    module_docs: String,
+    in_preamble: bool,
     pending_docs: PendingDocs,
     token_map: TokenMap<TokenInfo>,
 
@@ -126,6 +128,8 @@ impl Environment {
             bindings: BindingMap::new(module_id),
             nodes: Vec::new(),
             token_map: TokenMap::default(),
+            module_docs: String::new(),
+            in_preamble: true,
             pending_docs: PendingDocs::default(),
             definition_ranges: HashMap::new(),
             includes_explicit_false: false,
@@ -144,6 +148,8 @@ impl Environment {
             bindings: self.bindings.clone(),
             nodes: Vec::new(),
             token_map: TokenMap::default(),
+            module_docs: String::new(),
+            in_preamble: false,
             pending_docs: PendingDocs::default(),
             definition_ranges: self.definition_ranges.clone(),
             includes_explicit_false: false,
@@ -174,6 +180,13 @@ impl Environment {
         self.token_map
             .get(pos)
             .map(|(range, info)| (self, range, info))
+    }
+
+    pub(crate) fn module_docs(&self) -> Option<&str> {
+        if self.in_preamble && !self.pending_docs.text.is_empty() {
+            return Some(&self.pending_docs.text);
+        }
+        (!self.module_docs.is_empty()).then_some(self.module_docs.as_str())
     }
 
     fn next_line(&self) -> u32 {
@@ -2453,11 +2466,23 @@ impl Environment {
         project: &mut Project,
         statement: &Statement,
     ) -> compilation::Result<()> {
+        // The first separated block documents the module. A block directly
+        // adjacent to the first declaration documents that declaration.
+        if self.in_preamble
+            && self
+                .pending_docs
+                .last_line
+                .is_some_and(|last| last.checked_add(1) != Some(statement.first_line()))
+        {
+            self.module_docs = std::mem::take(&mut self.pending_docs).text;
+            self.in_preamble = false;
+        }
         if let StatementInfo::DocComment(text) = &statement.statement {
             self.pending_docs.push(statement.first_line(), text);
             self.add_other_lines(statement);
             return Ok(());
         }
+        self.in_preamble = false;
         let docs = self.pending_docs.take(statement.first_line());
         // Failed statements must not leak partially resolved references. Move
         // the index aside so rollback never copies the module's earlier tokens.
