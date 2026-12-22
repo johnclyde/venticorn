@@ -491,3 +491,19 @@ fn hover_distinguishes_a_declaration_from_its_inferred_signature() {
     assert_eq!(source.value, "let flag: Bool = axiom");
     assert!(link.contains("main.ac#2,5"));
 }
+
+#[test]
+fn diagnostic_paths_are_relative_only_inside_the_library() {
+    let p = Project::new_mock();
+    assert_eq!(
+        p.display_path(&ModuleRef::Name("detail.foo".into())),
+        std::path::Path::new("detail")
+            .join("foo.ac")
+            .display()
+            .to_string()
+    );
+    assert_eq!(
+        p.display_path(&ModuleRef::File("/mock-other/item.ac".into())),
+        "/mock-other/item.ac"
+    );
+}

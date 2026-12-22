@@ -1402,7 +1402,7 @@ impl Project {
             // This belongs in the log, never in the editor's diagnostic list.
             builder.log_info(format!(
                 "{}, line {}: filtered search required full search",
-                target,
+                self.display_path(target),
                 goal_context.first_line + 1
             ));
         }
@@ -1768,6 +1768,17 @@ impl Project {
             ModuleRef::File(path) => Ok(path.clone()),
             ModuleRef::Anonymous => Err(LoadError("anonymous module has no source file".into())),
         }
+    }
+
+    /// Use library-relative filenames in diagnostics while retaining external paths.
+    pub fn display_path(&self, module: &ModuleRef) -> String {
+        let Some(path) = self.path_from_module_ref(module) else {
+            return module.to_string();
+        };
+        path.strip_prefix(&self.library_root)
+            .unwrap_or(&path)
+            .display()
+            .to_string()
     }
 
     pub fn path_from_module_ref(&self, module_ref: &ModuleRef) -> Option<PathBuf> {

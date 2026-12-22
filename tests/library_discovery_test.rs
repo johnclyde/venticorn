@@ -480,7 +480,7 @@ fn a_cyclic_import_cannot_pass_targeted_verification() {
     assert!(output.contains("Compilation failed."), "{output}");
     assert!(!output.contains("Verification succeeded."));
     assert!(
-        output.contains("other, line 1: circular import of 'main'"),
+        output.contains("other.ac, line 1: circular import of 'main'"),
         "{output}"
     );
     assert_eq!(output.lines().filter(|line| line.contains("^^")).count(), 1);
@@ -495,7 +495,7 @@ fn a_cyclic_import_cannot_pass_targeted_verification() {
         .verify_from(&library)
         .unwrap_err();
     assert!(
-        error.contains("third, line 2: circular import of 'other'"),
+        error.contains("third.ac, line 2: circular import of 'other'"),
         "{error}"
     );
     assert_eq!(error.matches("circular import").count(), 1);

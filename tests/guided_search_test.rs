@@ -96,7 +96,7 @@ fn edited_theorem_tries_advisory_premises_and_reports_one_goal() {
             .iter()
             .filter(|event| {
                 event.log_message.as_deref().is_some_and(|s| {
-                    s.contains("main, line 7: filtered search required full search")
+                    s.contains("main.ac, line 7: filtered search required full search")
                 }) && event.verified.is_none()
                     && event.diagnostic.is_none()
             })
