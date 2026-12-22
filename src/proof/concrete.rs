@@ -1142,6 +1142,33 @@ mod tests {
     }
 
     #[test]
+    fn nested_rewrite_retains_the_replacement_when_the_clause_vanishes() {
+        use crate::term::Term;
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        let pattern = ProofStep::mock("c3(x0) = c2(x0)");
+        let target = ProofStep::mock("c5(c4(c3(c0))) != c5(c4(c2(c0)))");
+        proof.add_step(ProofStepId::Active(0), &pattern);
+        proof.add_step(ProofStepId::Active(1), &target);
+        let step = ProofStep::directed_rewrite(
+            0,
+            &pattern,
+            1,
+            &target,
+            true,
+            &[0, 0],
+            true,
+            &Term::parse("c2(c0)"),
+        );
+        assert!(step.clause.is_impossible());
+        let inputs = proof.reconstruct_step(&step, VariableMap::new()).unwrap();
+        assert_eq!(
+            inputs[0].1.specialize_clause(&pattern.clause),
+            Some(Clause::parse("c3(c0) = c2(c0)"))
+        );
+    }
+
+    #[test]
     fn check_both_sides_of_a_rewrite_that_closes_the_goal() {
         use crate::term::Term;
         let n = Normalizer::new();

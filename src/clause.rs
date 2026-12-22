@@ -28,6 +28,62 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
+    /// A disequality of applications forces the only differing argument
+    /// to differ as well. Retain the location and orientation for traces.
+    pub(crate) fn visit_function_eliminations(
+        &self,
+        mut emit: impl FnMut(usize, usize, Vec<Literal>, bool),
+    ) {
+        for (i, target) in self.literals.iter().enumerate() {
+            // Check if we can eliminate the functions from the ith literal.
+            if target.positive {
+                continue;
+            }
+            if target.left.head != target.right.head
+                || target.left.head_type != target.right.head_type
+            {
+                continue;
+            }
+            if target.left.num_args() != target.right.num_args() {
+                continue;
+            }
+
+            // We can do function elimination when precisely one of the arguments is different.
+            let mut different_index = None;
+            for (j, arg) in target.left.args.iter().enumerate() {
+                if arg != &target.right.args[j] {
+                    if different_index.is_some() {
+                        different_index = None;
+                        break;
+                    }
+                    different_index = Some(j);
+                }
+            }
+
+            if let Some(j) = different_index {
+                let mut literals = self.literals.clone();
+                let (literal, flipped) = Literal::new_with_flip(
+                    false,
+                    target.left.args[j].clone(),
+                    target.right.args[j].clone(),
+                );
+                literals[i] = literal;
+                emit(i, j, literals, flipped);
+            }
+        }
+    }
+
+    pub fn function_eliminations(&self) -> Vec<Clause> {
+        let mut results = vec![];
+        self.visit_function_eliminations(|_, _, literals, _| {
+            let clause = Clause::new(literals);
+            if !clause.is_tautology() {
+                results.push(clause);
+            }
+        });
+        results
+    }
+
     /// Factor the leading equality against a later equality in either direction.
     /// Positions refer to the unreduced pair and the remaining literals.
     pub(crate) fn visit_equality_factorings(

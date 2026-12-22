@@ -493,11 +493,7 @@ impl ActiveSet {
         });
     }
 
-    /// Tries to do inference using the function elimination (FE) rule.
-    /// Note that I just made up this rule, it isn't part of standard superposition.
-    /// It's pretty simple, though.
-    /// When f(a, b, d) != f(a, c, d), that implies that b != c.
-    /// We can run this operation on any negative literal in the clause.
+    /// Derive argument disequalities while retaining the other alternatives.
     pub fn function_elimination(clause: &Clause) -> Vec<Clause> {
         let mut output = Vec::new();
         Self::function_elimination_inferences(clause, 0, |clause, _, _| output.push(clause));
@@ -508,61 +504,26 @@ impl ActiveSet {
         id: usize,
         mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
-        for (i, target) in clause.literals.iter().enumerate() {
-            // Check if we can eliminate the functions from the ith literal.
-            if target.positive {
-                // Negative literals come before positive ones so we're done
-                break;
-            }
-            if target.left.head != target.right.head
-                || target.left.head_type != target.right.head_type
-            {
-                continue;
-            }
-            if target.left.num_args() != target.right.num_args() {
-                continue;
-            }
-
-            // We can do function elimination when precisely one of the arguments is different.
-            let mut different_index = None;
-            for (j, arg) in target.left.args.iter().enumerate() {
-                if arg != &target.right.args[j] {
-                    if different_index.is_some() {
-                        different_index = None;
-                        break;
-                    }
-                    different_index = Some(j);
-                }
-            }
-
-            if let Some(j) = different_index {
-                let mut literals = clause.literals.clone();
-                let (literal, flipped) = Literal::new_with_flip(
-                    false,
-                    target.left.args[j].clone(),
-                    target.right.args[j].clone(),
-                );
-                literals[i] = literal;
-                let positions = (0..literals.len())
-                    .map(|index| LiteralTrace::Output {
-                        index,
-                        flipped: index == i && flipped,
-                    })
-                    .collect();
-                let (clause, trace) = Clause::new_with_trace(literals, positions);
-                emit(
-                    clause,
-                    Rule::FunctionElimination(DirectInfo {
-                        id,
-                        detail: Some(DirectDetail::Function {
-                            literal: i,
-                            argument: j,
-                        }),
+        clause.visit_function_eliminations(|i, j, literals, flipped| {
+            let positions = (0..literals.len())
+                .map(|index| LiteralTrace::Output {
+                    index,
+                    flipped: index == i && flipped,
+                })
+                .collect();
+            let (clause, trace) = Clause::new_with_trace(literals, positions);
+            emit(
+                clause,
+                Rule::FunctionElimination(DirectInfo {
+                    id,
+                    detail: Some(DirectDetail::Function {
+                        literal: i,
+                        argument: j,
                     }),
-                    trace,
-                );
-            }
-        }
+                }),
+                trace,
+            );
+        });
     }
 
     /// Tries to do inference using the equality factoring (EF) rule.
