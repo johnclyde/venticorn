@@ -1123,6 +1123,15 @@ impl TermGraph {
     }
 
     #[cfg(test)]
+    fn with_clauses(clauses: &[&str]) -> Self {
+        let mut graph = Self::new();
+        for (i, clause) in clauses.iter().enumerate() {
+            graph.insert_clause_str(clause, StepId(i));
+        }
+        graph
+    }
+
+    #[cfg(test)]
     fn insert_clause_str(&mut self, text: &str, step: StepId) {
         self.insert_clause(&Clause::parse(text), step);
         self.validate();
@@ -1355,8 +1364,7 @@ mod tests {
     }
     #[test]
     fn subterm_congruence_refutes_both_disequalities() {
-        let mut g = TermGraph::new();
-        g.insert_clause_str("c1(c2) != c1(c3) or c4(c2) != c4(c3)", StepId(0));
+        let mut g = TermGraph::with_clauses(&["c1(c2) != c1(c3) or c4(c2) != c4(c3)"]);
         assert!(!g.has_contradiction());
         g.insert_clause_str("c2 = c3", StepId(1));
         assert!(g.has_contradiction());
