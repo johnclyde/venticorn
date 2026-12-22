@@ -1,6 +1,7 @@
 use tower_lsp::lsp_types::Range;
 use venticorn::acorn_value::AcornValue;
 use venticorn::fact::Fact;
+use venticorn::module::ModuleId;
 use venticorn::proof_step::Truthiness;
 use venticorn::proposition::Proposition;
 
@@ -8,7 +9,8 @@ use venticorn::proposition::Proposition;
 fn contextual_roles_survive_value_substitution_without_rewriting_sources() {
     for depth in [0, 3] {
         let original =
-            Proposition::anonymous(AcornValue::Bool(true), 7, Range::default()).with_depth(depth);
+            Proposition::anonymous(AcornValue::Bool(true), ModuleId(7), Range::default())
+                .with_depth(depth);
         for role in [
             Truthiness::Factual,
             Truthiness::Hypothetical,
@@ -44,7 +46,12 @@ fn partial_definition_substitution_preserves_role_and_unresolved_actuals() {
     use venticorn::proposition::{Source, SourceType};
     let t = AcornType::Variable(TypeParam::unconstrained("T"));
     let u = AcornType::Variable(TypeParam::unconstrained("U"));
-    let value = AcornValue::constant(7, "flag".into(), vec![t, u.clone()], AcornType::Bool);
+    let value = AcornValue::constant(
+        ModuleId(7),
+        "flag".into(),
+        vec![t, u.clone()],
+        AcornType::Bool,
+    );
     let source = Source {
         source_type: SourceType::ConstantDefinition(value.clone(), "flag".into()),
         ..Source::mock()
@@ -74,7 +81,8 @@ fn partial_definition_substitution_preserves_role_and_unresolved_actuals() {
 fn invalid_internal_claim_reports_its_declaration_and_source_line() {
     let mut range = Range::default();
     range.start.line = 8;
-    let source = venticorn::source::Source::theorem(false, 7, range, 0, Some("broken".into()));
+    let source =
+        venticorn::source::Source::theorem(false, ModuleId(7), range, 0, Some("broken".into()));
     let value = AcornValue::Variable(0, venticorn::acorn_type::AcornType::Bool);
     let env = venticorn::environment::Environment::new_test();
     env.bindings.expand_theorems(

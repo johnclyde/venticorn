@@ -1,6 +1,7 @@
 use venticorn::acorn_type::{AcornType, TypeParam};
 use venticorn::acorn_value::AcornValue;
 use venticorn::fact::Fact;
+use venticorn::module::ModuleId;
 use venticorn::monomorphizer::Monomorphizer;
 use venticorn::normalizer::Normalizer;
 use venticorn::proof_step::Truthiness;
@@ -11,7 +12,7 @@ use venticorn::source::{Source, SourceType};
 fn fixed_output_conversion_rejects_every_unresolved_metadata_channel() {
     let formal = TypeParam::unconstrained("T");
     let generic_value = AcornValue::constant(
-        7,
+        ModuleId(7),
         "flag".into(),
         vec![AcornType::Variable(formal.clone())],
         AcornType::Bool,

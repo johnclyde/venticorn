@@ -1213,7 +1213,7 @@ mod tests {
 
     #[test]
     fn track_successful_lookups_but_not_missing_names() {
-        let bindings = BindingMap::new(1);
+        let bindings = BindingMap::new(crate::module::ModuleId(1));
         let project = Project::new_mock();
         let mut tokens = TokenMap::default();
         let mut stack = Stack::new();

@@ -1,10 +1,11 @@
 // Modified for Venticorn: unsupported normalized types report errors at the term boundary.
 use venticorn::acorn_type::{AcornType, FunctionType};
 use venticorn::acorn_value::{AcornValue, FunctionApplication};
+use venticorn::module::ModuleId;
 use venticorn::normalizer::Normalizer;
 
 fn constant(typ: AcornType, params: Vec<AcornType>) -> AcornValue {
-    AcornValue::new_constant(10, "value".into(), params, typ)
+    AcornValue::new_constant(ModuleId(10), "value".into(), params, typ)
 }
 
 #[test]

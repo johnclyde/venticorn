@@ -1,5 +1,6 @@
 use venticorn::acorn_type::Typeclass;
 use venticorn::constant_name::LocalConstantName;
+use venticorn::module::ModuleId;
 
 #[test]
 fn simple_chains_expose_syntax_without_reparsing_display_names() {
@@ -16,7 +17,7 @@ fn simple_chains_expose_syntax_without_reparsing_display_names() {
     }
     let instance = LocalConstantName::instance(
         &Typeclass {
-            module_id: 11,
+            module_id: ModuleId(11),
             name: "Marked".into(),
         },
         "flag",

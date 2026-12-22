@@ -2630,29 +2630,40 @@ mod tests {
     #[test]
     fn codegen_positions_restore_prior_aliases_module_spelling_and_numeric_default() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
-        bindings.import_module("early", FIRST_NORMAL + 1);
-        let item = AcornType::Data(Class::new(FIRST_NORMAL + 1, "Item".into()), vec![]);
-        let numeral =
-            AcornValue::new_constant(FIRST_NORMAL + 1, "Item.0".into(), vec![], item.clone());
-        let value =
-            AcornValue::new_constant(FIRST_NORMAL + 1, "value".into(), vec![], item.clone());
+        bindings.import_module("early", ModuleId(FIRST_NORMAL.get() + 1));
+        let item = AcornType::Data(
+            Class::new(ModuleId(FIRST_NORMAL.get() + 1), "Item".into()),
+            vec![],
+        );
+        let numeral = AcornValue::new_constant(
+            ModuleId(FIRST_NORMAL.get() + 1),
+            "Item.0".into(),
+            vec![],
+            item.clone(),
+        );
+        let value = AcornValue::new_constant(
+            ModuleId(FIRST_NORMAL.get() + 1),
+            "value".into(),
+            vec![],
+            item.clone(),
+        );
         let first = bindings.codegen_position();
         bindings.add_alias(
             "first_alias",
-            FIRST_NORMAL + 1,
+            ModuleId(FIRST_NORMAL.get() + 1),
             "value".into(),
             PotentialValue::Resolved(value.clone()),
         );
         let with_alias = bindings.codegen_position();
-        bindings.import_module("later", FIRST_NORMAL + 1);
+        bindings.import_module("later", ModuleId(FIRST_NORMAL.get() + 1));
         bindings.add_type_alias("Alias", item.clone());
         bindings.add_alias(
             "second_alias",
-            FIRST_NORMAL + 1,
+            ModuleId(FIRST_NORMAL.get() + 1),
             "value".into(),
             PotentialValue::Resolved(value.clone()),
         );
-        bindings.set_default(FIRST_NORMAL + 1, "Item".into());
+        bindings.set_default(ModuleId(FIRST_NORMAL.get() + 1), "Item".into());
         bindings.add_constant("future", vec![], AcornType::Bool, None, None);
         let early = bindings.for_codegen_at(first, &ProofScope::default());
         assert_eq!(early.value_to_code(&value).unwrap(), "early.value");
@@ -2896,13 +2907,13 @@ mod name_insertion_tests {
 
     #[test]
     fn only_the_first_visible_alias_can_shorten_a_typeclass_member() {
-        let mut b = BindingMap::new(3);
+        let mut b = BindingMap::new(ModuleId(3));
         let class = Typeclass {
-            module_id: 4,
+            module_id: ModuleId(4),
             name: "Label".into(),
         };
-        let member = GlobalName::new(4, LocalName::attribute("Label", "flag"));
-        b.import_module("source", 4);
+        let member = GlobalName::new(ModuleId(4), LocalName::attribute("Label", "flag"));
+        b.import_module("source", ModuleId(4));
         let before = b.codegen_position();
         b.add_typeclass("Named", class.clone());
         b.add_typeclass("Alias", class.clone());
@@ -2920,7 +2931,10 @@ mod name_insertion_tests {
             );
             assert_eq!(view.get_name_for_typeclass(&class), Some("Named"));
             assert!(view
-                .name_to_expr(&GlobalName::new(5, LocalName::attribute("Label", "flag")))
+                .name_to_expr(&GlobalName::new(
+                    ModuleId(5),
+                    LocalName::attribute("Label", "flag")
+                ))
                 .is_err());
         }
     }
@@ -2992,7 +3006,7 @@ mod name_insertion_tests {
                 name: "Class".into(),
             },
         );
-        bindings.import_module("dependency", FIRST_NORMAL + 1);
+        bindings.import_module("dependency", ModuleId(FIRST_NORMAL.get() + 1));
         for name in ["Data", "value", "Class", "dependency"] {
             reject_without_name_mutation(&mut bindings, |b| {
                 b.add_data_type(name);
@@ -3028,19 +3042,22 @@ mod name_insertion_tests {
                 name: "Class".into(),
             },
         );
-        bindings.import_module("dependency", FIRST_NORMAL + 1);
+        bindings.import_module("dependency", ModuleId(FIRST_NORMAL.get() + 1));
         for name in ["Data", "value", "Class", "dependency"] {
             reject_without_name_mutation(&mut bindings, |b| {
                 b.add_type_alias(
                     name,
-                    AcornType::Data(Class::new(FIRST_NORMAL + 1, "Foreign".into()), vec![]),
+                    AcornType::Data(
+                        Class::new(ModuleId(FIRST_NORMAL.get() + 1), "Foreign".into()),
+                        vec![],
+                    ),
                 )
             });
             reject_without_name_mutation(&mut bindings, |b| {
                 b.add_typeclass(
                     name,
                     Typeclass {
-                        module_id: FIRST_NORMAL + 1,
+                        module_id: ModuleId(FIRST_NORMAL.get() + 1),
                         name: "Foreign".into(),
                     },
                 )
@@ -3051,10 +3068,10 @@ mod name_insertion_tests {
             reject_without_name_mutation(&mut bindings, |b| {
                 b.add_alias(
                     name,
-                    FIRST_NORMAL + 1,
+                    ModuleId(FIRST_NORMAL.get() + 1),
                     "external".into(),
                     PotentialValue::Resolved(AcornValue::new_constant(
-                        FIRST_NORMAL + 1,
+                        ModuleId(FIRST_NORMAL.get() + 1),
                         "external".into(),
                         vec![],
                         AcornType::Bool,
@@ -3062,7 +3079,7 @@ mod name_insertion_tests {
                 )
             });
             reject_without_name_mutation(&mut bindings, |b| {
-                b.import_module(name, FIRST_NORMAL + 2)
+                b.import_module(name, ModuleId(FIRST_NORMAL.get() + 2))
             });
         }
     }
@@ -3070,7 +3087,7 @@ mod name_insertion_tests {
     fn generated_names_skip_modules_types_classes_and_values() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         for prefix in ['x', 'k'] {
-            bindings.import_module(&format!("{}0", prefix), FIRST_NORMAL + 1);
+            bindings.import_module(&format!("{}0", prefix), ModuleId(FIRST_NORMAL.get() + 1));
             bindings.add_type_alias(&format!("{}1", prefix), AcornType::Bool);
             bindings.add_typeclass(
                 &format!("{}2", prefix),
@@ -3105,7 +3122,7 @@ mod constant_metadata_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let params = vec![
@@ -3137,7 +3154,7 @@ mod constant_metadata_tests {
     fn declaration_formals_survive_caching_and_are_not_inferred_from_the_signature() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let params = vec![
@@ -3197,7 +3214,7 @@ mod alias_metadata_tests {
         let mut owner = BindingMap::new(FIRST_NORMAL);
         owner.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let params = vec![
@@ -3232,7 +3249,7 @@ mod alias_metadata_tests {
                 .unresolved_params(),
             params
         );
-        let mut importer = BindingMap::new(FIRST_NORMAL + 2);
+        let mut importer = BindingMap::new(ModuleId(FIRST_NORMAL.get() + 2));
         importer.import_instance_members(&owner);
         assert_eq!(importer.imported_instance_members.len(), 1);
         assert!(importer
@@ -3266,7 +3283,7 @@ mod insertion_value_tests {
     fn inserted_values_are_complete_independent_and_do_not_grant_membership() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let formals = vec![TypeParam {
@@ -3312,7 +3329,7 @@ mod theorem_metadata_tests {
     #[test]
     fn a_foreign_member_cannot_resolve_by_local_spelling() {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
-        let receiver = Class::new(FIRST_NORMAL + 1, "State".into());
+        let receiver = Class::new(ModuleId(FIRST_NORMAL.get() + 1), "State".into());
         let extension = GlobalName::class_attribute(FIRST_NORMAL, &receiver, "flag");
         let foreign = GlobalName::class_attribute(receiver.module_id, &receiver, "flag");
         bindings.add_constant_named(&extension.local_name, vec![], AcornType::Bool, None, None);
@@ -3387,7 +3404,7 @@ mod member_index_tests {
         );
         assert!(!earlier.has_constant_name("State.middle"));
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalConstantName::instance(&class, "flag", "State");
@@ -3446,7 +3463,7 @@ mod constant_storage_tests {
         let owner = |reverse: bool| {
             let mut bindings = BindingMap::new(FIRST_NORMAL);
             let class = Typeclass {
-                module_id: FIRST_NORMAL + 1,
+                module_id: ModuleId(FIRST_NORMAL.get() + 1),
                 name: "Marked".into(),
             };
             let targets = if reverse {
@@ -3477,9 +3494,9 @@ mod constant_storage_tests {
             }
             bindings
         };
-        let mut first = BindingMap::new(FIRST_NORMAL + 2);
+        let mut first = BindingMap::new(ModuleId(FIRST_NORMAL.get() + 2));
         first.import_instance_members(&owner(false));
-        let mut second = BindingMap::new(FIRST_NORMAL + 2);
+        let mut second = BindingMap::new(ModuleId(FIRST_NORMAL.get() + 2));
         second.import_instance_members(&owner(true));
         assert_eq!(
             first.instance_member_positions,
@@ -3525,7 +3542,7 @@ mod structured_lookup_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalConstantName::instance(&class, "flag", "State");
@@ -3561,7 +3578,7 @@ mod structured_lookup_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let local = LocalConstantName::instance(&class, "flag", "State");
@@ -3659,7 +3676,7 @@ mod typed_storage_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let name = LocalConstantName::instance(&class, "flag", "State");
@@ -3671,7 +3688,7 @@ mod typed_storage_tests {
         let spellings = bindings.constant_spellings.clone();
         let foreign = LocalConstantName::instance(
             &Typeclass {
-                module_id: FIRST_NORMAL + 2,
+                module_id: ModuleId(FIRST_NORMAL.get() + 2),
                 name: "Marked".into(),
             },
             "flag",
@@ -3708,7 +3725,7 @@ mod typed_storage_tests {
         bindings.add_data_type("State");
         let before = bindings.codegen_position();
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalConstantName::instance(&class, "flag", "State");
@@ -3733,10 +3750,10 @@ mod canonical_alias_inventory_tests {
 
     #[test]
     fn preferred_aliases_distinguish_class_owners_and_rebuild_at_the_selected_position() {
-        let mut bindings = BindingMap::new(20);
+        let mut bindings = BindingMap::new(ModuleId(20));
         let name = |owner| {
             GlobalConstantName::new(
-                10,
+                ModuleId(10),
                 LocalConstantName::instance(
                     &Typeclass {
                         module_id: owner,
@@ -3747,8 +3764,8 @@ mod canonical_alias_inventory_tests {
                 ),
             )
         };
-        let left = name(11);
-        let right = name(12);
+        let left = name(ModuleId(11));
+        let right = name(ModuleId(12));
         assert_eq!(left.local_name.to_string(), right.local_name.to_string());
         for (alias, canonical) in [("left", left.clone()), ("right", right.clone())] {
             bindings.add_alias_named(
@@ -3774,8 +3791,10 @@ mod canonical_alias_inventory_tests {
         assert!(!earlier.constant_to_alias.contains_key(&right));
         let full = bindings.for_codegen_at(bindings.codegen_position(), &ProofScope::default());
         assert_eq!(full.constant_to_alias, bindings.constant_to_alias);
-        let opaque =
-            GlobalConstantName::new(10, LocalConstantName::unqualified("State.Marked.flag"));
+        let opaque = GlobalConstantName::new(
+            ModuleId(10),
+            LocalConstantName::unqualified("State.Marked.flag"),
+        );
         assert!(!bindings.constant_to_alias.contains_key(&opaque));
         assert!(bindings
             .get_constant_value_named(&left.local_name)
@@ -3784,8 +3803,8 @@ mod canonical_alias_inventory_tests {
 
     #[test]
     fn a_family_alias_never_consumes_a_specialized_type_name() {
-        let mut bindings = BindingMap::new(20);
-        let class = Class::new(10, "Shape".into());
+        let mut bindings = BindingMap::new(ModuleId(20));
+        let class = Class::new(ModuleId(10), "Shape".into());
         bindings.add_type_alias(
             "Concrete",
             AcornType::Data(class.clone(), vec![AcornType::Bool]),
@@ -3801,7 +3820,7 @@ mod canonical_alias_inventory_tests {
         let later = bindings.for_codegen_at(bindings.codegen_position(), bindings.proof_scope());
         for view in [&bindings, &later] {
             assert_eq!(view.class_alias(&class), Some(("Shapes", 1)));
-            let member = GlobalName::class_attribute(10, &class, "new");
+            let member = GlobalName::class_attribute(ModuleId(10), &class, "new");
             assert_eq!(
                 view.name_to_expr(&member).unwrap().to_string(),
                 "Shapes.new"
@@ -3811,13 +3830,13 @@ mod canonical_alias_inventory_tests {
 
     #[test]
     fn class_aliases_retain_the_first_visible_name_without_occupying_a_constant_key() {
-        let mut bindings = BindingMap::new(20);
-        let ty = AcornType::Data(Class::new(10, "Shape".into()), vec![]);
+        let mut bindings = BindingMap::new(ModuleId(20));
+        let ty = AcornType::Data(Class::new(ModuleId(10), "Shape".into()), vec![]);
         bindings.add_type_alias("First", ty.clone());
         let first = bindings.codegen_position();
         bindings.add_type_alias("Later", ty);
-        let data = Class::new(10, "Shape".into());
-        let key = GlobalName::unqualified(10, "Shape".into());
+        let data = Class::new(ModuleId(10), "Shape".into());
+        let key = GlobalName::unqualified(ModuleId(10), "Shape".into());
         let earlier = bindings.for_codegen_at(first, &ProofScope::default());
         for view in [&bindings, &earlier] {
             assert_eq!(view.class_alias(&data), Some(("First", 0)));
@@ -3837,7 +3856,7 @@ mod instance_storage_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalName::instance(&class, "flag", "State");
@@ -3890,11 +3909,14 @@ mod instance_storage_tests {
     #[test]
     fn instance_alias_values_keep_target_identity_and_private_ownership() {
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalName::instance(&class, "flag", "State");
-        let target = GlobalName::new(FIRST_NORMAL + 2, LocalName::unqualified("existing"));
+        let target = GlobalName::new(
+            ModuleId(FIRST_NORMAL.get() + 2),
+            LocalName::unqualified("existing"),
+        );
         let value = PotentialValue::constant_named(target.clone(), AcornType::Bool, vec![]);
         for checked in [false, true] {
             let mut bindings = BindingMap::new(FIRST_NORMAL);
@@ -3928,7 +3950,7 @@ mod instance_metadata_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         let target_type = bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let member = LocalName::instance(&class, "flag", "State");
@@ -3961,7 +3983,10 @@ mod instance_metadata_tests {
         assert!(!earlier.constant_info.contains_key(&member));
 
         let alias = LocalName::instance(&class, "other", "State");
-        let canonical = GlobalName::new(FIRST_NORMAL + 2, LocalName::unqualified("known"));
+        let canonical = GlobalName::new(
+            ModuleId(FIRST_NORMAL.get() + 2),
+            LocalName::unqualified("known"),
+        );
         let value = PotentialValue::constant_named(canonical.clone(), AcornType::Bool, vec![]);
         bindings.add_checked_instance_alias(&alias, canonical, value.clone());
         bindings.mark_as_theorem(&alias.to_string());
@@ -3988,7 +4013,7 @@ mod instance_definition_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let local = LocalName::instance(&class, "flag", "State");
@@ -4014,7 +4039,7 @@ mod instance_definition_tests {
         assert!(bindings.get_constant_value_named(&local).is_none());
         let foreign = LocalName::instance(
             &Typeclass {
-                module_id: FIRST_NORMAL + 2,
+                module_id: ModuleId(FIRST_NORMAL.get() + 2),
                 name: class.name.clone(),
             },
             "flag",
@@ -4025,7 +4050,10 @@ mod instance_definition_tests {
         bindings.add_constant_named(&unknown, vec![], AcornType::Bool, None, None);
         assert!(bindings.get_definition_named(&unknown).is_none());
         let alias = LocalName::instance(&class, "alias", "State");
-        let target = GlobalName::new(FIRST_NORMAL + 2, LocalName::unqualified("known"));
+        let target = GlobalName::new(
+            ModuleId(FIRST_NORMAL.get() + 2),
+            LocalName::unqualified("known"),
+        );
         bindings.add_checked_instance_alias(
             &alias,
             target.clone(),
@@ -4048,7 +4076,7 @@ mod instance_formal_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let local = LocalName::instance(&class, "flag", "State");
@@ -4075,7 +4103,7 @@ mod instance_formal_tests {
         assert!(bindings.get_constant_value_named(&local).is_none());
         let foreign = LocalName::instance(
             &Typeclass {
-                module_id: FIRST_NORMAL + 2,
+                module_id: ModuleId(FIRST_NORMAL.get() + 2),
                 name: class.name.clone(),
             },
             "flag",
@@ -4086,7 +4114,10 @@ mod instance_formal_tests {
         bindings.add_constant_named(&missing, params.clone(), AcornType::Bool, None, None);
         assert!(bindings.get_definition_and_params_named(&missing).is_none());
         let alias = LocalName::instance(&class, "alias", "State");
-        let target = GlobalName::new(FIRST_NORMAL + 2, LocalName::unqualified("known"));
+        let target = GlobalName::new(
+            ModuleId(FIRST_NORMAL.get() + 2),
+            LocalName::unqualified("known"),
+        );
         bindings.add_checked_instance_alias(
             &alias,
             target.clone(),
@@ -4109,7 +4140,7 @@ mod separated_instance_metadata_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let local = LocalName::instance(&class, "flag", "State");
@@ -4151,7 +4182,7 @@ mod separated_instance_metadata_tests {
             .proof_scope()
             .has_membership(FIRST_NORMAL, "State", &class));
         bindings.add_instance_scope("State", class.clone(), "State.Marked".into());
-        let mut importer = BindingMap::new(FIRST_NORMAL + 2);
+        let mut importer = BindingMap::new(ModuleId(FIRST_NORMAL.get() + 2));
         importer.import_instance_members(&bindings);
         assert_eq!(
             importer
@@ -4177,14 +4208,14 @@ mod typed_theorem_marking_tests {
         let mut bindings = BindingMap::new(FIRST_NORMAL);
         bindings.add_data_type("State");
         let class = Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         };
         let local = LocalName::instance(&class, "flag", "State");
         bindings.add_constant_named(&local, vec![], AcornType::Bool, None, None);
         let foreign = LocalName::instance(
             &Typeclass {
-                module_id: FIRST_NORMAL + 2,
+                module_id: ModuleId(FIRST_NORMAL.get() + 2),
                 name: class.name.clone(),
             },
             "flag",

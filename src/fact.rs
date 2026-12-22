@@ -297,19 +297,25 @@ mod definition_tests {
             TypeParam {
                 name: "Phantom".into(),
                 typeclass: Some(Typeclass {
-                    module_id: 7,
+                    module_id: crate::module::ModuleId(7),
                     name: "Marked".into(),
                 }),
             },
             TypeParam::unconstrained("Other"),
         ];
         let potential = PotentialValue::constant_named(
-            GlobalName::new(3, LocalName::unqualified("flag")),
+            GlobalName::new(crate::module::ModuleId(3), LocalName::unqualified("flag")),
             AcornType::Bool,
             formals.clone(),
         );
         let value = potential.clone().to_generic_value();
-        let source = Source::constant_definition(3, Default::default(), 4, value.clone(), "flag");
+        let source = Source::constant_definition(
+            crate::module::ModuleId(3),
+            Default::default(),
+            4,
+            value.clone(),
+            "flag",
+        );
         let definition =
             DefinitionFact::new(potential.clone(), AcornValue::Bool(true), source.clone())
                 .unwrap()
@@ -346,7 +352,8 @@ mod definition_tests {
 
     #[test]
     fn definition_expansion_keeps_only_consistent_payloads() {
-        let potential = PotentialValue::constant(1, "flag", AcornType::Bool, vec![]);
+        let potential =
+            PotentialValue::constant(crate::module::ModuleId(1), "flag", AcornType::Bool, vec![]);
         let original =
             DefinitionFact::new(potential, AcornValue::Bool(true), Source::mock()).unwrap();
         let stamped = original.clone().prepare(|mut p| {
@@ -368,7 +375,8 @@ mod definition_tests {
 
     #[test]
     fn definition_constructor_checks_types_and_lowers_an_explicit_equation() {
-        let potential = PotentialValue::constant(1, "flag", AcornType::Bool, vec![]);
+        let potential =
+            PotentialValue::constant(crate::module::ModuleId(1), "flag", AcornType::Bool, vec![]);
         let definition =
             DefinitionFact::new(potential.clone(), AcornValue::Bool(true), Source::mock()).unwrap();
         let expected = definition.proposition().clone();
@@ -398,7 +406,12 @@ mod definition_tests {
             Source::mock()
         )
         .is_err());
-        let function = PotentialValue::constant(1, "identity", lambda.get_type(), vec![]);
+        let function = PotentialValue::constant(
+            crate::module::ModuleId(1),
+            "identity",
+            lambda.get_type(),
+            vec![],
+        );
         let definition = DefinitionFact::new(function, lambda, Source::mock()).unwrap();
         assert!(matches!(
             definition.proposition().value,
@@ -418,10 +431,23 @@ mod display_tests {
             module_id,
             name: name.into(),
         };
-        let display = |bases| Fact::Extends(class(3, "Child"), bases, Source::mock()).to_string();
+        let display = |bases| {
+            Fact::Extends(
+                class(crate::module::ModuleId(3), "Child"),
+                bases,
+                Source::mock(),
+            )
+            .to_string()
+        };
         assert_eq!(display(Default::default()), "Child extends nothing");
         assert_eq!(
-            display([class(1, "Zed"), class(2, "Alpha")].into()),
+            display(
+                [
+                    class(crate::module::ModuleId(1), "Zed"),
+                    class(crate::module::ModuleId(2), "Alpha")
+                ]
+                .into()
+            ),
             "Child extends Alpha, Zed"
         );
     }

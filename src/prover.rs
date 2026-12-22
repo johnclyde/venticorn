@@ -1235,11 +1235,11 @@ mod normalization_boundary_tests {
         let project = Project::new_mock();
         let mut prover = Prover::new(&project, false);
         let value = AcornValue::constant(
-            2,
+            ModuleId(2),
             "item".into(),
             vec![],
             crate::acorn_type::AcornType::Data(
-                crate::acorn_type::Class::new(2, "Item".into()),
+                crate::acorn_type::Class::new(ModuleId(2), "Item".into()),
                 vec![],
             ),
         );
@@ -1327,11 +1327,11 @@ mod fact_batch_tests {
                 let invalid = Fact::new(
                     crate::proposition::Proposition::new(
                         AcornValue::constant(
-                            2,
+                            ModuleId(2),
                             "item".into(),
                             vec![],
                             AcornType::Data(
-                                crate::acorn_type::Class::new(2, "Item".into()),
+                                crate::acorn_type::Class::new(ModuleId(2), "Item".into()),
                                 vec![],
                             ),
                         ),

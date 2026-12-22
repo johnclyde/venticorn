@@ -1,11 +1,12 @@
 use venticorn::acorn_type::Class;
+use venticorn::module::ModuleId;
 // Modified for Venticorn: validate application types before admitting logical facts.
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_value::AcornValue;
 
 fn identity(t: AcornType) -> AcornValue {
     AcornValue::new_constant(
-        10,
+        ModuleId(10),
         "identity".into(),
         vec![],
         AcornType::new_functional(vec![t.clone()], t),
@@ -14,7 +15,7 @@ fn identity(t: AcornType) -> AcornValue {
 
 #[test]
 fn malformed_applications_fail_validation_without_panicking() {
-    let nat = AcornType::Data(Class::new(10, "Nat".into()), vec![]);
+    let nat = AcornType::Data(Class::new(ModuleId(10), "Nat".into()), vec![]);
     for value in [
         AcornValue::new_apply(AcornValue::Bool(true), vec![AcornValue::Bool(false)]),
         AcornValue::new_apply(identity(nat), vec![AcornValue::Bool(false)]),
@@ -38,8 +39,11 @@ fn malformed_applications_fail_validation_without_panicking() {
 
 #[test]
 fn parametrization_updates_recursive_constant_types() {
-    let specific = identity(AcornType::Data(Class::new(10, "T".into()), vec![]));
-    let generic = specific.parametrize(10, &["T".into()]);
+    let specific = identity(AcornType::Data(
+        Class::new(ModuleId(10), "T".into()),
+        vec![],
+    ));
+    let generic = specific.parametrize(ModuleId(10), &["T".into()]);
     assert_eq!(
         generic.get_type(),
         AcornType::new_functional(
@@ -57,8 +61,11 @@ fn parametrization_updates_recursive_constant_types() {
 
 #[test]
 fn constant_types_specialize_symmetrically_with_parametrization() {
-    let specific = identity(AcornType::Data(Class::new(10, "T".into()), vec![]));
-    let generic = specific.parametrize(10, &["T".into()]);
+    let specific = identity(AcornType::Data(
+        Class::new(ModuleId(10), "T".into()),
+        vec![],
+    ));
+    let generic = specific.parametrize(ModuleId(10), &["T".into()]);
     let concrete = generic.instantiate(&[("T".into(), AcornType::Bool)]);
     assert_eq!(concrete.get_type(), identity(AcornType::Bool).get_type());
     assert!(!concrete.is_generic());
@@ -98,8 +105,11 @@ fn generic_callbacks_use_their_declared_types_without_reinference() {
 #[test]
 fn resolved_simple_constants_keep_their_plain_normalized_identity() {
     use venticorn::normalizer::Normalizer;
-    let resolved = AcornValue::new_constant(10, "p".into(), vec![], AcornType::Bool);
-    assert_eq!(resolved.as_simple_constant(), Some((10, "p".to_string())));
+    let resolved = AcornValue::new_constant(ModuleId(10), "p".into(), vec![], AcornType::Bool);
+    assert_eq!(
+        resolved.as_simple_constant(),
+        Some((ModuleId(10), "p".to_string()))
+    );
     assert!(!Normalizer::new()
         .normalize(&resolved, true)
         .expect_clauses()
@@ -109,7 +119,7 @@ fn resolved_simple_constants_keep_their_plain_normalized_identity() {
         typeclass: None,
     });
     let instance = AcornValue::new_constant(
-        10,
+        ModuleId(10),
         "f".into(),
         vec![AcornType::Bool],
         generic.instantiate(&[("T".into(), AcornType::Bool)]),
@@ -306,7 +316,7 @@ fn resolved_type_transformations_preserve_declaration_namespaces() {
     });
     let template = AcornType::new_functional(vec![a.clone()], a);
     let instance = AcornValue::new_constant(
-        10,
+        ModuleId(10),
         "f".into(),
         vec![t.clone()],
         template.instantiate(&[("A".into(), t)]),
@@ -368,14 +378,14 @@ fn quantified_function_bodies_must_match_the_declared_result() {
 fn constant_admission_validates_definitions_before_mutating_bindings() {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use venticorn::binding_map::BindingMap;
-    let mut bindings = BindingMap::new(10);
+    let mut bindings = BindingMap::new(ModuleId(10));
     let malformed = AcornValue::new_apply(
         identity(AcornType::Bool),
         vec![AcornValue::new_constant(
-            10,
+            ModuleId(10),
             "item".into(),
             vec![],
-            AcornType::Data(Class::new(10, "Item".into()), vec![]),
+            AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]),
         )],
     );
     assert!(catch_unwind(AssertUnwindSafe(|| bindings.add_constant(

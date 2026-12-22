@@ -1,14 +1,15 @@
 use venticorn::acorn_type::{AcornType, Class, Typeclass};
 use venticorn::acorn_value::AcornValue;
+use venticorn::module::ModuleId;
 use venticorn::names::{GlobalName, LocalName};
 
 #[test]
 fn explicit_instance_specialization_preserves_both_canonical_owners() {
     let class = Typeclass {
-        module_id: 3,
+        module_id: ModuleId(3),
         name: "Marked".into(),
     };
-    let target = Class::new(5, "State".into());
+    let target = Class::new(ModuleId(5), "State".into());
     let value = AcornValue::instance_constant(
         class.clone(),
         "flag".into(),
@@ -20,7 +21,7 @@ fn explicit_instance_specialization_preserves_both_canonical_owners() {
     };
     assert_eq!(
         instance.name,
-        GlobalName::new(3, LocalName::attribute("Marked", "flag"))
+        GlobalName::new(ModuleId(3), LocalName::attribute("Marked", "flag"))
     );
     assert_eq!(instance.params, [AcornType::Data(target.clone(), vec![])]);
     assert_eq!(instance.instance_type, AcornType::Bool);
@@ -28,7 +29,7 @@ fn explicit_instance_specialization_preserves_both_canonical_owners() {
         value,
         AcornValue::instance_constant(
             Typeclass {
-                module_id: 4,
+                module_id: ModuleId(4),
                 ..class.clone()
             },
             "flag".into(),
@@ -41,14 +42,14 @@ fn explicit_instance_specialization_preserves_both_canonical_owners() {
         AcornValue::instance_constant(
             class.clone(),
             "flag".into(),
-            Class::new(6, "State".into()),
+            Class::new(ModuleId(6), "State".into()),
             AcornType::Bool
         )
     );
     assert_ne!(
         value,
         AcornValue::constant_named(
-            GlobalName::new(5, LocalName::instance(&class, "flag", "State")),
+            GlobalName::new(ModuleId(5), LocalName::instance(&class, "flag", "State")),
             vec![],
             AcornType::Bool
         )

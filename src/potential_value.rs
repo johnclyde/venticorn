@@ -106,7 +106,7 @@ mod tests {
     #[test]
     fn constant_constructor_preserves_ordered_phantom_bounds() {
         let class = Typeclass {
-            module_id: 2,
+            module_id: ModuleId(2),
             name: "Marked".into(),
         };
         let formals = vec![
@@ -116,7 +116,7 @@ mod tests {
             },
             TypeParam::unconstrained("A"),
         ];
-        let value = PotentialValue::constant(1, "flag", AcornType::Bool, formals.clone());
+        let value = PotentialValue::constant(ModuleId(1), "flag", AcornType::Bool, formals.clone());
         let PotentialValue::Unresolved(declaration) = value else {
             panic!("phantom formals must remain unresolved even with a Boolean signature");
         };
@@ -147,18 +147,18 @@ mod tests {
             TypeParam {
                 name: "Phantom".into(),
                 typeclass: Some(Typeclass {
-                    module_id: 7,
+                    module_id: ModuleId(7),
                     name: "Marked".into(),
                 }),
             },
             TypeParam::unconstrained("Other"),
         ];
-        let value = PotentialValue::constant(3, "flag", AcornType::Bool, formals.clone())
+        let value = PotentialValue::constant(ModuleId(3), "flag", AcornType::Bool, formals.clone())
             .to_generic_value();
         let AcornValue::Constant(instance) = value else {
             panic!("expected constant")
         };
-        assert_eq!(instance.name.module_id, 3);
+        assert_eq!(instance.name.module_id, ModuleId(3));
         assert_eq!(instance.name.local_name.to_string(), "flag");
         assert_eq!(
             instance.params,
@@ -181,10 +181,13 @@ mod tests {
     #[test]
     fn pending_members_keep_the_same_owner_in_generic_and_specialized_values() {
         let class = Typeclass {
-            module_id: 6,
+            module_id: ModuleId(6),
             name: "Marked".into(),
         };
-        let name = GlobalConstantName::new(8, LocalConstantName::instance(&class, "flag", "Item"));
+        let name = GlobalConstantName::new(
+            ModuleId(8),
+            LocalConstantName::instance(&class, "flag", "Item"),
+        );
         let value = PotentialValue::constant_named(
             name.clone(),
             AcornType::Bool,
@@ -206,31 +209,36 @@ mod tests {
     #[test]
     fn pending_names_keep_canonical_classes_and_bounded_legacy_compatibility() {
         let params = vec![TypeParam::unconstrained("Phantom")];
-        let old = PotentialValue::constant(3, "Pair.new", AcornType::Bool, params.clone());
+        let old =
+            PotentialValue::constant(ModuleId(3), "Pair.new", AcornType::Bool, params.clone());
         let typed = PotentialValue::constant_named(
-            GlobalConstantName::new(3, LocalConstantName::attribute("Pair", "new")),
+            GlobalConstantName::new(ModuleId(3), LocalConstantName::attribute("Pair", "new")),
             AcornType::Bool,
             params.clone(),
         );
         assert_eq!(old, typed);
         let first = Typeclass {
-            module_id: 7,
+            module_id: ModuleId(7),
             name: "Marked".into(),
         };
         let other = Typeclass {
-            module_id: 8,
+            module_id: ModuleId(8),
             name: "Marked".into(),
         };
         let make = |class: &Typeclass| {
             PotentialValue::constant_named(
-                GlobalConstantName::new(3, LocalConstantName::instance(class, "flag", "State")),
+                GlobalConstantName::new(
+                    ModuleId(3),
+                    LocalConstantName::instance(class, "flag", "State"),
+                ),
                 AcornType::Bool,
                 params.clone(),
             )
         };
         let left = make(&first);
         let right = make(&other);
-        let opaque = PotentialValue::constant(3, "State.Marked.flag", AcornType::Bool, params);
+        let opaque =
+            PotentialValue::constant(ModuleId(3), "State.Marked.flag", AcornType::Bool, params);
         assert_ne!(left, right);
         assert_ne!(left, opaque);
         assert_ne!(right, opaque);
@@ -239,7 +247,10 @@ mod tests {
         };
         assert_eq!(
             declaration.global_name(),
-            &GlobalConstantName::new(3, LocalConstantName::instance(&first, "flag", "State"))
+            &GlobalConstantName::new(
+                ModuleId(3),
+                LocalConstantName::instance(&first, "flag", "State")
+            )
         );
         assert_eq!(declaration.params, [TypeParam::unconstrained("Phantom")]);
     }

@@ -1,4 +1,5 @@
 use venticorn::acorn_type::Class;
+use venticorn::module::ModuleId;
 // Modified for Venticorn: independent finite-model checks for match lowering.
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_value::{AcornValue, BinaryOp};
@@ -13,7 +14,7 @@ enum Value {
 }
 
 fn item_type() -> AcornType {
-    AcornType::Data(Class::new(0, "Item".to_string()), vec![])
+    AcornType::Data(Class::new(ModuleId(0), "Item".to_string()), vec![])
 }
 
 fn domain(t: &AcornType) -> Vec<Value> {
@@ -130,7 +131,7 @@ fn evaluate(value: &AcornValue, stack: &[Value]) -> Value {
 }
 
 fn constant(name: &str, t: AcornType) -> AcornValue {
-    AcornValue::new_constant(0, name.to_string(), vec![], t)
+    AcornValue::new_constant(ModuleId(0), name.to_string(), vec![], t)
 }
 
 fn wrap(value: AcornValue) -> AcornValue {

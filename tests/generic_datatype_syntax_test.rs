@@ -1,3 +1,4 @@
+use venticorn::module::ModuleId;
 use venticorn::statement::Statement;
 
 #[test]
@@ -34,7 +35,7 @@ fn proof_scope_generalizes_only_its_declared_parameters() {
         vec![outer.clone(), inner.clone()],
         Box::new(AcornValue::Bool(true)),
     );
-    let exported = value.parametrize(10, &["Inner".into()]);
+    let exported = value.parametrize(ModuleId(10), &["Inner".into()]);
     assert_eq!(
         exported,
         AcornValue::ForAll(

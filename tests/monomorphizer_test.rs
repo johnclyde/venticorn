@@ -1,4 +1,5 @@
 use venticorn::acorn_type::Class;
+use venticorn::module::ModuleId;
 // Modified for Venticorn: instantiate generic facts only for consistent proof demand.
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_value::AcornValue;
@@ -15,7 +16,7 @@ fn variable(name: &str) -> AcornType {
 }
 fn predicate(name: &str, actuals: Vec<AcornType>) -> AcornValue {
     let instance_type = AcornType::new_functional(actuals.clone(), AcornType::Bool);
-    AcornValue::new_constant(10, name.into(), actuals, instance_type)
+    AcornValue::new_constant(ModuleId(10), name.into(), actuals, instance_type)
 }
 fn claim(name: &str, actuals: Vec<AcornType>) -> AcornValue {
     let args = actuals
@@ -110,7 +111,7 @@ fn conflicting_repeated_parameters_do_not_create_or_cache_an_instance() {
         "f",
         vec![
             AcornType::Bool,
-            AcornType::Data(Class::new(10, "Nat".into()), vec![]),
+            AcornType::Data(Class::new(ModuleId(10), "Nat".into()), vec![]),
         ],
     ));
     assert!(mono.take_facts().is_empty());
@@ -148,7 +149,7 @@ fn constant_matching_uses_declared_positions_and_rejects_wrong_arity() {
     // An inconsistent request cannot truncate a zip or contaminate later requests.
     mono.add_monomorphs(&predicate("ordered", vec![AcornType::Bool]));
     assert!(mono.take_facts().is_empty());
-    let nat = AcornType::Data(Class::new(10, "Nat".into()), vec![]);
+    let nat = AcornType::Data(Class::new(ModuleId(10), "Nat".into()), vec![]);
     mono.add_monomorphs(&predicate("ordered", vec![nat.clone(), AcornType::Bool]));
     let emitted = mono.take_facts();
     assert_eq!(emitted.len(), 1);
@@ -162,7 +163,7 @@ fn constant_matching_uses_declared_positions_and_rejects_wrong_arity() {
 fn whole_fact_bounds_guard_phantom_actuals_before_substitution() {
     use venticorn::acorn_type::{TypeParam, Typeclass};
     let class = Typeclass {
-        module_id: 10,
+        module_id: ModuleId(10),
         name: "Magma".into(),
     };
     let bound = AcornType::Variable(TypeParam {
@@ -171,7 +172,7 @@ fn whole_fact_bounds_guard_phantom_actuals_before_substitution() {
     });
     let loose = variable("T");
     let constant = |name: &str, actual: AcornType| {
-        AcornValue::new_constant(10, name.into(), vec![actual], AcornType::Bool)
+        AcornValue::new_constant(ModuleId(10), name.into(), vec![actual], AcornType::Bool)
     };
     let mut mono = Monomorphizer::new();
     mono.add_fact(fact(
@@ -184,7 +185,7 @@ fn whole_fact_bounds_guard_phantom_actuals_before_substitution() {
         AcornType::Arbitrary(TypeParam {
             name: "U".into(),
             typeclass: Some(Typeclass {
-                module_id: 11,
+                module_id: ModuleId(11),
                 name: "Magma".into(),
             }),
         }),
@@ -214,7 +215,7 @@ fn whole_fact_bounds_guard_phantom_actuals_before_substitution() {
 fn bounds_in_binders_and_effective_types_are_checked_for_whole_fact_demand() {
     use venticorn::acorn_type::{TypeParam, Typeclass};
     let class = Typeclass {
-        module_id: 10,
+        module_id: ModuleId(10),
         name: "Magma".into(),
     };
     let bound = AcornType::Variable(TypeParam {
@@ -222,10 +223,12 @@ fn bounds_in_binders_and_effective_types_are_checked_for_whole_fact_demand() {
         typeclass: Some(class.clone()),
     });
     let nested = AcornType::Data(
-        Class::new(10, "Wrap".into()),
+        Class::new(ModuleId(10), "Wrap".into()),
         vec![AcornType::new_functional(vec![bound.clone()], bound)],
     );
-    let seed = |actual| AcornValue::new_constant(10, "seed".into(), vec![actual], AcornType::Bool);
+    let seed = |actual| {
+        AcornValue::new_constant(ModuleId(10), "seed".into(), vec![actual], AcornType::Bool)
+    };
     let mut mono = Monomorphizer::new();
     let value = AcornValue::Variable(0, nested.clone());
     let generic = AcornValue::new_and(
@@ -254,7 +257,7 @@ fn generic_no_demand_facts_are_not_emitted_from_nested_binders() {
     let param = TypeParam {
         name: "T".into(),
         typeclass: Some(Typeclass {
-            module_id: 10,
+            module_id: ModuleId(10),
             name: "Magma".into(),
         }),
     };
@@ -304,7 +307,7 @@ fn concrete_scope_checks_whole_fact_bounds_before_phantom_erasure() {
     mono.add_fact(fact(generic.clone(), Truthiness::Factual));
     for actual in [
         AcornType::Bool,
-        AcornType::Data(Class::new(id + 1, "Item".into()), vec![]),
+        AcornType::Data(Class::new(ModuleId(id.get() + 1), "Item".into()), vec![]),
         AcornType::Data(Class::new(id, "Item".into()), vec![AcornType::Bool]),
     ] {
         mono.add_monomorphs(&constant("loose", actual));
@@ -326,18 +329,18 @@ fn variable_visits_include_bounds_inside_phantom_function_results() {
     let parameter = TypeParam {
         name: "T".into(),
         typeclass: Some(Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Bound".into(),
         }),
     };
     let nested = AcornType::functional(
         vec![AcornType::Bool],
         AcornType::Data(
-            Class::new(7, "Box".into()),
+            Class::new(ModuleId(7), "Box".into()),
             vec![AcornType::Variable(parameter.clone())],
         ),
     );
-    let flag = AcornValue::constant(7, "flag".into(), vec![nested], AcornType::Bool);
+    let flag = AcornValue::constant(ModuleId(7), "flag".into(), vec![nested], AcornType::Bool);
     assert!(flag.all_type_variables(&|p| p == &parameter));
     assert!(!flag.all_type_variables(&|p| p.typeclass.is_none()));
     assert!(AcornType::Arbitrary(parameter).all_type_variables(&|_| false));
@@ -347,7 +350,7 @@ fn variable_visits_include_bounds_inside_phantom_function_results() {
 fn a_single_nested_argument_can_complete_a_two_parameter_demand() {
     use venticorn::acorn_type::TypeParam;
     use venticorn::proposition::Proposition;
-    let pair = |a, b| AcornType::Data(Class::new(10, "Pair".into()), vec![a, b]);
+    let pair = |a, b| AcornType::Data(Class::new(ModuleId(10), "Pair".into()), vec![a, b]);
     let fact = Proposition::generic(
         AcornValue::new_and(
             claim("left", vec![variable("T")]),

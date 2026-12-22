@@ -285,30 +285,40 @@ mod tests {
 
     #[test]
     fn member_constructors_preserve_the_declaration_module() {
-        let data = Class::new(12, "Thing".into());
+        let data = Class::new(ModuleId(12), "Thing".into());
         let bound = Typeclass {
-            module_id: 14,
+            module_id: ModuleId(14),
             name: "Thing".into(),
         };
-        let extension = GlobalName::class_attribute(13, &data, "step");
-        assert_eq!(extension.attribute_parts(), Some((13, "Thing", "step")));
+        let extension = GlobalName::class_attribute(ModuleId(13), &data, "step");
+        assert_eq!(
+            extension.attribute_parts(),
+            Some((ModuleId(13), "Thing", "step"))
+        );
         assert_ne!(extension, GlobalName::typeclass_attribute(&bound, "step"));
-        assert_ne!(extension, GlobalName::unqualified(13, "Thing.step".into()));
+        assert_ne!(
+            extension,
+            GlobalName::unqualified(ModuleId(13), "Thing.step".into())
+        );
     }
 
     #[test]
     fn conversion_preserves_extension_ownership_and_instance_boundaries() {
-        let receiver = Class::new(3, "State".into());
-        let name = GlobalName::class_attribute(4, &receiver, "flag");
+        let receiver = Class::new(ModuleId(3), "State".into());
+        let name = GlobalName::class_attribute(ModuleId(4), &receiver, "flag");
         let declaration = DefinedName::from(name.clone());
         assert_eq!(declaration.as_local(), Some(&name.local_name));
-        assert!(declaration.clone().into_identity_in(3).is_err());
-        assert_eq!(declaration.into_identity_in(4), Ok(name.local_name));
+        assert!(declaration.clone().into_identity_in(ModuleId(3)).is_err());
+        assert_eq!(
+            declaration.into_identity_in(ModuleId(4)),
+            Ok(name.local_name)
+        );
         let bound = Typeclass {
-            module_id: 7,
+            module_id: ModuleId(7),
             name: "Marked".into(),
         };
-        let implementation = GlobalName::new(4, LocalName::instance(&bound, "flag", "State"));
+        let implementation =
+            GlobalName::new(ModuleId(4), LocalName::instance(&bound, "flag", "State"));
         let implementation = DefinedName::from(implementation);
         assert!(implementation.is_instance());
         assert!(implementation.as_local().is_none());
@@ -317,14 +327,14 @@ mod tests {
 
     #[test]
     fn same_spelling_in_two_modules_cannot_rebind_a_declaration() {
-        let local = DefinedName::Constant(GlobalName::unqualified(3, "flag".into()));
-        let imported = DefinedName::Constant(GlobalName::unqualified(4, "flag".into()));
+        let local = DefinedName::Constant(GlobalName::unqualified(ModuleId(3), "flag".into()));
+        let imported = DefinedName::Constant(GlobalName::unqualified(ModuleId(4), "flag".into()));
         assert_ne!(local, imported);
         assert_eq!(
-            local.into_identity_in(3),
+            local.into_identity_in(ModuleId(3)),
             Ok(LocalName::unqualified("flag"))
         );
-        assert!(imported.into_identity_in(3).is_err());
+        assert!(imported.into_identity_in(ModuleId(3)).is_err());
     }
 
     #[test]
@@ -338,19 +348,21 @@ mod tests {
             LocalName::attribute("Item", "value")
         );
         let first = Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Marked".into(),
         };
         let other = Typeclass {
-            module_id: 4,
+            module_id: ModuleId(4),
             name: "Marked".into(),
         };
         let implementation =
-            DefinedName::instance(&first, "flag", Class::new(5, "State".into())).into_identity();
+            DefinedName::instance(&first, "flag", Class::new(ModuleId(5), "State".into()))
+                .into_identity();
         assert_eq!(implementation, LocalName::instance(&first, "flag", "State"));
         assert_ne!(
             implementation,
-            DefinedName::instance(&other, "flag", Class::new(5, "State".into())).into_identity()
+            DefinedName::instance(&other, "flag", Class::new(ModuleId(5), "State".into()))
+                .into_identity()
         );
         assert_ne!(implementation, LocalName::attribute("Marked", "flag"));
         assert_ne!(implementation, LocalName::unqualified("State.Marked.flag"));
@@ -367,11 +379,12 @@ mod tests {
             Some(LocalName::attribute("Item", "value"))
         );
         let class = Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Marked".into(),
         };
         assert_eq!(
-            DefinedName::instance(&class, "flag", Class::new(5, "State".into())).to_local(),
+            DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into()))
+                .to_local(),
             None
         );
     }
@@ -379,7 +392,7 @@ mod tests {
     #[test]
     fn wrapped_instance_names_do_not_become_ordinary_declarations() {
         let class = Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Marked".into(),
         };
         let name = LocalName::instance(&class, "flag", "State");
@@ -398,23 +411,24 @@ mod tests {
     #[test]
     fn instance_declarations_check_canonical_target_ownership() {
         let class = Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Marked".into(),
         };
-        let local = DefinedName::instance(&class, "flag", Class::new(5, "State".into()));
-        let foreign = DefinedName::instance(&class, "flag", Class::new(6, "State".into()));
+        let local = DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into()));
+        let foreign =
+            DefinedName::instance(&class, "flag", Class::new(ModuleId(6), "State".into()));
         assert_ne!(local, foreign);
         assert_eq!(
-            local.into_identity_in(5),
+            local.into_identity_in(ModuleId(5)),
             Ok(LocalName::instance(&class, "flag", "State"))
         );
         assert_eq!(
-            foreign.into_identity_in(5),
+            foreign.into_identity_in(ModuleId(5)),
             Err("instance declaration target belongs to a different module")
         );
         let wrapped = DefinedName::Local(LocalName::instance(&class, "flag", "State"));
         assert_eq!(
-            wrapped.into_identity_in(5),
+            wrapped.into_identity_in(ModuleId(5)),
             Ok(LocalName::instance(&class, "flag", "State"))
         );
     }
@@ -436,17 +450,17 @@ mod borrowed_declaration_tests {
             assert_eq!(declaration.into_identity(), name);
         }
         let class = Typeclass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Marked".into(),
         };
         let local = LocalName::instance(&class, "flag", "State");
         for declaration in [
             DefinedName::Local(local.clone()),
-            DefinedName::instance(&class, "flag", Class::new(5, "State".into())),
+            DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into())),
         ] {
             assert!(declaration.as_local().is_none());
             assert!(declaration.is_instance());
-            assert_eq!(declaration.into_identity_in(5), Ok(local.clone()));
+            assert_eq!(declaration.into_identity_in(ModuleId(5)), Ok(local.clone()));
         }
     }
 }

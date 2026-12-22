@@ -1,6 +1,7 @@
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_type::Class;
 use venticorn::acorn_value::{AcornValue, FunctionApplication};
+use venticorn::module::ModuleId;
 use venticorn::normalizer::{Normalization, Normalizer};
 
 #[test]
@@ -23,10 +24,10 @@ fn direct_normalization_rejects_malformed_applications_before_reading_their_type
 #[test]
 fn direct_normalization_reports_non_boolean_values_without_panicking() {
     let value = AcornValue::constant(
-        2,
+        ModuleId(2),
         "item".into(),
         vec![],
-        AcornType::Data(Class::new(2, "Item".into()), vec![]),
+        AcornType::Data(Class::new(ModuleId(2), "Item".into()), vec![]),
     );
     value.validate().unwrap();
     match Normalizer::new().normalize(&value, false) {

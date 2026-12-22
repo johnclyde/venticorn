@@ -2,6 +2,7 @@ use venticorn::acorn_type::{AcornType, Typeclass};
 use venticorn::binding_map::Stack;
 use venticorn::environment::Environment;
 use venticorn::expression::Expression;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 
 #[test]
@@ -74,7 +75,7 @@ fn instance_lookup_uses_the_parameter_name_and_canonical_class() {
         AcornType::Arbitrary(venticorn::acorn_type::TypeParam {
             name: "T".into(),
             typeclass: Some(Typeclass {
-                module_id: env.module_id + 1,
+                module_id: ModuleId(env.module_id.get() + 1),
                 name: "Magma".into(),
             }),
         }),

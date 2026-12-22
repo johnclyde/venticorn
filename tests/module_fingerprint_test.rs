@@ -1,5 +1,6 @@
 // Modified for Venticorn: source snapshot identity is independent of load IDs and editor versions.
 use std::path::PathBuf;
+use venticorn::module::ModuleId;
 use venticorn::project::{ModuleFingerprint, Project};
 
 fn fingerprint(project: &mut Project, module: &str) -> ModuleFingerprint {
@@ -39,8 +40,8 @@ fn errors_and_missing_modules_have_no_usable_fingerprint() {
     project.mock("/mock/broken.ac", "theorem broken {");
     let broken = project.load_module_by_name("broken").unwrap();
     assert!(project.get_hash(broken).is_none());
-    assert!(project.get_hash(0).is_none());
-    assert!(project.get_hash(u16::MAX).is_none());
+    assert!(project.get_hash(ModuleId(0)).is_none());
+    assert!(project.get_hash(ModuleId(u16::MAX)).is_none());
     project.mock("/mock/cycle.ac", "import cycle");
     let cycle = project.load_module_by_name("cycle").unwrap();
     assert!(project.get_hash(cycle).is_none());

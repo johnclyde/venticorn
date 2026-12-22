@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use venticorn::acorn_type::Class;
 use venticorn::acorn_type::{AcornType, TypeParam, Typeclass};
 use venticorn::environment::Environment;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 use venticorn::prover::{Outcome, Prover};
 use venticorn::statement::Statement;
@@ -56,7 +57,7 @@ fn run_search(source: &str, shallow: bool) -> Outcome {
 #[test]
 fn bound_matching_checks_new_and_already_mapped_parameters() {
     let class = Typeclass {
-        module_id: 10,
+        module_id: ModuleId(10),
         name: "Magma".into(),
     };
     let formal = TypeParam {
@@ -66,14 +67,14 @@ fn bound_matching_checks_new_and_already_mapped_parameters() {
     let bounded = AcornType::Variable(formal.clone());
     for actual in [
         AcornType::Bool,
-        AcornType::Data(Class::new(10, "Item".into()), vec![]),
+        AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]),
         AcornType::new_functional(vec![AcornType::Bool], AcornType::Bool),
         AcornType::Variable(TypeParam::unconstrained("U")),
         AcornType::Arbitrary(TypeParam::unconstrained("U")),
         AcornType::Arbitrary(TypeParam {
             name: "U".into(),
             typeclass: Some(Typeclass {
-                module_id: 11,
+                module_id: ModuleId(11),
                 name: "Magma".into(),
             }),
         }),

@@ -1,4 +1,5 @@
 use venticorn::acorn_value::AcornValue;
+use venticorn::module::ModuleId;
 use venticorn::proof_step::Truthiness;
 use venticorn::proposition::{Proposition, Source};
 
@@ -31,14 +32,14 @@ fn source_names_keep_stable_instance_and_member_identities() {
         (SourceType::NegatedGoal, None),
     ] {
         let source = Source {
-            module: 7,
+            module: ModuleId(7),
             source_type,
             ..Source::mock()
         };
         assert_eq!(source.name().as_deref(), expected);
         assert_eq!(
             source.qualified_name(),
-            expected.map(|name| (7, name.to_string()))
+            expected.map(|name| (ModuleId(7), name.to_string()))
         );
         assert_eq!(source.fact_name(), source.name());
         assert_eq!(source.qualified_fact_name(), source.qualified_name());
@@ -54,46 +55,54 @@ fn source_constructors_preserve_location_exportability_and_contextual_roles() {
     let definition = AcornValue::Bool(true);
     for (source, source_type, importable) in [
         (
-            Source::theorem(true, 7, range, 3, Some("named".into())),
+            Source::theorem(true, ModuleId(7), range, 3, Some("named".into())),
             SourceType::Axiom(Some("named".into())),
             true,
         ),
         (
-            Source::theorem(false, 7, range, 3, None),
+            Source::theorem(false, ModuleId(7), range, 3, None),
             SourceType::Theorem(None),
             true,
         ),
-        (Source::anonymous(7, range, 3), SourceType::Anonymous, false),
         (
-            Source::inhabited(7, "Item", range, 3),
+            Source::anonymous(ModuleId(7), range, 3),
+            SourceType::Anonymous,
+            false,
+        ),
+        (
+            Source::inhabited(ModuleId(7), "Item", range, 3),
             SourceType::TypeDefinition("Item".into(), "constraint".into()),
             true,
         ),
         (
-            Source::type_definition(7, range, 3, "Item".into(), "member".into()),
+            Source::type_definition(ModuleId(7), range, 3, "Item".into(), "member".into()),
             SourceType::TypeDefinition("Item".into(), "member".into()),
             true,
         ),
         (
-            Source::constant_definition(7, range, 3, definition.clone(), "value"),
+            Source::constant_definition(ModuleId(7), range, 3, definition.clone(), "value"),
             SourceType::ConstantDefinition(definition.clone(), "value".into()),
             false,
         ),
         (
-            Source::instance(7, range, 3, "Item", "Marked"),
+            Source::instance(ModuleId(7), range, 3, "Item", "Marked"),
             SourceType::Instance("Item".into(), "Marked".into()),
             true,
         ),
-        (Source::premise(7, range, 3), SourceType::Premise, false),
         (
-            Source::negated_goal(7, range, 3),
+            Source::premise(ModuleId(7), range, 3),
+            SourceType::Premise,
+            false,
+        ),
+        (
+            Source::negated_goal(ModuleId(7), range, 3),
             SourceType::NegatedGoal,
             false,
         ),
     ] {
         assert_eq!(
             source,
-            Source::new(7, range, source_type.clone(), importable, 3)
+            Source::new(ModuleId(7), range, source_type.clone(), importable, 3)
         );
         let expected = if matches!(source_type, SourceType::NegatedGoal) {
             Truthiness::Counterfactual
@@ -116,10 +125,12 @@ fn source_constructors_preserve_location_exportability_and_contextual_roles() {
             Truthiness::Factual
         );
     }
-    assert!(Source::constant_definition(7, range, 0, definition.clone(), "value").importable);
+    assert!(
+        Source::constant_definition(ModuleId(7), range, 0, definition.clone(), "value").importable
+    );
     let proposition = Proposition::named_constant_definition(
         AcornValue::Bool(false),
-        7,
+        ModuleId(7),
         range,
         definition,
         "value".into(),
@@ -128,7 +139,7 @@ fn source_constructors_preserve_location_exportability_and_contextual_roles() {
     .with_truthiness(Truthiness::Factual);
     assert!(proposition.source.importable);
     let negated = proposition.with_negated_goal(AcornValue::Bool(true));
-    assert_eq!(negated.source, Source::negated_goal(7, range, 3));
+    assert_eq!(negated.source, Source::negated_goal(ModuleId(7), range, 3));
     assert_eq!(negated.truthiness(), Truthiness::Counterfactual);
     assert_eq!(proposition.source.depth, 3);
     assert_eq!(proposition.truthiness(), Truthiness::Factual);
@@ -139,7 +150,7 @@ fn fresh_fact_and_negated_source_keep_location_and_explicit_roles() {
     use venticorn::fact::Fact;
     use venticorn::source::SourceType;
     let source = Source {
-        module: 7,
+        module: ModuleId(7),
         depth: 3,
         importable: true,
         ..Source::mock()

@@ -165,18 +165,37 @@ impl ModuleRecord {
     }
 }
 
-// The code in one file is exposed to other Acorn code as a "module".
-// You could have two different types both named "MyStruct" but defined in different places.
-// Each name is uniquely identified not just by its string name, but also by the module it's defined in.
-// When you look at the AcornType object, they should have each have a different ModuleId.
-pub type ModuleId = u16;
+/// A project-local module identity. Zero is reserved for generated Skolem terms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
+pub struct ModuleId(pub u16);
 
-// Some entities that are created for the prover get their own modules.
-// Skolem functions are created during normalization to replace "exists" quantifiers.
-pub const SKOLEM: ModuleId = 0;
+impl ModuleId {
+    pub const MAX: Self = Self(u16::MAX);
+    pub const SKOLEM: Self = Self(0);
+    pub const FIRST_NORMAL: Self = Self(1);
 
-// The regular module ids start here.
-pub const FIRST_NORMAL: ModuleId = 1;
+    pub const fn get(self) -> u16 {
+        self.0
+    }
+
+    pub(crate) fn index(self) -> usize {
+        usize::from(self.0)
+    }
+
+    pub(crate) fn from_index(index: usize) -> Option<Self> {
+        u16::try_from(index).ok().map(Self)
+    }
+}
+
+impl fmt::Display for ModuleId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+pub const SKOLEM: ModuleId = ModuleId::SKOLEM;
+pub const FIRST_NORMAL: ModuleId = ModuleId::FIRST_NORMAL;
 
 // The Module represents a module that can be in different states of being loaded.
 pub enum Module {
@@ -287,5 +306,14 @@ mod fingerprint_tests {
             logical_fingerprint("parent", vec![(&a, leaf)]),
             logical_fingerprint("parent", vec![(&file_a, leaf)])
         );
+    }
+    #[test]
+    fn module_ids_do_not_wrap_into_generated_terms() {
+        assert_eq!(ModuleId::SKOLEM.index(), 0);
+        assert_eq!(ModuleId::FIRST_NORMAL.index(), 1);
+        let max = usize::from(u16::MAX);
+        assert_eq!(ModuleId::from_index(max), Some(ModuleId::MAX));
+        assert_eq!(ModuleId::from_index(max + 1), None);
+        assert_eq!(ModuleId::MAX.to_string(), "65535");
     }
 }

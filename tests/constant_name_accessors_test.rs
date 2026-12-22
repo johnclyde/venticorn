@@ -1,13 +1,14 @@
 use venticorn::acorn_type::{AcornType, Typeclass};
 use venticorn::acorn_value::AcornValue;
 use venticorn::constant_name::{GlobalConstantName, LocalConstantName};
+use venticorn::module::ModuleId;
 
 fn instance(owner: u16) -> GlobalConstantName {
     GlobalConstantName::new(
-        10,
+        ModuleId(10),
         LocalConstantName::instance(
             &Typeclass {
-                module_id: owner,
+                module_id: ModuleId(owner),
                 name: "Marked".into(),
             },
             "flag",
@@ -30,7 +31,10 @@ fn borrowed_accessors_keep_canonical_owners_and_complete_actuals() {
     ));
     assert_eq!(value.constant_name(), Some(&name));
     assert_ne!(value.constant_name(), Some(&instance(12)));
-    assert_eq!(value.as_name(), Some((10, "State.Marked.flag".into())));
+    assert_eq!(
+        value.as_name(),
+        Some((ModuleId(10), "State.Marked.flag".into()))
+    );
     assert_eq!(value.as_simple_constant(), value.as_name());
 
     let specialized =
@@ -62,7 +66,7 @@ fn named_function_access_is_borrowed_and_does_not_describe_other_values() {
     assert_eq!(call.named_function_name(), Some(&name));
     assert_eq!(
         call.is_named_function_call(),
-        Some((10, "State.Marked.flag".into()))
+        Some((ModuleId(10), "State.Marked.flag".into()))
     );
     assert!(call.constant_name().is_none());
     let lambda = AcornValue::Lambda(

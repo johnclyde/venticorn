@@ -1,6 +1,7 @@
 use venticorn::acorn_type::{AcornType, TypeParam};
 use venticorn::acorn_value::AcornValue;
 use venticorn::fact::Fact;
+use venticorn::module::ModuleId;
 use venticorn::proof_step::Truthiness;
 use venticorn::proposition::Proposition;
 use venticorn::source::{Source, SourceType};
@@ -8,7 +9,7 @@ use venticorn::source::{Source, SourceType};
 #[test]
 fn checked_fixed_constructor_rejects_generic_value_and_definition_metadata() {
     let variable = AcornType::Variable(TypeParam::unconstrained("T"));
-    let value = AcornValue::constant(7, "flag".into(), vec![variable], AcornType::Bool);
+    let value = AcornValue::constant(ModuleId(7), "flag".into(), vec![variable], AcornType::Bool);
     let source = Source::mock();
     assert_eq!(
         Proposition::monomorphic(value.clone(), source.clone()).unwrap_err(),
@@ -33,7 +34,7 @@ fn checked_fixed_constructor_rejects_generic_value_and_definition_metadata() {
 #[test]
 fn checked_fixed_constructor_preserves_fixed_arbitrary_types_and_proof_roles() {
     let fixed = AcornType::Arbitrary(TypeParam::unconstrained("T"));
-    let value = AcornValue::constant(7, "flag".into(), vec![fixed], AcornType::Bool);
+    let value = AcornValue::constant(ModuleId(7), "flag".into(), vec![fixed], AcornType::Bool);
     let source = Source {
         depth: 3,
         ..Source::mock()

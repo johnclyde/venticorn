@@ -12,7 +12,7 @@ mod tests {
     fn structured_identity_does_not_depend_on_display_spelling() {
         let left = LocalConstantName::Instance(
             Typeclass {
-                module_id: 1,
+                module_id: crate::module::ModuleId(1),
                 name: "Magma".into(),
             },
             "combine".into(),
@@ -20,7 +20,7 @@ mod tests {
         );
         let right = LocalConstantName::Instance(
             Typeclass {
-                module_id: 2,
+                module_id: crate::module::ModuleId(2),
                 name: "Magma".into(),
             },
             "combine".into(),
@@ -30,15 +30,15 @@ mod tests {
         assert_eq!(left.to_string(), right.to_string());
         assert_ne!(left, right);
         let first = GlobalConstantName {
-            module_id: 3,
+            module_id: crate::module::ModuleId(3),
             local_name: left.clone(),
         };
         let other_owner = GlobalConstantName {
-            module_id: 4,
+            module_id: crate::module::ModuleId(4),
             local_name: left,
         };
         let other_class = GlobalConstantName {
-            module_id: 3,
+            module_id: crate::module::ModuleId(3),
             local_name: right,
         };
         assert_eq!(HashSet::from([first, other_owner, other_class]).len(), 3);

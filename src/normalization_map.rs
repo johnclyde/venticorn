@@ -185,8 +185,14 @@ mod tests {
         let mut map = NormalizationMap::new();
         assert_eq!(map.get_type(EMPTY), &AcornType::Empty);
         assert_eq!(map.get_type(BOOL), &AcornType::Bool);
-        let global = GlobalName::new(41, LocalName::Unqualified("f".into()));
-        let local = GlobalName::new(42, LocalName::Unqualified("f".into()));
+        let global = GlobalName::new(
+            crate::module::ModuleId(41),
+            LocalName::Unqualified("f".into()),
+        );
+        let local = GlobalName::new(
+            crate::module::ModuleId(42),
+            LocalName::Unqualified("f".into()),
+        );
         assert_eq!(
             map.add_constant(global.clone(), false),
             Atom::GlobalConstant(0)
@@ -203,7 +209,10 @@ mod tests {
             instance_type: AcornType::Bool,
         };
         let second = ConstantInstance {
-            params: vec![AcornType::Data(Class::new(43, "Item".into()), vec![])],
+            params: vec![AcornType::Data(
+                Class::new(crate::module::ModuleId(43), "Item".into()),
+                vec![],
+            )],
             ..first.clone()
         };
         let first_term = map.term_from_monomorph(&first);
@@ -219,7 +228,10 @@ mod tests {
         assert_eq!(copied.term_from_monomorph(&second), second_term);
         assert_eq!(copied.name_for_global_id(0), &global);
         assert_eq!(copied.name_for_local_id(0), &local);
-        let later = GlobalName::new(41, LocalName::Unqualified("later".into()));
+        let later = GlobalName::new(
+            crate::module::ModuleId(41),
+            LocalName::Unqualified("later".into()),
+        );
         copied.add_constant(later.clone(), false);
         assert!(!map.has_constant_named(&later));
     }
@@ -233,7 +245,7 @@ mod alias_tests {
 
     fn constant(name: &str, params: Vec<AcornType>, instance_type: AcornType) -> ConstantInstance {
         ConstantInstance {
-            name: GlobalName::new(8, LocalName::unqualified(name)),
+            name: GlobalName::new(crate::module::ModuleId(8), LocalName::unqualified(name)),
             params,
             instance_type,
         }

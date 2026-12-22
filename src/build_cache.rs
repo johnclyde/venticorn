@@ -273,7 +273,7 @@ mod tests {
         let raw = env.iter_goals().next().unwrap().goal_context().unwrap();
         assert!(!cached.matches_goals(std::slice::from_ref(&raw)));
         let mut unresolved = current_goal();
-        Arc::make_mut(&mut unresolved.proof_scope.imports).push(999);
+        Arc::make_mut(&mut unresolved.proof_scope.imports).push(crate::module::ModuleId(999));
         assert!(!cached.matches_goals(std::slice::from_ref(&unresolved)));
         let membership = MembershipKey {
             data: crate::acorn_type::Class::new(env.module_id, "Item".into()),
@@ -333,7 +333,8 @@ mod tests {
             let replacement = completed.modules.get_mut(&module).unwrap();
             replacement.theorem_premises.clear();
             if change_scope {
-                Arc::make_mut(&mut replacement.goals[0].proof_scope.imports).push(99);
+                Arc::make_mut(&mut replacement.goals[0].proof_scope.imports)
+                    .push(crate::module::ModuleId(99));
             }
             previous.merge_completed(&completed);
             let retained = previous.get(&module).unwrap().theorem_premises();

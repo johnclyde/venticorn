@@ -1,4 +1,5 @@
 use venticorn::expression::Expression;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 
 const BASE: &str = "inductive Item {\n item\n}\nclass Item {\n let flag: Bool = true\n define same(self) -> Item { self }\n}";
@@ -59,7 +60,7 @@ fn conflicts_with_native_and_extended_members_rollback_whole_class_blocks() {
         let mut p = Project::new_mock();
         p.mock("/mock/base.ac", BASE);
         p.mock("/mock/extended.ac", EXTENDED);
-        let mut env = Environment::new(90);
+        let mut env = Environment::new(ModuleId(90));
         let mut admit =
             |text: &str| env.add_statement(&mut p, &Statement::parse_str(text).unwrap());
         admit("from extended import Item").unwrap();
@@ -127,7 +128,7 @@ fn diamond_conflicts_report_the_member_and_leave_no_partial_import() {
         p.mock("/mock/right.ac", "from base import Item\nclass Item {\n let another: Bool = true\n let shared: Bool = false\n}");
         p.expect_ok(first);
         p.expect_ok(second);
-        let mut env = Environment::new(90);
+        let mut env = Environment::new(ModuleId(90));
         env.add_statement(
             &mut p,
             &Statement::parse_str(&format!("from {first} import Item")).unwrap(),
@@ -238,7 +239,7 @@ fn conflicting_instance_diamonds_rollback_without_losing_the_first_member() {
         );
         p.expect_ok(first);
         p.expect_ok(second);
-        let mut env = Environment::new(90);
+        let mut env = Environment::new(ModuleId(90));
         let read_member = |env: &Environment, p: &Project| {
             env.bindings
                 .evaluate_value(&Expression::expect_value("Item.Pointed.origin"), None, p)
