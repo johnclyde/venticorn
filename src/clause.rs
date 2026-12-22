@@ -264,3 +264,11 @@ pub struct ClauseTrace {
     pub base_id: usize,
     pub literals: Vec<LiteralTrace>,
 }
+
+impl ClauseTrace {
+    /// Advance the original positions in place, keeping their source step.
+    pub fn normalize(&mut self, output: Vec<Literal>, changes: &[LiteralTrace]) -> Clause {
+        LiteralTrace::compose(&mut self.literals, changes);
+        Clause::update_trace(output, &mut self.literals)
+    }
+}

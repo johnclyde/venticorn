@@ -687,10 +687,7 @@ impl ActiveSet {
 
         let mut trace = step.trace.take();
         let simplified_clause = match (&mut trace, incremental) {
-            (Some(base), Some(entries)) => {
-                LiteralTrace::compose(&mut base.literals, &entries);
-                Clause::update_trace(output_literals, &mut base.literals)
-            }
+            (Some(base), Some(entries)) => base.normalize(output_literals, &entries),
             _ => Clause::new(output_literals),
         };
         if simplified_clause.is_tautology() {
