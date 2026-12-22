@@ -153,13 +153,6 @@ impl Expression {
             .expect("writing to a String");
         out
     }
-
-    pub(crate) fn write_indented(&self, f: &mut fmt::Formatter, indentation: &str) -> fmt::Result {
-        let a = Arena::new();
-        self.layout(&a)
-            .nest(indentation.len() as isize)
-            .render_fmt(1, f)
-    }
 }
 
 impl fmt::Display for Expression {
