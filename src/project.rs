@@ -2289,3 +2289,24 @@ mod scope_cache_tests;
 
 #[cfg(test)]
 mod source_visibility_tests;
+
+#[cfg(test)]
+mod reference_tests {
+    use super::*;
+
+    #[test]
+    fn imported_references_are_positioned_in_the_consumer() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/foo.ac", "type Foo: axiom");
+        project.mock(
+            "/mock/main.ac",
+            "// header\nfrom foo import Foo\nlet x: Foo = axiom",
+        );
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        assert!(env.get_token_info(0, 3).is_none());
+        assert!(env.get_token_info(1, 2).is_none());
+        assert!(env.get_token_info(1, 10).is_none());
+        assert_eq!(env.get_token_info(2, 7).unwrap().text, "Foo");
+    }
+}
