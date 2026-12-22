@@ -66,6 +66,7 @@ pub struct DefineStatement {
 pub struct TheoremStatement {
     pub axiomatic: bool,
     pub name: Option<String>,
+    pub name_token: Option<Token>,
     pub type_params: Vec<TypeParamExpr>,
     pub args: Vec<Declaration>,
     pub claim: Expression,
@@ -390,9 +391,9 @@ fn parse_theorem_statement(
     tokens: &mut TokenIter,
     axiomatic: bool,
 ) -> Result<Statement> {
-    let name = match tokens.peek_type() {
+    let name_token = match tokens.peek_type() {
         Some(TokenType::LeftParen) | Some(TokenType::LeftBrace) | Some(TokenType::LessThan) => None,
-        _ => Some(tokens.expect_variable_name(false)?.text().to_string()),
+        _ => Some(tokens.expect_variable_name(false)?),
     };
     let type_params = TypeParamExpr::parse_list(tokens)?;
     let (args, _) = parse_args(tokens, TokenType::LeftBrace)?;
@@ -403,7 +404,8 @@ fn parse_theorem_statement(
 
     let ts = TheoremStatement {
         axiomatic,
-        name,
+        name: name_token.as_ref().map(|t| t.text().to_owned()),
+        name_token,
         type_params,
         args,
         claim,

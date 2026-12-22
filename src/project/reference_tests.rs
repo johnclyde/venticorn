@@ -355,3 +355,18 @@ fn hover_links_point_to_the_declaring_module() {
     );
     assert_eq!(destination(&p, env, 2, 10), None);
 }
+
+#[test]
+fn theorem_link_selects_its_name_after_the_keyword() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "theorem identity(p: Bool) { p = p }\nlet check = identity(true)",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(
+        destination(&p, env, 1, 12).as_deref(),
+        Some("[Go to identity](file:///mock/main.ac#1,9)")
+    );
+}

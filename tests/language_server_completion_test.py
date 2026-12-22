@@ -56,7 +56,7 @@ class CompletionTest(unittest.TestCase):
             "contents": [
                 {"language": "acorn", "value": "identity: Bool -> Bool"},
                 {"language": "plaintext", "value": "Logical identity\nTakes one proposition"},
-                f"[Go to identity]({self.uri}#3,1)",
+                f"[Go to identity]({self.uri}#3,8)",
             ],
             "range": {"start": {"line": 3, "character": 13},
                       "end": {"line": 3, "character": 21}},
@@ -68,7 +68,7 @@ class CompletionTest(unittest.TestCase):
         self.assertEqual(self.hover(1, 19), {
             "contents": [
                 {"language": "acorn", "value": "saved: Nat"},
-                f"[Go to saved]({(self.library / 'nat.ac').as_uri()}#5,1)",
+                f"[Go to saved]({(self.library / 'nat.ac').as_uri()}#5,5)",
             ],
             "range": {"start": {"line": 1, "character": 17},
                       "end": {"line": 1, "character": 22}},

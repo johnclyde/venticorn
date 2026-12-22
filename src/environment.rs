@@ -489,6 +489,9 @@ impl Environment {
         let constant_name = self
             .declaration_identity(defined_name)
             .map_err(|message| ls.name_token.error(message))?;
+        self.bindings
+            .definition_targets
+            .insert(constant_name.clone(), ls.name_token.range());
         if !class_params.is_empty() && ls.name_token.token_type == TokenType::Numeral {
             return Err(ls
                 .name_token
@@ -660,6 +663,9 @@ impl Environment {
         let constant_name = self
             .declaration_identity(defined_name)
             .map_err(|message| ds.name_token.error(message))?;
+        self.bindings
+            .definition_targets
+            .insert(constant_name.clone(), ds.name_token.range());
         if ds.name == "new" || ds.name == "self" {
             return Err(ds.name_token.error(&format!(
                 "'{}' is a reserved word. use a different name",
@@ -859,6 +865,12 @@ impl Environment {
                 .bindings
                 .definition_ranges
                 .insert(LocalName::unqualified(name), range);
+            if let Some(token) = &ts.name_token {
+                staged
+                    .bindings
+                    .definition_targets
+                    .insert(LocalName::unqualified(name), token.range());
+            }
         }
 
         let already_proven = ts.axiomatic || is_citation;
@@ -947,6 +959,9 @@ impl Environment {
         self.bindings
             .check_unqualified_name_available(&fss.name, statement)?;
 
+        self.bindings
+            .definition_targets
+            .insert(LocalName::unqualified(&fss.name), fss.name_token.range());
         // Figure out the range for this function definition.
         // It's smaller than the whole function statement because it doesn't
         // include the proof block.
@@ -2057,6 +2072,12 @@ impl Environment {
         ));
         self.add_node_lines(index, &statement.range());
 
+        for declaration in &vss.declarations {
+            let token = declaration.token();
+            self.bindings
+                .definition_targets
+                .insert(LocalName::unqualified(token.text()), token.range());
+        }
         // Define the quantifiers as constants
         for (quant_name, quant_type) in quant_names.iter().zip(quant_types.iter()) {
             self.bindings
