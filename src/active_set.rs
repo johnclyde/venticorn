@@ -544,7 +544,9 @@ impl ActiveSet {
                 // Negative literals come before positive ones so we're done
                 break;
             }
-            if target.left.head != target.right.head {
+            if target.left.head != target.right.head
+                || target.left.head_type != target.right.head_type
+            {
                 continue;
             }
             if target.left.num_args() != target.right.num_args() {
@@ -564,15 +566,31 @@ impl ActiveSet {
             }
 
             if let Some(j) = different_index {
-                // Looks like we can eliminate the functions from this literal
                 let mut literals = clause.literals.clone();
-                literals[i] =
-                    Literal::not_equals(target.left.args[j].clone(), target.right.args[j].clone());
+                let (literal, flipped) = Literal::new_with_flip(
+                    false,
+                    target.left.args[j].clone(),
+                    target.right.args[j].clone(),
+                );
+                literals[i] = literal;
+                let positions = (0..literals.len())
+                    .map(|index| LiteralTrace::Output {
+                        index,
+                        flipped: index == i && flipped,
+                    })
+                    .collect();
+                let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
                 emit(
-                    Clause::new(literals),
-                    Rule::FunctionElimination(id.into()),
-                    None,
-                )
+                    clause,
+                    Rule::FunctionElimination(DirectInfo {
+                        id,
+                        detail: Some(DirectDetail::Function {
+                            literal: i,
+                            argument: j,
+                        }),
+                    }),
+                    Some(trace),
+                );
             }
         }
     }
@@ -942,6 +960,29 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn eliminate_only_the_unique_differing_argument() {
+        let mut set = ActiveSet::new();
+        let (_, steps) = set.activate(ProofStep::mock("c3(c1, x0) != c3(c1, c2) or c4(x0)"));
+        let step = steps
+            .iter()
+            .find(|s| matches!(s.rule, Rule::FunctionElimination(_)))
+            .unwrap();
+        let Rule::FunctionElimination(info) = &step.rule else {
+            unreachable!()
+        };
+        assert_eq!(
+            info.detail,
+            Some(DirectDetail::Function {
+                literal: 0,
+                argument: 1
+            })
+        );
+        assert_eq!(step.clause, Clause::parse("c2 != x0 or c4(x0)"));
+        assert!(
+            ActiveSet::function_elimination(&Clause::parse("c3(c1, x0) != c3(c2, c4)")).is_empty()
+        );
+    }
     #[test]
     fn equality_resolution_records_the_pivot_and_survivor() {
         let mut set = ActiveSet::new();
