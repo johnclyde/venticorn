@@ -2,13 +2,14 @@
 use crate::acorn_type::{AcornType, Datatype, PotentialType, TypeParam, Typeclass};
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::binding_map::BindingMap;
+use crate::binding_map::MemberResolution;
 use crate::binding_map::{check_type, PotentialValue, Stack, UnresolvedConstant};
 use crate::compilation;
 use crate::compilation::ErrorSource;
 use crate::expression::Expression;
 use crate::expression::{Declaration, TypeParamExpr};
 use crate::named_entity::NamedEntity;
-use crate::names::{GlobalName, LocalName};
+use crate::names::LocalName;
 use crate::project::Project;
 use crate::token::{Token, TokenType};
 use crate::token_map::{TokenInfo, TokenMap};
@@ -373,36 +374,6 @@ impl<'ctx> Evaluator<'ctx> {
         Ok(value)
     }
 
-    fn attribute_value(&self, name: &GlobalName) -> Option<PotentialValue> {
-        self.bindings
-            .bindings_for_module(name.module_id, self.project)?
-            .declared_value(name)
-    }
-
-    /// Look up each original declaration once, including attributes added after
-    /// the interface was declared. A shared ancestor contributes only one name.
-    fn resolve_typeclass_attribute(
-        &self,
-        source: &dyn ErrorSource,
-        class: &Typeclass,
-        member: &str,
-    ) -> compilation::Result<Option<(GlobalName, PotentialValue)>> {
-        let scope = self.bindings.proof_scope();
-        let bases = scope.ancestors.get(class).into_iter().flatten();
-        let mut result = None;
-        for owner in std::iter::once(class).chain(bases) {
-            let name = self.bindings.class_member_name(owner, member);
-            let Some(value) = self.attribute_value(&name) else {
-                continue;
-            };
-            if result.is_some() {
-                return Err(source.error(&format!("ambiguous inherited attribute '{}'", member)));
-            }
-            result = Some((name, value));
-        }
-        Ok(result)
-    }
-
     pub(crate) fn evaluate_typeclass_attribute(
         &self,
         source: &dyn ErrorSource,
@@ -410,8 +381,9 @@ impl<'ctx> Evaluator<'ctx> {
         member: &str,
     ) -> compilation::Result<Option<PotentialValue>> {
         Ok(self
-            .resolve_typeclass_attribute(source, class, member)?
-            .map(|(_, value)| value))
+            .bindings
+            .resolve_typeclass_attribute(self.project, source, class, member)?
+            .map(|(_, value)| value.clone()))
     }
 
     /// Only native and extension declarations count for numeric syntax and
@@ -422,7 +394,7 @@ impl<'ctx> Evaluator<'ctx> {
         member: &str,
     ) -> Option<PotentialValue> {
         let name = self.bindings.datatype_member_name(datatype, member);
-        self.attribute_value(&name)
+        self.bindings.attribute_value(self.project, &name).cloned()
     }
 
     fn specialize_member(
@@ -439,54 +411,25 @@ impl<'ctx> Evaluator<'ctx> {
         }
     }
 
-    /// Concrete members take precedence. A fallback may only use an implementation
-    /// already visible in the proof scope where the expression is checked.
-    fn resolve_datatype_attribute(
-        &self,
-        source: &dyn ErrorSource,
-        datatype: &Datatype,
-        member: &str,
-    ) -> compilation::Result<Option<(GlobalName, PotentialValue, bool)>> {
-        let direct = self.bindings.datatype_member_name(datatype, member);
-        if let Some(value) = self.attribute_value(&direct) {
-            return Ok(Some((direct, value, false)));
-        }
-        let scope = self.bindings.proof_scope();
-        let mut found = None;
-        for key in scope.implementations.keys() {
-            if &key.data != datatype || !scope.has_class_membership(datatype, &key.class) {
-                continue;
-            }
-            let Some((origin, value)) =
-                self.resolve_typeclass_attribute(source, &key.class, member)?
-            else {
-                continue;
-            };
-            if let Some((previous, _, _)) = &found {
-                if previous != &origin {
-                    return Err(
-                        source.error(&format!("ambiguous typeclass attribute '{}'", member))
-                    );
-                }
-            } else {
-                found = Some((origin, value, true));
-            }
-        }
-        Ok(found)
-    }
-
     fn evaluate_datatype_attribute(
         &self,
         source: &dyn ErrorSource,
         datatype: &Datatype,
         member: &str,
     ) -> compilation::Result<Option<PotentialValue>> {
-        match self.resolve_datatype_attribute(source, datatype, member)? {
-            Some((_, value, true)) => self
-                .specialize_member(source, value, AcornType::Data(datatype.clone(), vec![]))
+        match self
+            .bindings
+            .resolve_datatype_attribute(self.project, source, datatype, member)?
+        {
+            Some(MemberResolution::Inherited(value)) => self
+                .specialize_member(
+                    source,
+                    value.clone(),
+                    AcornType::Data(datatype.clone(), vec![]),
+                )
                 .map(PotentialValue::Resolved)
                 .map(Some),
-            Some((_, value, false)) => Ok(Some(value)),
+            Some(MemberResolution::Direct(value)) => Ok(Some(value.clone())),
             None => Ok(None),
         }
     }
