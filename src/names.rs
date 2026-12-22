@@ -162,7 +162,7 @@ pub struct InstanceName {
     /// The implemented member, such as `add`.
     pub attribute: String,
     /// The canonical concrete type, such as `Int`.
-    pub class: Datatype,
+    pub datatype: Datatype,
 }
 
 impl fmt::Display for InstanceName {
@@ -170,7 +170,7 @@ impl fmt::Display for InstanceName {
         write!(
             f,
             "{}.{}.{}",
-            self.class.name, self.typeclass.name, self.attribute
+            self.datatype.name, self.typeclass.name, self.attribute
         )
     }
 }
@@ -205,7 +205,7 @@ impl DefinedName {
         Self::Instance(InstanceName {
             typeclass: class.clone(),
             attribute: member.to_owned(),
-            class: target,
+            datatype: target,
         })
     }
 
@@ -257,7 +257,7 @@ impl DefinedName {
             }
         }
         if let Self::Instance(name) = &self {
-            if name.class.module_id != module {
+            if name.datatype.module_id != module {
                 return Err("instance declaration target belongs to a different module");
             }
         }
@@ -273,7 +273,7 @@ impl DefinedName {
                 local_name: name, ..
             }) => name,
             Self::Instance(name) => {
-                LocalName::Instance(name.typeclass, name.attribute, name.class.name)
+                LocalName::Instance(name.typeclass, name.attribute, name.datatype.name)
             }
         }
     }

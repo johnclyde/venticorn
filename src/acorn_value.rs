@@ -559,7 +559,7 @@ impl AcornValue {
             InstanceName {
                 typeclass: class,
                 attribute: member,
-                class: target,
+                datatype: target,
             },
             instance_type,
         )
@@ -569,7 +569,7 @@ impl AcornValue {
     pub fn instance_constant_named(name: InstanceName, instance_type: AcornType) -> Self {
         Self::constant_named(
             GlobalName::owned_typeclass_attribute(name.typeclass, name.attribute),
-            vec![AcornType::Data(name.class, vec![])],
+            vec![AcornType::Data(name.datatype, vec![])],
             instance_type,
         )
     }

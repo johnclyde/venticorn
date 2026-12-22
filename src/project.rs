@@ -1506,7 +1506,7 @@ impl Project {
             NamedEntity::Type(ty) => format!("type {}", generator.hover_type(ty)?),
             NamedEntity::UnresolvedType(ty) => {
                 let params = ty.params.iter().cloned().map(AcornType::Variable).collect();
-                let display = AcornType::Data(ty.class.clone(), params);
+                let display = AcornType::Data(ty.datatype.clone(), params);
                 format!("type {}", generator.hover_type(&display)?)
             }
             NamedEntity::Module(id) => match self.modules.get(id.index()).map(|m| &m.descriptor) {

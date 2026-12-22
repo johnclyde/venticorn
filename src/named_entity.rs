@@ -86,7 +86,7 @@ impl NamedEntity {
             NamedEntity::Type(t) => Ok(t),
             NamedEntity::UnresolvedType(t) => Err(source.error(&format!(
                 "type {} requires {} type parameters",
-                t.class.name,
+                t.datatype.name,
                 t.params.len()
             ))),
             NamedEntity::Module(_) => {
@@ -109,7 +109,7 @@ impl std::fmt::Display for NamedEntity {
             Self::Typeclass(class) => write!(f, "typeclass {}", class.name),
             Self::Instance(_, scope) => write!(f, "instance {scope}"),
             Self::Unresolved(decl) => write!(f, "{}: {}", decl.global_name(), decl.generic_type),
-            Self::UnresolvedType(ty) => write!(f, "type {}", ty.class.name),
+            Self::UnresolvedType(ty) => write!(f, "type {}", ty.datatype.name),
         }
     }
 }

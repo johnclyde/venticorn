@@ -45,8 +45,8 @@ impl TokenInfo {
             }
             NamedEntity::UnresolvedType(ty) => {
                 return Some((
-                    ty.class.module_id,
-                    Cow::Owned(LocalName::unqualified(&ty.class.name)),
+                    ty.datatype.module_id,
+                    Cow::Owned(LocalName::unqualified(&ty.datatype.name)),
                 ))
             }
             _ => return None,

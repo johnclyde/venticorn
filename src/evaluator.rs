@@ -61,7 +61,7 @@ impl<'ctx> Evaluator<'ctx> {
             PotentialType::Resolved(t) => Ok(t),
             PotentialType::Unresolved(t) => Err(expression.error(&format!(
                 "type {} requires {} type parameters",
-                t.class.name,
+                t.datatype.name,
                 t.params.len()
             ))),
         }
@@ -610,10 +610,13 @@ impl<'ctx> Evaluator<'ctx> {
                 }
             }
             Some(NamedEntity::UnresolvedType(t)) => self
-                .evaluate_type_attribute(&t.class, name)
+                .evaluate_type_attribute(&t.datatype, name)
                 .map(NamedEntity::new)
                 .ok_or_else(|| {
-                    name_token.error(&format!("{} has no member named '{}'", t.class.name, name))
+                    name_token.error(&format!(
+                        "{} has no member named '{}'",
+                        t.datatype.name, name
+                    ))
                 }),
             Some(NamedEntity::Typeclass(class)) => self
                 .evaluate_typeclass_attribute(&class, name)

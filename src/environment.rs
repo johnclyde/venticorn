@@ -466,7 +466,7 @@ impl Environment {
     /// the canonical data declaration actually in scope here.
     fn declaration_identity(&self, name: DefinedName) -> Result<LocalName, &'static str> {
         if let DefinedName::Instance(instance) = &name {
-            let target = &instance.class;
+            let target = &instance.datatype;
             if !matches!(self.bindings.get_type_for_name(&target.name),
                  Some(AcornType::Data(class, args)) if class == target && args.is_empty())
             {
@@ -1746,7 +1746,7 @@ impl Environment {
         potential: &PotentialType,
     ) -> compilation::Result<()> {
         let canonical = potential
-            .base_class()
+            .base_datatype()
             .ok_or_else(|| name_token.error("we can only bind members to data types"))?;
         if canonical.name != name_token.text() {
             return Err(name_token.error("we cannot bind members to type aliases"));

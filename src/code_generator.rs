@@ -167,7 +167,7 @@ impl<'a> CodeGenerator<'a> {
             if let Some(class) = self
                 .bindings
                 .get_type_for_typename(receiver)
-                .and_then(PotentialType::base_class)
+                .and_then(PotentialType::base_datatype)
             {
                 if class.name == *receiver
                     && self.bindings.extension_owner(class, member) == Some(module)
