@@ -1244,3 +1244,31 @@ fn test_concrete_proof_with_equality_resolution() {
     );
     assert_eq!(c.indirect, Vec::<String>::new());
 }
+
+#[test]
+fn test_concrete_proof_with_function_elimination() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+
+        axiom rule1(x: Foo, y: Foo) {
+            f(g(Foo.foo)) != f(g(Foo.bar))
+        }
+
+        theorem goal {
+            g(Foo.foo) != g(Foo.bar)
+        }
+        "#,
+    );
+
+    let (outcome, _) = prove(&mut p, "main", "goal");
+    assert_eq!(outcome, Outcome::Success);
+}
