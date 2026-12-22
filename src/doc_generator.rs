@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::acorn_type::{Datatype, Typeclass};
 use crate::binding_map::BindingMap;
 use crate::module::{ModuleId, ModuleRef};
-use crate::names::LocalName;
+use crate::names::{GlobalName, LocalName};
 use crate::project::Project;
 
 fn public_member(name: &str) -> bool {
@@ -235,17 +235,22 @@ impl<'a> DocGenerator<'a> {
         &self,
         output: &mut impl Write,
         scope: &BindingMap,
-        module: ModuleId,
-        owner: &str,
-        member: Option<&str>,
+        declaration: GlobalName,
     ) -> io::Result<()> {
-        let name = if let Some(member) = member {
-            writeln!(output, "\n## {member}")?;
-            LocalName::attribute(owner, member)
-        } else {
-            writeln!(output, "# {owner}")?;
-            LocalName::unqualified(owner)
-        };
+        let GlobalName {
+            module_id: module,
+            local_name: name,
+        } = declaration;
+        match &name {
+            LocalName::Attribute(_, member) => writeln!(output, "\n## {member}")?,
+            LocalName::Unqualified(owner) => writeln!(output, "# {owner}")?,
+            LocalName::Instance(..) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "instances have no standalone section",
+                ))
+            }
+        }
         let bindings = scope
             .bindings_for_module(module, self.project)
             .ok_or_else(|| {
@@ -265,7 +270,7 @@ impl<'a> DocGenerator<'a> {
         if let Some(text) = bindings.documentation(&name) {
             writeln!(output, "\n{text}")?;
         }
-        if member.is_none() {
+        if matches!(name, LocalName::Unqualified(_)) {
             if let Some(base) = self.source_base {
                 if let Some(path) = self.project.module_source_path(module) {
                     writeln!(output, "\n[Source]({base}/{path})\n\n---")?;
@@ -301,8 +306,8 @@ impl<'a> DocGenerator<'a> {
                 if !public_member(member) {
                     continue;
                 }
-                let module = scope.class_member_name(origin, member).module_id;
-                if members.insert(member, (module, &origin.name)).is_some() {
+                let name = scope.class_member_name(origin, member);
+                if members.insert(member, name).is_some() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
                         format!("ambiguous member {}.{member}", class.name),
@@ -310,9 +315,13 @@ impl<'a> DocGenerator<'a> {
                 }
             }
         }
-        self.section(&mut output, scope, class.module_id, &class.name, None)?;
-        for (member, (module, name)) in members {
-            self.section(&mut output, scope, module, name, Some(member))?;
+        self.section(
+            &mut output,
+            scope,
+            GlobalName::unqualified(class.module_id, class.name.clone()),
+        )?;
+        for name in members.into_values() {
+            self.section(&mut output, scope, name)?;
         }
         Ok(())
     }
@@ -327,15 +336,18 @@ impl<'a> DocGenerator<'a> {
             .project
             .get_bindings(data.module_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing type definition"))?;
-        self.section(&mut output, scope, data.module_id, &data.name, None)?;
+        self.section(
+            &mut output,
+            scope,
+            GlobalName::unqualified(data.module_id, data.name.clone()),
+        )?;
         let members: BTreeSet<_> = owner
             .declared_members(&data.name)
             .chain(scope.extension_names(data))
             .filter(|name| public_member(name))
             .collect();
         for member in members {
-            let module = scope.datatype_member_name(data, member).module_id;
-            self.section(&mut output, scope, module, &data.name, Some(member))?;
+            self.section(&mut output, scope, scope.datatype_member_name(data, member))?;
         }
         Ok(())
     }
