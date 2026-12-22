@@ -500,13 +500,13 @@ impl Proof<'_> {
             let Some(maps) = needed.remove(&output) else {
                 continue;
             };
+            let original = match &step.rule {
+                Rule::Assumption(info) => info.original.as_deref(),
+                _ => None,
+            };
             let first = pending.len();
             for map in maps {
                 let mut assumption = None;
-                let original = match &step.rule {
-                    Rule::Assumption(info) => info.original.as_deref(),
-                    _ => None,
-                };
                 let inputs = if let Some((base, positions)) = original {
                     let TraceInputs {
                         base: base_map,
@@ -515,9 +515,7 @@ impl Proof<'_> {
                     if base.has_any_variable() {
                         assumption = Some(
                             base_map
-                                .specialize_for_replay(
-                                    self.generic_clause(ConcreteStepId::Assumption(id))?,
-                                )
+                                .specialize_for_replay(base)
                                 .ok_or_else(|| CodeGenError::internal("unbound assumption"))?,
                         );
                     }
@@ -624,15 +622,13 @@ impl Proof<'_> {
                         uses.push(binding.clone());
                     }
                 }
-                let clause = map
-                    .specialize_for_replay(self.generic_clause(output)?)
-                    .ok_or_else(|| {
-                        CodeGenError::UnhandledValue(format!(
-                            "incomplete or mistyped ground substitution for {id:?} ({}: {})",
-                            step.rule.name(),
-                            step.clause
-                        ))
-                    })?;
+                let clause = map.specialize_for_replay(&step.clause).ok_or_else(|| {
+                    CodeGenError::UnhandledValue(format!(
+                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
+                        step.rule.name(),
+                        step.clause
+                    ))
+                })?;
                 pending.push(PendingStep {
                     output,
                     substitution: map,
