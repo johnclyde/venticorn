@@ -631,3 +631,41 @@ fn concrete_replay_resolves_nested_module_and_file_targets() {
         );
     }
 }
+
+const BASE_CLASSES: &str = "
+typeclass F: Foo {
+    foo_property: Bool
+}
+typeclass B: Bar extends Foo {
+    bar_property: Bool
+}
+axiom bar_has_foo_property<B: Bar> {
+    B.foo_property
+}
+typeclass Z: Baz extends Bar {
+    baz_property: Bool
+}";
+const INHERITED_GOAL: &str = "theorem goal<B: Baz> { B.foo_property }";
+
+#[test]
+fn imported_inheritance_requires_verified_goals_before_filtering() {
+    let fixture = Fixture::new("inherited");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("classes.ac"), BASE_CLASSES).unwrap();
+    fs::write(
+        lib.join("main.ac"),
+        format!("from classes import Baz\n{INHERITED_GOAL}"),
+    )
+    .unwrap();
+    for mode in ["--cache", "--filtered"] {
+        let output = fixture.run(&[mode, "main"]);
+        let report = text(&output);
+        assert!(
+            output.status.success() && report.contains("1/1 OK"),
+            "{mode}: {report}"
+        );
+        if mode == "--filtered" {
+            assert!(report.contains("0 filtered searches fell back"), "{report}");
+        }
+    }
+}
