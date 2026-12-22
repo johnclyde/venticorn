@@ -1,0 +1,247 @@
+use super::*;
+
+#[test]
+fn imported_references_are_positioned_in_the_consumer() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/foo.ac", "type Foo: axiom");
+    project.mock(
+        "/mock/main.ac",
+        "// header\nfrom foo import Foo\nlet x: Foo = axiom",
+    );
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    assert!(env.get_token_info(0, 3).is_none());
+    assert!(env.get_token_info(1, 2).is_none());
+    assert_eq!(env.get_token_info(1, 7).unwrap().to_string(), "module foo");
+    assert!(env.get_token_info(1, 10).is_none());
+    assert_eq!(env.get_token_info(1, 17).unwrap().to_string(), "type Foo");
+    assert_eq!(env.get_token_info(2, 7).unwrap().text, "Foo");
+}
+#[test]
+fn only_the_final_path_component_names_the_module() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/stuff/foo.ac", "type Foo: axiom");
+    project.mock("/mock/main.ac", "import stuff.foo");
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    assert!(env.get_token_info(0, 7).is_none());
+    assert!(env.get_token_info(0, 12).is_none());
+    assert_eq!(env.get_token_info(0, 13).unwrap().to_string(), "module foo");
+    let (_, _, info) = env.find_token(Position::new(0, 13)).unwrap();
+    assert_eq!(project.hover_label(env, info).unwrap(), "module stuff.foo");
+    assert!(env.get_token_info(0, 16).is_none());
+}
+#[test]
+fn imported_values_keep_their_defining_module() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/foo.ac", "type Foo: axiom\nlet item: Foo = axiom");
+    project.mock("/mock/main.ac", "from foo import Foo, item");
+    let owner = project.expect_ok("foo");
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    assert!(env.get_token_info(0, 19).is_none());
+    let value = env.get_token_info(0, 22).unwrap().value().unwrap();
+    assert_eq!(value.constant_name().unwrap().module_id, owner);
+}
+#[test]
+fn proof_header_and_body_references_select_distinct_environments() {
+    use tower_lsp::lsp_types::Position;
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "theorem identity(p: Bool) { p implies p } by {\n p\n}",
+    );
+    let module = project.expect_ok("main");
+    let env = project.get_env_by_id(module).unwrap();
+    let (outer, _, annotation) = env.find_token(Position::new(0, 21)).unwrap();
+    assert!(std::ptr::eq(outer, env));
+    assert_eq!(annotation.text, "Bool");
+    let (inner, span, arg) = env.find_token(Position::new(1, 1)).unwrap();
+    assert!(!std::ptr::eq(outer, inner));
+    assert_eq!(arg.text, "p");
+    assert_eq!(span.end, Position::new(1, 2));
+    assert!(env.find_token(span.end).is_none());
+}
+#[test]
+fn hover_uses_half_open_ranges_and_ignores_non_references() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/nat.ac", "inductive Nat {\n 0\n suc(Nat)\n}");
+    p.mock(
+        "/mock/main.ac",
+        "from nat import Nat\nlet one: Nat = Nat.suc(Nat.0)",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    for (line, col, start, end) in [
+        (0, 6, 5, 8),
+        (0, 18, 16, 19),
+        (1, 20, 19, 22),
+        (1, 27, 27, 28),
+    ] {
+        let span = p.hover(env, line, col).unwrap().range.unwrap();
+        assert_eq!(span.start, Position::new(line, start));
+        assert_eq!(span.end, Position::new(line, end));
+    }
+    for (line, col) in [
+        (0, 2),
+        (0, 8),
+        (0, 9),
+        (1, 18),
+        (1, 22),
+        (1, 26),
+        (1, 28),
+        (1, 50),
+    ] {
+        assert!(p.hover(env, line, col).is_none());
+    }
+}
+fn label(p: &Project, env: &Environment, line: u32, col: u32) -> String {
+    let (scope, _, info) = env.find_token(Position::new(line, col)).unwrap();
+    let expected = p.hover_label(scope, info).unwrap();
+    let hover = p.hover(env, line, col).unwrap();
+    let HoverContents::Scalar(MarkedString::LanguageString(code)) = hover.contents else {
+        panic!("expected a single language-tagged signature")
+    };
+    assert_eq!(code.language, "acorn");
+    assert_eq!(code.value, expected);
+    code.value
+}
+
+#[test]
+fn hover_renders_formals_after_the_signature_scope_is_gone() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "define equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(true, true)",
+    );
+    let module = p.expect_ok("main");
+    let env = p.get_env_by_id(module).unwrap();
+    assert_eq!(label(&p, env, 0, 20), "type T");
+    assert_eq!(label(&p, env, 0, 39), "x: T");
+    assert_eq!(label(&p, env, 1, 11), "equals: (T, T) -> Bool");
+}
+#[test]
+fn hover_labels_generic_type_constructors_as_types() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "inductive Box<T> {\n wrap(T)\n}\nlet boxed: Box<Bool> = axiom",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(label(&p, env, 3, 11), "type Box<T>");
+    assert_eq!(label(&p, env, 3, 15), "type Bool");
+}
+#[test]
+fn inference_keeps_each_qualified_argument_reference() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac","inductive Nat {\n 0\n}\ndefine equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(Nat.0, Nat.0)");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    for start in [18, 25] {
+        assert_eq!(label(&p, env, 4, start), "type Nat");
+        assert!(p.hover(env, 4, start + 3).is_none());
+        assert_eq!(label(&p, env, 4, start + 4), "Nat.0: Nat");
+    }
+}
+#[test]
+fn documentation_lines_preserve_source_positions_and_proof_nodes() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac","/// A type.\ntype Nat: axiom\n/// A value.\nlet x: Nat = axiom\n/// Another.\nlet y: Nat = x");
+    p.mock(
+        "/mock/plain.ac",
+        "type Nat: axiom\nlet x: Nat = axiom\nlet y: Nat = x",
+    );
+    let id = p.expect_ok("main");
+    let plain = p.expect_ok("plain");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(env.nodes.len(), p.get_env_by_id(plain).unwrap().nodes.len());
+    for line in [0, 2, 4] {
+        assert!(p.hover(env, line, 5).is_none());
+    }
+    assert_eq!(env.find_token(Position::new(5, 13)).unwrap().2.text, "x");
+    assert_eq!(env.last_line(), 5);
+}
+fn documented(p: &Project, env: &Environment, line: u32, column: u32) -> (String, String) {
+    let hover = p.hover(env, line, column).unwrap();
+    let HoverContents::Array(parts) = hover.contents else {
+        panic!("missing docs at {line}:{column}")
+    };
+    let [MarkedString::LanguageString(code), MarkedString::LanguageString(docs)] = parts.as_slice()
+    else {
+        panic!("unexpected hover {parts:?}")
+    };
+    assert_eq!(code.language, "acorn");
+    assert_eq!(docs.language, "plaintext");
+    (code.value.clone(), docs.value.clone())
+}
+
+#[test]
+fn imported_constant_docs_follow_identity_across_matching_names() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/left.ac",
+        "/// Left\n/// [example](file:///tmp)\nlet flag: Bool = axiom",
+    );
+    p.mock("/mock/right.ac", "/// Right\nlet flag: Bool = axiom");
+    p.mock(
+        "/mock/main.ac",
+        "import left\nimport right\nlet both = left.flag and right.flag",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 2, 16).1, "Left\n[example](file:///tmp)");
+    assert_eq!(documented(&p, env, 2, 31).1, "Right");
+}
+#[test]
+fn generic_and_numeric_members_retain_their_own_documentation() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac", "type Nat: axiom\nclass Nat {\n /// The origin\n let 0: Nat = axiom\n}\n/// Equality\ndefine equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(Nat.0, Nat.0)");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 7, 11).1, "Equality");
+    for col in [22, 29] {
+        assert_eq!(
+            documented(&p, env, 7, col),
+            ("Nat.0: Nat".into(), "The origin".into())
+        );
+    }
+}
+#[test]
+fn generic_and_concrete_type_documentation_excludes_generated_members() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/types.ac","/// An element\ntype Item: axiom\n/// A container\ninductive Box<T> {\n wrap(T)\n}\n/// A record\nstructure Pair {\n left: Item\n right: Item\n}");
+    p.mock(
+        "/mock/main.ac",
+        "from types import Item, Box, Pair\nlet boxed: Box<Item> = axiom\nlet pair: Pair = axiom",
+    );
+    let types_id = p.expect_ok("types");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 1, 11).1, "A container");
+    assert_eq!(documented(&p, env, 1, 15).1, "An element");
+    assert_eq!(documented(&p, env, 2, 10).1, "A record");
+    let owner = p.get_env_by_id(types_id).unwrap();
+    assert!(owner
+        .bindings
+        .documentation(&crate::names::LocalName::attribute("Box", "wrap"))
+        .is_none());
+}
+#[test]
+fn typeclass_docs_resolve_in_instance_headers_and_imported_bounds() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/classes.ac",
+        "/// Supplies zero\ntypeclass Z: HasZero {\n 0: Z\n}",
+    );
+    p.mock("/mock/main.ac","from classes import HasZero\n/// Naturals\ninductive Nat {\n 0\n}\ninstance Nat: HasZero {\n let 0 = Nat.0\n}\ntheorem keep<Z: HasZero>(a: Z) { a = a }");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 5, 9).1, "Naturals");
+    for (line, col) in [(0, 20), (5, 14), (8, 16)] {
+        assert_eq!(
+            documented(&p, env, line, col),
+            ("typeclass HasZero".into(), "Supplies zero".into())
+        );
+    }
+}
