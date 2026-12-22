@@ -615,17 +615,14 @@ impl ActiveSet {
             .filter(move |(_, step)| step.depends_on_active(id))
     }
 
-    /// Returns (value, id of clause) when this literal's value is known due to some existing clause.
-    /// No id is returned if this literal is "expr = expr".
-    fn evaluate_literal(&self, literal: &Literal) -> Option<(bool, Option<usize>)> {
+    /// Identify the active premise and its orientation, or a self-comparison.
+    fn evaluate_literal(&self, literal: &Literal) -> Option<(bool, LiteralTrace)> {
         literal.validate_type();
         if literal.left == literal.right {
-            return Some((literal.positive, None));
+            return Some((literal.positive, LiteralTrace::Impossible));
         }
-        match self.literal_set.find_generalization(&literal) {
-            Some((positive, id)) => Some((positive, Some(id))),
-            None => None,
-        }
+        let (agrees, step, flipped) = self.literal_set.find_with_direction(literal)?;
+        Some((agrees, LiteralTrace::Eliminated { step, flipped }))
     }
 
     /// Simplifies the clause based on both structural rules and the active set.
@@ -652,10 +649,10 @@ impl ActiveSet {
                     // Thus, the whole clause is a tautology.
                     return None;
                 }
-                Some((false, id)) => {
+                Some((false, trace)) => {
                     // This literal is already known to be false.
                     // Thus, we can just omit it from the disjunction.
-                    if let Some(id) = id {
+                    if let Some(id) = trace.step_id() {
                         new_rules.push((id, self.get_step(id)));
                     }
                     continue;
