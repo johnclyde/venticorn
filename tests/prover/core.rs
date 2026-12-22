@@ -1199,7 +1199,13 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    let expected = if cfg!(feature = "onnx") {
+        ["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
+    } else {
+        ["g(y) = h(y)", "f(y) != h(y)", "g(y) = f(y)"]
+    };
+    assert_eq!(lines, expected);
     assert_eq!(c.direct, vec!["g(y) = h(y)", "f(y) != h(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1560,7 +1566,8 @@ fn test_concrete_proof_of_existence() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert_eq!(lines, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
 }
