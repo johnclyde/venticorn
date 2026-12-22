@@ -388,10 +388,26 @@ impl Proof<'_> {
     }
 }
 
+/// A simplified assumption has two distinct ground occurrences. Its
+/// original statement is evidence for the reduced output of the step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ConcreteStepId {
+    Assumption(ProofStepId),
+    Output(ProofStepId),
+}
+
+impl ConcreteStepId {
+    pub fn proof_step(self) -> ProofStepId {
+        match self {
+            Self::Assumption(id) | Self::Output(id) => id,
+        }
+    }
+}
+
 /// One ground use of a proof step. Premises index earlier entries in the same result.
 #[derive(Debug, PartialEq, Eq)]
 pub struct GroundStep {
-    pub id: ProofStepId,
+    pub id: ConcreteStepId,
     pub clause: Clause,
     pub premises: Vec<usize>,
 }
@@ -559,14 +575,14 @@ impl Proof<'_> {
             if let Some(original) = assumption {
                 premises.push(instances.len());
                 instances.push(GroundStep {
-                    id,
+                    id: ConcreteStepId::Assumption(id),
                     clause: original,
                     premises: vec![],
                 });
             }
             indices.insert(key, instances.len());
             instances.push(GroundStep {
-                id,
+                id: ConcreteStepId::Output(id),
                 clause,
                 premises,
             });
@@ -683,7 +699,7 @@ impl Proof<'_> {
             .collect();
         let is_goal: Vec<_> = steps
             .iter()
-            .map(|s| goals.contains(&s.id) || aliases.contains(&s.id))
+            .map(|s| goals.contains(&s.id.proof_step()) || aliases.contains(&s.id.proof_step()))
             .collect();
         let (direct, indirect) = classify(&steps, &is_goal);
         // Existing ground assumptions are already available to the checker.
@@ -748,7 +764,7 @@ impl Proof<'_> {
             }
             if positive {
                 implicit.contains(&step.clause)
-                    || (Some(step.id) == discharge && !step.premises.is_empty())
+                    || (Some(step.id.proof_step()) == discharge && !step.premises.is_empty())
             } else if let [unit] = step.clause.literals.as_slice() {
                 implicit.contains(&Clause::new(vec![unit.negate()]))
             } else {
@@ -759,7 +775,7 @@ impl Proof<'_> {
         let mut generator = crate::code_generator::CodeGenerator::new(bindings);
         let mut render =
             |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
-                if aliases.contains(&steps[i].id) || redundant(i, positive) {
+                if aliases.contains(&steps[i].id.proof_step()) || redundant(i, positive) {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
@@ -840,12 +856,12 @@ mod tests {
             .into_iter()
             .enumerate()
             .map(|(i, premises)| GroundStep {
-                id: ProofStepId::Active(i),
+                id: ConcreteStepId::Output(ProofStepId::Active(i)),
                 clause: Clause::parse("c0"),
                 premises,
             })
             .collect();
-        steps[4].id = ProofStepId::Final;
+        steps[4].id = ConcreteStepId::Output(ProofStepId::Final);
         steps[4].clause = Clause::impossible();
         let goals = [false, true, false, false, false];
         assert_eq!(
@@ -1070,7 +1086,7 @@ mod tests {
         assert_eq!(steps.len(), 4);
         let units: HashSet<_> = steps
             .iter()
-            .filter(|s| s.id == ProofStepId::Active(1))
+            .filter(|s| s.id == ConcreteStepId::Output(ProofStepId::Active(1)))
             .map(|s| s.clause.clone())
             .collect();
         assert_eq!(
