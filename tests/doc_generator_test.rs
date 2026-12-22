@@ -572,3 +572,20 @@ fn reexports_keep_datatype_and_member_descriptions_distinct() {
         assert_eq!(prose(out), expected);
     }
 }
+
+#[test]
+fn reexported_interfaces_keep_requirement_and_law_comments_separate() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/original.ac","/// A predicate.\ntypeclass P: Predicate {\n /// The test.\n test: P -> Bool\n /// The law.\n holds(x: P) {\n  P.test(x)\n }\n}");
+    project.mock("/mock/facade.ac", "from original import Predicate");
+    project.mock("/mock/main.ac", "from facade import Predicate");
+    project.expect_ok("main");
+    let mut out = Vec::new();
+    DocGenerator::new(&project)
+        .document_typeclass("main", "Predicate", &mut out)
+        .unwrap();
+    assert_eq!(
+        prose(out),
+        "# Predicate\n\nA predicate.\n\n## holds\n\nThe law.\n\n## test\n\nThe test.\n"
+    );
+}
