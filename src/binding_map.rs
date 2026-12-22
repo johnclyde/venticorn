@@ -2170,7 +2170,8 @@ impl BindingMap {
         project: &Project,
         tokens: &mut TokenMap<TokenInfo>,
     ) -> compilation::Result<(Vec<TypeParam>, AcornValue)> {
-        let params = self.evaluate_type_params(expressions, project)?;
+        let params =
+            Evaluator::with_token_map(self, project, tokens).evaluate_type_params(expressions)?;
         let mut scope = self.clone();
         for param in &params {
             scope.add_type_variable(&param.name, param.typeclass.clone());
@@ -2311,7 +2312,8 @@ impl BindingMap {
         AcornType,
     )> {
         // Bind only after the entire list and its bounds have been validated.
-        let type_param_names = self.evaluate_type_params(type_params, project)?;
+        let type_param_names = Evaluator::for_scope(self, project, tokens.as_deref_mut())
+            .evaluate_type_params(type_params)?;
         for param in &type_param_names {
             self.add_type_variable(&param.name, param.typeclass.clone());
         }

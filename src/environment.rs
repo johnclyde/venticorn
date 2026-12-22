@@ -3517,6 +3517,14 @@ mod reference_tests {
         assert!(env.get_token_info(11, 1).unwrap().value().is_some());
     }
     #[test]
+    fn bounds_in_signatures_and_inferred_constants_keep_their_class() {
+        let mut env = bounded_proof();
+        env.add("let id<T: HasZero> = function(x: T) { x }");
+        let class = &env.get_token_info(7, 14).unwrap().entity;
+        assert_eq!(&env.get_token_info(10, 16).unwrap().entity, class);
+        assert_eq!(&env.get_token_info(15, 10).unwrap().entity, class);
+    }
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
