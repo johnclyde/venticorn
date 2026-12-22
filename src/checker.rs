@@ -35,6 +35,22 @@ impl std::fmt::Display for CheckError {
 impl std::error::Error for CheckError {}
 use crate::term_graph::{StepId, TermGraph};
 
+/// Borrow generated lines without copying their strings. Only a presentation
+/// proof may finish by directly establishing the goal.
+struct Replay<'a> {
+    direct: Option<&'a [String]>,
+    indirect: &'a [String],
+}
+
+impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
+    fn from(proof: &'a crate::proof::ConcreteProof) -> Self {
+        Self {
+            direct: Some(&proof.direct),
+            indirect: &proof.indirect,
+        }
+    }
+}
+
 /// Premises for a single proof attempt. No search result or learned
 /// clause is admissible as an initial fact.
 #[derive(Clone)]
@@ -177,7 +193,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         proof: &crate::proof::ConcreteProof,
     ) -> Result<(), CheckError> {
-        Self::check_at_goal(project, node, proof, true)
+        Self::check_at_goal(project, node, proof.into())
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -189,19 +205,17 @@ impl Checker {
         Self::check_at_goal(
             project,
             node,
-            &crate::proof::ConcreteProof {
-                direct: vec![],
-                indirect: lines.to_vec(),
+            Replay {
+                direct: None,
+                indirect: lines,
             },
-            false,
         )
     }
 
     fn check_at_goal(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
-        proof: &crate::proof::ConcreteProof,
-        allow_direct: bool,
+        proof: Replay<'_>,
     ) -> Result<(), CheckError> {
         use crate::{goal::Goal, normalizer::Normalizer, source::SourceType};
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
@@ -243,7 +257,7 @@ impl Checker {
                 checker.insert_clause(&clause);
             }
         }
-        checker.replay(proof, project, &bindings, &symbols, &negated, allow_direct)
+        checker.replay(proof, project, &bindings, &symbols, &negated)
     }
 
     /// Replay a direct proof in a private context. Only known premises
@@ -261,7 +275,7 @@ impl Checker {
                 "indirect proof steps require a separate branch".into(),
             ));
         }
-        self.replay(proof, project, bindings, normalizer, negated, true)
+        self.replay(proof.into(), project, bindings, normalizer, negated)
     }
 
     fn witness_declaration(
@@ -370,12 +384,11 @@ impl Checker {
 
     fn replay(
         &self,
-        proof: &crate::proof::ConcreteProof,
+        proof: Replay<'_>,
         project: &Project,
         bindings: &BindingMap,
         normalizer: &crate::normalizer::Normalizer,
         negated: &AcornValue,
-        allow_direct: bool,
     ) -> Result<(), CheckError> {
         if self.has_contradiction() {
             return Err(CheckError::Unsupported(
@@ -402,8 +415,10 @@ impl Checker {
             }
             Ok(())
         };
-        replay_lines(&mut graph, &mut symbols, &proof.direct, "direct")?;
-        if allow_direct && proof.indirect.is_empty() {
+        if let Some(lines) = proof.direct {
+            replay_lines(&mut graph, &mut symbols, lines, "direct")?;
+        }
+        if proof.direct.is_some() && proof.indirect.is_empty() {
             let goal = negated.clone().pretty_negate();
             // Normalizing the goal allocates fresh witnesses. Reuse an
             // existing group only when all its clauses were premises.
@@ -439,7 +454,7 @@ impl Checker {
         for clause in counterexample {
             graph.insert_clause(&clause);
         }
-        replay_lines(&mut graph, &mut symbols, &proof.indirect, "indirect")?;
+        replay_lines(&mut graph, &mut symbols, proof.indirect, "indirect")?;
         if graph.has_contradiction() {
             Ok(())
         } else {
