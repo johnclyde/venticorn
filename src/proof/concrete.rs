@@ -424,10 +424,14 @@ impl Proof<'_> {
         if !matches!(self.all_steps.last(), Some((ProofStepId::Final, s)) if s.finishes_proof()) {
             return Err(CodeGenError::NoProof);
         }
-        let mut needed = HashMap::from([(ProofStepId::Final, vec![VariableMap::new()])]);
+        let mut needed = HashMap::from([(
+            ConcreteStepId::Output(ProofStepId::Final),
+            vec![VariableMap::new()],
+        )]);
         let mut pending = Vec::new();
         for &(id, step) in self.all_steps.iter().rev() {
-            let Some(maps) = needed.remove(&id) else {
+            let output = ConcreteStepId::Output(id);
+            let Some(maps) = needed.remove(&output) else {
                 continue;
             };
             let first = pending.len();
@@ -535,7 +539,7 @@ impl Proof<'_> {
                     return Err(invalid("trace omits a dependency"));
                 }
                 for (p, binding) in &inputs {
-                    let uses = needed.entry(*p).or_default();
+                    let uses = needed.entry(ConcreteStepId::Output(*p)).or_default();
                     if !uses.contains(binding) {
                         uses.push(binding.clone());
                     }
@@ -547,7 +551,7 @@ impl Proof<'_> {
                         step.clause
                     ))
                 })?;
-                pending.push(((id, map), clause, inputs, assumption));
+                pending.push(((output, map), clause, inputs, assumption));
             }
             // Ordering is local to uses of one step. Reversing pending below
             // then puts smaller instances before nested uses of the same rule.
@@ -561,7 +565,8 @@ impl Proof<'_> {
         let mut instances = Vec::with_capacity(pending.len());
         for (key, clause, inputs, assumption) in pending.into_iter().rev() {
             let mut premises = Vec::new();
-            for input in inputs {
+            for (source, map) in inputs {
+                let input = (ConcreteStepId::Output(source), map);
                 let index = *indices
                     .get(&input)
                     .ok_or_else(|| invalid("missing input instance"))?;
@@ -569,18 +574,18 @@ impl Proof<'_> {
                     premises.push(index);
                 }
             }
-            let id = key.0;
+            let output = key.0;
             if let Some(original) = assumption {
                 premises.push(instances.len());
                 instances.push(GroundStep {
-                    id: ConcreteStepId::Assumption(id),
+                    id: ConcreteStepId::Assumption(output.proof_step()),
                     clause: original,
                     premises: vec![],
                 });
             }
             indices.insert(key, instances.len());
             instances.push(GroundStep {
-                id: ConcreteStepId::Output(id),
+                id: output,
                 clause,
                 premises,
             });
