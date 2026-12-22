@@ -1525,6 +1525,12 @@ impl Project {
         Ok(label)
     }
 
+    /// Retrieve a datatype declaration through its canonical module, even after re-export.
+    pub fn datatype_declaration(&self, data: &crate::acorn_type::Datatype) -> Option<&str> {
+        self.get_bindings(data.module_id)?
+            .declaration_text(&LocalName::unqualified(&data.name))
+    }
+
     /// Follow the declaration identity while retaining proof-local bindings.
     pub(crate) fn declaration_docs<'a>(
         &'a self,
