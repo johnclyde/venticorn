@@ -1881,8 +1881,5 @@ fn two_function_disequalities_force_the_remaining_alternative() {
         "#,
     );
 
-    assert_eq!(
-        prove_with_concrete(&mut p, "main", "goal").0,
-        Outcome::Success
-    );
+    check_both_proofs(&mut p, "main", "goal");
 }
