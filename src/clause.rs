@@ -80,6 +80,18 @@ impl Clause {
         }
     }
 
+    /// Return just the normalized, non-tautological consequences for checking.
+    pub fn equality_factorings(&self) -> Vec<Clause> {
+        let mut results = Vec::new();
+        self.visit_equality_factorings(|_, _, _, literals, _| {
+            let clause = Clause::new(literals);
+            if !clause.is_tautology() && !results.contains(&clause) {
+                results.push(clause);
+            }
+        });
+        results
+    }
+
     /// Resolve one negative equality at a time, preserving the position
     /// and orientation of each surviving literal before normalization.
     pub(crate) fn visit_equality_resolutions(
@@ -370,6 +382,18 @@ mod trace_tests {
         let raw = Clause::new_without_normalizing_ids(input.clone());
         assert_eq!(raw.literals, [Literal::parse("c1(x3)")]);
         assert_eq!(Clause::new(input), Clause::parse("c1(x0)"));
+    }
+
+    #[test]
+    fn factoring_specializes_other_literals_in_the_same_scope() {
+        let original = Clause::parse("c3(x0) = c1 or c3(c2) = c0 or c4(x0)");
+        let consequences = original.equality_factorings();
+        assert!(consequences
+            .iter()
+            .any(|c| c.literals.contains(&Literal::parse("c4(c2)")) && !c.has_any_variable()));
+        assert!(Clause::parse("c2 = c1 or c2 != c0")
+            .equality_factorings()
+            .is_empty());
     }
 
     #[test]
