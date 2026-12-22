@@ -47,11 +47,28 @@ struct TraceInputs {
 }
 
 impl Proof<'_> {
+    fn generic_clause(&self, id: ConcreteStepId) -> Result<&Clause, CodeGenError> {
+        let step = self
+            .proof_step(id.proof_step())
+            .ok_or_else(|| invalid("missing input clause"))?;
+        match id {
+            ConcreteStepId::Output(_) => Ok(&step.clause),
+            ConcreteStepId::Assumption(_) => match &step.rule {
+                Rule::Assumption(info) => info
+                    .original
+                    .as_ref()
+                    .map(|pair| &pair.0)
+                    .ok_or_else(|| invalid("missing original assumption")),
+                _ => Err(invalid("expected an assumption")),
+            },
+        }
+    }
+
     fn input_clause(&self, id: ProofStepId) -> Result<&Clause, CodeGenError> {
-        self.proof_step(id)
-            .filter(|_| id != ProofStepId::Final)
-            .map(|s| &s.clause)
-            .ok_or_else(|| invalid("missing input clause"))
+        if id == ProofStepId::Final {
+            return Err(invalid("contradiction cannot be a premise"));
+        }
+        self.generic_clause(ConcreteStepId::Output(id))
     }
 
     /// Recover one ground substitution per use of an inference premise.
@@ -449,7 +466,9 @@ impl Proof<'_> {
                     if base.has_any_variable() {
                         assumption = Some(
                             base_map
-                                .specialize_clause(base)
+                                .specialize_clause(
+                                    self.generic_clause(ConcreteStepId::Assumption(id))?,
+                                )
                                 .ok_or_else(|| invalid("unbound assumption"))?,
                         );
                     }
@@ -544,13 +563,15 @@ impl Proof<'_> {
                         uses.push(binding.clone());
                     }
                 }
-                let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
-                    CodeGenError::UnhandledValue(format!(
-                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
-                        step.rule.name(),
-                        step.clause
-                    ))
-                })?;
+                let clause = map
+                    .specialize_clause(self.generic_clause(output)?)
+                    .ok_or_else(|| {
+                        CodeGenError::UnhandledValue(format!(
+                            "incomplete or mistyped ground substitution for {id:?} ({}: {})",
+                            step.rule.name(),
+                            step.clause
+                        ))
+                    })?;
                 pending.push(((output, map), clause, inputs, assumption));
             }
             // Ordering is local to uses of one step. Reversing pending below
@@ -915,6 +936,9 @@ mod tests {
         proof.nodes.clear();
         proof.id_map.clear();
         assert!(proof.has_active_id(id));
+        assert!(proof
+            .generic_clause(ConcreteStepId::Assumption(ProofStepId::Active(id)))
+            .is_err());
         let inputs = proof.reconstruct_step(step, VariableMap::new()).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!(
