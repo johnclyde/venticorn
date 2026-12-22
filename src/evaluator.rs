@@ -441,14 +441,15 @@ impl<'ctx> Evaluator<'ctx> {
 
     /// Concrete members take precedence. A fallback may only use an implementation
     /// already visible in the proof scope where the expression is checked.
-    fn evaluate_datatype_attribute(
+    fn resolve_datatype_attribute(
         &self,
         source: &dyn ErrorSource,
         datatype: &Datatype,
         member: &str,
-    ) -> compilation::Result<Option<PotentialValue>> {
-        if let Some(value) = self.direct_datatype_attribute(datatype, member) {
-            return Ok(Some(value));
+    ) -> compilation::Result<Option<(GlobalName, PotentialValue, bool)>> {
+        let direct = self.bindings.datatype_member_name(datatype, member);
+        if let Some(value) = self.attribute_value(&direct) {
+            return Ok(Some((direct, value, false)));
         }
         let scope = self.bindings.proof_scope();
         let mut found = None;
@@ -456,25 +457,38 @@ impl<'ctx> Evaluator<'ctx> {
             if &key.data != datatype || !scope.has_class_membership(datatype, &key.class) {
                 continue;
             }
-            let Some(value) = self.evaluate_typeclass_attribute(source, &key.class, member)? else {
+            let Some((origin, value)) =
+                self.resolve_typeclass_attribute(source, &key.class, member)?
+            else {
                 continue;
             };
-            if let Some(previous) = &found {
-                if previous != &value {
+            if let Some((previous, _, _)) = &found {
+                if previous != &origin {
                     return Err(
                         source.error(&format!("ambiguous typeclass attribute '{}'", member))
                     );
                 }
             } else {
-                found = Some(value);
+                found = Some((origin, value, true));
             }
         }
-        found
-            .map(|value| {
-                self.specialize_member(source, value, AcornType::Data(datatype.clone(), vec![]))
-                    .map(PotentialValue::Resolved)
-            })
-            .transpose()
+        Ok(found)
+    }
+
+    fn evaluate_datatype_attribute(
+        &self,
+        source: &dyn ErrorSource,
+        datatype: &Datatype,
+        member: &str,
+    ) -> compilation::Result<Option<PotentialValue>> {
+        match self.resolve_datatype_attribute(source, datatype, member)? {
+            Some((_, value, true)) => self
+                .specialize_member(source, value, AcornType::Data(datatype.clone(), vec![]))
+                .map(PotentialValue::Resolved)
+                .map(Some),
+            Some((_, value, false)) => Ok(Some(value)),
+            None => Ok(None),
+        }
     }
 
     /// Evaluates an expression that is supposed to describe a value, with an empty stack.
