@@ -234,19 +234,18 @@ impl Checker {
         bindings: &BindingMap,
         premises: &crate::normalizer::Normalizer,
     ) -> Result<Vec<(String, AcornType)>, CheckError> {
+        let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
         let mut stack = crate::stack::Stack::new();
-        let (names, types) =
-            bindings.bind_args(&mut stack, project, &declaration.declarations, None)?;
+        let (names, types) = evaluator.bind_args(&mut stack, &declaration.declarations, None)?;
         if names.is_empty() || names.iter().any(|name| bindings.hidden_at_goal(name)) {
             return Err(CheckError::Unsupported(
                 "expected fresh witness names".into(),
             ));
         }
-        let condition = bindings.evaluate_value_with_stack(
+        let condition = evaluator.evaluate_value_with_stack(
             &mut stack,
             &declaration.condition,
             Some(&AcornType::Bool),
-            project,
         )?;
         let exists = AcornValue::exists(types.clone(), condition);
         let Some(group) = premises
@@ -290,7 +289,8 @@ impl Checker {
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
-        let value = bindings.evaluate_value(&claim, Some(&AcornType::Bool), project)?;
+        let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
+        let value = evaluator.evaluate_value(&claim, Some(&AcornType::Bool))?;
         let clauses = symbols
             .normalize_value(&value, true)
             .map_err(CheckError::Normalization)?;
