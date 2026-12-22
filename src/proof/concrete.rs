@@ -447,6 +447,10 @@ impl ConcreteStepId {
 #[derive(Default)]
 struct RequiredInstances(HashMap<ProofStepId, Vec<VariableMap>>);
 impl RequiredInstances {
+    fn take(&mut self, id: ProofStepId) -> Vec<VariableMap> {
+        self.0.remove(&id).unwrap_or_default()
+    }
+
     fn require(&mut self, id: ProofStepId, map: &VariableMap) {
         let uses = self.0.entry(id).or_default();
         if !uses.contains(map) {
@@ -509,15 +513,24 @@ impl Proof<'_> {
         let mut pending = Vec::new();
         for &(id, step) in self.all_steps.iter().rev() {
             let output = ConcreteStepId::Output(id);
-            let Some(maps) = needed.0.remove(&id) else {
+            let maps = needed.take(id);
+            if maps.is_empty() {
                 continue;
-            };
+            }
             let original = match &step.rule {
                 Rule::Assumption(info) => info.original.as_deref(),
                 _ => None,
             };
             let first = pending.len();
             for map in maps {
+                // Reject incomplete output evidence before reconstructing its dependencies.
+                let clause = map.specialize_for_replay(&step.clause).ok_or_else(|| {
+                    CodeGenError::UnhandledValue(format!(
+                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
+                        step.rule.name(),
+                        step.clause
+                    ))
+                })?;
                 let mut assumption = None;
                 let inputs = if let Some((base, positions)) = original {
                     let TraceInputs {
@@ -628,13 +641,6 @@ impl Proof<'_> {
                 for (p, binding) in &inputs {
                     needed.require(*p, binding);
                 }
-                let clause = map.specialize_for_replay(&step.clause).ok_or_else(|| {
-                    CodeGenError::UnhandledValue(format!(
-                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
-                        step.rule.name(),
-                        step.clause
-                    ))
-                })?;
                 pending.push(PendingStep {
                     output,
                     substitution: map,
@@ -996,6 +1002,22 @@ mod tests {
         );
         step.simplification_rules.push(0);
         assert_eq!(ConcreteStepId::assumption(id, &step), None);
+    }
+
+    #[test]
+    fn requested_instances_deduplicate_per_output_in_first_use_order() {
+        let id = ProofStepId::Active(3);
+        let other = ProofStepId::Active(4);
+        let mut uses = RequiredInstances::default();
+        let a = VariableMap::from(vec![Some(crate::term::Term::parse("g1"))]);
+        let b = VariableMap::from(vec![Some(crate::term::Term::parse("g2"))]);
+        for binding in [&b, &a, &b] {
+            uses.require(id, binding);
+        }
+        uses.require(other, &a);
+        assert_eq!(uses.take(id), vec![b, a.clone()]);
+        assert!(uses.take(id).is_empty());
+        assert_eq!(uses.take(other), vec![a]);
     }
 
     #[test]
