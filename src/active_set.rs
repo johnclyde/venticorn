@@ -4,7 +4,7 @@ use crate::clause::{Clause, ClauseTrace, LiteralTrace};
 use crate::fingerprint::FingerprintUnifier;
 use crate::literal::Literal;
 use crate::pattern_tree::LiteralSet;
-use crate::proof_step::{ProofStep, Rule, Truthiness};
+use crate::proof_step::{DirectDetail, DirectInfo, ProofStep, Rule, Truthiness};
 use crate::rewrite_tree::{Rewrite, RewriteTree};
 use crate::term::Term;
 use crate::term_graph::{StepId, TermGraph, TermId};
@@ -584,14 +584,14 @@ impl ActiveSet {
         if !st_literal.positive {
             return;
         }
-        for (_, s, t) in st_literal.both_term_pairs() {
+        for (first_forwards, s, t) in st_literal.both_term_pairs() {
             for i in 1..clause.literals.len() {
                 let uv_literal = &clause.literals[i];
                 if !uv_literal.positive {
                     continue;
                 }
 
-                for (_, u, v) in uv_literal.both_term_pairs() {
+                for (second_forwards, u, v) in uv_literal.both_term_pairs() {
                     // The variables are all in the same scope, which we will call "left".
                     let mut unifier = Unifier::new();
                     if !unifier.unify(Scope::LEFT, s, Scope::LEFT, u) {
@@ -610,7 +610,17 @@ impl ActiveSet {
                         }
                     }
                     let new_clause = Clause::new(literals);
-                    emit(new_clause, Rule::EqualityFactoring(id.into()));
+                    emit(
+                        new_clause,
+                        Rule::EqualityFactoring(DirectInfo {
+                            id,
+                            detail: Some(DirectDetail::Factoring {
+                                second: i,
+                                first_forwards,
+                                second_forwards,
+                            }),
+                        }),
+                    );
                 }
             }
         }
@@ -901,6 +911,29 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn factoring_records_the_selected_terms() {
+        let mut set = ActiveSet::new();
+        let (id, steps) = set.activate(ProofStep::mock("c3 = c1 or c2 = c1"));
+        let found = steps
+            .iter()
+            .filter_map(|s| match &s.rule {
+                Rule::EqualityFactoring(info) => Some(*info),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            found,
+            [DirectInfo {
+                id,
+                detail: Some(DirectDetail::Factoring {
+                    second: 1,
+                    first_forwards: false,
+                    second_forwards: false
+                })
+            }]
+        );
+    }
     #[test]
     fn factoring_requires_two_positive_equalities() {
         for clause in [
