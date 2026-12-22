@@ -31,10 +31,66 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
-        if matches!(step.rule, Rule::EqualityFactoring(_)) {
-            return Err(CodeGenError::UnhandledValue(
-                "factoring needs a shared binding".into(),
-            ));
+        if let Rule::EqualityFactoring(info) = &step.rule {
+            use crate::literal::Literal;
+            use crate::proof_step::DirectDetail;
+            let Some(DirectDetail::Factoring {
+                second,
+                first_forwards,
+                second_forwards,
+            }) = info.detail
+            else {
+                return Err(invalid("missing factoring selection"));
+            };
+            let id = ProofStepId::Active(info.id);
+            let base = self.input_clause(id)?;
+            if trace.base_id != info.id || second == 0 || second >= base.len() {
+                return Err(invalid("invalid factoring source"));
+            }
+            let st = &base.literals[0];
+            let uv = &base.literals[second];
+            if !st.positive || !uv.positive {
+                return Err(invalid("factoring requires equalities"));
+            }
+            let (s, t) = if first_forwards {
+                (&st.left, &st.right)
+            } else {
+                (&st.right, &st.left)
+            };
+            let (u, v) = if second_forwards {
+                (&uv.left, &uv.right)
+            } else {
+                (&uv.right, &uv.left)
+            };
+            // Replay the rule in the original variable scope. The eliminated
+            // s != u expresses the condition on the selected sides.
+            let mut base_literals = vec![
+                Literal {
+                    positive: false,
+                    left: s.clone(),
+                    right: u.clone(),
+                },
+                Literal {
+                    positive: false,
+                    left: t.clone(),
+                    right: v.clone(),
+                },
+                uv.clone(),
+            ];
+            base_literals.extend(
+                base.literals
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter(|(i, _)| *i != second)
+                    .map(|(_, l)| l.clone()),
+            );
+            let mut positions = vec![LiteralTrace::Impossible];
+            positions.extend_from_slice(&trace.literals);
+            let (map, mut inputs) =
+                self.reconstruct_literals(step, &output, &base_literals, &positions, None)?;
+            inputs.push((id, map));
+            return Ok(inputs);
         }
         if let Rule::Specialization(info) = &step.rule {
             if info.pattern_id != trace.base_id {
