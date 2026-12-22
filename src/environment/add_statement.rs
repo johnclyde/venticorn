@@ -6,7 +6,7 @@ use crate::acorn_value::BinaryOp;
 use crate::atom::AtomId;
 use crate::binding_map::{PotentialValue, Stack, TypeclassCondition, TypeclassInfo};
 use crate::block::BlockParams;
-use crate::compilation::{Error, ErrorSource};
+use crate::compilation::{self, Error, ErrorSource};
 use crate::evaluator::Evaluator;
 use crate::named_entity::NamedEntity;
 use crate::names::DefinedName;
@@ -15,10 +15,32 @@ use crate::statement::{
     AttributesStatement, Body, DefineStatement, LetStatement, StatementInfo, TypeclassStatement,
     VariableSatisfyStatement,
 };
-use crate::token::TokenType;
+use crate::token::{Token, TokenIter, TokenType};
 use std::collections::{BTreeMap, HashMap};
 
 impl Environment {
+    /// Parse these tokens and add them to the environment.
+    /// The project resolves imports and other referenced modules.
+    pub fn add_tokens(
+        &mut self,
+        project: &mut Project,
+        tokens: Vec<Token>,
+    ) -> compilation::Result<()> {
+        let mut tokens = TokenIter::new(tokens);
+        loop {
+            match Statement::parse(&mut tokens, false) {
+                Ok((Some(statement), _)) => {
+                    self.add_statement(project, &statement)?;
+                }
+                Ok((None, _)) => return Ok(()),
+                Err(e) => {
+                    self.pending_docs = PendingDocs::default();
+                    return Err(e);
+                }
+            }
+        }
+    }
+
     /// Adds a statement to the environment.
     /// If the statement has a body, this call creates a sub-environment and adds the body
     /// to that sub-environment.

@@ -1,4 +1,5 @@
 use super::*;
+use crate::token::{Token, TokenIter};
 
 /// Methods used for integration testing.
 impl Environment {
