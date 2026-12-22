@@ -1518,6 +1518,18 @@ impl Project {
         Ok(label)
     }
 
+    fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
+        let name = match &info.entity {
+            NamedEntity::Value(value) => value.constant_name()?,
+            NamedEntity::Unresolved(declaration) => declaration.global_name(),
+            _ => return None,
+        };
+        scope
+            .bindings
+            .bindings_for_module(name.module_id, self)?
+            .documentation(&name.local_name)
+    }
+
     /// Resolve an exact hover span in a checked module.
     pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
         let (scope, range, info) = env.find_token(Position::new(line, character))?;
@@ -1526,11 +1538,24 @@ impl Project {
         let label = self
             .hover_label(scope, info)
             .unwrap_or_else(|_| info.to_string());
+        let signature = MarkedString::LanguageString(LanguageString {
+            language: "acorn".to_owned(),
+            value: label,
+        });
+        let contents = match self.hover_docs(scope, info) {
+            // Treat source comments as literal text. Markdown links and HTML in
+            // an imported file must not become active content in the editor.
+            Some(text) => HoverContents::Array(vec![
+                signature,
+                MarkedString::LanguageString(LanguageString {
+                    language: "plaintext".to_owned(),
+                    value: text.to_owned(),
+                }),
+            ]),
+            None => HoverContents::Scalar(signature),
+        };
         Some(Hover {
-            contents: HoverContents::Scalar(MarkedString::LanguageString(LanguageString {
-                language: "acorn".to_owned(),
-                value: label,
-            })),
+            contents,
             range: Some(range),
         })
     }
@@ -2512,5 +2537,37 @@ mod reference_tests {
         }
         assert_eq!(env.find_token(Position::new(5, 13)).unwrap().2.text, "x");
         assert_eq!(env.last_line(), 5);
+    }
+    fn documented(p: &Project, env: &Environment, line: u32, column: u32) -> (String, String) {
+        let hover = p.hover(env, line, column).unwrap();
+        let HoverContents::Array(parts) = hover.contents else {
+            panic!("missing docs at {line}:{column}")
+        };
+        let [MarkedString::LanguageString(code), MarkedString::LanguageString(docs)] =
+            parts.as_slice()
+        else {
+            panic!("unexpected hover {parts:?}")
+        };
+        assert_eq!(code.language, "acorn");
+        assert_eq!(docs.language, "plaintext");
+        (code.value.clone(), docs.value.clone())
+    }
+
+    #[test]
+    fn imported_constant_docs_follow_identity_across_matching_names() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/left.ac",
+            "/// Left\n/// [example](file:///tmp)\nlet flag: Bool = axiom",
+        );
+        p.mock("/mock/right.ac", "/// Right\nlet flag: Bool = axiom");
+        p.mock(
+            "/mock/main.ac",
+            "import left\nimport right\nlet both = left.flag and right.flag",
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(documented(&p, env, 2, 16).1, "Left\n[example](file:///tmp)");
+        assert_eq!(documented(&p, env, 2, 31).1, "Right");
     }
 }
