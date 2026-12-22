@@ -247,6 +247,13 @@ impl Checker {
                 .normalize_fact(fact, &mut steps)
                 .map_err(CheckError::Normalization)?;
         }
+        // The goal can be the first use of a concrete instance. Request
+        // the relevant premises without admitting the goal as a fact.
+        for fact in symbols.monomorphize_for_value(&prop.value) {
+            symbols
+                .append_monomorphic_fact(fact, &mut steps)
+                .map_err(CheckError::Normalization)?;
+        }
         let (hypothesis, negated) = prop.value.negate_goal();
         let mut checker = Self::from_assumptions(&steps);
         if let Some(value) = hypothesis {

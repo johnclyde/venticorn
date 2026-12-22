@@ -1725,3 +1725,35 @@ fn test_concrete_proof_cannot_assume_an_unrelated_inherited_property() {
     let node = p.get_env_by_id(node).unwrap().get_node_by_name("goal");
     assert!(venticorn::checker::Checker::check_refutation(&p, &node, &[]).is_err());
 }
+
+#[test]
+fn test_concrete_proof_with_inheritance() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass F: Foo {
+            foo_property: Bool
+        }
+
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+
+        axiom bar_has_foo_property<B: Bar> {
+            B.foo_property
+        }
+
+        typeclass Z: Baz extends Bar {
+            baz_property: Bool
+        }
+
+        theorem goal<B: Baz> {
+            B.foo_property
+        }
+        "#,
+    );
+
+    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert!(lines.is_empty());
+}
