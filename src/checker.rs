@@ -270,6 +270,17 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn negated_goal_steps_are_never_premises() {
+        let mut step = crate::proof_step::ProofStep::mock("c0");
+        let crate::proof_step::Rule::Assumption(info) = &mut step.rule else {
+            panic!("expected an assumption")
+        };
+        info.source.source_type = crate::source::SourceType::NegatedGoal;
+        let checker = Checker::from_assumptions(&[step]);
+        assert_eq!(checker.evaluate_clause(&Clause::parse("c0")), None);
+        assert_eq!(checker.next, 0);
+    }
+    #[test]
     fn positive_goal_requires_all_conjuncts() {
         let mut p = Project::new_mock();
         p.mock("/mock/main.ac", "let a: Bool = axiom\nlet b: Bool = axiom\naxiom known { a }\ntheorem partial { a and b }");

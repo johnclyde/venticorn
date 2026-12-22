@@ -794,6 +794,9 @@ impl TermGraph {
     // Doesn't repeat to find the logical closure.
     // For that, use identify_terms.
     fn set_terms_equal_once(&mut self, term1: TermId, term2: TermId, step: Option<RewriteSource>) {
+        if self.verbose {
+            eprintln!("graph identifies t{term1} and t{term2}");
+        }
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
@@ -842,6 +845,9 @@ impl TermGraph {
         self.process_pending();
     }
     fn set_terms_not_equal_once(&mut self, term1: TermId, term2: TermId, step: StepId) {
+        if self.verbose {
+            eprintln!("graph separates t{term1} and t{term2} at step {step}");
+        }
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
