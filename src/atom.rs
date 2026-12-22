@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -123,5 +124,58 @@ mod tests {
             Atom::Variable(0).stable_partial_order(&Atom::Variable(1)),
             Ordering::Equal
         );
+    }
+}
+
+/// Reserve a variable prefix for selected symbols. Build the mapping once per
+/// group of clauses so all occurrences share an identity across literal boundaries.
+pub struct VariablePrefix {
+    slots: std::collections::HashMap<Atom, AtomId>,
+    width: AtomId,
+}
+
+impl VariablePrefix {
+    pub fn new(symbols: &[Atom]) -> Result<Self, &'static str> {
+        let width = AtomId::try_from(symbols.len()).map_err(|_| "too many variable slots")?;
+        let mut slots = std::collections::HashMap::with_capacity(symbols.len());
+        for (slot, &symbol) in (0..width).zip(symbols) {
+            if matches!(symbol, Atom::Variable(_) | Atom::True)
+                || slots.insert(symbol, slot).is_some()
+            {
+                return Err("expected distinct constant symbols");
+            }
+        }
+        Ok(Self { slots, width })
+    }
+
+    pub fn convert(&self, atom: Atom) -> Result<Atom, &'static str> {
+        match atom {
+            Atom::Variable(id) => id
+                .checked_add(self.width)
+                .map(Atom::Variable)
+                .ok_or("variable shift overflow"),
+            other => Ok(self
+                .slots
+                .get(&other)
+                .copied()
+                .map(Atom::Variable)
+                .unwrap_or(other)),
+        }
+    }
+}
+
+#[test]
+fn variable_prefix_rejects_collisions_and_overflow() {
+    let selected = Atom::Skolem(4);
+    let prefix = VariablePrefix::new(&[selected, Atom::Skolem(2)]).unwrap();
+    assert_eq!(prefix.convert(selected), Ok(Atom::Variable(0)));
+    assert_eq!(prefix.convert(Atom::Variable(0)), Ok(Atom::Variable(2)));
+    assert_eq!(
+        prefix.convert(Atom::GlobalConstant(4)),
+        Ok(Atom::GlobalConstant(4))
+    );
+    assert!(prefix.convert(Atom::Variable(AtomId::MAX)).is_err());
+    for invalid in [selected, Atom::Variable(0), Atom::True] {
+        assert!(VariablePrefix::new(&[selected, invalid]).is_err());
     }
 }
