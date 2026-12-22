@@ -223,6 +223,22 @@ impl<'a> DocGenerator<'a> {
             writeln!(output, "# {owner}")?;
             LocalName::unqualified(owner)
         };
+        let bindings = scope
+            .bindings_for_module(module, self.project)
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "missing declaration module")
+            })?;
+        if let Some(source) = bindings.declaration_text(&name) {
+            // A comment can contain a Markdown fence. Always close the block
+            // with a delimiter longer than any backtick run in its contents.
+            let width = source
+                .split(|ch| ch != '`')
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
+            let fence = "`".repeat((width + 1).max(3));
+            writeln!(output, "\n{fence}acorn\n{source}\n{fence}")?;
+        }
         if let Some(text) = self.project.declaration_docs(scope, module, &name) {
             writeln!(output, "\n{text}")?;
         }

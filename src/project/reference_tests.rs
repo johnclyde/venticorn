@@ -448,7 +448,7 @@ fn a_reexport_preserves_documentation_for_the_type_and_its_direct_methods() {
     crate::doc_generator::DocGenerator::new(&project)
         .document_type("main", "Item", &mut page)
         .unwrap();
-    assert_eq!(page, b"# Item\n\nAn item.\n\n## flag\n\nDirect.\n");
+    assert_eq!(page, b"# Item\n\n```acorn\ntype Item: axiom\n```\n\nAn item.\n\n## flag\n\n```acorn\nlet flag = true\n```\n\nDirect.\n");
 }
 
 #[test]
