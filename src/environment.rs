@@ -499,9 +499,12 @@ impl Environment {
                 )?;
                 (params, value, ty)
             } else {
-                let (params, value) =
-                    self.bindings
-                        .infer_constant(&ls.type_params, &ls.value, project)?;
+                let (params, value) = self.bindings.infer_constant(
+                    &ls.type_params,
+                    &ls.value,
+                    project,
+                    &mut self.token_map,
+                )?;
                 let ty = value.get_type();
                 (params, Some(value), ty)
             };
@@ -3425,6 +3428,16 @@ mod reference_tests {
         assert_eq!(env.get_token_info(0, 36).unwrap().text, "Bool");
         assert_eq!(env.get_token_info(0, 55).unwrap().text, "Bool");
         assert_eq!(env.get_token_info(0, 63).unwrap().to_string(), "p: Bool");
+    }
+    #[test]
+    fn inferred_generic_body_keeps_type_and_local_references() {
+        let mut env = Environment::test();
+        env.add("let id<T> = function(x: T) { x }");
+        assert_eq!(env.get_token_info(0, 24).unwrap().text, "T");
+        assert!(matches!(
+            env.get_token_info(0, 29).unwrap().value(),
+            Some(AcornValue::Variable(..))
+        ));
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {

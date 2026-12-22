@@ -2168,13 +2168,15 @@ impl BindingMap {
         expressions: &[TypeParamExpr],
         value: &Expression,
         project: &Project,
+        tokens: &mut TokenMap<TokenInfo>,
     ) -> compilation::Result<(Vec<TypeParam>, AcornValue)> {
         let params = self.evaluate_type_params(expressions, project)?;
         let mut scope = self.clone();
         for param in &params {
             scope.add_type_variable(&param.name, param.typeclass.clone());
         }
-        let inferred = scope.evaluate_value(value, None, project)?;
+        let inferred =
+            Evaluator::with_token_map(&scope, project, tokens).evaluate_value(value, None)?;
         if inferred.has_arbitrary() || inferred.get_type().has_arbitrary() {
             return Err(value.error("generic declarations cannot capture outer arbitrary types"));
         }
