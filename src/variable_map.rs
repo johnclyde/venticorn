@@ -280,24 +280,26 @@ impl VariableMap {
         Some(out)
     }
 
+    /// Apply a possibly partial substitution once, without normalization.
+    /// Unmapped input variables keep their identity. Variables in a replacement
+    /// already belong to the output scope and must never be substituted again.
+    /// Use ground_term when building evidence for replay.
     pub fn instantiate(&self, term: &Term) -> Term {
-        // First apply to the head
-        let mut answer = match &term.head {
-            Atom::Variable(i) => {
-                // Expand the head to a full term.
-                // Its term type isn't correct, though.
-                // Note that the variable must be in the map, or the rewrite doesn't make sense.
-                let replacement = self
-                    .get_mapping(*i)
-                    .unwrap_or_else(|| panic!("missing substitution for variable x{i}"));
-                Term::new(
-                    term.get_term_type(),
-                    replacement.head_type,
-                    replacement.head,
-                    replacement.args.clone(),
-                )
-            }
-            head => Term::new(term.get_term_type(), term.head_type, *head, Vec::new()),
+        let replacement = match term.head {
+            Atom::Variable(i) => self.get_mapping(i),
+            _ => None,
+        };
+        let mut answer = if let Some(prefix) = replacement {
+            let mut args = Vec::with_capacity(prefix.args.len() + term.args.len());
+            args.extend_from_slice(&prefix.args);
+            Term::new(term.term_type, prefix.head_type, prefix.head, args)
+        } else {
+            Term::new(
+                term.term_type,
+                term.head_type,
+                term.head,
+                Vec::with_capacity(term.args.len()),
+            )
         };
 
         // Recurse on the arguments
@@ -386,4 +388,18 @@ fn proof_instances_keep_original_alternatives_until_checked() {
     instance.normalize();
     assert_eq!(instance, Clause::parse("c2(c0)"));
     assert_eq!(Some(instance), values.specialize_clause(&premise));
+}
+
+#[test]
+fn partial_instantiation_preserves_missing_heads_and_output_slots() {
+    let mut map = VariableMap::new();
+    map.set(1, Term::parse("g0(x2)"));
+    map.set(2, Term::parse("c5"));
+    let input = Term::parse("x0(x1(x2), x3)");
+    assert_eq!(map.instantiate(&input), Term::parse("x0(g0(x2, c5), x3)"));
+    assert!(map.ground_term(&input).is_none());
+    assert!(map.ground_term(&Term::parse("x1(c1)")).is_none());
+    assert!(map
+        .specialize_clause(&Clause::parse("x0(x1(x2), x3)"))
+        .is_none());
 }
