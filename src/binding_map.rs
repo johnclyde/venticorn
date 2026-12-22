@@ -43,6 +43,8 @@ pub struct BindingMap {
     /// Only extensions live here. Native methods and constructors stay in the
     /// defining module. Positions keep later imports out of generated proofs.
     extensions: BTreeMap<Datatype, BTreeMap<String, Extension>>,
+    // Extensions may be declared outside the module that owns the interface.
+    typeclass_extensions: BTreeMap<Typeclass, BTreeMap<String, Extension>>,
     /// Maps the name of a type to the type object.
     typename_to_type: BTreeMap<String, PotentialType>,
 
@@ -267,6 +269,7 @@ impl BindingMap {
             instance_member_positions: HashMap::new(),
             numerals_history: vec![],
             hidden_codegen_names: HashSet::new(),
+            typeclass_extensions: BTreeMap::new(),
             extensions: BTreeMap::new(),
             typename_to_type: BTreeMap::new(),
             type_to_typename: HashMap::new(),
@@ -321,6 +324,22 @@ impl BindingMap {
                 .cloned()
             {
                 self.extensions.entry(class).or_default().insert(
+                    member.clone(),
+                    Extension {
+                        owner: self.module_id,
+                        position: self.position,
+                        via: spelling.to_owned(),
+                    },
+                );
+            }
+        }
+        if let LocalName::Attribute(owner, member) = name {
+            if let Some(class) = self
+                .get_typeclass_for_name(owner)
+                .filter(|class| class.module_id != self.module_id && class.name == *owner)
+                .cloned()
+            {
+                self.typeclass_extensions.entry(class).or_default().insert(
                     member.clone(),
                     Extension {
                         owner: self.module_id,
@@ -394,6 +413,10 @@ impl BindingMap {
             self.instance_member_positions
                 .get(key)
                 .is_some_and(|p| *p <= position)
+        });
+        result.typeclass_extensions.retain(|_, members| {
+            members.retain(|_, entry| entry.position <= position);
+            !members.is_empty()
         });
         result.extensions.retain(|_, members| {
             members.retain(|_, entry| entry.position <= position);
@@ -761,7 +784,13 @@ impl BindingMap {
         name: &'a GlobalName,
     ) -> Option<&'a str> {
         let (module, owner, member) = name.attribute_parts()?;
-        let matches = |class: &Typeclass| class.module_id == module && class.name == owner;
+        let matches = |class: &Typeclass| {
+            class.name == owner
+                && self
+                    .typeclass_extension_owner(class, member)
+                    .unwrap_or(class.module_id)
+                    == module
+        };
         if matches(bound) {
             return Some(member);
         }
@@ -1504,6 +1533,28 @@ impl BindingMap {
                 )));
             }
         }
+        for (class, members) in &owner.typeclass_extensions {
+            let local = self.typeclass_extensions.entry(class.clone()).or_default();
+            for (name, imported) in members {
+                if let Some(existing) = local.get(name) {
+                    if existing.owner != imported.owner {
+                        return Err(source.error(&format!(
+                            "conflicting definitions of {}.{} in two modules",
+                            class.name, name
+                        )));
+                    }
+                } else {
+                    local.insert(
+                        name.clone(),
+                        Extension {
+                            owner: imported.owner,
+                            position: self.position,
+                            via: via.to_owned(),
+                        },
+                    );
+                }
+            }
+        }
         for (class, members) in &owner.extensions {
             let local = self.extensions.entry(class.clone()).or_default();
             for (name, imported) in members {
@@ -1938,6 +1989,17 @@ impl BindingMap {
             .extension_owner(datatype, member)
             .unwrap_or(datatype.module_id);
         (module == owner).then_some(member)
+    }
+
+    pub(crate) fn typeclass_extension_owner(
+        &self,
+        class: &Typeclass,
+        member: &str,
+    ) -> Option<ModuleId> {
+        self.typeclass_extensions
+            .get(class)?
+            .get(member)
+            .map(|ext| ext.owner)
     }
 
     pub(crate) fn extension_owner(&self, datatype: &Datatype, member: &str) -> Option<ModuleId> {

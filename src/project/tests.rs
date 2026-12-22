@@ -369,3 +369,28 @@ fn a_second_editor_buffer_makes_a_module_ambiguous() {
     let error = project.path_from_module_name("group").unwrap_err();
     assert!(error.to_string().contains("ambiguous"));
 }
+
+#[test]
+fn typeclass_extensions_keep_their_source_across_imports() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/addable.ac", "typeclass A: Addable {\n zero: A\n}");
+    p.mock("/mock/extras.ac","from addable import Addable\nattributes A: Addable {\n define is_zero(self) -> Bool { self = A.zero }\n}");
+    let body="inductive Item {\n item\n}\ninstance Item: Addable {\n let zero = Item.item\n}\ntheorem test { Item.item.is_zero }";
+    p.mock(
+        "/mock/consumer.ac",
+        &format!("from addable import Addable\nimport extras\n{body}"),
+    );
+    let id = p.expect_ok("consumer");
+    let extras = p.expect_ok("extras");
+    let env = p.get_env_by_id(id).unwrap();
+    let class = env.bindings.get_typeclass_for_name("Addable").unwrap();
+    assert_eq!(
+        env.bindings.typeclass_extension_owner(class, "is_zero"),
+        Some(extras)
+    );
+    p.mock(
+        "/mock/plain.ac",
+        &format!("from addable import Addable\n{body}"),
+    );
+    p.expect_module_err("plain");
+}
