@@ -221,6 +221,11 @@ impl Normalizer {
         (self.witnesses.by_shape.len(), self.witnesses.by_id.len())
     }
 
+    /// Look up the actual allocation, never another instance of the same shape.
+    pub fn get_skolem_info(&self, id: AtomId) -> Option<&SkolemInfo> {
+        self.witnesses.by_id.get(&id).map(AsRef::as_ref)
+    }
+
     pub fn is_skolem(&self, atom: &Atom) -> bool {
         matches!(atom, Atom::Skolem(_))
     }
@@ -1162,6 +1167,9 @@ mod tests {
         assert_eq!(norm.witness_counts(), (1, 1));
         norm.check(&env, "goal", &["addx(s1, zero) = one"]);
         assert_eq!(norm.witness_counts(), (1, 2));
+        assert_eq!(norm.get_skolem_info(1).unwrap().ids(), &[1]);
+        assert!(norm.get_skolem_info(2).is_none());
+        assert!(norm.get_skolem_info(0).unwrap().clauses()[0].has_skolem());
         assert!(!Arc::ptr_eq(
             &norm.witnesses.by_id[&0],
             &norm.witnesses.by_id[&1]
