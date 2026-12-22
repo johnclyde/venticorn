@@ -576,6 +576,7 @@ impl BindingMap {
 
     pub fn local_name_in_use(&self, name: &LocalName) -> bool {
         match name {
+            LocalName::Skolem(_) => false,
             LocalName::Unqualified(word) => self.name_in_use(word),
             _ => self.stored_info(name).is_some() || self.name_in_use(&name.to_string()),
         }
@@ -1083,6 +1084,9 @@ impl BindingMap {
     }
 
     fn stored_info(&self, name: &LocalName) -> Option<&ConstantDefinition> {
+        if matches!(name, LocalName::Skolem(_)) {
+            return None;
+        }
         if let Some(key) = self.instance_key(name) {
             self.instance_attribute_definitions.get(&key)
         } else {
