@@ -671,3 +671,14 @@ fn standalone_block_statements_have_a_strict_boundary() {
         assert!(Statement::parse_str_with_options(s, true).is_err(), "{s}");
     }
 }
+
+#[test]
+fn a_definition_requires_an_argument() {
+    for text in [
+        "define foo<T> -> Bool { true }",
+        "define foo -> Bool { true }",
+    ] {
+        fail_with(text, "must have at least one argument");
+    }
+    ok("let foo: Bool = true");
+}
