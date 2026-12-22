@@ -62,6 +62,16 @@ impl Unifier {
         (index < self.maps.len()).then_some(Scope(index))
     }
 
+    pub fn with_output_map(output: Vec<Option<Term>>) -> Self {
+        Self { maps: vec![output] }
+    }
+    pub fn into_maps(self) -> impl Iterator<Item = (Scope, Vec<Option<Term>>)> {
+        self.maps
+            .into_iter()
+            .enumerate()
+            .map(|(i, map)| (Scope(i), map))
+    }
+
     fn mut_map(&mut self, scope: Scope) -> &mut Vec<Option<Term>> {
         &mut self.maps[scope.get()]
     }
@@ -452,6 +462,14 @@ impl Unifier {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_sparse_output_map_round_trips() {
+        let value = Term::parse("c4");
+        let mut u = Unifier::with_output_map(vec![None, Some(value.clone())]);
+        assert_eq!(u.apply(Scope::OUTPUT, &Term::parse("x1")), value);
+        let pairs: Vec<_> = u.into_maps().collect();
+        assert_eq!(pairs, vec![(Scope::OUTPUT, vec![None, Some(value)])]);
+    }
     #[test]
     fn remapping_reaches_every_input_scope() {
         for count in [2, 6] {
