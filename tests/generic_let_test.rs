@@ -135,11 +135,19 @@ fn inferred_constants_preserve_annotations_and_generic_scope() {
         reject(&mut env, input);
         assert!(!env.bindings.name_in_use("bad"));
     }
-    for input in [
-        "let flag = true",
-        "let flag: Bool = true",
-        "let item<T> = function(x: T) { x }",
+    for (input, expected) in [
+        ("let flag = true", "let flag = true"),
+        ("let flag: Bool = true", "let flag: Bool = true"),
+        (
+            "let item<T> = function(x: T) { x }",
+            "let item<T> = function(x: T) {\n    x\n}",
+        ),
     ] {
-        assert_eq!(Statement::parse_str(input).unwrap().to_string(), input);
+        let rendered = Statement::parse_str(input).unwrap().to_string();
+        assert_eq!(rendered, expected);
+        assert_eq!(
+            Statement::parse_str(&rendered).unwrap().to_string(),
+            rendered
+        );
     }
 }

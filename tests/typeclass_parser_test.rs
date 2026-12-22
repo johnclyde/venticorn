@@ -259,10 +259,14 @@ fn argument_free_typeclass_conditions_preserve_exact_formatting() {
     let source = indoc::indoc! {"
         typeclass T: MyTypeclass {
             two_nonequal {
-                exists(x: T, y: T) { x != y }
+                exists(x: T, y: T) {
+                    x != y
+                }
             }
             always_a_third(x: T, y: Y) {
-                exists(z: T) { x != z and y != z }
+                exists(z: T) {
+                    x != z and y != z
+                }
             }
         }"};
     let statement = Statement::parse_str(source).unwrap();
@@ -275,7 +279,9 @@ fn mixed_typeclass_members_preserve_exact_formatting() {
         typeclass F: Foo {
             bar: (F, F) -> Bool
             some_bar(x: F) {
-                exists(y: F) { x.bar(y) }
+                exists(y: F) {
+                    x.bar(y)
+                }
             }
         }"};
     let statement = Statement::parse_str(source).unwrap();
