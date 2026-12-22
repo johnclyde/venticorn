@@ -2368,4 +2368,37 @@ mod reference_tests {
         assert_eq!(span.end, Position::new(1, 2));
         assert!(env.find_token(span.end).is_none());
     }
+    #[test]
+    fn hover_uses_half_open_ranges_and_ignores_non_references() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/nat.ac", "inductive Nat {\n 0\n suc(Nat)\n}");
+        p.mock(
+            "/mock/main.ac",
+            "from nat import Nat\nlet one: Nat = Nat.suc(Nat.0)",
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        for (line, col, start, end) in [
+            (0, 6, 5, 8),
+            (0, 18, 16, 19),
+            (1, 20, 19, 22),
+            (1, 27, 27, 28),
+        ] {
+            let span = p.hover(env, line, col).unwrap().range.unwrap();
+            assert_eq!(span.start, Position::new(line, start));
+            assert_eq!(span.end, Position::new(line, end));
+        }
+        for (line, col) in [
+            (0, 2),
+            (0, 8),
+            (0, 9),
+            (1, 18),
+            (1, 22),
+            (1, 26),
+            (1, 28),
+            (1, 50),
+        ] {
+            assert!(p.hover(env, line, col).is_none());
+        }
+    }
 }
