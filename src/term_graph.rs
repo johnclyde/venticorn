@@ -1161,6 +1161,33 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn recheck_both_directions_when_an_inequality_moves() {
+        for swap in [false, true] {
+            for reversed in [false, true] {
+                let mut g = TermGraph::new();
+                let disjunction = if reversed {
+                    "c1 = c2 or c4"
+                } else {
+                    "c2 = c1 or c4"
+                };
+                for (i, s) in [
+                    disjunction,
+                    "c3 != c2",
+                    if swap { "c3 = c1" } else { "c1 = c3" },
+                ]
+                .iter()
+                .enumerate()
+                {
+                    assert!(!g.check_clause(&Clause::parse("c4")));
+                    g.insert_clause_str(s, StepId(i));
+                }
+                assert!(g.check_clause(&Clause::parse("c4")));
+                assert!(!g.has_contradiction());
+                assert!(g.clauses.iter().all(Option::is_none));
+            }
+        }
+    }
+    #[test]
     fn a_compound_equality_alone_triggers_opposing_units() {
         let mut g = TermGraph::new();
         for (i, s) in [
