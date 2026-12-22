@@ -1917,6 +1917,10 @@ impl Environment {
             definition
                 .validate()
                 .map_err(|error| condition.claim.error(&error))?;
+            staged.bindings.record_declaration(
+                LocalName::attribute(&class.name, name),
+                condition.to_string(),
+            );
             staged.bindings.add_typeclass_attribute(
                 &class,
                 name,
