@@ -25,7 +25,7 @@ pub struct Evaluator<'a> {
 
 impl<'ctx> Evaluator<'ctx> {
     pub fn new(bindings: &'ctx BindingMap, project: &'ctx Project) -> Self {
-        Self::for_scope(bindings, project, None)
+        Self::for_scope(project, bindings, None)
     }
 
     /// Capture references for one source scope. Ordinary evaluation skips indexing.
@@ -34,12 +34,12 @@ impl<'ctx> Evaluator<'ctx> {
         project: &'ctx Project,
         token_map: &'ctx mut TokenMap<TokenInfo>,
     ) -> Self {
-        Self::for_scope(bindings, project, Some(token_map))
+        Self::for_scope(project, bindings, Some(token_map))
     }
 
     pub(crate) fn for_scope(
-        bindings: &'ctx BindingMap,
         project: &'ctx Project,
+        bindings: &'ctx BindingMap,
         tokens: Option<&'ctx mut TokenMap<TokenInfo>>,
     ) -> Self {
         Self {
