@@ -241,6 +241,22 @@ impl Normalizer {
         Ok(groups)
     }
 
+    /// Rebuild the defining conjunction while leaving its witness names
+    /// internal. Each clause binds its own universal variables.
+    pub fn denormalize_skolems(&self, id: AtomId) -> Result<AcornValue> {
+        let info = self
+            .get_skolem_info(id)
+            .ok_or_else(|| format!("no definition for witness {id}"))?;
+        let value = info
+            .clauses()
+            .iter()
+            .map(|clause| self.denormalize(clause))
+            .reduce(AcornValue::and)
+            .unwrap_or(AcornValue::Bool(true));
+        value.validate()?;
+        Ok(value)
+    }
+
     pub fn is_skolem(&self, atom: &Atom) -> bool {
         matches!(atom, Atom::Skolem(_))
     }
@@ -1168,6 +1184,15 @@ mod tests {
             vec![&[2, 3][..], &[0, 1][..]]
         );
         assert!(n.find_skolem_info(&[1, 4]).is_err());
+        assert_eq!(
+            n.denormalize_skolems(0).unwrap(),
+            n.denormalize_skolems(1).unwrap()
+        );
+        assert_ne!(
+            n.denormalize_skolems(0).unwrap(),
+            n.denormalize_skolems(2).unwrap()
+        );
+        assert!(n.denormalize_skolems(4).is_err());
     }
 
     #[test]
