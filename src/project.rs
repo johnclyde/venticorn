@@ -2495,4 +2495,22 @@ mod reference_tests {
             assert_eq!(label(&p, env, 4, start + 4), "Nat.0: Nat");
         }
     }
+    #[test]
+    fn documentation_lines_preserve_source_positions_and_proof_nodes() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac","/// A type.\ntype Nat: axiom\n/// A value.\nlet x: Nat = axiom\n/// Another.\nlet y: Nat = x");
+        p.mock(
+            "/mock/plain.ac",
+            "type Nat: axiom\nlet x: Nat = axiom\nlet y: Nat = x",
+        );
+        let id = p.expect_ok("main");
+        let plain = p.expect_ok("plain");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(env.nodes.len(), p.get_env_by_id(plain).unwrap().nodes.len());
+        for line in [0, 2, 4] {
+            assert!(p.hover(env, line, 5).is_none());
+        }
+        assert_eq!(env.find_token(Position::new(5, 13)).unwrap().2.text, "x");
+        assert_eq!(env.last_line(), 5);
+    }
 }
