@@ -3351,9 +3351,34 @@ mod reference_tests {
         assert!(env.get_token_info(5, 25).is_none());
         assert_eq!(env.get_token_info(5, 30).unwrap().to_string(), "type Nat");
         assert_eq!(env.get_token_info(6, 4).unwrap().to_string(), "odd: Bool");
-        assert_eq!(env.get_token_info(7, 2).unwrap().text, "one");
-        assert_eq!(env.get_token_info(9, 6).unwrap().text, "suc");
-        assert_eq!(env.get_token_info(9, 10).unwrap().text, "one");
+        let one = env
+            .get_token_info(7, 2)
+            .unwrap()
+            .value()
+            .unwrap()
+            .constant_name()
+            .unwrap();
+        assert_eq!(one.module_id, env.module_id);
+        assert_eq!(one.to_string(), "one");
+        assert_eq!(
+            env.get_token_info(9, 2).unwrap().entity,
+            env.get_token_info(5, 30).unwrap().entity
+        );
+        assert!(env.get_token_info(9, 5).is_none());
+        let constructor = env.get_token_info(9, 6).unwrap();
+        assert_eq!(constructor.text, "suc");
+        assert_eq!(
+            constructor.entity,
+            env.get_token_info(4, 19).unwrap().entity
+        );
+        assert_eq!(
+            env.get_token_info(9, 10)
+                .unwrap()
+                .value()
+                .unwrap()
+                .constant_name(),
+            Some(one)
+        );
     }
 
     #[test]
