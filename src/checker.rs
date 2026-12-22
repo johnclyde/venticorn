@@ -5,6 +5,7 @@ use crate::binding_map::BindingMap;
 use crate::clause::Clause;
 use crate::clause_set::ClauseSet;
 use crate::project::Project;
+use std::borrow::Cow;
 
 /// An unsuccessful check carries its stage and, when applicable, a source line.
 #[derive(Debug, PartialEq, Eq)]
@@ -274,7 +275,7 @@ impl Checker {
         &mut self,
         code: &str,
         project: &Project,
-        bindings: &BindingMap,
+        bindings: &mut Cow<'_, BindingMap>,
         symbols: &mut crate::normalizer::Normalizer,
     ) -> Result<(), CheckError> {
         use crate::statement::{Statement, StatementInfo};
@@ -312,14 +313,15 @@ impl Checker {
         }
         let mut graph = self.clone();
         let mut symbols = normalizer.clone();
-        let replay_lines = |graph: &mut Checker,
-                            symbols: &mut crate::normalizer::Normalizer,
-                            lines: &[String],
-                            phase: &str|
+        let mut scope = Cow::Borrowed(bindings);
+        let mut replay_lines = |graph: &mut Checker,
+                                symbols: &mut crate::normalizer::Normalizer,
+                                lines: &[String],
+                                phase: &str|
          -> Result<(), CheckError> {
             for (i, code) in lines.iter().enumerate() {
                 graph
-                    .check_code(code, project, bindings, symbols)
+                    .check_code(code, project, &mut scope, symbols)
                     .map_err(|err| match err {
                         CheckError::Unproved(msg) => {
                             CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
@@ -475,6 +477,7 @@ mod tests {
         let p = Project::new_mock();
         let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
         let mut n = crate::normalizer::Normalizer::new();
+        let mut scope = Cow::Borrowed(&b);
         for text in [
             "true\nfalse",
             "axiom made_up { true }",
@@ -482,9 +485,13 @@ mod tests {
             "true }",
             "",
         ] {
-            assert!(c.check_code(text, &p, &b, &mut n).is_err(), "{text}");
+            assert!(
+                c.check_code(text, &p, &mut scope, &mut n).is_err(),
+                "{text}"
+            );
         }
-        c.check_code("true", &p, &b, &mut n).unwrap();
+        c.check_code("true", &p, &mut scope, &mut n).unwrap();
+        assert!(matches!(scope, Cow::Borrowed(_)));
         assert_eq!(c.next, 0);
     }
     #[test]
