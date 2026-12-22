@@ -2293,11 +2293,48 @@ impl Environment {
             }
             checked_members.insert(member_name.to_owned(), pair);
         }
-        if let Some(missing) = required.keys().next() {
-            return Err(instance.typeclass.error(&format!(
-                "instance is missing required member '{}'",
-                missing
-            )));
+        // Only a direct datatype member can fill a missing requirement.
+        // Looking through other instances here would make the choice depend on
+        // implementation order and could use an unrelated typeclass as evidence.
+        for (member, expected) in required {
+            let Some(value) = self
+                .evaluator(project)
+                .evaluate_type_attribute(target_datatype, &member)
+            else {
+                return Err(instance
+                    .typeclass
+                    .error(&format!("instance is missing required member '{}'", member)));
+            };
+            let canonical = match &value {
+                PotentialValue::Resolved(v) if v.get_type() == expected => v.simple_constant_name(),
+                _ => None,
+            }
+            .ok_or_else(|| {
+                instance.typeclass.error(&format!(
+                    "default instance member '{}' must have type {}",
+                    member, expected
+                ))
+            })?
+            .clone();
+            let local = LocalName::instance(&class, &member, name);
+            self.bindings
+                .add_checked_instance_alias(&local, canonical, value);
+            let owner = self
+                .bindings
+                .bindings_for_module(class.module_id, project)
+                .ok_or_else(|| {
+                    instance
+                        .typeclass
+                        .error("could not load bindings for typeclass module")
+                })?;
+            let pair = self.bindings.check_instance_attribute(
+                owner,
+                &class,
+                &target,
+                &member,
+                &instance.typeclass,
+            )?;
+            checked_members.insert(member, pair);
         }
         let conditions = self.lower_instance_conditions(
             &instance.typeclass,

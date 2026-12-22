@@ -907,3 +907,34 @@ fn unresolved_class_constants_cannot_be_used_as_values() {
     assert_eq!(env.nodes.len(), node_count);
     assert!(!env.bindings.name_in_use("goal"));
 }
+
+#[test]
+fn missing_members_use_matching_datatype_attributes_transactionally() {
+    use venticorn::{project::Project, statement::Statement};
+    let mut env = Environment::test();
+    env.add("typeclass A: Marked {\n flag: Bool\n value: A\n}\ninductive Item {\n item\n}\nattributes Item {\n let flag = true\n let value = false\n}");
+    let nodes = env.nodes.len();
+    let error = env
+        .add_statement(
+            &mut Project::new_mock(),
+            &Statement::parse_str("instance Item: Marked").unwrap(),
+        )
+        .unwrap_err();
+    assert!(
+        error.message().contains("default instance member 'value'"),
+        "{error}"
+    );
+    assert_eq!(env.nodes.len(), nodes);
+    assert!(!env.bindings.name_in_use("Item.Marked.flag"));
+    env.add(
+        "instance Item: Marked {\n let value = Item.item\n}\nlet test: Bool = Item.Marked.flag",
+    );
+}
+
+#[test]
+fn other_instances_cannot_supply_missing_members() {
+    let mut env = Environment::test();
+    env.add("typeclass A: Alpha {\n flag: Bool\n}\ntypeclass B: Beta {\n flag: Bool\n}\ntype Item: axiom\ninstance Item: Alpha {\n let flag = true\n}");
+    env.bad("instance Item: Beta");
+    env.add("attributes Item {\n let flag = false\n}\ninstance Item: Beta");
+}
