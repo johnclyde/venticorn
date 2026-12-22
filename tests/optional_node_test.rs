@@ -213,6 +213,10 @@ theorem after { true } by {
     );
     let id = project.expect_ok("main");
     let env = project.get_env_by_id(id).unwrap();
+    let required: Vec<_> = (0..env.nodes.len())
+        .map(|i| venticorn::block::NodeCursor::new(env, i).requires_verification())
+        .collect();
+    assert_eq!(required, [true, false, true]);
     let goals: Vec<_> = env.iter_goals().collect();
     assert_eq!(goals.len(), 2, "{goals:?}");
     let mut fast = 0;
