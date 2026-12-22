@@ -120,10 +120,10 @@ impl<'a> CodeGenerator<'a> {
     fn module_to_expr(&self, module: ModuleId) -> Option<Expression> {
         match self.bindings.module_spelling(module)? {
             ModuleSpelling::Local(name) => Some(Expression::generate_identifier(name)),
-            ModuleSpelling::Library(path) => {
-                debug_assert!(!path.is_empty());
-                None
+            ModuleSpelling::Library(path) if !path.contains('.') => {
+                Some(Expression::library_module(path))
             }
+            ModuleSpelling::Library(_) => None,
         }
     }
 
