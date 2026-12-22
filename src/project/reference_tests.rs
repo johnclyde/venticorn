@@ -304,3 +304,21 @@ fn imported_types_and_values_show_their_own_documentation() {
     assert_eq!(documented(&p, env, 1, 13).1, "Reflexive");
     assert!(p.hover(env, 0, 21).is_none());
 }
+
+#[test]
+fn documentation_follows_a_generic_function_through_a_reexport() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/source.ac",
+        "/// Original generic\ndefine identity<T>(x: T) -> T { x }",
+    );
+    p.mock("/mock/exported.ac", "from source import identity");
+    p.mock(
+        "/mock/main.ac",
+        "from exported import identity\nlet accepted = identity(true)",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 0, 21).1, "Original generic");
+    assert_eq!(documented(&p, env, 1, 15).1, "Original generic");
+}
