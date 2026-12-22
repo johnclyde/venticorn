@@ -1608,7 +1608,15 @@ fn test_concrete_proof_of_conjunction_existence() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    let mut expected = vec![
+        "let s0: Foo satisfy { f(s0) and g(s0) }",
+        "not g(s0) or not f(s0)",
+    ];
+    if cfg!(feature = "onnx") {
+        expected.push("not f(s0)");
+    }
+    assert_eq!(lines, expected);
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(
         c.indirect,
