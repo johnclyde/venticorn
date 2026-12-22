@@ -1785,3 +1785,36 @@ fn test_concrete_proof_with_theorem_arg() {
     let (_, lines) = check_both_proofs(&mut p, "main", "goal");
     assert!(!lines.is_empty());
 }
+
+#[test]
+fn test_concrete_proof_with_type_param() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive List<T> {
+            nil
+            cons(T, List<T>)
+        }
+
+        attributes List<T> {
+            define add(self, other: List<T>) -> List<T> {
+                match self {
+                    List.nil {
+                        other
+                    }
+                    List.cons(head, tail) {
+                        List.cons(head, tail.add(other))
+                    }
+                }
+            }
+        }
+
+        theorem goal<T>(list: List<T>) {
+            list + List.nil<T> = list
+        }
+        "#,
+    );
+
+    check_both_proofs(&mut p, "main", "goal");
+}
