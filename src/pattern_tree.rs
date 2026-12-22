@@ -255,18 +255,6 @@ impl TermComponent {
     }
 }
 
-// A pattern tree is a "perfect discrimination tree" specifically designed to rewrite
-// terms into simplified versions.
-// Each path from the root to a leaf is a series of edges that represents a term or a literal.
-// The first edge determines the type, and literal vs term.
-//
-// Afterwards, the linear representation of a term is a preorder traversal of the tree.
-// For any non-atomic term, we include the type of its head, then recurse.
-// For any atom, we just include the atom.
-// This doesn't contain enough type information to extract a term from the tree, but it
-// does contain enough type information to match against an existing term, as long as having
-// an atomic variable at the root level is forbidden.
-
 // Used for converting Edges into byte sequences.
 // Any byte below MAX_ARGS indicates a composite term with that number of arguments.
 const MAX_ARGS: u8 = 100;
@@ -277,26 +265,24 @@ const MONOMORPH: u8 = 104;
 const VARIABLE: u8 = 105;
 const SKOLEM: u8 = 106;
 const TERM: u8 = 107;
-const LITERAL: u8 = 108;
+const TERM_PAIR: u8 = 108;
 
-#[derive(Debug)]
+/// A discrimination tree compares category edges exactly, then matches the
+/// preorder stream of heads and atoms with one substitution environment.
+/// A composite stores its arity and head type before the head atom. Prefixes
+/// distinguish a single term from an ordered pair of terms of the same type.
+#[derive(Debug, PartialEq, Eq)]
 enum Edge {
-    // Number of args, and the type of the head atom.
-    HeadType(u8, TypeId),
-
+    Head(u8, TypeId),
     Atom(Atom),
-
-    // Top level. Indicates the type of the term.
-    Term(TypeId),
-
-    // Top level. Indicates the type of both left and right of the literal.
-    Literal(TypeId),
+    TermCategory(TypeId),
+    PairCategory(TypeId),
 }
 
 impl Edge {
     fn first_byte(&self) -> u8 {
         match self {
-            Edge::HeadType(num_args, _) => *num_args,
+            Edge::Head(num_args, _) => *num_args,
             Edge::Atom(a) => match a {
                 Atom::True => TRUE,
                 Atom::GlobalConstant(_) => GLOBAL_CONSTANT,
@@ -305,15 +291,15 @@ impl Edge {
                 Atom::Variable(_) => VARIABLE,
                 Atom::Skolem(_) => SKOLEM,
             },
-            Edge::Term(..) => TERM,
-            Edge::Literal(..) => LITERAL,
+            Edge::TermCategory(..) => TERM,
+            Edge::PairCategory(..) => TERM_PAIR,
         }
     }
 
     fn append_to(&self, v: &mut Vec<u8>) {
         v.push(self.first_byte());
         let id: u16 = match self {
-            Edge::HeadType(_, t) => *t,
+            Edge::Head(_, t) => *t,
             Edge::Atom(a) => match a {
                 Atom::True => 0,
                 Atom::GlobalConstant(c) => *c,
@@ -322,8 +308,8 @@ impl Edge {
                 Atom::Variable(i) => *i,
                 Atom::Skolem(s) => *s,
             },
-            Edge::Term(t) => *t,
-            Edge::Literal(t) => *t,
+            Edge::TermCategory(t) => *t,
+            Edge::PairCategory(t) => *t,
         };
         v.extend_from_slice(&id.to_ne_bytes());
     }
@@ -337,12 +323,13 @@ impl Edge {
             MONOMORPH => Edge::Atom(Atom::Monomorph(id)),
             VARIABLE => Edge::Atom(Atom::Variable(id)),
             SKOLEM => Edge::Atom(Atom::Skolem(id)),
-            LITERAL => Edge::Literal(id),
+            TERM => Edge::TermCategory(id),
+            TERM_PAIR => Edge::PairCategory(id),
             num_args => {
                 if num_args > MAX_ARGS {
                     panic!("invalid discriminant byte");
                 }
-                Edge::HeadType(num_args, id)
+                Edge::Head(num_args, id)
             }
         }
     }
@@ -369,7 +356,7 @@ fn key_from_term_helper(term: &Term, key: &mut Vec<u8>) {
     if term.args.is_empty() {
         Edge::Atom(term.head).append_to(key);
     } else {
-        Edge::HeadType(term.args.len() as u8, term.head_type).append_to(key);
+        Edge::Head(term.args.len() as u8, term.head_type).append_to(key);
         Edge::Atom(term.head).append_to(key);
         for arg in &term.args {
             key_from_term_helper(arg, key);
@@ -379,7 +366,7 @@ fn key_from_term_helper(term: &Term, key: &mut Vec<u8>) {
 
 pub fn term_key_prefix(type_id: TypeId) -> Vec<u8> {
     let mut key = Vec::new();
-    Edge::Term(type_id).append_to(&mut key);
+    Edge::TermCategory(type_id).append_to(&mut key);
     key
 }
 
@@ -390,14 +377,14 @@ pub fn key_from_term(term: &Term) -> Vec<u8> {
     key
 }
 
-fn literal_key_prefix(type_id: TypeId) -> Vec<u8> {
+fn pair_key_prefix(type_id: TypeId) -> Vec<u8> {
     let mut key = Vec::new();
-    Edge::Literal(type_id).append_to(&mut key);
+    Edge::PairCategory(type_id).append_to(&mut key);
     key
 }
 
 fn key_from_pair(term1: &Term, term2: &Term) -> Vec<u8> {
-    let mut key = literal_key_prefix(term1.term_type);
+    let mut key = pair_key_prefix(term1.term_type);
     key_from_term_helper(&term1, &mut key);
     key_from_term_helper(&term2, &mut key);
     key
@@ -515,7 +502,7 @@ where
     let edge = match components[0] {
         TermComponent::Composite(_, num_args, _) => {
             if let TermComponent::Atom(head_type, _) = components[1] {
-                Edge::HeadType(num_args, head_type)
+                Edge::Head(num_args, head_type)
             } else {
                 panic!("Composite term must have an atom as its head");
             }
@@ -630,7 +617,7 @@ impl<T> PatternTree<T> {
 
     fn find_pair<'a>(&'a self, left: &Term, right: &Term) -> Option<&'a T> {
         let flat = TermComponent::flatten_pair(left, right);
-        let mut key = literal_key_prefix(left.term_type);
+        let mut key = pair_key_prefix(left.term_type);
         match self.find_one_match(&mut key, &flat) {
             Some((value, _)) => Some(value),
             None => None,
@@ -736,6 +723,20 @@ mod tests {
                 assert_eq!(args.len(), 1);
             }
         }
+    }
+
+    #[test]
+    fn category_bytes_round_trip_and_separate_terms_from_pairs() {
+        for edge in [
+            Edge::Head(2, 42),
+            Edge::TermCategory(42),
+            Edge::PairCategory(42),
+        ] {
+            let mut bytes = Vec::new();
+            edge.append_to(&mut bytes);
+            assert_eq!(Edge::from_bytes(bytes[0], bytes[1], bytes[2]), edge);
+        }
+        assert_ne!(term_key_prefix(42), pair_key_prefix(42));
     }
 
     fn check_term(s: &str) {
