@@ -3385,6 +3385,17 @@ mod reference_tests {
     }
 
     #[test]
+    fn a_rejected_fragment_preserves_the_previous_index() {
+        let mut env = Environment::test();
+        env.add("let p: Bool = axiom\nlet q: Bool = p");
+        env.bad("let x: Bool = q and missing");
+        assert_eq!(env.get_token_info(1, 14).unwrap().text, "p");
+        assert!(env.get_token_info(0, 14).is_none());
+        env.add("let r: Bool = q");
+        assert_eq!(env.get_token_info(2, 14).unwrap().text, "q");
+    }
+
+    #[test]
     fn rejected_statement_does_not_publish_partial_references() {
         let mut env = Environment::test();
         env.add("let p: Bool = axiom\nlet q: Bool = p");
