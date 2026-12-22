@@ -42,6 +42,53 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        if let Rule::FunctionElimination(info) = &step.rule {
+            let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
+            else {
+                return Err(invalid("missing function elimination position"));
+            };
+            let id = ProofStepId::Active(info.id);
+            let source = self.input_clause(id)?;
+            let target = source
+                .literals
+                .get(literal)
+                .ok_or_else(|| invalid("missing function literal"))?;
+            let (left, right) = (&target.left, &target.right);
+            if info.id != trace.base_id
+                || target.positive
+                || left.head != right.head
+                || left.head_type != right.head_type
+                || left.args.len() != right.args.len()
+                || argument >= left.args.len()
+                || left
+                    .args
+                    .iter()
+                    .zip(&right.args)
+                    .enumerate()
+                    .any(|(index, (a, b))| (index == argument) != (a != b))
+            {
+                return Err(invalid("invalid function elimination"));
+            }
+            let mut intermediate = source.literals.clone();
+            intermediate[literal] = crate::literal::Literal {
+                positive: false,
+                left: left.args[argument].clone(),
+                right: right.args[argument].clone(),
+            };
+            let (map, mut inputs) =
+                self.reconstruct_literals(step, output, &intermediate, &trace.literals, None)?;
+            if !source
+                .literals
+                .iter()
+                .all(|l| map.grounds(&l.left) && map.grounds(&l.right))
+            {
+                return Err(CodeGenError::UnhandledValue(
+                    "unbound shared function argument".into(),
+                ));
+            }
+            inputs.push((id, map));
+            return Ok(inputs);
+        }
         if let Rule::EqualityResolution(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Resolution { pivot }) = info.detail else {
                 return Err(invalid("missing equality resolution pivot"));
