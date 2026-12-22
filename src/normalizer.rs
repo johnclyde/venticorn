@@ -1055,6 +1055,17 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn round_trip_the_empty_clause_as_false() {
+        let mut n = Normalizer::new();
+        let value = n.denormalize(&Clause::impossible());
+        assert_eq!(value, AcornValue::Bool(false));
+        assert_eq!(
+            n.normalize_value(&value, NewConstantType::Disallowed)
+                .unwrap(),
+            [Clause::impossible()]
+        );
+    }
+    #[test]
     fn raw_disjunctions_preserve_repeated_literals_in_source_order() {
         let mut n = Normalizer::new();
         let a = AcornValue::Variable(0, AcornType::Bool);
