@@ -31,6 +31,12 @@ impl TokenInfo {
         let name = match &self.entity {
             NamedEntity::Value(value) => value.constant_name()?,
             NamedEntity::Unresolved(declaration) => declaration.global_name(),
+            NamedEntity::Typeclass(class) => {
+                return Some((
+                    class.module_id,
+                    Cow::Owned(LocalName::unqualified(&class.name)),
+                ))
+            }
             NamedEntity::Type(AcornType::Data(class, _)) => {
                 return Some((
                     class.module_id,
