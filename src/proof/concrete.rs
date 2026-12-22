@@ -31,6 +31,11 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        if matches!(step.rule, Rule::EqualityFactoring(_)) {
+            return Err(CodeGenError::UnhandledValue(
+                "factoring needs a shared binding".into(),
+            ));
+        }
         if let Rule::Specialization(info) = &step.rule {
             if info.pattern_id != trace.base_id {
                 return Err(invalid("wrong specialization pattern"));

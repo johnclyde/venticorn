@@ -215,7 +215,16 @@ impl Unifier {
     }
 
     pub fn apply_to_literal(&mut self, scope: Scope, literal: &Literal) -> Literal {
-        literal.map(&mut |term| self.apply(scope, term))
+        self.apply_with_direction(scope, literal).0
+    }
+
+    /// Preserve reversal relative to the input even if substitution changes term order.
+    pub fn apply_with_direction(&mut self, scope: Scope, literal: &Literal) -> (Literal, bool) {
+        Literal::new_with_flip(
+            literal.positive,
+            self.apply(scope, &literal.left),
+            self.apply(scope, &literal.right),
+        )
     }
 
     // Replace variable i in the output scope with the given term (which is also in the output scope).
