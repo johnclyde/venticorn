@@ -922,6 +922,7 @@ impl TermGraph {
 
     /// Panics if it finds a consistency problem.
     pub fn validate(&self) {
+        assert!(self.pending.is_empty(), "unfinished graph updates");
         for (term_id, term_info) in self.terms.iter().enumerate() {
             let info = self.validate_group_id(term_info.group);
             assert!(info.terms.contains(&TermId(term_id as u32)));
@@ -1021,6 +1022,16 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn coalescing_watched_endpoints_removes_the_retired_group() {
+        for equation in ["c1 = c2", "c2 = c1"] {
+            let mut g = TermGraph::new();
+            g.insert_clause_str("c1 = c2 or c2 = c3", StepId(0));
+            g.insert_clause_str(equation, StepId(1));
+            assert_eq!(g.clause_count(g.get_str("c1")), 0);
+            assert_eq!(g.clause_count(g.get_str("c3")), 0);
+        }
+    }
     #[test]
     fn partial_reduction_retires_watches_before_reusing_groups() {
         let mut g = TermGraph::new();
