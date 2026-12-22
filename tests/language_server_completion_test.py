@@ -17,7 +17,7 @@ class CompletionTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="venticorn-completion-")
         self.addCleanup(self.directory.cleanup)
-        self.library = Path(self.directory.name)
+        self.library = Path(self.directory.name).resolve()
         (self.library / "nat.ac").write_text("inductive Nat {\n zero\n suc(Nat)\n}\nlet saved: Nat = axiom\n")
         self.uri = (self.library / "main.ac").as_uri()
         self.session = LspSession(BINARY, dict(os.environ, VENTICORN_LIBRARY=str(self.library)))
@@ -43,7 +43,10 @@ class CompletionTest(unittest.TestCase):
     def test_hover_distinguishes_types_and_scoped_parameters(self):
         self.open("from nat import Nat\ndefine identity(n: Nat) -> Nat { n }\n")
         for column in (19, 27):
-            self.assertEqual(self.hover(1, column)["contents"]["value"], "type Nat")
+            self.assertEqual(self.hover(1, column)["contents"], [
+                {"language": "acorn", "value": "type Nat"},
+                f"[Go to Nat]({(self.library / 'nat.ac').as_uri()}#1,11)",
+            ])
         self.assertEqual(self.hover(1, 33)["contents"]["value"], "n: Nat")
 
     def test_hover_keeps_docs_separate_from_code_and_uses_source_names(self):
@@ -53,6 +56,7 @@ class CompletionTest(unittest.TestCase):
             "contents": [
                 {"language": "acorn", "value": "identity: Bool -> Bool"},
                 {"language": "plaintext", "value": "Logical identity\nTakes one proposition"},
+                f"[Go to identity]({self.uri}#3,1)",
             ],
             "range": {"start": {"line": 3, "character": 13},
                       "end": {"line": 3, "character": 21}},
@@ -62,7 +66,10 @@ class CompletionTest(unittest.TestCase):
     def test_hover_is_limited_to_saved_document_positions(self):
         self.open("from nat import Nat, saved\nlet alias: Nat = saved\n")
         self.assertEqual(self.hover(1, 19), {
-            "contents": {"language": "acorn", "value": "saved: Nat"},
+            "contents": [
+                {"language": "acorn", "value": "saved: Nat"},
+                f"[Go to saved]({(self.library / 'nat.ac').as_uri()}#5,1)",
+            ],
             "range": {"start": {"line": 1, "character": 17},
                       "end": {"line": 1, "character": 22}},
         })
