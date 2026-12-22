@@ -24,6 +24,23 @@ impl Checker {
         Self::default()
     }
 
+    /// Seed from normalized inputs before search. Counterfactual statements
+    /// belong to the goal, and derived steps cannot justify themselves.
+    pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
+        use crate::proof_step::Truthiness;
+        let mut checker = Self::new();
+        for step in steps {
+            if step.rule.is_assumption()
+                && !step.rule.is_negated_goal()
+                && step.truthiness != Truthiness::Counterfactual
+                && step.simplification_rules.is_empty()
+            {
+                checker.insert_clause(&step.clause);
+            }
+        }
+        checker
+    }
+
     /// Only known ground facts belong to the initial context.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
         if clause.has_any_variable() {
@@ -63,6 +80,14 @@ mod tests {
         }
         assert_eq!(checker.next, 0);
         assert!(!checker.check_clause(&Clause::parse("c0(c1)")));
+    }
+
+    #[test]
+    fn a_counterfactual_step_is_not_a_premise() {
+        let mut step = crate::proof_step::ProofStep::mock("c0");
+        step.truthiness = crate::proof_step::Truthiness::Counterfactual;
+        let checker = Checker::from_assumptions(std::slice::from_ref(&step));
+        assert!(!checker.check_clause(&step.clause));
     }
 
     #[test]
