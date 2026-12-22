@@ -472,13 +472,13 @@ impl ActiveSet {
     /// then if we can unify u and v, we can eliminate this literal from the clause.
     pub fn equality_resolution(clause: &Clause) -> Vec<Clause> {
         let mut output = Vec::new();
-        Self::equality_resolution_inferences(clause, 0, |clause, _| output.push(clause));
+        Self::equality_resolution_inferences(clause, 0, |clause, _, _| output.push(clause));
         output
     }
     fn equality_resolution_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule),
+        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
     ) {
         for i in 0..clause.literals.len() {
             // See if we can eliminate the ith literal.
@@ -504,7 +504,7 @@ impl ActiveSet {
 
             let new_clause = Clause::new(new_literals);
             if !new_clause.is_tautology() {
-                emit(new_clause, Rule::EqualityResolution(id.into()));
+                emit(new_clause, Rule::EqualityResolution(id.into()), None);
             }
         }
     }
@@ -516,13 +516,13 @@ impl ActiveSet {
     /// We can run this operation on any negative literal in the clause.
     pub fn function_elimination(clause: &Clause) -> Vec<Clause> {
         let mut output = Vec::new();
-        Self::function_elimination_inferences(clause, 0, |clause, _| output.push(clause));
+        Self::function_elimination_inferences(clause, 0, |clause, _, _| output.push(clause));
         output
     }
     fn function_elimination_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule),
+        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
     ) {
         for (i, target) in clause.literals.iter().enumerate() {
             // Check if we can eliminate the functions from the ith literal.
@@ -554,7 +554,11 @@ impl ActiveSet {
                 let mut literals = clause.literals.clone();
                 literals[i] =
                     Literal::not_equals(target.left.args[j].clone(), target.right.args[j].clone());
-                emit(Clause::new(literals), Rule::FunctionElimination(id.into()))
+                emit(
+                    Clause::new(literals),
+                    Rule::FunctionElimination(id.into()),
+                    None,
+                )
             }
         }
     }
@@ -570,13 +574,13 @@ impl ActiveSet {
     /// can be any later positive literal, in either orientation.
     pub fn equality_factoring(clause: &Clause) -> Vec<Clause> {
         let mut output = Vec::new();
-        Self::equality_factoring_inferences(clause, 0, |clause, _| output.push(clause));
+        Self::equality_factoring_inferences(clause, 0, |clause, _, _| output.push(clause));
         output
     }
     fn equality_factoring_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule),
+        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
     ) {
         let Some(st_literal) = clause.literals.first() else {
             return;
@@ -597,21 +601,29 @@ impl ActiveSet {
                     if !unifier.unify(Scope::LEFT, s, Scope::LEFT, u) {
                         continue;
                     }
-                    let mut literals = vec![];
-                    literals.push(Literal::not_equals(
+                    let mut literals = Vec::with_capacity(clause.len());
+                    let mut positions = Vec::with_capacity(clause.len());
+                    let mut push = |(literal, flipped)| {
+                        positions.push(LiteralTrace::Output {
+                            index: literals.len(),
+                            flipped,
+                        });
+                        literals.push(literal);
+                    };
+                    push(Literal::new_with_flip(
+                        false,
                         unifier.apply(Scope::LEFT, t),
                         unifier.apply(Scope::LEFT, v),
                     ));
-                    literals.push(unifier.apply_to_literal(Scope::LEFT, uv_literal));
-                    for j in 1..clause.literals.len() {
+                    push(unifier.apply_with_direction(Scope::LEFT, uv_literal));
+                    for (j, lit) in clause.literals.iter().enumerate().skip(1) {
                         if j != i {
-                            literals
-                                .push(unifier.apply_to_literal(Scope::LEFT, &clause.literals[j]));
+                            push(unifier.apply_with_direction(Scope::LEFT, lit));
                         }
                     }
-                    let new_clause = Clause::new(literals);
+                    let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
                     emit(
-                        new_clause,
+                        clause,
                         Rule::EqualityFactoring(DirectInfo {
                             id,
                             detail: Some(DirectDetail::Factoring {
@@ -620,6 +632,7 @@ impl ActiveSet {
                                 second_forwards,
                             }),
                         }),
+                        Some(trace),
                     );
                 }
             }
@@ -858,7 +871,11 @@ impl ActiveSet {
 
         // Unification-based inferences don't need to be done on specialization, because
         // they can operate directly on the general form.
-        let mut emit = |clause, rule| output.push(ProofStep::direct(&activated_step, rule, clause));
+        let mut emit = |clause, rule, trace| {
+            let mut step = ProofStep::direct(&activated_step, rule, clause);
+            step.trace = trace;
+            output.push(step);
+        };
         Self::equality_resolution_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::equality_factoring_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::function_elimination_inferences(&activated_step.clause, activated_id, &mut emit);
