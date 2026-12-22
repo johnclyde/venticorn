@@ -1767,9 +1767,13 @@ impl Environment {
         let AcornType::Data(family, _) = &class_type else {
             return Err(cs.name_token.error("expected a data type"));
         };
+        let mut member_docs = PendingDocs::default();
         for substatement in &cs.body.statements {
             match &substatement.statement {
-                StatementInfo::DocComment(_) => continue,
+                StatementInfo::DocComment(text) => {
+                    member_docs.push(substatement.first_line(), text);
+                    continue;
+                }
                 StatementInfo::Let(ls) => {
                     self.bindings
                         .check_extension(family, &ls.name, project, &ls.name_token)?;
@@ -1797,6 +1801,15 @@ impl Environment {
                     return Err(substatement
                         .error("only let and define statements are allowed in class bodies"))
                 }
+            }
+            if let Some(text) = member_docs.take(substatement.first_line()) {
+                let member = match &substatement.statement {
+                    StatementInfo::Let(ls) => &ls.name,
+                    StatementInfo::Define(ds) => &ds.name,
+                    _ => unreachable!(),
+                };
+                self.bindings
+                    .document(LocalName::attribute(&family.name, member), text);
             }
         }
         for param in params {
@@ -2210,8 +2223,10 @@ impl Environment {
                     .error("invalid typeclass member metadata")
             })?;
         let mut checked_members = BTreeMap::new();
+        let mut member_docs = PendingDocs::default();
         for member in instance.body.iter().flat_map(|body| &body.statements) {
-            if matches!(member.statement, StatementInfo::DocComment(_)) {
+            if let StatementInfo::DocComment(text) = &member.statement {
+                member_docs.push(member.first_line(), text);
                 continue;
             }
             let (member_name, member_token) = match &member.statement {
@@ -2266,6 +2281,12 @@ impl Environment {
                 member_name,
                 member_token,
             )?;
+            if let Some(text) = member_docs.take(member.first_line()) {
+                self.bindings.document(
+                    LocalName::instance(&class, member_name, &target_class.name),
+                    text,
+                );
+            }
             checked_members.insert(member_name.clone(), pair);
         }
         if let Some(missing) = required.keys().next() {
@@ -2445,9 +2466,8 @@ impl Environment {
         let result = self.admit_statement(project, statement);
         let pending = std::mem::replace(&mut self.token_map, previous);
         if result.is_ok() {
-            if let (Some(text), StatementInfo::Let(ls)) = (docs, &statement.statement) {
-                self.bindings
-                    .document(LocalName::unqualified(&ls.name), text);
+            if let Some(text) = docs {
+                self.document_declaration(statement, text);
             }
             self.token_map.commit(pending);
         } else {
@@ -2455,6 +2475,29 @@ impl Environment {
             self.line_types.truncate(line_count);
         }
         result
+    }
+
+    fn document_declaration(&mut self, statement: &Statement, text: String) {
+        let name = match &statement.statement {
+            StatementInfo::Let(ls) => &ls.name,
+            StatementInfo::Define(ds) => &ds.name,
+            StatementInfo::Theorem(ts) => match &ts.name {
+                Some(name) => name,
+                None => return,
+            },
+            StatementInfo::FunctionSatisfy(fs) => &fs.name,
+            StatementInfo::VariableSatisfy(vs) => {
+                for declaration in &vs.declarations {
+                    self.bindings.document(
+                        LocalName::unqualified(declaration.token().text()),
+                        text.clone(),
+                    );
+                }
+                return;
+            }
+            _ => return,
+        };
+        self.bindings.document(LocalName::unqualified(name), text);
     }
 
     fn admit_statement(
@@ -3624,6 +3667,26 @@ mod reference_tests {
             .bindings
             .documentation(&LocalName::unqualified("local"))
             .is_none());
+    }
+    #[test]
+    fn documentation_is_scoped_to_named_declarations_and_members() {
+        let mut env = Environment::test();
+        env.add("/// Negate\ndefine flip(p: Bool) -> Bool { not p }\n/// Identity\ntheorem identity(p: Bool) { p implies p }\n/// Chosen\nlet chosen: Bool satisfy { chosen = true }\ntype Nat: axiom\nclass Nat {\n /// Origin\n let zero: Nat = axiom\n}");
+        for (name, doc) in [
+            ("flip", "Negate"),
+            ("identity", "Identity"),
+            ("chosen", "Chosen"),
+        ] {
+            assert_eq!(
+                env.bindings.documentation(&LocalName::unqualified(name)),
+                Some(doc)
+            );
+        }
+        assert_eq!(
+            env.bindings
+                .documentation(&LocalName::attribute("Nat", "zero")),
+            Some("Origin")
+        );
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
