@@ -228,6 +228,13 @@ pub enum ModuleRef {
     File(PathBuf),
 }
 
+impl ModuleRef {
+    /// A public import with a single name component.
+    pub fn is_top_level(&self) -> bool {
+        matches!(self, Self::Name(name) if !name.is_empty() && !name.contains('.'))
+    }
+}
+
 impl fmt::Display for ModuleRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self {
