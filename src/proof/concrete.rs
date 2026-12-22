@@ -755,19 +755,18 @@ impl Proof<'_> {
             if matches!(step.rule, Rule::Rewrite(_) | Rule::FunctionElimination(_)) {
                 continue;
             }
-            if ConcreteStepId::assumption(id, step) == Some(instance.id)
-                && !self.generic_clause(instance.id)?.has_any_variable()
-            {
-                // The checker knows the premise but its local witness names
-                // still have to be introduced before a later use.
-                generator.define_witnesses(
-                    &instance.clause.find_skolems(),
-                    rendering,
-                    &mut lines,
-                )?;
+            let implicit = ConcreteStepId::assumption(id, step) == Some(instance.id)
+                && !self.generic_clause(instance.id)?.has_any_variable();
+            if implicit && instance.clause.find_skolems().is_empty() {
                 continue;
             }
-            for code in generator.clause_to_code(&instance.clause, true, rendering)? {
+            let (definitions, claims) =
+                generator.clause_to_code(&instance.clause, true, rendering)?;
+            lines.extend(definitions);
+            if implicit {
+                continue;
+            }
+            for code in claims {
                 if emitted.insert(code.clone()) {
                     lines.push(code);
                 }
@@ -878,7 +877,10 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                for code in generator.clause_to_code(clause, positive, rendering)? {
+                let (definitions, claims) =
+                    generator.clause_to_code(clause, positive, rendering)?;
+                lines.extend(definitions);
+                for code in claims {
                     if emitted.insert(code.clone()) {
                         lines.push(code);
                     }
