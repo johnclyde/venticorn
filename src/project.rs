@@ -380,11 +380,11 @@ impl Project {
 
     /// Register a named target and retain the cause of a failed load.
     pub fn try_add_target_by_name(&mut self, name: &str) -> Result<(), ImportError> {
-        self.try_add_target(&ModuleRef::Name(name.to_owned()))
+        self.try_add_target(&ModuleRef::named(name))
     }
 
     pub fn add_target_by_name(&mut self, module_name: &str) -> bool {
-        self.add_target_by_ref(&ModuleRef::Name(module_name.to_string()))
+        self.add_target_by_ref(&ModuleRef::named(module_name))
     }
 
     /// Add a single in-memory file to a fresh verifier project. Use a file
@@ -1510,7 +1510,7 @@ impl Project {
         name: &str,
         scope: &crate::proof_scope::ProofScope,
     ) -> Option<ModuleId> {
-        let id = *self.module_map.get(&ModuleRef::Name(name.to_owned()))?;
+        let id = *self.module_map.get(&ModuleRef::named(name))?;
         (scope.imports().contains(&id) || self.dependencies_in_scope(scope).contains(&id))
             .then_some(id)
     }
@@ -1837,9 +1837,7 @@ impl Project {
     }
 
     pub(crate) fn module_source_path(&self, id: ModuleId) -> Option<String> {
-        let ModuleRef::Name(name) = &self.modules.get(id.index())?.descriptor else {
-            return None;
-        };
+        let name = self.modules.get(id.index())?.descriptor.import_name()?;
         let path = self.path_from_module_name(name).ok()?;
         Some(
             path.strip_prefix(&self.library_root)
@@ -1917,7 +1915,7 @@ impl Project {
     }
 
     pub fn load_module_by_name(&mut self, module_name: &str) -> Result<ModuleId, ImportError> {
-        let module_ref = ModuleRef::Name(module_name.to_string());
+        let module_ref = ModuleRef::named(module_name);
         self.load_module_by_ref(&module_ref)
     }
 
