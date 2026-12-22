@@ -35,12 +35,6 @@ impl PendingDocs {
     }
 }
 
-fn comment_text(token: &Token) -> &str {
-    // Keep Markdown indentation, tabs and trailing hard line breaks.
-    let content = &token.text()[3..];
-    content.strip_prefix(' ').unwrap_or(content)
-}
-
 /// A braced sequence of statements, including both delimiters for diagnostics.
 pub struct Body {
     pub left_brace: Token,
@@ -741,7 +735,7 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
         match next_type {
             TokenType::DocComment => {
                 let token = tokens.next().unwrap();
-                pending.push(token.line_number, comment_text(&token));
+                pending.push(token.line_number, token.doc_comment_content());
                 continue;
             }
             TokenType::NewLine => {
@@ -997,7 +991,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
         match token.token_type {
             TokenType::NewLine => continue,
             TokenType::DocComment => {
-                pending.push(token.line_number, comment_text(&token));
+                pending.push(token.line_number, token.doc_comment_content());
                 continue;
             }
             TokenType::Identifier | TokenType::Numeral => {
@@ -1351,7 +1345,7 @@ impl Statement {
                 match token.token_type {
                     TokenType::DocComment => {
                         let token = tokens.next().unwrap();
-                        let text = comment_text(&token).to_owned();
+                        let text = token.doc_comment_content().to_owned();
                         let statement = Statement {
                             first_token: token.clone(),
                             last_token: token,

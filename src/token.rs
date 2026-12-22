@@ -440,6 +440,14 @@ impl Token {
         &self.line[start..end]
     }
 
+    /// Preserve Markdown tabs, indentation and trailing hard breaks.
+    /// Strip at most one separator space after the comment marker.
+    pub(crate) fn doc_comment_content(&self) -> &str {
+        debug_assert_eq!(self.token_type, TokenType::DocComment);
+        let text = self.text().strip_prefix("///").unwrap_or_default();
+        text.strip_prefix(' ').unwrap_or(text)
+    }
+
     /// Names used by receivers and automatically generated declarations.
     pub fn is_reserved_name(name: &str) -> bool {
         matches!(name, "self" | "new" | "induction" | "constraint")
