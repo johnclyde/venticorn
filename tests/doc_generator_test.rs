@@ -1,6 +1,26 @@
 use venticorn::doc_generator::DocGenerator;
 use venticorn::project::Project;
 
+// Check prose and heading order independently of the declaration snippets.
+fn prose(page: impl AsRef<[u8]>) -> String {
+    let text = std::str::from_utf8(page.as_ref()).unwrap();
+    let mut result = String::new();
+    let mut lines = text.split_inclusive('\n');
+    while let Some(line) = lines.next() {
+        if line == "```acorn\n" {
+            assert!(lines.by_ref().any(|line| line == "```\n"));
+            if lines.clone().next() == Some("\n") {
+                lines.next();
+            } else {
+                result.pop();
+            }
+        } else {
+            result.push_str(line);
+        }
+    }
+    result
+}
+
 #[test]
 fn direct_members_are_sorted_and_separate_from_instances() {
     let mut project = Project::new_mock();
@@ -24,7 +44,7 @@ instance Item: Flag {
     let mut bytes = Vec::new();
     generator.document_type("item", "Item", &mut bytes).unwrap();
     assert_eq!(
-        String::from_utf8(bytes).unwrap(),
+        prose(bytes),
         "# Item\n\n## first\n\nFirst in order.\n\n## second\n"
     );
     for (module, name) in [("other", "Item"), ("item", "Absent"), ("item", "Bool")] {
@@ -102,8 +122,7 @@ fn only_the_matching_public_import_documents_a_nested_type() {
     project.expect_ok("my_item");
     assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
     assert_eq!(
-        fs::read_to_string(root.0.join("MyItem.md"))
-            .unwrap()
+        prose(fs::read(root.0.join("MyItem.md")).unwrap())
             .lines()
             .nth(2),
         Some("Original declaration.")
@@ -278,7 +297,7 @@ attributes Nat {
     DocGenerator::new(&project)
         .document_type("nat", "Nat", &mut page)
         .unwrap();
-    assert_eq!(page, b"# Nat\n\n## base2\n");
+    assert_eq!(prose(page), "# Nat\n\n## base2\n");
 }
 
 #[test]
@@ -294,8 +313,8 @@ fn datatype_descriptions_keep_paragraphs_before_the_constructor_list() {
         .document_type("container", "Box", &mut page)
         .unwrap();
     assert_eq!(
-        page,
-        b"# Box\n\nA container.\n\nHolds one value.\n\n## induction\n\n## wrap\n"
+        prose(page),
+        "# Box\n\nA container.\n\nHolds one value.\n\n## induction\n\n## wrap\n"
     );
 }
 
@@ -312,10 +331,7 @@ fn identical_names_in_different_modules_keep_their_own_descriptions() {
     for (module, description) in [("left", "First"), ("right", "Second")] {
         let mut page = Vec::new();
         generator.document_type(module, "Item", &mut page).unwrap();
-        assert_eq!(
-            String::from_utf8(page).unwrap(),
-            format!("# Item\n\n{description}\n")
-        );
+        assert_eq!(prose(page), format!("# Item\n\n{description}\n"));
     }
 }
 
@@ -339,12 +355,12 @@ fn only_visible_extensions_contribute_their_own_documentation() {
     generator
         .document_type("plain", "Item", &mut plain)
         .unwrap();
-    assert_eq!(plain, b"# Item\n\n## last\n\nNative.\n");
+    assert_eq!(prose(plain), "# Item\n\n## last\n\nNative.\n");
     let mut full = Vec::new();
     generator.document_type("item", "Item", &mut full).unwrap();
     assert_eq!(
-        full,
-        b"# Item\n\n## first\n\nExtension.\n\n## last\n\nNative.\n"
+        prose(full),
+        "# Item\n\n## first\n\nExtension.\n\n## last\n\nNative.\n"
     );
 }
 
@@ -365,7 +381,7 @@ fn interfaces_include_inherited_requirements_laws_and_visible_extensions() {
     generator
         .document_typeclass("main", "Child", &mut page)
         .unwrap();
-    assert_eq!(String::from_utf8(page).unwrap(), "# Child\n\nA stronger class.\n\n## extra\n\nAvailable by import.\n\n## flag\n\nThe flag.\n\n## law\n\nIts law.\n\n## own\n");
+    assert_eq!(prose(page), "# Child\n\nA stronger class.\n\n## extra\n\nAvailable by import.\n\n## flag\n\nThe flag.\n\n## law\n\nIts law.\n\n## own\n");
     assert_eq!(generator.generate(&root.0).unwrap(), 1);
     assert!(root.0.join("Child.md").exists());
 }
@@ -401,7 +417,7 @@ fn a_matching_public_module_can_enrich_the_same_top_level_definition() {
         project.expect_ok("real");
         assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
         let page = fs::read_to_string(root.0.join("Real.md")).unwrap();
-        assert!(page.starts_with("# Real\n\nA real number.\n\n## extra\n"));
+        assert!(prose(page).starts_with("# Real\n\nA real number.\n\n## extra\n"));
     }
 }
 
@@ -418,7 +434,7 @@ fn markdown_indentation_and_hard_breaks_survive_generation() {
         .document_typeclass("main", "Flag", &mut page)
         .unwrap();
     assert_eq!(
-        String::from_utf8(page).unwrap(),
+        prose(page),
         "# Flag\n\nExample  \n\n    code\n\n## flag\n\n\tTabbed  \n"
     );
 }
@@ -452,4 +468,21 @@ fn source_links_follow_the_declaration_and_require_a_known_public_root() {
         );
         assert!(!text.contains("/mock/"));
     }
+}
+
+#[test]
+fn code_fences_delimit_declarations_even_when_comments_contain_backticks() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "typeclass F: Flag {\n /// A ``` example.\n flag: Bool\n}",
+    );
+    project.expect_ok("main");
+    let mut page = Vec::new();
+    DocGenerator::new(&project)
+        .document_typeclass("main", "Flag", &mut page)
+        .unwrap();
+    let text = String::from_utf8(page).unwrap();
+    assert!(text.contains("````acorn\ntypeclass F: Flag {"), "{text}");
+    assert!(text.contains("}\n````\n\n## flag"), "{text}");
 }
