@@ -917,6 +917,17 @@ impl TermGraph {
                 }
                 Some(info) => info,
             };
+            for &id in &group_info.clauses {
+                let clause = self.clauses[id.0]
+                    .as_ref()
+                    .expect("watch on retired clause");
+                assert!(
+                    clause
+                        .terms()
+                        .any(|t| self.get_group_id(t) == GroupId(group_id as u32)),
+                    "unrelated watch {id:?} in group {group_id}"
+                );
+            }
             for term_id in &group_info.terms {
                 let term_group = self.terms[term_id.0 as usize].group;
                 assert_eq!(term_group, GroupId(group_id as u32));
@@ -942,6 +953,12 @@ impl TermGraph {
                 assert!(info.compounds.contains(&CompoundId(compound_id as u32)));
             }
         }
+    }
+
+    #[cfg(test)]
+    fn insert_clause_str(&mut self, text: &str, step: StepId) {
+        self.insert_clause(&Clause::parse(text), step);
+        self.validate();
     }
 
     #[cfg(test)]
@@ -976,6 +993,15 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn record_an_unresolved_disjunction() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c3 = c4", StepId(0));
+        for term in ["c1", "c2", "c3", "c4"] {
+            assert_eq!(g.clause_count(g.get_str(term)), 1);
+        }
+        assert!(!g.has_contradiction());
+    }
     #[test]
     fn a_derived_unit_cannot_certify_a_rewrite_chain() {
         let mut g = TermGraph::new();
