@@ -45,6 +45,7 @@ impl OutputDir {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!("venticorn_docs_{}_{id}", std::process::id()));
         fs::create_dir(&root).unwrap();
+        fs::write(root.join("_category_.json"), "{}").unwrap();
         Self(root)
     }
 }
@@ -97,4 +98,19 @@ fn only_the_matching_public_import_documents_a_nested_type() {
     project.expect_ok("my_item");
     assert_eq!(DocGenerator::new(&project).generate(&root.0).unwrap(), 1);
     assert!(root.0.join("MyItem.md").is_file());
+}
+
+#[test]
+fn require_a_category_file_even_in_an_existing_directory() {
+    let root = OutputDir::new();
+    let path = root.0.join("_category_.json");
+    fs::remove_file(&path).unwrap();
+    let project = Project::new_mock();
+    for _ in 0..2 {
+        let error = DocGenerator::new(&project).generate(&root.0).unwrap_err();
+        assert!(error.to_string().contains("_category_.json"));
+        if !path.exists() {
+            fs::create_dir(&path).unwrap();
+        }
+    }
 }
