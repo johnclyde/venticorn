@@ -96,6 +96,17 @@ impl Searcher {
                     for line in code {
                         println!("{line}");
                     }
+                    if matches!(goal.goal, crate::goal::Goal::Prove(_)) {
+                        match prover.check_concrete(&project, &node) {
+                            Ok(lines) => {
+                                println!("checked refutation:");
+                                for line in lines {
+                                    println!("  {line}");
+                                }
+                            }
+                            Err(error) => eprintln!("independent replay failed: {error}"),
+                        }
+                    }
                     return Ok(());
                 }
                 Outcome::Timeout => println!("activated {} steps", prover.num_activated()),

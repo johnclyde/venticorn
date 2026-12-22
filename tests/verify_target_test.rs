@@ -176,7 +176,9 @@ fn standalone_search_selects_a_line_and_reports_bad_targets() {
     for target in ["main", "library/main.ac", "outside.ac"] {
         let result = run(target, "2");
         assert!(
-            result.status.success() && text(&result).contains("Success!"),
+            result.status.success()
+                && text(&result).contains("Success!")
+                && text(&result).contains("checked refutation:"),
             "{}",
             text(&result)
         );
