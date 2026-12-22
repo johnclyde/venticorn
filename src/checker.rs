@@ -510,7 +510,8 @@ impl Checker {
     /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
         // Resolution drops a literal. Factoring replaces a positive equality
-        // with a disequality. Both strictly decrease (length, positives).
+        // with a disequality. Eliminating a shared function reduces term size.
+        // Each inference decreases (length, positives, total term size).
         let mut pending = vec![clause.clone()];
         while let Some(current) = pending.pop() {
             if current.has_any_variable() {
@@ -519,6 +520,7 @@ impl Checker {
                 }
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
+                pending.extend(current.function_eliminations());
                 self.universal.insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
@@ -531,11 +533,7 @@ impl Checker {
                     }
                     pending.extend(current.equality_factorings());
                 }
-                // A nested rewrite can close a goal through several ground
-                // argument disequalities. Each removes a function layer.
-                if current.len() == 1 {
-                    pending.extend(current.function_eliminations());
-                }
+                pending.extend(current.function_eliminations());
                 self.graph.insert_clause(&current, StepId(self.next));
             }
             self.next += 1;
@@ -567,6 +565,18 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn function_elimination_preserves_the_other_alternatives() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c4(c1) != c4(c2) or c3"));
+        assert!(!checker.check_clause(&Clause::parse("c1 != c2")));
+        assert!(checker.check_clause(&Clause::parse("c1 != c2 or c3")));
+        checker.insert_clause(&Clause::parse("not c3"));
+        assert!(checker.check_clause(&Clause::parse("c1 != c2")));
+        let mut separate = Checker::new();
+        separate.insert_clause(&Clause::parse("c4(c1, c2) != c4(c2, c1)"));
+        assert!(!separate.check_clause(&Clause::parse("c1 != c2")));
+    }
     #[test]
     fn a_vacuous_witness_cannot_establish_falsity() {
         let project = Project::new_mock();
