@@ -200,7 +200,9 @@ impl<'a> CodeGenerator<'a> {
         output: &mut Vec<String>,
     ) -> Result<(), Error> {
         if !ids.is_empty() {
-            let groups = normalizer.find_skolem_info(ids).map_err(Error::Skolem)?;
+            let groups = normalizer
+                .find_covering_skolem_info(ids)
+                .map_err(Error::Skolem)?;
             for group in groups {
                 let first = group.ids()[0];
                 if self.witnesses.contains_key(&first) {

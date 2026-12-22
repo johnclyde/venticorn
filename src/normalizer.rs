@@ -261,7 +261,7 @@ impl Normalizer {
     }
 
     /// Cover the requested witnesses once each, in order of first use.
-    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
+    pub fn find_covering_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
         let mut seen = std::collections::HashSet::new();
         let mut groups = Vec::new();
         for id in ids {
@@ -273,6 +273,11 @@ impl Normalizer {
             }
         }
         Ok(groups)
+    }
+
+    /// Compatibility entry point for callers requesting a cover by ID.
+    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
+        self.find_covering_skolem_info(ids)
     }
 
     /// Rebuild the defining conjunction while leaving its witness names
@@ -1210,7 +1215,7 @@ mod tests {
         );
         n.normalize(&value, true).expect_clauses();
         n.normalize(&value, true).expect_clauses();
-        let records = n.find_skolem_info(&[3, 1, 2, 3]).unwrap();
+        let records = n.find_covering_skolem_info(&[3, 1, 2, 3]).unwrap();
         assert_eq!(
             records.iter().map(|r| r.ids()).collect::<Vec<_>>(),
             vec![&[2, 3][..], &[0, 1][..]]
