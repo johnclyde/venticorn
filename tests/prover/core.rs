@@ -1,0 +1,894 @@
+// Modified for Venticorn.
+use super::*;
+
+#[test]
+fn test_specialization() {
+    let text = r#"
+            axiom f_all(x: Thing) { f(x) }
+            theorem goal { f(t) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_backward_specialization_fails() {
+    let text = r#"
+            axiom f_one { f(t) }
+            theorem goal(x: Thing) { f(x) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Exhausted);
+}
+
+#[test]
+fn test_axiomatic_values_distinct() {
+    let text = "theorem goal { t = t2 }";
+    assert_eq!(prove_thing(text, "goal"), Outcome::Exhausted);
+}
+
+#[test]
+fn test_finds_example() {
+    let text = r#"
+            axiom f_one { f(t) }
+            theorem goal { exists(x: Thing) { f(x) } }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_finds_negative_example() {
+    let text = r#"
+            axiom not_f(x: Thing) { not f(x) }
+            theorem goal { not f(t) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_extends_equality() {
+    let text = r#"
+            axiom t_eq_t2 { t = t2 }
+            theorem goal { f(t) = f(t2)  }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_composition() {
+    let text = r#"
+            axiom g_id(x: Thing) { g(x, x) = x }
+            axiom f_t { f(t) }
+            theorem goal { f(g(t, t)) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+// #[test]
+// fn test_composition_can_fail() {
+//     let text = r#"
+//         axiom f_t: f(t)
+//         axiom g_id(x: Thing): g(x, x) = x
+//         theorem goal { f(g(t, t2)) }
+//         "#;
+//     assert_eq!(prove_thing(text, "goal"), Outcome::Exhausted);
+// }
+
+#[test]
+fn test_negative_rewriting() {
+    let text = r#"
+            axiom not_f_t { not f(t) }
+            axiom g_id(x: Thing) { g(x, x) = x }
+            theorem goal { not f(g(t, t)) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_extends_ne() {
+    let text = r#"
+            axiom f_t_ne_f_t2 { f(t) != f(t2) }
+            theorem goal { t != t2 }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_equality_resolution() {
+    let text = r#"
+            axiom foo(x: Thing) { x != t or f(t) }
+            theorem goal { f(t) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_equality_factoring() {
+    let text = r#"
+            axiom foo(x: Thing, y: Thing) { x = t or y = t }
+            theorem goal(x: Thing) { x = t2 }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_existence_of_nonequality() {
+    // After normalization, this is the same problem as the equality
+    // factoring test above. So if one of them works and one doesn't,
+    // it's likely to be a prioritization dependency problem.
+    let text = r#"
+            axiom foo { exists(x: Thing) { x != t2 } }
+            theorem goal { exists(x: Thing) { x != t } }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_prover_avoids_loops() {
+    let text = r#"
+            axiom trivial(x: Thing) { not f(h(x)) or f(h(x)) }
+            axiom arbitrary(x: Thing) { f(h(x)) or f(x) }
+            theorem goal { f(t) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Exhausted);
+}
+
+#[test]
+fn test_synthesis_avoids_loops() {
+    let text = r#"
+            axiom foo(x: Thing -> Bool) { x(t) or f(h(t)) }
+            theorem goal { f(t2) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Exhausted);
+}
+
+#[test]
+fn test_higher_order_unification() {
+    let text = r#"
+            axiom foo(x: Thing -> Bool) { x(t) }
+            theorem goal { f(t) }
+            "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_extracting_narrow_proof() {
+    let text = r#"
+            let b: Bool = axiom
+            let f1: Bool -> Bool = axiom
+            let f2: Bool -> Bool = axiom
+            let f3: Bool -> Bool = axiom
+            let f4: Bool -> Bool = axiom
+            axiom a1 { f1(b) }
+            axiom a12(x: Bool) { f1(x) implies f2(x) }
+            axiom a23(x: Bool) { f2(x) implies f3(x) }
+            axiom a34(x: Bool) { f3(x) implies f4(x) }
+            theorem goal(x: Bool) { f4(b) }
+        "#;
+    expect_proof(text, "goal", &["f2(b)", "f3(b)"]);
+}
+
+#[test]
+fn test_rewriting_confluence_indirectly() {
+    // The facts given by "axiom recursion_base" and "define add" are
+    // each rewrite rules.
+    // To prove add_zero_right, the naive way applies one backward and one
+    // forward rewrite.
+    // We need to be able to handle this somehow.
+    let text = r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let suc: Nat -> Nat = axiom
+            define recursion(f: Nat -> Nat, a: Nat, n: Nat) -> Nat { axiom }
+            axiom recursion_base(f: Nat -> Nat, a: Nat) { recursion(f, a, zero) = a }
+            define add(a: Nat, b: Nat) -> Nat { recursion(suc, a, b) }
+            theorem add_zero_right(a: Nat) { add(a, zero) = a }
+        "#;
+
+    let expected = &[&[][..], &["recursion(suc, a, zero) = a"][..]];
+    expect_proof_in(text, "add_zero_right", expected);
+}
+
+#[test]
+fn test_second_literal_matches_goal() {
+    let text = r#"
+            axiom axiom1 { f(g(t, t)) or f(t2) }
+            axiom axiom2 { not f(g(t, t)) or f(t2) }
+            theorem goal { f(t2) }
+        "#;
+    assert_eq!(prove_thing(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_closure_proof() {
+    let text = r#"
+            type Nat: axiom
+            let addx: (Nat, Nat) -> Nat = axiom
+            define adder(a: Nat) -> (Nat -> Nat) { function(b: Nat) { addx(a, b) } }
+            theorem goal(a: Nat, b: Nat) { addx(a, b) = adder(a)(b) }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_boolean_equality() {
+    let text = r#"
+            type Nat: axiom
+            let addx: (Nat, Nat) -> Nat = axiom
+            define ltex(a: Nat, b: Nat) -> Bool { exists(c: Nat) { addx(a, c) = b } }
+            define ltx(a: Nat, b: Nat) -> Bool { ltex(a, b) and a != b }
+            theorem goal(a: Nat) { not ltx(a, a) }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_using_conditional_existence_theorem() {
+    let text = r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let one: Nat = axiom
+            let suc: Nat -> Nat = axiom
+            axiom zero_or_suc(a: Nat) { a = zero or exists(b: Nat) { a = suc(b) } }
+            axiom one_neq_zero { one != zero }
+            theorem goal { exists(x: Nat) { one = suc(x) } }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_instance_of_conditional_existence_theorem() {
+    let text = r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let suc: Nat -> Nat = axiom
+            let y: Nat = axiom
+            axiom zero_or_suc(a: Nat) { a = zero or exists(b: Nat) { a = suc(b) } }
+            theorem goal { y = zero or exists(b: Nat) { y = suc(b) } }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_another_instance_of_conditional_existence_theorem() {
+    let text = r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let suc: Nat -> Nat = axiom
+            let y: Nat = axiom
+            axiom zero_or_suc(a: Nat) { a = zero or exists(b: Nat) { a = suc(b) } }
+            axiom y_not_zero { y != zero }
+            theorem goal { y = zero or exists(b: Nat) { y = suc(b) } }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_finding_inconsistency() {
+    let text = r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let foo: Nat -> Bool = axiom
+            let bar: Nat -> Bool = axiom
+            axiom foo_true { foo(zero) }
+            axiom foo_false { not foo(zero) }
+            theorem goal { bar(zero) }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Inconsistent);
+}
+
+#[test]
+fn test_using_true_and_false_in_a_proof() {
+    let text = r#"
+        theorem goal(b: Bool) { b = true or b = false }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Success);
+}
+
+#[test]
+fn test_finding_mildly_nontrivial_inconsistency() {
+    let text = r#"
+            axiom bad { true = false }
+            let b: Bool = axiom
+            theorem goal { b }
+        "#;
+    assert_eq!(prove_text(text, "goal"), Outcome::Inconsistent);
+}
+
+#[test]
+fn test_proving_explicit_false_okay() {
+    verify_succeeds(
+        r#"
+            let b: Bool = axiom
+            if b != b {
+                false
+            }
+        "#,
+    );
+}
+
+#[test]
+fn test_subsequent_explicit_false_ok() {
+    verify_succeeds(
+        r#"
+            let b: Bool = axiom
+            if b != b {
+                b or not b
+                false
+            }
+        "#,
+    );
+}
+
+#[test]
+fn test_explicit_false_mandatory() {
+    let text = r#"
+            let b: Bool = axiom
+            let c: Bool = axiom
+            if b != b {
+                c
+            }
+        "#;
+    assert_eq!(verify(text), Outcome::Inconsistent);
+}
+
+#[test]
+fn test_verify_if_else_function() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let one: Nat = axiom
+            define sign(a: Nat) -> Nat {
+                if a = zero {
+                    zero
+                } else {
+                    one
+                }
+            }
+            theorem goal(a: Nat) {
+                sign(a) = zero or sign(a) = one
+            }
+        "#,
+    );
+}
+
+#[test]
+fn test_verify_complicated_theorem_application() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let a: Nat = axiom
+            let b: Nat = axiom
+            let c: Nat = axiom
+            let f: (Nat, Nat) -> Bool = axiom
+            axiom trans(x: Nat, y: Nat, z: Nat) {
+                f(x, y) and f(y, z) implies f(x, z)
+            }
+            axiom fab { f(a, b) }
+            axiom fbc { f(b, c) }
+            theorem goal {
+                f(a, c)
+            }
+            "#,
+    );
+}
+
+#[test]
+fn test_verify_existence_theorem() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let a: Nat = axiom
+            let f: Nat -> Bool = axiom
+            let g: (Nat, Nat) -> Bool = axiom
+            axiom foo(x: Nat) {
+                f(x) implies exists(y: Nat) { g(x, y) and g(y, x) }
+            }
+            theorem goal {
+                f(a) implies exists(y: Nat) { g(a, y) and g(y, a) }
+            }
+            "#,
+    );
+}
+
+#[test]
+fn test_rewrite_consistency() {
+    // In practice this caught an inconsistency that came from bad rewrite logic.
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let suc: Nat -> Nat = axiom
+            let addx: (Nat, Nat) -> Nat = axiom
+            let mulx: (Nat, Nat) -> Nat = axiom
+            axiom add_suc(a: Nat, b: Nat) { addx(suc(a), b) = suc(addx(a, b)) }
+            axiom suc_ne(a: Nat) { suc(a) != a }
+            axiom mul_suc(a: Nat, b: Nat) { addx(a, mulx(a, b)) = mulx(a, suc(b)) }
+            theorem goal(a: Nat) { suc(a) != a }
+        "#,
+    );
+}
+
+#[test]
+fn test_normalization_failure_doesnt_crash() {
+    // We can't normalize lambdas inside function calls, but we shouldn't crash on them.
+    verify(
+        r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            define apply(f: Nat -> Nat, a: Nat) -> Nat { f(a) }
+            theorem goal { apply(function(x: Nat) { x }, zero) = zero }
+        "#,
+    );
+}
+
+#[test]
+fn test_functional_equality_definition() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let f: Nat -> Nat = axiom
+            let g: Nat -> Nat = axiom
+            theorem goal { forall(x: Nat) { f(x) = g(x) } implies f = g }
+        "#,
+    );
+}
+
+// Functional definition and substitution regressions are active in source_provenance_test.
+// Keep this separate extensionality example for its own follow-up coverage.
+// #[test]
+// fn test_functional_equality_implication() {
+//     prove_all_succeeds(
+//         r#"
+//         type Nat: axiom
+//         let f: Nat -> Nat = axiom
+//         let g: Nat -> Nat = axiom
+//         let p: (Nat -> Nat) -> Nat = axiom
+//         theorem goal { forall(x: Nat) { f(x) = g(x) } -> p(f) = p(g) }
+//         "#,
+//     );
+// }
+
+#[test]
+fn test_proving_with_partial_application() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let addx: (Nat, Nat) -> Nat = axiom
+            theorem goal(f: Nat -> Nat) { f = addx(zero) implies f(zero) = addx(zero, zero) }
+        "#,
+    );
+}
+
+#[test]
+fn test_backward_nonbranching_reasoning() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let suc: Nat -> Nat = axiom
+            axiom suc_injective(x: Nat, y: Nat) { suc(x) = suc(y) implies x = y }
+            let n: Nat = axiom
+            axiom hyp { suc(n) != n }
+            theorem goal { suc(suc(n)) != suc(n) }
+        "#,
+    )
+}
+
+#[test]
+fn test_basic_unification() {
+    verify_succeeds(
+        r#"
+            type Nat: axiom
+            let zero: Nat = axiom
+            let f: (Nat, Nat) -> Bool = axiom
+            axiom f_zero_right(x: Nat) { f(x, zero) }
+            theorem goal { exists(x: Nat) { f(zero, x) } }
+        "#,
+    );
+}
+
+#[test]
+fn test_indirect_proof_collapses() {
+    let text = r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            axiom bimpa { b implies a }
+            axiom bimpna { b implies not a }
+            theorem goal { not b }
+        "#;
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_proof_generation_with_forall_goal() {
+    let text = r#"
+            type Nat: axiom
+            let f: Nat -> Bool = axiom
+            let g: Nat -> Bool = axiom
+            let h: Nat -> Bool = axiom
+            axiom fimpg { forall(x: Nat) { f(x) implies g(x) } }
+            axiom gimph { forall(x: Nat) { g(x) implies h(x) } }
+            theorem goal { forall(x: Nat) { f(x) implies h(x) } }
+        "#;
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_proof_generation_with_intermediate_skolem() {
+    let text = r#"
+        type Nat: axiom
+        let b: Bool = axiom
+        let f: Nat -> Bool = axiom
+        let g: Nat -> Bool = axiom
+        axiom forg(x: Nat) { f(x) or g(x) }
+        axiom fgimpb { forall(x: Nat) { f(x) or g(x) } implies b }
+        theorem goal { b }
+        "#;
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_assuming_lhs_of_implication() {
+    verify_succeeds(
+        r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            let c: Bool = axiom
+            axiom aimpb { a implies b }
+            axiom bimpc { b implies c }
+            theorem goal { a implies c } by {
+                b
+            }
+        "#,
+    );
+}
+
+#[test]
+fn test_templated_proof() {
+    let text = r#"
+            type Thing: axiom
+            let t1: Thing = axiom
+            let t2: Thing = axiom
+            let t3: Thing = axiom
+
+            define foo<T>(x: T) -> Bool { axiom }
+
+            axiom a12 { foo(t1) implies foo(t2) }
+            axiom a23 { foo(t2) implies foo(t3) }
+            theorem goal { foo(t1) implies foo(t3) }
+            "#;
+
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_proof_condensing_induction() {
+    let text = r#"
+        type Nat: axiom
+        let zero: Nat = axiom
+        let suc: Nat -> Nat = axiom
+        axiom induction(f: Nat -> Bool) {
+            f(zero) and forall(k: Nat) { f(k) implies f(suc(k)) } implies forall(n: Nat) { f(n) }
+        }
+        let foo: Nat -> Bool = axiom
+        theorem goal { foo(zero) and forall(k: Nat) { foo(k) implies foo(suc(k)) } implies forall(n: Nat) { foo(n) } }
+        "#;
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_proof_condensing_false() {
+    let text = r#"
+        let a: Bool = axiom
+        axiom a_true { a }
+        if not a {
+            false
+        }
+        "#;
+    expect_proof(text, "false", &[]);
+}
+
+#[test]
+fn test_proof_condensing_combining_two_theorems() {
+    let text = r#"
+        type Nat: axiom
+        let a: Nat = axiom
+        let f: Nat -> Bool = axiom
+        let g: Nat -> Bool = axiom
+        axiom fimpg(x: Nat) { f(x) implies g(x) }
+        axiom fa { f(a) }
+        theorem goal { g(a) }
+        "#;
+    expect_proof(text, "goal", &[]);
+}
+
+#[test]
+fn test_proof_indirect_from_goal() {
+    let text = r#"
+            type Nat: axiom
+            let f: Nat -> Bool = axiom
+            let g: Nat -> Bool = axiom
+            let h: Nat -> Bool = axiom
+            axiom fimpg(x: Nat) { f(x) implies g(x) }
+            axiom gimph(x: Nat) { g(x) implies h(x) }
+            axiom fimpnh(x: Nat) { f(x) implies not h(x) }
+            theorem goal(x: Nat) { not f(x) }
+        "#;
+
+    let expected = &[
+        &["if f(x) {", "\tg(x)", "\tfalse", "}"][..],
+        &["if f(x) {", "\tnot h(x)", "\tfalse", "}"][..],
+    ];
+    expect_proof_in(text, "goal", expected);
+}
+
+#[test]
+fn test_no_verify_boolean_soup() {
+    // This goal is not provable.
+    // I'm not sure what ever went wrong, it's a mess of nested boolean formulas.
+    let text = r#"
+        theorem goal(a: Bool, b: Bool, c: Bool) {
+            a = b or a = not c
+        }
+        "#;
+    verify_fails(text);
+}
+
+#[test]
+fn test_resolution_trap() {
+    // This is a trap for the resolution algorithm, because repeated resolution
+    // against the negated goal will give longer and longer formulas.
+    let text = r#"
+        type Nat: axiom
+        let f: Nat -> Nat = axiom
+        let g: Nat -> Bool = axiom
+        let a: Nat = axiom
+        axiom ga { g(a) }
+        theorem goal {
+            not forall(x: Nat) { g(x) implies g(f(x)) }
+        }
+        "#;
+    verify_fails(text);
+}
+
+#[test]
+fn test_verify_or_contraction() {
+    let text = r#"
+        type Nat: axiom
+        let a: Nat = axiom
+        let f: Nat -> Bool = axiom
+        let g: Nat -> Bool = axiom
+        let h: Nat -> Bool = axiom
+        define some(x: Nat) -> Bool { f(x) or g(x) or h(x) }
+        axiom somea { f(a) or g(a) or h(a) }
+        theorem goal { some(a) }
+        "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn test_verify_fimp_expansion() {
+    let text = r#"
+        type Nat: axiom
+        let a: Nat = axiom
+        let f: Nat -> Bool = axiom
+        let g: Nat -> Bool = axiom
+        let h: Nat -> Bool = axiom
+        define fimp(x: Nat) -> Bool { f(x) implies (g(x) and h(x)) }
+        axiom fimpa { fimp(a) }
+        theorem goal { f(a) implies (g(a) and h(a)) }
+        "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn test_verify_fimp_contraction() {
+    let text = r#"
+        type Nat: axiom
+        let a: Nat = axiom
+        let f: Nat -> Bool = axiom
+        let g: Nat -> Bool = axiom
+        let h: Nat -> Bool = axiom
+        define fimp(x: Nat) -> Bool { f(x) implies (g(x) and h(x)) }
+        axiom fimpa { f(a) implies (g(a) and h(a)) }
+        theorem goal { fimp(a) }
+        "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn test_definition_trap() {
+    // This will infinite loop if you allow free resolutions against definition.
+    let text = r#"
+        type Nat: axiom
+        let z: Nat = axiom
+        let f: Nat -> Bool = axiom
+        let suc: Nat -> Nat = axiom
+        define decr(x: Nat) -> Bool { f(x) and not f(suc(x))}
+        axiom fz { f(z) }
+        theorem goal { exists(x: Nat) { decr(x) } }
+        "#;
+    verify_fails(text);
+}
+
+#[test]
+fn test_verify_functional_existence() {
+    // There are two tricky things about this resolution.
+    // In one of the directions, you have to resolve x0(x1) against foo(a, b).
+    // In the other direction, in the final literal-literal resolution, both sides
+    // still have a free variable. So we don't find it via simplification.
+    // Nevertheless, intuitively it is just one step.
+    let text = r#"
+        type Nat: axiom
+        let is_min: (Nat -> Bool, Nat) -> Bool = axiom
+        let foo: Nat -> (Nat -> Bool) = axiom
+        axiom has_min(f: Nat -> Bool, n: Nat) {
+            f(n) implies exists(m: Nat) { is_min(f, m) }
+        }
+        axiom foo_is_true_somewhere(a: Nat) {
+            exists(b: Nat) { foo(a, b) }
+        }
+        let min_foo(a: Nat) -> b: Nat satisfy {
+            is_min(foo(a), b)
+        }
+        "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn test_verify_free_simplification_trap() {
+    // This will infinite loop if you let a 3-to-2 resolution plus a 2-to-1 simplification
+    // be zero depth.
+    let text = r#"
+        type Nat: axiom
+        let foo: Nat -> Nat = axiom
+        let bar: Nat -> Bool = axiom
+        let zap: Nat -> Bool = axiom
+        axiom expander(x: Nat) {
+            not zap(x) or not bar(x) or zap(foo(x))
+        }
+        axiom simplifier(x: Nat) {
+            bar(foo(x))
+        }
+        theorem goal(a: Nat) {
+            not zap(foo(a))
+        }
+        "#;
+    verify_fails(text);
+}
+
+#[test]
+fn test_verify_rewrite_trap() {
+    // This will infinite loop if you allow complexifying rewrites.
+    let text = r#"
+        type Nat: axiom
+        let f: (Nat, Nat) -> Nat = axiom
+        let g: Nat -> Bool = axiom
+        axiom fxx(x: Nat) { f(x, x) = x }
+        theorem goal(a: Nat) { g(a) }
+        "#;
+    verify_fails(text);
+}
+
+#[test]
+fn test_prove_with_imported_skolem() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/foo.ac",
+        r#"
+            type Nat: axiom
+
+            let f: Nat -> Bool = axiom
+
+            axiom exists_a_fa {
+                exists(a: Nat) { f(a) }
+            }
+        "#,
+    );
+    p.mock(
+        "/mock/main.ac",
+        r#"
+            from foo import Nat, f
+
+            theorem goal {
+                exists(a: Nat) { f(a) }
+            }
+        "#,
+    );
+    let (outcome, _) = prove(&mut p, "main", "goal");
+    assert_eq!(outcome, Outcome::Success);
+}
+#[test]
+fn test_binary_resolution_requires_the_shared_conclusion() {
+    verify_succeeds(
+        r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            axiom { a or b }
+            axiom { not a or b }
+            theorem { b }
+        "#,
+    );
+    verify_fails(
+        r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            let c: Bool = axiom
+            axiom { a or b }
+            axiom { not a or c }
+            theorem { b }
+        "#,
+    );
+}
+#[test]
+fn generated_direct_conclusion_replays_as_a_valid_proof() {
+    // A final equality-resolution step has a single source. Reversing it
+    // must not turn the derived conclusion into an assumed premise.
+    let text = r#"
+            type Foo: axiom
+            let zero: Foo = axiom
+            let three: Foo = axiom
+            let mul: (Foo, Foo) -> Foo = axiom
+            define threeven(n: Foo) -> Bool {
+                exists(d: Foo) { mul(three, d) = n }
+            }
+            axiom mul_zero_right(a: Foo, b: Foo) {
+                b = zero implies mul(a, b) = zero
+            }
+            theorem goal { threeven(zero) }
+        "#;
+    let (outcome, generated) = prove_as_main(text, "goal");
+    assert_eq!(outcome, Outcome::Success);
+    let generated = generated.expect("proof generation failed");
+    // Different scorers can choose either valid route to this conclusion.
+    // Keep the output contract narrow: an empty or unrelated proof is not enough.
+    let expected = [
+        ["exists(k0: Foo) { zero = k0 }"],
+        ["exists(k0: Foo) { mul(three, k0) = zero }"],
+    ];
+    assert!(
+        expected.iter().any(|proof| generated == *proof),
+        "unexpected generated proof: {generated:?}"
+    );
+
+    // Parse and verify the emitted proof in its original theorem context.
+    // A deliberately false emitted line must also be checked as an obligation.
+    let replayed = format!("{} by {{\n{}\n}}", text.trim_end(), generated.join("\n"));
+    verify_succeeds(&replayed);
+    let invalid = format!(
+        "{} by {{ exists(k0: Foo) {{ zero != zero }} }}",
+        text.trim_end()
+    );
+    verify_fails(&invalid);
+}
+
+#[test]
+fn concrete_proof_lines_replay_without_the_target_theorem() {
+    for (facts, target) in [
+        ("let a: Bool = axiom\naxiom fact { a }", "a"),
+        ("type Thing: axiom\nlet t: Thing = axiom\nlet f: Thing -> Bool = axiom\naxiom f_all(x: Thing) { f(x) }", "f(t)"),
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", &format!("{facts}\ntheorem goal {{ {target} }}\n"));
+        let (outcome, result) = prove_with_concrete(&mut project, "main", "goal");
+        assert_eq!(outcome, Outcome::Success);
+        let proof = result.unwrap();
+        assert_eq!(proof.direct, [target]);
+        assert!(proof.indirect.is_empty());
+        for line in proof.direct {
+            verify_succeeds(&format!("{facts}\ntheorem replay {{ {line} }}\n"));
+        }
+    }
+}
+
+#[test]
+fn concrete_generation_requires_a_completed_search() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "let a: Bool = axiom\ntheorem goal { a }\n");
+    let (outcome, result) = prove_with_concrete(&mut project, "main", "goal");
+    assert_ne!(outcome, Outcome::Success);
+    assert!(matches!(
+        result,
+        Err(venticorn::code_gen_error::CodeGenError::NoProof)
+    ));
+}
