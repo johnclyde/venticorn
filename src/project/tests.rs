@@ -432,3 +432,18 @@ fn directory_entry_points_cannot_be_loaded_twice_by_name() {
     project.mock("/mock/default.ac", "type Root: axiom");
     project.expect_ok("default");
 }
+
+#[test]
+fn library_qualification_requires_a_dependency_even_when_already_loaded() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/foo.ac", "type Foo: axiom\nlet bar: Foo = axiom");
+    p.expect_ok("foo");
+    p.mock("/mock/other.ac", "let bad: lib(foo).Foo = lib(foo).bar");
+    p.expect_module_err("other");
+    p.mock("/mock/bridge.ac", "import foo");
+    p.mock(
+        "/mock/main.ac",
+        "import bridge\nlet ok: lib(foo).Foo = lib(foo).bar",
+    );
+    p.expect_ok("main");
+}

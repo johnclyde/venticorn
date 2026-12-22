@@ -1504,6 +1504,17 @@ impl Project {
         }
     }
 
+    // Loading a file for another editor tab must not grant access to its names.
+    pub(crate) fn library_module(
+        &self,
+        name: &str,
+        scope: &crate::proof_scope::ProofScope,
+    ) -> Option<ModuleId> {
+        let id = *self.module_map.get(&ModuleRef::Name(name.to_owned()))?;
+        (scope.imports().contains(&id) || self.dependencies_in_scope(scope).contains(&id))
+            .then_some(id)
+    }
+
     pub fn get_module_by_ref(&self, module_ref: &ModuleRef) -> &Module {
         match self.module_map.get(module_ref) {
             Some(id) => self.get_module_by_id(*id),

@@ -17,6 +17,7 @@ pub enum TokenType {
     RightBrace,
     /// A standalone line beginning with three slashes.
     DocComment,
+    Lib,
     NewLine,
     Comma,
     Colon,
@@ -111,6 +112,7 @@ pub fn keyword_map() -> &'static BTreeMap<&'static str, TokenType> {
             ("iff", TokenType::Iff),
             ("typeclass", TokenType::Typeclass),
             ("extends", TokenType::Extends),
+            ("lib", TokenType::Lib),
             ("instance", TokenType::Instance),
         ])
     })
@@ -360,6 +362,7 @@ impl TokenType {
             TokenType::Implies => "implies",
             TokenType::Typeclass => "typeclass",
             TokenType::Extends => "extends",
+            TokenType::Lib => "lib",
             TokenType::Instance => "instance",
         }
     }
@@ -551,6 +554,7 @@ impl Token {
             | TokenType::Implies
             | TokenType::Typeclass
             | TokenType::Extends
+            | TokenType::Lib
             | TokenType::Instance => Some(SemanticTokenType::KEYWORD),
 
             TokenType::DocComment => Some(SemanticTokenType::COMMENT),
@@ -847,7 +851,12 @@ mod tests {
                 TokenType::Identifier
             );
         }
-        assert_eq!(keyword_map().len(), 35);
+        assert_eq!(keyword_map().len(), 36);
+        assert_eq!(keyword_map().get("lib"), Some(&TokenType::Lib));
+        assert_eq!(
+            TokenType::Lib.generate().lsp_type(),
+            Some(SemanticTokenType::KEYWORD)
+        );
         assert_eq!(
             keyword_map().get("attributes"),
             Some(&TokenType::Attributes)
