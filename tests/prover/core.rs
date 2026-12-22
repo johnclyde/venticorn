@@ -998,7 +998,7 @@ fn test_concrete_proof_removes_duplicates() {
         "#,
     );
 
-    let mut c = prove_concrete(&mut p, "main", "goal");
+    let mut c = prove_and_check_concrete(&mut p, "main", "goal");
     c.direct.sort();
     assert_eq!(c.direct, ["f(y)", "not f(y) or g(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
