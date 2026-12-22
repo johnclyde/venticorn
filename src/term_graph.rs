@@ -219,6 +219,7 @@ impl ClauseInfo {
 // Complete index repairs before processing any new logical consequences.
 enum SemanticOperation {
     Recheck(ClauseId),
+    Inequality(TermId, TermId, StepId),
     Identify(TermId, TermId, Option<RewriteStep>),
 }
 
@@ -614,6 +615,9 @@ impl TermGraph {
                 break;
             }
             match op {
+                SemanticOperation::Inequality(a, b, step) => {
+                    self.set_terms_not_equal_once(a, b, step)
+                }
                 SemanticOperation::Recheck(id) => self.discard_satisfied(id),
                 SemanticOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
             }
@@ -665,6 +669,11 @@ impl TermGraph {
     }
 
     pub fn set_terms_not_equal(&mut self, term1: TermId, term2: TermId, step: StepId) {
+        self.pending
+            .push(SemanticOperation::Inequality(term1, term2, step));
+        self.process_pending();
+    }
+    fn set_terms_not_equal_once(&mut self, term1: TermId, term2: TermId, step: StepId) {
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
