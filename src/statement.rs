@@ -193,6 +193,7 @@ pub struct InductiveStatement {
     /// If the expression is None, the constructor is a base value.
     /// The types can refer to the inductive type itself.
     pub constructors: Vec<(Token, Option<Expression>)>,
+    pub member_docs: std::collections::BTreeMap<String, String>,
 }
 
 /// A module import or a list of names imported from that module.
@@ -730,13 +731,20 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
     let type_params = TypeParamExpr::parse_list(tokens)?;
     tokens.expect_type(TokenType::LeftBrace)?;
     let mut constructors = vec![];
+    let mut member_docs = std::collections::BTreeMap::new();
+    let mut pending = PendingDocs::default();
     loop {
         let next_type = match tokens.peek() {
             Some(token) => token.token_type,
             None => break,
         };
         match next_type {
-            TokenType::NewLine | TokenType::DocComment => {
+            TokenType::DocComment => {
+                let token = tokens.next().unwrap();
+                pending.push(token.line_number, comment_text(&token));
+                continue;
+            }
+            TokenType::NewLine => {
                 tokens.next();
                 continue;
             }
@@ -751,12 +759,16 @@ fn parse_inductive_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         type_params,
                         name_token: type_token,
                         constructors,
+                        member_docs,
                     }),
                 });
             }
             _ => {}
         }
         let name_token = tokens.expect_variable_name(true)?;
+        if let Some(text) = pending.take(name_token.line_number) {
+            member_docs.insert(name_token.text().to_owned(), text);
+        }
         let next_type = match tokens.peek() {
             Some(token) => token.token_type,
             None => break,
@@ -1237,12 +1249,13 @@ impl Statement {
             }
             Inductive(s) => {
                 let constructors = s.constructors.iter().map(|(name, ty)| {
-                    let name = a.text(name.text());
-                    if let Some(ty) = ty {
-                        name.append(ty.layout(a))
+                    let label = a.text(name.text());
+                    let signature = if let Some(ty) = ty {
+                        label.append(ty.layout(a))
                     } else {
-                        name
-                    }
+                        label
+                    };
+                    member(a, s.member_docs.get(name.text()), signature)
                 });
                 a.text("inductive ")
                     .append(s.name_token.text())
