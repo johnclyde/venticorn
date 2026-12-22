@@ -13,6 +13,10 @@ use crate::module::{ModuleId, ModuleRef};
 use crate::names::LocalName;
 use crate::project::Project;
 
+fn public_member(name: &str) -> bool {
+    !crate::token::Token::is_reserved_name(name) && !name.chars().all(char::is_numeric)
+}
+
 struct Page {
     source: ModuleRef,
     owner: ModuleId,
@@ -294,7 +298,7 @@ impl<'a> DocGenerator<'a> {
                 .declared_members(&origin.name)
                 .chain(scope.typeclass_extension_names(origin))
             {
-                if member.chars().all(char::is_numeric) {
+                if !public_member(member) {
                     continue;
                 }
                 let module = scope.class_member_name(origin, member).module_id;
@@ -327,7 +331,7 @@ impl<'a> DocGenerator<'a> {
         let members: BTreeSet<_> = owner
             .declared_members(&data.name)
             .chain(scope.extension_names(data))
-            .filter(|name| !name.chars().all(char::is_numeric))
+            .filter(|name| public_member(name))
             .collect();
         for member in members {
             let module = scope.datatype_member_name(data, member).module_id;
