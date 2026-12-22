@@ -401,6 +401,22 @@ impl<'a> Builder<'a> {
         self.metrics.sum_square_activated += (num_activated as u64).pow(2);
     }
 
+    fn check_presentation(&mut self, prover: &Prover) -> Result<(), &'static str> {
+        let Some(proof) = prover.get_condensed_proof() else {
+            return Err("had a missing proof");
+        };
+        // Retain training examples even when the proof is too complex to present.
+        if let Some(ref mut dataset) = self.dataset {
+            for (id, step) in prover.iter_active_steps() {
+                dataset.add(Features::new(step), proof.has_active_id(id));
+            }
+        }
+        if proof.needs_simplification() {
+            return Err("needs simplification");
+        }
+        Ok(())
+    }
+
     // Called when a single proof search completes.
     // Statistics are tracked here.
     pub fn search_finished(
@@ -426,18 +442,8 @@ impl<'a> Builder<'a> {
         self.search_attempt_finished(prover, elapsed);
         match outcome {
             Outcome::Success => {
-                let Some(proof) = prover.get_condensed_proof() else {
-                    self.log_proving_warning(goal_context, "had a missing proof");
-                    return false;
-                };
-                // Retain training examples even when the proof is too complex to present.
-                if let Some(ref mut dataset) = self.dataset {
-                    for (id, step) in prover.iter_active_steps() {
-                        dataset.add(Features::new(step), proof.has_active_id(id));
-                    }
-                }
-                if proof.needs_simplification() {
-                    self.log_proving_warning(goal_context, "needs simplification");
+                if let Err(message) = self.check_presentation(prover) {
+                    self.log_proving_warning(goal_context, message);
                     return false;
                 }
                 self.metrics.num_success += 1;
