@@ -1,4 +1,5 @@
 // Modified for Venticorn: parse unsupported syntax without panicking.
+use pretty::{Arena, DocAllocator, DocBuilder};
 use std::{collections::VecDeque, fmt};
 
 use tower_lsp::lsp_types::Range;
@@ -66,6 +67,62 @@ pub enum Expression {
     // For the pair (exp1, exp2) where exp1 matches the scrutinee, the value of our expression is exp2.
     // The last token is the closing brace.
     Match(Token, Box<Expression>, Vec<(Expression, Expression)>, Token),
+}
+
+pub(crate) type Layout<'a> = DocBuilder<'a, Arena<'a>>;
+
+impl Expression {
+    // Group a braced expression so its body can be nested without
+    // changing the compact spelling used for generated proof terms.
+    pub(crate) fn layout<'a>(&'a self, a: &'a Arena<'a>) -> Layout<'a> {
+        let block = |body: &'a Expression| {
+            a.text(" {")
+                .append(a.line().append(body.layout(a)).nest(4))
+                .append(a.line())
+                .append("}")
+                .group()
+        };
+        match self {
+            Self::Binder(token, args, body, _) => a
+                .text(token.text())
+                .append("(")
+                .append(a.intersperse(args.iter().map(|arg| a.as_string(arg)), ", "))
+                .append(")")
+                .append(block(body)),
+            Self::IfThenElse(_, cond, yes, no, _) => {
+                let head = a.text("if ").append(cond.layout(a)).append(block(yes));
+                if let Some(no) = no {
+                    head.append(" else").append(block(no))
+                } else {
+                    head
+                }
+            }
+            Self::Match(_, scrutinee, cases, _) => {
+                let mut inner = a.nil();
+                for (pattern, body) in cases {
+                    inner = inner
+                        .append(a.line())
+                        .append(pattern.layout(a))
+                        .append(block(body));
+                }
+                a.text("match ")
+                    .append(scrutinee.layout(a))
+                    .append(" {")
+                    .append(inner.nest(4))
+                    .append(a.line())
+                    .append("}")
+                    .group()
+            }
+            _ => a.as_string(self),
+        }
+    }
+
+    pub(crate) fn write_indented(&self, f: &mut fmt::Formatter, indentation: &str) -> fmt::Result {
+        let a = Arena::new();
+        self.layout(&a)
+            .nest(indentation.len() as isize)
+            .render_fmt(1, f)
+    }
 }
 
 impl fmt::Display for Expression {
