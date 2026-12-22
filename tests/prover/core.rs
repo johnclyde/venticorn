@@ -2055,3 +2055,24 @@ fn test_lib_keyword() {
     let (_, c) = check_both_proofs(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
+
+#[test]
+fn deep_library_qualifiers_survive_a_local_name_collision() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/a/b/leaf.ac",
+        "type Item: axiom\nlet value: Item = axiom",
+    );
+    p.mock("/mock/bridge.ac", "import a.b.leaf");
+    p.mock("/mock/leaf.ac", "let value: Bool = false");
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        import bridge
+        import leaf
+        let item: lib(a.b.leaf).Item = lib(a.b.leaf).value
+        theorem goal {item = lib(a.b.leaf).value}
+    "#,
+    );
+    check_both_proofs(&mut p, "main", "goal");
+}

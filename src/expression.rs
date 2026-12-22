@@ -433,7 +433,9 @@ impl Expression {
     }
 
     pub(crate) fn library_module(path: &str) -> Self {
-        let module = Self::generate_identifier(path);
+        let mut parts = path.split('.');
+        let first = parts.next().expect("a module path has a first segment");
+        let module = parts.fold(Self::generate_identifier(first), Self::add_dot_str);
         Self::Apply(
             Box::new(Self::Singleton(TokenType::Lib.generate())),
             Box::new(Self::generate_grouping(vec![module])),

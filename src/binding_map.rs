@@ -3027,6 +3027,13 @@ mod tests {
         ));
         assert_eq!(early.module_name(leaf.module_id()), None);
         assert_eq!(early.module_path(leaf.module_id()), Some("nested.leaf"));
+        let value =
+            AcornValue::new_constant(leaf.module_id(), "value".into(), vec![], AcornType::Bool);
+        assert_eq!(
+            early.value_to_code(&value).unwrap(),
+            "lib(nested.leaf).value"
+        );
+        assert_eq!(main.value_to_code(&value).unwrap(), "leaf.value");
         assert_eq!(early.module_path(other.module_id()), None);
         assert_eq!(main.module_name(leaf.module_id()), Some("leaf"));
         assert_eq!(main.module_path(other.module_id()), Some("nested.other"));

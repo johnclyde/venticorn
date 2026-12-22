@@ -749,18 +749,37 @@ impl<'ctx> Evaluator<'ctx> {
             if let Expression::Grouping(opening, inner, _) = arguments.as_ref() {
                 if matches!(head.as_ref(), Expression::Singleton(token) if token.token_type==TokenType::Lib)
                 {
-                    let Expression::Singleton(name) = inner.as_ref() else {
-                        return Err(inner.error("expected a module name inside lib(...)"));
-                    };
-                    if opening.token_type != TokenType::LeftParen
-                        || name.token_type != TokenType::Identifier
-                    {
+                    if opening.token_type != TokenType::LeftParen {
                         return Err(arguments.error("expected lib(module)"));
                     }
+                    let mut parts = Vec::new();
+                    let mut path = inner.as_ref();
+                    while let Expression::Binary(left, dot, right) = path {
+                        if dot.token_type != TokenType::Dot {
+                            return Err(path.error("expected a dotted module path"));
+                        }
+                        parts.push(right.as_ref());
+                        path = left.as_ref();
+                    }
+                    parts.push(path);
+                    let mut full = String::new();
+                    for segment in parts.into_iter().rev() {
+                        let Expression::Singleton(token) = segment else {
+                            return Err(segment.error("expected a module name"));
+                        };
+                        if token.token_type != TokenType::Identifier {
+                            return Err(token.error("expected a module name"));
+                        }
+                        if !full.is_empty() {
+                            full.push('.');
+                        }
+                        full.push_str(token.text());
+                    }
+                    let name = inner.last_token();
                     let id = self
                         .project
-                        .library_module(name.text(), self.bindings.proof_scope())
-                        .ok_or_else(|| name.error("module is outside the current import scope"))?;
+                        .library_module(&full, self.bindings.proof_scope())
+                        .ok_or_else(|| inner.error("module is outside the current import scope"))?;
                     self.track_token(name, || NamedEntity::Module(id));
                     return Ok(NamedEntity::Module(id));
                 }
