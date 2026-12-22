@@ -45,7 +45,10 @@ fn main() -> ExitCode {
     }
     if let Some(root) = args.doc_root {
         return match generate_docs(&root) {
-            Ok(_) => ExitCode::SUCCESS,
+            Ok(count) => {
+                println!("Generated {count} reference pages in {}", root.display());
+                ExitCode::SUCCESS
+            }
             Err(error) => {
                 eprintln!(
                     "Could not generate documentation in {}: {error}",
