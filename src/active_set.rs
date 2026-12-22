@@ -471,8 +471,15 @@ impl ActiveSet {
     ///   u != v
     /// then if we can unify u and v, we can eliminate this literal from the clause.
     pub fn equality_resolution(clause: &Clause) -> Vec<Clause> {
-        let mut answer = vec![];
-
+        let mut output = Vec::new();
+        Self::equality_resolution_inferences(clause, 0, |clause, _| output.push(clause));
+        output
+    }
+    fn equality_resolution_inferences(
+        clause: &Clause,
+        id: usize,
+        mut emit: impl FnMut(Clause, Rule),
+    ) {
         for i in 0..clause.literals.len() {
             // See if we can eliminate the ith literal.
             let literal = &clause.literals[i];
@@ -497,11 +504,9 @@ impl ActiveSet {
 
             let new_clause = Clause::new(new_literals);
             if !new_clause.is_tautology() {
-                answer.push(new_clause);
+                emit(new_clause, Rule::EqualityResolution(id.into()));
             }
         }
-
-        answer
     }
 
     /// Tries to do inference using the function elimination (FE) rule.
@@ -510,8 +515,15 @@ impl ActiveSet {
     /// When f(a, b, d) != f(a, c, d), that implies that b != c.
     /// We can run this operation on any negative literal in the clause.
     pub fn function_elimination(clause: &Clause) -> Vec<Clause> {
-        let mut answer = vec![];
-
+        let mut output = Vec::new();
+        Self::function_elimination_inferences(clause, 0, |clause, _| output.push(clause));
+        output
+    }
+    fn function_elimination_inferences(
+        clause: &Clause,
+        id: usize,
+        mut emit: impl FnMut(Clause, Rule),
+    ) {
         for (i, target) in clause.literals.iter().enumerate() {
             // Check if we can eliminate the functions from the ith literal.
             if target.positive {
@@ -542,11 +554,9 @@ impl ActiveSet {
                 let mut literals = clause.literals.clone();
                 literals[i] =
                     Literal::not_equals(target.left.args[j].clone(), target.right.args[j].clone());
-                answer.push(Clause::new(literals))
+                emit(Clause::new(literals), Rule::FunctionElimination(id.into()))
             }
         }
-
-        answer
     }
 
     /// Tries to do inference using the equality factoring (EF) rule.
@@ -559,12 +569,20 @@ impl ActiveSet {
     /// Restrict the first equality to the leading position. The second
     /// can be any later positive literal, in either orientation.
     pub fn equality_factoring(clause: &Clause) -> Vec<Clause> {
-        let mut answer = vec![];
+        let mut output = Vec::new();
+        Self::equality_factoring_inferences(clause, 0, |clause, _| output.push(clause));
+        output
+    }
+    fn equality_factoring_inferences(
+        clause: &Clause,
+        id: usize,
+        mut emit: impl FnMut(Clause, Rule),
+    ) {
         let Some(st_literal) = clause.literals.first() else {
-            return answer;
+            return;
         };
         if !st_literal.positive {
-            return answer;
+            return;
         }
         for (_, s, t) in st_literal.both_term_pairs() {
             for i in 1..clause.literals.len() {
@@ -592,11 +610,10 @@ impl ActiveSet {
                         }
                     }
                     let new_clause = Clause::new(literals);
-                    answer.push(new_clause);
+                    emit(new_clause, Rule::EqualityFactoring(id.into()));
                 }
             }
         }
-        answer
     }
 
     pub fn get_clause(&self, index: usize) -> &Clause {
@@ -831,29 +848,10 @@ impl ActiveSet {
 
         // Unification-based inferences don't need to be done on specialization, because
         // they can operate directly on the general form.
-        for new_clause in ActiveSet::equality_resolution(&activated_step.clause) {
-            output.push(ProofStep::direct(
-                &activated_step,
-                Rule::EqualityResolution(activated_id.into()),
-                new_clause,
-            ));
-        }
-
-        for clause in ActiveSet::equality_factoring(&activated_step.clause) {
-            output.push(ProofStep::direct(
-                &activated_step,
-                Rule::EqualityFactoring(activated_id.into()),
-                clause,
-            ));
-        }
-
-        for clause in ActiveSet::function_elimination(&activated_step.clause) {
-            output.push(ProofStep::direct(
-                &activated_step,
-                Rule::FunctionElimination(activated_id.into()),
-                clause,
-            ));
-        }
+        let mut emit = |clause, rule| output.push(ProofStep::direct(&activated_step, rule, clause));
+        Self::equality_resolution_inferences(&activated_step.clause, activated_id, &mut emit);
+        Self::equality_factoring_inferences(&activated_step.clause, activated_id, &mut emit);
+        Self::function_elimination_inferences(&activated_step.clause, activated_id, &mut emit);
 
         self.find_resolutions(&activated_step, &mut output);
 
