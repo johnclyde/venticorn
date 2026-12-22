@@ -708,13 +708,10 @@ impl Proof<'_> {
             .all_steps
             .iter()
             .filter_map(|(_, step)| {
-                let Rule::Assumption(info) = &step.rule else {
-                    return None;
-                };
                 if !step.rule.is_negated_goal() {
                     return None;
                 }
-                let original = info.original.as_ref().map_or(&step.clause, |c| &c.0);
+                let original = step.initial_assumption()?;
                 let [unit] = original.literals.as_slice() else {
                     return None;
                 };
@@ -732,14 +729,7 @@ impl Proof<'_> {
             .all_steps
             .iter()
             .filter_map(|(_, s)| {
-                let Rule::Assumption(info) = &s.rule else {
-                    return None;
-                };
-                let clause = match &info.original {
-                    Some(original) => &original.0,
-                    None if s.simplification_rules.is_empty() => &s.clause,
-                    None => return None,
-                };
+                let clause = s.initial_assumption()?;
                 (!s.rule.is_negated_goal() && !clause.has_any_variable()).then_some(clause)
             })
             .collect();
@@ -825,7 +815,7 @@ impl Proof<'_> {
                 let Rule::Assumption(info) = &step.rule else {
                     return None;
                 };
-                let clause = info.original.as_ref().map_or(&step.clause, |c| &c.0);
+                let clause = step.initial_assumption()?;
                 if !step.rule.is_negated_goal() || !clause.has_any_variable() {
                     return None;
                 }
