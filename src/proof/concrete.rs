@@ -20,7 +20,7 @@ impl Proof<'_> {
         }
     }
 
-    /// Recover one ground substitution per use of a resolution premise.
+    /// Recover one ground substitution per use of an inference premise.
     /// Repeated uses of a universal premise are independently quantified.
     pub fn reconstruct_step(
         &self,
@@ -30,12 +30,21 @@ impl Proof<'_> {
         let trace = step
             .trace
             .as_ref()
-            .ok_or_else(|| invalid(&format!("missing resolution trace for {}", step.clause)))?;
+            .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
         if step.rule.is_rewrite() {
             return Err(CodeGenError::UnhandledValue(
                 "rewrite needs a pattern substitution".into(),
             ));
         }
+        self.reconstruct_resolution(step, &output, trace)
+    }
+
+    fn reconstruct_resolution(
+        &self,
+        step: &ProofStep,
+        output: &VariableMap,
+        trace: &crate::clause::ClauseTrace,
+    ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
@@ -45,7 +54,7 @@ impl Proof<'_> {
         let base_id = ProofStepId::Active(trace.base_id);
         let base = self.input_clause(base_id)?;
         let (map, mut inputs) =
-            self.reconstruct_trace(step, &output, base, &trace.literals, Some(rule.short_id))?;
+            self.reconstruct_trace(step, output, base, &trace.literals, Some(rule.short_id))?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
