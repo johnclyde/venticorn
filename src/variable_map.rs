@@ -1,5 +1,7 @@
 // Modified for Venticorn.
 use crate::atom::{Atom, AtomId};
+use crate::clause::Clause;
+use crate::literal::Literal;
 use crate::term::{Term, TypeId};
 
 // A VariableMap finds substitutions that instantiate, to turn a more general term
@@ -120,6 +122,39 @@ impl VariableMap {
 
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
+    }
+
+    /// Specialize every literal with one consistent ground substitution.
+    /// Incomplete and mistyped substitutions cannot produce concrete evidence.
+    pub fn specialize_clause(&self, clause: &Clause) -> Option<Clause> {
+        let mut output = Vec::with_capacity(clause.len());
+        for l in &clause.literals {
+            output.push(Literal::new(
+                l.positive,
+                self.ground_term(&l.left)?,
+                self.ground_term(&l.right)?,
+            ));
+        }
+        Some(Clause::new(output))
+    }
+
+    fn ground_term(&self, t: &Term) -> Option<Term> {
+        let mut out = match t.head {
+            Atom::Variable(i) => {
+                let bound = self.get_mapping(i)?;
+                if bound.term_type != t.head_type || bound.has_any_variable() {
+                    return None;
+                }
+                let mut out = bound.clone();
+                out.term_type = t.term_type;
+                out
+            }
+            _ => Term::new(t.term_type, t.head_type, t.head, Vec::new()),
+        };
+        for arg in &t.args {
+            out.push_arg(self.ground_term(arg)?);
+        }
+        Some(out)
     }
 
     pub fn instantiate(&self, term: &Term) -> Term {
