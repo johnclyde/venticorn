@@ -45,6 +45,7 @@ class CompletionTest(unittest.TestCase):
         for column in (19, 27):
             self.assertEqual(self.hover(1, column)["contents"], [
                 {"language": "acorn", "value": "type Nat"},
+                {"language": "acorn", "value": "inductive Nat {\n    zero\n    suc(Nat)\n}"},
                 f"[Go to Nat]({(self.library / 'nat.ac').as_uri()}#1,11)",
             ])
         self.assertEqual(self.hover(1, 33)["contents"]["value"], "n: Nat")
@@ -56,6 +57,7 @@ class CompletionTest(unittest.TestCase):
             "contents": [
                 {"language": "acorn", "value": "identity: Bool -> Bool"},
                 {"language": "plaintext", "value": "Logical identity\nTakes one proposition"},
+                {"language": "acorn", "value": "define identity(p: Bool) -> Bool {\n    p\n}"},
                 f"[Go to identity]({self.uri}#3,8)",
             ],
             "range": {"start": {"line": 3, "character": 13},
@@ -68,6 +70,7 @@ class CompletionTest(unittest.TestCase):
         self.assertEqual(self.hover(1, 19), {
             "contents": [
                 {"language": "acorn", "value": "saved: Nat"},
+                {"language": "acorn", "value": "let saved: Nat = axiom"},
                 f"[Go to saved]({(self.library / 'nat.ac').as_uri()}#5,5)",
             ],
             "range": {"start": {"line": 1, "character": 17},

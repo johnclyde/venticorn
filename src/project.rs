@@ -1576,10 +1576,11 @@ impl Project {
             language: "acorn".to_owned(),
             value: label,
         });
-        let (docs, link) = match &info.entity {
+        let (docs, declaration, link) = match &info.entity {
             NamedEntity::Module(module) => (
                 self.get_env_by_id(*module)
                     .and_then(|env| env.module_docs()),
+                None,
                 None,
             ),
             _ => info
@@ -1588,12 +1589,16 @@ impl Project {
                     let bindings = &self.declaration_env(scope, module)?.bindings;
                     Some((
                         bindings.documentation(&name),
+                        bindings.declaration_text(&name),
                         self.definition_link(module, &name, bindings),
                     ))
                 })
                 .unwrap_or_default(),
         };
-        let contents = if docs.is_none() && link.is_none() {
+        let declaration = declaration.filter(
+            |text| !matches!(&signature,MarkedString::LanguageString(sig) if sig.value==*text),
+        );
+        let contents = if docs.is_none() && link.is_none() && declaration.is_none() {
             HoverContents::Scalar(signature)
         } else {
             let mut parts = vec![signature];
@@ -1601,6 +1606,12 @@ impl Project {
             if let Some(text) = docs {
                 parts.push(MarkedString::LanguageString(LanguageString {
                     language: "plaintext".to_owned(),
+                    value: text.to_owned(),
+                }));
+            }
+            if let Some(text) = declaration {
+                parts.push(MarkedString::LanguageString(LanguageString {
+                    language: "acorn".to_owned(),
                     value: text.to_owned(),
                 }));
             }
