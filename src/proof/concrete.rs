@@ -287,29 +287,25 @@ impl Proof<'_> {
             inputs.push((target_id, VariableMap::new()));
             return Ok(inputs);
         }
-        self.reconstruct_resolution(step, output, trace.base_id, &trace.literals, choices)
-    }
-
-    fn reconstruct_resolution(
-        &self,
-        step: &ProofStep,
-        output: &VariableMap,
-        source: usize,
-        positions: &[LiteralTrace],
-        choices: &mut ProofChoices,
-    ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
-        if source != rule.long_id {
+        if trace.base_id != rule.long_id {
             return Err(invalid("trace base disagrees with resolution"));
         }
-        let base_id = ProofStepId::Active(source);
+        let base_id = ProofStepId::Active(rule.long_id);
         let base = self.input_clause(base_id)?;
         let TraceInputs {
             base: map,
             eliminations: mut inputs,
-        } = self.reconstruct_trace(step, output, base, positions, Some(rule.short_id), choices)?;
+        } = self.reconstruct_trace(
+            step,
+            output,
+            base,
+            &trace.literals,
+            Some(rule.short_id),
+            choices,
+        )?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
@@ -1178,6 +1174,12 @@ mod tests {
             inputs[0].1.specialize_clause(&base.clause),
             Some(Clause::parse("c0(c1)"))
         );
+        // An identical clause under another id cannot replace the
+        // recorded premise of this inference.
+        proof.add_step(ProofStepId::Active(2), &base);
+        step.trace.as_mut().unwrap().base_id = 2;
+        assert!(proof.reconstruct_step(&step, VariableMap::new()).is_err());
+        step.trace.as_mut().unwrap().base_id = 0;
         for item in [
             LiteralTrace::Impossible,
             LiteralTrace::Output {
