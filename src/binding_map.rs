@@ -1660,8 +1660,16 @@ impl BindingMap {
     pub(crate) fn import_named_module(&mut self, local: &str, path: String, owner: &Self) {
         let id = owner.module_id();
         self.import_module(local, id);
-        self.module_paths
-            .insert(id, Arc::new(HashMap::from([(id, Arc::from(path))])));
+        // A diamond exposes the same canonical path through each direct provider.
+        // Keep providers separate so pruning a later import preserves earlier paths.
+        let mut paths = HashMap::new();
+        for inherited in owner.module_paths.values() {
+            for (&module, path) in inherited.iter() {
+                paths.entry(module).or_insert_with(|| Arc::clone(path));
+            }
+        }
+        paths.insert(id, Arc::from(path));
+        self.module_paths.insert(id, Arc::new(paths));
         debug_assert!(self.module_path(id).is_some());
     }
 
@@ -2980,6 +2988,29 @@ impl BindingMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indirect_imports_keep_paths_but_never_export_local_module_names() {
+        let leaf = BindingMap::new(ModuleId(4));
+        let other = BindingMap::new(ModuleId(5));
+        let mut a = BindingMap::new(ModuleId(6));
+        let mut b = BindingMap::new(ModuleId(7));
+        let mut main = BindingMap::new(ModuleId(8));
+        a.import_named_module("leaf", "nested.leaf".into(), &leaf);
+        b.import_named_module("leaf", "nested.leaf".into(), &leaf);
+        b.import_named_module("other", "nested.other".into(), &other);
+        main.import_named_module("a", "a".into(), &a);
+        let pos = main.codegen_position();
+        let scope = main.proof_scope().clone();
+        main.import_named_module("b", "b".into(), &b);
+        main.import_named_module("leaf", "nested.leaf".into(), &leaf);
+        let early = main.for_codegen_at(pos, &scope);
+        assert_eq!(early.module_name(leaf.module_id()), None);
+        assert_eq!(early.module_path(leaf.module_id()), Some("nested.leaf"));
+        assert_eq!(early.module_path(other.module_id()), None);
+        assert_eq!(main.module_name(leaf.module_id()), Some("leaf"));
+        assert_eq!(main.module_path(other.module_id()), Some("nested.other"));
+    }
 
     #[test]
     fn direct_import_keeps_its_source_path_separate_from_the_local_name() {
