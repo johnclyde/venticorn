@@ -235,6 +235,23 @@ impl Proof<'_> {
                         );
                     }
                     inputs
+                } else if let Rule::PassiveContradiction(count) = &step.rule {
+                    if *count != 2 {
+                        return Err(invalid("expected two opposing passive units"));
+                    }
+                    let left = self.input_clause(ProofStepId::Passive(0))?;
+                    let right = self.input_clause(ProofStepId::Passive(1))?;
+                    let ([a], [b]) = (left.literals.as_slice(), right.literals.as_slice()) else {
+                        return Err(invalid("expected passive units"));
+                    };
+                    if a.negate() != *b || a.has_any_variable() {
+                        return Err(invalid("passive units do not give a ground contradiction"));
+                    }
+                    step.rule
+                        .premises()
+                        .into_iter()
+                        .map(|p| (p, VariableMap::new()))
+                        .collect()
                 } else if step.trace.is_some() {
                     self.reconstruct_step(step, map.clone())?
                 } else {
@@ -468,6 +485,20 @@ mod tests {
         );
         steps[4].premises.push(2);
         assert_eq!(classify(&steps, &goals), (vec![(0, true)], vec![2, 3]));
+    }
+
+    #[test]
+    fn reject_a_passive_pair_that_does_not_contradict() {
+        let n = Normalizer::new();
+        for (other, ok) in [("not c1", true), ("c1", false), ("not c2", false)] {
+            let steps = [ProofStep::mock("c1"), ProofStep::mock(other)];
+            let last = ProofStep::passive_contradiction(&steps);
+            let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+            proof.add_step(ProofStepId::Passive(0), &steps[0]);
+            proof.add_step(ProofStepId::Passive(1), &steps[1]);
+            proof.add_step(ProofStepId::Final, &last);
+            assert_eq!(proof.reconstruct_instances().is_ok(), ok);
+        }
     }
 
     #[test]
