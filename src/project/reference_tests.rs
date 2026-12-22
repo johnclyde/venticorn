@@ -428,3 +428,25 @@ fn generic_calls_show_the_local_representative_and_the_original_comment() {
     assert_eq!(doc, "Check for the distinguished element.");
     assert_eq!(destination(&p, env, 12, 34), destination(&p, env, 11, 23));
 }
+
+#[test]
+fn a_reexport_preserves_documentation_for_the_type_and_its_direct_methods() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/base.ac",
+        "/// An item.\ntype Item: axiom\nattributes Item {\n /// Direct.\n let flag = true\n}",
+    );
+    project.mock("/mock/bridge.ac", "from base import Item");
+    project.mock(
+        "/mock/main.ac",
+        "from bridge import Item\nlet test = Item.flag",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&project, env, 1, 16).1, "Direct.");
+    let mut page = Vec::new();
+    crate::doc_generator::DocGenerator::new(&project)
+        .document_type("main", "Item", &mut page)
+        .unwrap();
+    assert_eq!(page, b"# Item\n\nAn item.\n\n## flag\n\nDirect.\n");
+}
