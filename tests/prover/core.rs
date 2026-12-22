@@ -1321,7 +1321,7 @@ fn test_concrete_proof_with_skolem() {
         "#,
     );
 
-    let proof = prove_concrete(&mut p, "main", "goal");
+    let proof = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(
         proof.direct,
         [
@@ -1330,7 +1330,7 @@ fn test_concrete_proof_with_skolem() {
             "g(x, s0(x))",
         ]
     );
-    assert!(proof.indirect.is_empty());
+    assert_eq!(proof.indirect, ["not g(x, s0(x))"]);
 }
 
 #[test]
@@ -1562,7 +1562,7 @@ fn test_concrete_proof_of_existence() {
 
     let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
-    assert_eq!(c.indirect, Vec::<String>::new());
+    assert_eq!(c.indirect, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
 }
 
 #[test]
@@ -1595,7 +1595,13 @@ fn test_concrete_proof_of_conjunction_existence() {
 
     let c = prove_and_check_concrete(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
-    assert_eq!(c.indirect, Vec::<String>::new());
+    assert_eq!(
+        c.indirect,
+        [
+            "let s0: Foo satisfy { f(s0) and g(s0) }",
+            "not g(s0) or not f(s0)"
+        ]
+    );
 }
 
 #[test]

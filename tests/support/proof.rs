@@ -162,12 +162,6 @@ pub(super) fn prove_thing(text: &str, goal_name: &str) -> Outcome {
 }
 
 /// Require both the search and reconstruction to succeed.
-pub(super) fn prove_concrete(project: &mut Project, module: &str, goal: &str) -> ConcreteProof {
-    let (outcome, proof) = prove_with_concrete(project, module, goal);
-    assert_eq!(outcome, Outcome::Success);
-    proof.expect("concrete proof generation failed")
-}
-
 pub(super) fn prove_and_check_concrete(
     project: &mut Project,
     module: &str,

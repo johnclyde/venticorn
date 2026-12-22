@@ -446,7 +446,7 @@ impl Proof<'_> {
                         base: base_map,
                         eliminations: inputs,
                     } = self.reconstruct_trace(step, &map, base, positions, None, choices)?;
-                    if base.has_any_variable() && !step.rule.is_negated_goal() {
+                    if base.has_any_variable() {
                         assumption = Some(
                             base_map
                                 .specialize_clause(base)
@@ -794,6 +794,25 @@ impl Proof<'_> {
         };
         for (i, positive) in direct {
             render(i, positive, &mut proof.direct)?;
+        }
+        // Instantiate universal counterexamples before the branch
+        // deductions that depend on them. A reduced assumption contributes
+        // its original instance, never an unsupported extra premise.
+        let generic_goals: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(id, step)| {
+                let Rule::Assumption(info) = &step.rule else {
+                    return None;
+                };
+                let clause = info.original.as_ref().map_or(&step.clause, |c| &c.0);
+                (step.rule.is_negated_goal() && clause.has_any_variable()).then_some(*id)
+            })
+            .collect();
+        for (i, step) in steps.iter().enumerate() {
+            if generic_goals.contains(&step.id.proof_step()) && step.premises.is_empty() {
+                render(i, true, &mut proof.indirect)?;
+            }
         }
         for i in indirect {
             render(i, true, &mut proof.indirect)?;
