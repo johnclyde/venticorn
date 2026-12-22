@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 use super::*;
 use crate::clause::LiteralTrace;
-use crate::code_generator::{Claim, EmittedClaims};
+use crate::code_generator::{EmittedClaims, ProofRenderer};
 use crate::unifier::{Scope, Unifier};
 use crate::variable_map::VariableMap;
 
@@ -830,8 +830,7 @@ impl Proof<'_> {
             .as_deref()
             .ok_or_else(|| CodeGenError::internal("missing rendering scope"))?;
         let aliases = self.goal_aliases();
-        let mut generator = crate::code_generator::CodeGenerator::new(bindings);
-        let mut emitted = EmittedClaims::default();
+        let mut renderer = ProofRenderer::new(bindings, rendering);
         let mut lines = Vec::new();
         for instance in steps {
             let id = instance.id.proof_step();
@@ -851,15 +850,10 @@ impl Proof<'_> {
                     .initial_assumption()
                     .is_some_and(|source| !source.has_any_variable());
             if implicit {
-                generator.clause_witnesses(&instance.clause, rendering, &mut lines)?;
+                renderer.witnesses(&instance, &mut lines)?;
                 continue;
             }
-            generator.append_claim(
-                Claim::Assert(&instance.clause),
-                rendering,
-                &mut emitted,
-                &mut lines,
-            )?;
+            renderer.append_step(&instance, true, &mut lines)?;
         }
         Ok(lines)
     }
@@ -958,20 +952,13 @@ impl Proof<'_> {
                 false
             }
         };
-        let mut emitted = EmittedClaims::default();
-        let mut generator = crate::code_generator::CodeGenerator::new(bindings);
+        let mut renderer = ProofRenderer::new(bindings, rendering);
         let mut render =
             |i: usize, positive: bool, lines: &mut Vec<String>| -> Result<(), CodeGenError> {
                 if aliases.contains(&steps[i].id.proof_step()) || redundant(i, positive) {
                     return Ok(());
                 }
-                let clause = &steps[i].clause;
-                let claim = if positive {
-                    Claim::Assert(clause)
-                } else {
-                    Claim::Deny(clause)
-                };
-                generator.append_claim(claim, rendering, &mut emitted, lines)?;
+                renderer.append_step(&steps[i], positive, lines)?;
                 Ok(())
             };
         let mut proof = ConcreteProof {
@@ -1104,12 +1091,12 @@ mod tests {
             )],
         };
         let mut lines = vec![];
-        let result = crate::code_generator::CodeGenerator::new(&env.bindings).append_claim(
-            Claim::Assert(&c),
-            &n,
-            &mut EmittedClaims::default(),
-            &mut lines,
-        );
+        let step = GroundStep {
+            id: ConcreteStepId::Output(ProofStepId::Active(1)),
+            clause: c,
+            premises: vec![],
+        };
+        let result = ProofRenderer::new(&env.bindings, &n).append_step(&step, true, &mut lines);
         assert!(lines.is_empty());
         assert!(matches!(result, Err(CodeGenError::Skolem(_))));
     }

@@ -12,7 +12,7 @@ use crate::token::TokenType;
 /// A refutation uses the clause as written. A direct proof can instead
 /// establish its negation when the other premises force a contradiction.
 #[derive(Clone, Copy)]
-pub(crate) enum Claim<'a> {
+enum Claim<'a> {
     Assert(&'a crate::clause::Clause),
     Deny(&'a crate::clause::Clause),
 }
@@ -34,6 +34,48 @@ impl EmittedClaims {
         if self.0.insert(code.clone()) {
             lines.push(code);
         }
+    }
+}
+
+/// Render one sequence of ground steps with a shared witness namespace
+/// and a shared record of claims already printed on the current proof path.
+pub(crate) struct ProofRenderer<'a> {
+    generator: CodeGenerator<'a>,
+    normalizer: &'a crate::normalizer::Normalizer,
+    emitted: EmittedClaims,
+}
+impl<'a> ProofRenderer<'a> {
+    pub(crate) fn new(
+        bindings: &'a BindingMap,
+        normalizer: &'a crate::normalizer::Normalizer,
+    ) -> Self {
+        Self {
+            generator: CodeGenerator::new(bindings),
+            normalizer,
+            emitted: EmittedClaims::default(),
+        }
+    }
+    pub(crate) fn witnesses(
+        &mut self,
+        step: &crate::proof::GroundStep,
+        lines: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        self.generator
+            .clause_witnesses(&step.clause, self.normalizer, lines)
+    }
+    pub(crate) fn append_step(
+        &mut self,
+        step: &crate::proof::GroundStep,
+        positive: bool,
+        lines: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        let claim = if positive {
+            Claim::Assert(&step.clause)
+        } else {
+            Claim::Deny(&step.clause)
+        };
+        self.generator
+            .append_claim(claim, self.normalizer, &mut self.emitted, lines)
     }
 }
 
@@ -268,7 +310,7 @@ impl<'a> CodeGenerator<'a> {
 
     /// An existing assumption can introduce witnesses without needing to
     /// denormalize or print its claim a second time.
-    pub(crate) fn clause_witnesses(
+    fn clause_witnesses(
         &mut self,
         clause: &crate::clause::Clause,
         normalizer: &crate::normalizer::Normalizer,
@@ -279,7 +321,7 @@ impl<'a> CodeGenerator<'a> {
 
     /// Append directly to the current proof branch. The caller owns the
     /// buffer for the whole attempt and discards it on a rendering error.
-    pub(crate) fn append_claim(
+    fn append_claim(
         &mut self,
         claim: Claim<'_>,
         normalizer: &crate::normalizer::Normalizer,
