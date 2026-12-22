@@ -36,6 +36,7 @@ pub struct Verifier {
     mode: VerifierMode,
     target: Option<String>,
     named_module: bool,
+    append_to: Option<std::path::PathBuf>,
     dataset: bool,
 }
 
@@ -46,6 +47,7 @@ impl Verifier {
             mode,
             target,
             named_module: false,
+            append_to: None,
             dataset,
         }
     }
@@ -120,6 +122,9 @@ impl Verifier {
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
+        if self.append_to.is_some() && !from_stdin {
+            return Err("--append-to requires '-' as the target".into());
+        }
         // A stream has no persistent file identity.
         let mode = if from_stdin {
             VerifierMode::Full
@@ -137,7 +142,17 @@ impl Verifier {
                 if input.is_terminal() {
                     return Err("pipe source into verify - to read standard input".into());
                 }
-                let mut text = String::new();
+                let mut text = match &self.append_to {
+                    Some(path) => {
+                        let mut base = std::fs::read_to_string(start.join(path))
+                            .map_err(|e| format!("error reading {}: {e}", path.display()))?;
+                        if !base.is_empty() && !base.ends_with('\n') {
+                            base.push('\n');
+                        }
+                        base
+                    }
+                    None => String::new(),
+                };
                 input
                     .read_to_string(&mut text)
                     .map_err(|e| format!("error reading standard input: {e}"))?;
@@ -206,6 +221,15 @@ pub struct VerificationArgs {
     /// Piped source is verified without caching.
     target: Option<String>,
 
+    /// Verify piped input after the contents of FILE in memory. Requires target -.
+    #[clap(
+        long,
+        value_name = "FILE",
+        requires = "target",
+        conflicts_with = "module"
+    )]
+    append_to: Option<std::path::PathBuf>,
+
     /// Verify one module (compatible with the positional module argument).
     #[clap(long, conflicts_with = "target")]
     module: Option<String>,
@@ -235,6 +259,9 @@ impl VerificationArgs {
         line: u32,
     ) -> Result<crate::searcher::Searcher, String> {
         use crate::searcher::Searcher;
+        if self.append_to.is_some() {
+            return Err("--append-to cannot be used with --line".into());
+        }
         let mode = self.mode();
         match self.module {
             Some(name) => Ok(Searcher::new(start, name, line)
@@ -263,7 +290,10 @@ impl VerificationArgs {
         let mode = self.mode();
         match self.module {
             Some(module) => Verifier::for_module(mode, module, self.dataset),
-            None => Verifier::new(mode, self.target, self.dataset),
+            None => Verifier {
+                append_to: self.append_to,
+                ..Verifier::new(mode, self.target, self.dataset)
+            },
         }
     }
 }

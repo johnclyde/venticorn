@@ -419,21 +419,14 @@ fn both_commands_fail_when_a_cached_library_stops_verifying() {
 
 #[test]
 fn piped_source_uses_library_imports_and_never_reuses_previous_input() {
-    use std::io::Write;
-    use std::process::Stdio;
     let fixture = Fixture::new("pipe");
     let run = |source: &[u8]| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_verify"))
-            .current_dir(&fixture.0)
-            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
-            .args(["--cache", "-"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(source).unwrap();
-        child.wait_with_output().unwrap()
+        pipe(
+            &fixture,
+            env!("CARGO_BIN_EXE_verify"),
+            &["--cache", "-"],
+            source,
+        )
     };
     let ok = run(b"import base\ntheorem { base.item = base.item }");
     assert!(
@@ -454,4 +447,54 @@ fn piped_source_uses_library_imports_and_never_reuses_previous_input() {
         text(&invalid)
     );
     assert!(!fixture.0.join("<stdin>").exists());
+}
+
+fn pipe(fixture: &Fixture, binary: &str, args: &[&str], source: &[u8]) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(binary)
+        .current_dir(&fixture.0)
+        .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(source).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn append_checks_the_combined_source_without_writing_the_file() {
+    let fixture = Fixture::new("append");
+    let original = "import base\nlet x: base.Item = base.item\n// no final newline";
+    let path = fixture.0.join("my proof.ac");
+    fs::write(&path, original).unwrap();
+    for binary in [
+        env!("CARGO_BIN_EXE_verify"),
+        env!("CARGO_BIN_EXE_venticorn"),
+    ] {
+        let run = |source: &[u8]| {
+            pipe(
+                &fixture,
+                binary,
+                &["--cache", "-", "--append-to", "my proof.ac"],
+                source,
+            )
+        };
+        let ok = run(b"theorem { x = base.item }");
+        assert!(
+            ok.status.success() && text(&ok).contains("1/1 OK"),
+            "{}",
+            text(&ok)
+        );
+        let bad = run(b"theorem { false }");
+        assert!(
+            !bad.status.success() && text(&bad).contains("<stdin>"),
+            "{}",
+            text(&bad)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    }
 }
