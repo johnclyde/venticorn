@@ -498,3 +498,41 @@ fn append_checks_the_combined_source_without_writing_the_file() {
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 }
+
+#[test]
+fn append_reports_invalid_targets_and_unreadable_files() {
+    let fixture = Fixture::new("append_errors");
+    for args in [
+        &["--append-to", "outside.ac"][..],
+        &["main", "--append-to", "outside.ac"],
+        &["--module", "main", "--append-to", "outside.ac"],
+    ] {
+        let out = fixture.run(args);
+        assert!(
+            !out.status.success() && text(&out).contains("--append-to"),
+            "{}",
+            text(&out)
+        );
+    }
+    fs::write(fixture.0.join("invalid.ac"), [0xff]).unwrap();
+    for name in ["missing.ac", "invalid.ac"] {
+        let out = fixture.run(&["-", "--append-to", name]);
+        assert!(
+            !out.status.success()
+                && text(&out).contains(name)
+                && text(&out).contains("--append-to"),
+            "{}",
+            text(&out)
+        );
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_venticorn"))
+        .current_dir(&fixture.0)
+        .args(["-", "--append-to", "outside.ac", "--line", "1"])
+        .output()
+        .unwrap();
+    assert!(
+        !out.status.success() && text(&out).contains("--line"),
+        "{}",
+        text(&out)
+    );
+}

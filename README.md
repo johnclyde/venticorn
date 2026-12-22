@@ -159,6 +159,8 @@ cargo run --locked --release --bin search -- hello 1
 cargo run --locked --release --bin verify -- --dataset
 ```
 
+Use `verify - < draft.ac` to verify piped source. To check extra statements in the context of an existing file, run `verify - --append-to path/to/proof.ac < extra.ac`. Both forms verify the full input in memory without updating the proof cache or changing either file. Diagnostics refer to the combined input as `<stdin>`.
+
 Use dotted module names for subdirectories, such as `algebra.groups`, or a relative or absolute `.ac` file path. The `--module hello` form remains supported. A file outside the library can import from the selected library. `verify` exits unsuccessfully when loading or verification fails. `search` prints its outcome and is intended for interactive investigation. Release builds are recommended for larger libraries. The `fastdev` profile uses release optimization while keeping debug symbols for local debugging and profiling; ordinary release builds omit those symbols. For example, run `cargo build --locked --profile fastdev --bin profile_prover`.
 
 Run `venticorn --doc-root DIR` to generate Markdown reference pages for the selected library. Create the directory and its `_category_.json` file first. Generation loads and type-checks the source without running proof search. Repeat the command to replace unchanged generated pages and remove obsolete ones. An edited or handwritten file at a requested path stops the update.

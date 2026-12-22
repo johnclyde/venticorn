@@ -144,8 +144,9 @@ impl Verifier {
                 }
                 let mut text = match &self.append_to {
                     Some(path) => {
-                        let mut base = std::fs::read_to_string(start.join(path))
-                            .map_err(|e| format!("error reading {}: {e}", path.display()))?;
+                        let mut base = std::fs::read_to_string(start.join(path)).map_err(|e| {
+                            format!("error reading --append-to file {}: {e}", path.display())
+                        })?;
                         if !base.is_empty() && !base.ends_with('\n') {
                             base.push('\n');
                         }
