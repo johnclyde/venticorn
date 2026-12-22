@@ -256,6 +256,13 @@ pub struct ConcreteProof {
     pub indirect: Vec<String>,
 }
 
+fn first_use(emitted: &mut HashSet<String>, line: &Result<String, CodeGenError>) -> bool {
+    match line {
+        Ok(code) => emitted.insert(code.clone()),
+        Err(_) => true,
+    }
+}
+
 // Process the ground graph in dependency order. After forward propagation,
 // a false conclusion with one unresolved input forces that input to be false.
 // New negative facts can only travel backwards, so two passes suffice.
@@ -331,15 +338,18 @@ impl Proof<'_> {
             };
             bindings.value_to_code(&value)
         };
+        let mut emitted = HashSet::new();
         Ok(ConcreteProof {
             direct: direct
                 .into_iter()
                 .filter(|(i, positive)| !positive || !implicit.contains(&steps[*i].id))
                 .map(|(i, positive)| render(i, positive))
+                .filter(|line| first_use(&mut emitted, line))
                 .collect::<Result<_, _>>()?,
             indirect: indirect
                 .into_iter()
                 .map(|i| render(i, true))
+                .filter(|line| first_use(&mut emitted, line))
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -349,6 +359,15 @@ impl Proof<'_> {
 mod tests {
     use super::*;
     use crate::clause::ClauseTrace;
+    #[test]
+    fn deduplicate_lines_without_swallowing_rendering_errors() {
+        let mut seen = HashSet::new();
+        for (line, expected) in [("f(y)", true), ("g(y)", true), ("f(y)", false)] {
+            assert_eq!(first_use(&mut seen, &Ok(line.into())), expected);
+        }
+        assert!(first_use(&mut seen, &Err(CodeGenError::NoProof)));
+    }
+
     #[test]
     fn only_invert_a_deduction_with_one_unresolved_premise() {
         let mut steps: Vec<_> = [vec![], vec![], vec![0, 1], vec![0, 2], vec![0, 3]]
