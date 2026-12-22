@@ -515,12 +515,38 @@ impl AcornValue {
 
     /// Split only a top-level conjunction, preserving the order of its leaves.
     pub fn into_conjuncts(self, output: &mut Vec<Self>) {
-        match self {
-            Self::Binary(BinaryOp::And, a, b) => {
-                a.into_conjuncts(output);
-                b.into_conjuncts(output);
+        let result: Result<(), std::convert::Infallible> = self.try_for_each_conjunct(|value| {
+            output.push(value);
+            Ok(())
+        });
+        match result {
+            Ok(()) => (),
+            Err(e) => match e {},
+        }
+    }
+
+    /// Visit leaves from left to right. Keep only deferred right branches
+    /// and stop immediately when a visitor fails.
+    pub(crate) fn try_for_each_conjunct<E>(
+        self,
+        mut visit: impl FnMut(Self) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut pending = Vec::new();
+        let mut value = self;
+        loop {
+            match value {
+                Self::Binary(BinaryOp::And, left, right) => {
+                    pending.push(right);
+                    value = *left;
+                }
+                leaf => {
+                    visit(leaf)?;
+                    let Some(next) = pending.pop() else {
+                        return Ok(());
+                    };
+                    value = *next;
+                }
             }
-            value => output.push(value),
         }
     }
 
