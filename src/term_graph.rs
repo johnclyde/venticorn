@@ -485,6 +485,23 @@ impl TermGraph {
             !clause.has_any_variable(),
             "the term graph accepts only concrete clauses"
         );
+        match clause.literals.as_slice() {
+            [] => {
+                self.empty_clause = true;
+                return;
+            }
+            [l] => {
+                let a = self.insert_term(&l.left);
+                let b = self.insert_term(&l.right);
+                if l.positive {
+                    self.set_terms_equal(a, b, step, None)
+                } else {
+                    self.set_terms_not_equal(a, b, step)
+                }
+                return;
+            }
+            _ => (),
+        }
         let literals = clause
             .literals
             .iter()
@@ -944,6 +961,7 @@ impl TermGraph {
 
         for (index, slot) in self.clauses.iter().enumerate() {
             let Some(info) = slot else { continue };
+            assert!(info.literals.len() >= 2);
             for term in info.terms() {
                 let group = self.validate_group_id(self.get_group_id(term));
                 assert!(
@@ -1003,6 +1021,18 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn singletons_keep_direct_evidence_and_empty_clauses_have_none() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2", StepId(1));
+        g.insert_clause_str("c1 != c2", StepId(2));
+        assert_eq!(g.get_contradiction_trace().unwrap().inequality_id, 2);
+        assert!(g.clauses.is_empty());
+        let mut empty = TermGraph::new();
+        empty.insert_clause(&Clause::impossible(), StepId(0));
+        assert!(empty.has_contradiction());
+        assert!(!empty.has_contradiction_trace());
+    }
     #[test]
     #[should_panic(expected = "missing watch for clause 0")]
     fn a_missing_right_hand_watch_is_detected() {
