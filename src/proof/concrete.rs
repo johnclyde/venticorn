@@ -179,8 +179,7 @@ impl Proof<'_> {
                     }
                     inputs
                 } else if step.trace.is_some() {
-                    let inputs = self.reconstruct_step(step, map.clone())?;
-                    inputs
+                    self.reconstruct_step(step, map.clone())?
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(format!(
@@ -315,13 +314,38 @@ impl Proof<'_> {
         let implicit: HashSet<_> = self
             .all_steps
             .iter()
-            .filter_map(|(id, s)| {
+            .filter_map(|(_, s)| {
                 (s.rule.is_assumption()
+                    && !s.rule.is_negated_goal()
                     && s.simplification_rules.is_empty()
                     && !s.clause.has_any_variable())
-                .then_some(*id)
+                .then_some(&s.clause)
             })
             .collect();
+        // A reduced rule can itself discharge the negated goal. Show its
+        // instantiation and the reduction premises without restating the goal.
+        let discharge = self.all_steps.iter().find_map(|(id, step)| {
+            if *id != ProofStepId::Final || !step.rule.is_negated_goal() {
+                return None;
+            }
+            let [only] = step.simplification_rules.as_slice() else {
+                return None;
+            };
+            Some(ProofStepId::Active(*only))
+        });
+        let redundant = |i: usize, positive: bool| {
+            let step = &steps[i];
+            if positive {
+                implicit.contains(&step.clause) ||
+                (Some(step.id)==discharge && !step.premises.is_empty() &&
+                self.all_steps.iter().any(|(id, s)| *id==step.id &&
+                    matches!(&s.rule, Rule::Assumption(info) if info.original.is_some())))
+            } else if let [unit] = step.clause.literals.as_slice() {
+                implicit.contains(&Clause::new(vec![unit.negate()]))
+            } else {
+                false
+            }
+        };
         let render = |i: usize, positive: bool| {
             let clause = &steps[i].clause;
             if clause.has_skolem() {
@@ -341,7 +365,7 @@ impl Proof<'_> {
         Ok(ConcreteProof {
             direct: direct
                 .into_iter()
-                .filter(|(i, positive)| !positive || !implicit.contains(&steps[*i].id))
+                .filter(|(i, positive)| !redundant(*i, *positive))
                 .map(|(i, positive)| render(i, positive))
                 .filter(|line| first_use(&mut emitted, line))
                 .collect::<Result<_, _>>()?,
