@@ -1378,6 +1378,9 @@ impl BindingMap {
         constructor: Option<(AcornType, usize, usize)>,
     ) -> &PotentialValue {
         assert_eq!(owner.module_id, self.module_id);
+        let key = LocalName::attribute(&owner.name, member);
+        let signature = format!("{key}: {ty}");
+        self.record_declaration(key, signature);
         self.insert_declaration(
             GlobalName::datatype_attribute(self.module_id, owner, member),
             params,
