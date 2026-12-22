@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::atom::Atom;
-use crate::clause::{Clause, ClauseTrace, LiteralTrace};
+use crate::clause::{Clause, LiteralTrace};
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::source::{Source, SourceType};
 use crate::term::Term;
@@ -284,7 +284,7 @@ pub struct ProofStep {
     // that use anonymous skolem variables.
     pub printable: bool,
     /// Source literal positions for inferences that record them.
-    pub trace: Option<ClauseTrace>,
+    pub trace: Option<Vec<LiteralTrace>>,
 }
 
 impl fmt::Display for ProofStep {
@@ -296,10 +296,7 @@ impl fmt::Display for ProofStep {
 impl ProofStep {
     /// Iterate the recorded positions without allocating on an untraced step.
     pub fn literal_trace(&self) -> &[LiteralTrace] {
-        self.trace
-            .as_ref()
-            .map(|t| t.literals.as_slice())
-            .unwrap_or_default()
+        self.trace.as_deref().unwrap_or_default()
     }
 
     /// Build an assumption from a checked fixed proposition, preserving its contextual role.
@@ -577,7 +574,7 @@ impl ProofStep {
         let (new_literal, _) =
             target_literal.replace_at_path(target_left, path, new_subterm.clone());
         let simplifying = new_literal.extended_kbo_cmp(&target_literal) == Ordering::Less;
-        let (clause, trace) = ClauseTrace::from_literal(new_literal, false);
+        let (clause, trace) = Clause::from_traced_literal(new_literal, false);
 
         let truthiness = pattern_step.truthiness.combine(target_step.truthiness);
 

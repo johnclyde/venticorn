@@ -10,7 +10,7 @@ use tower_lsp::lsp_types::Url;
 use crate::acorn_value::AcornValue;
 use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
-use crate::clause::{Clause, ClauseTrace};
+use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
@@ -604,7 +604,7 @@ impl Prover {
             // before accounting for the ordering of the concrete equation.
             let (literal, flipped) =
                 Literal::new_with_flip(true, usage.input_term, usage.output_term);
-            let (clause, trace) = ClauseTrace::from_literal(literal, flipped ^ !usage.forwards);
+            let (clause, trace) = Clause::from_traced_literal(literal, flipped ^ !usage.forwards);
             // One specialization can justify repeated uses of the same equality.
             if !new_clauses.insert(clause.clone()) {
                 continue;

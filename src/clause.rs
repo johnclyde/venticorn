@@ -110,11 +110,14 @@ impl Clause {
     /// Advance a trace through simplification if the inference supplied one.
     pub fn new_composing_traces(
         literals: Vec<Literal>,
-        mut trace: Option<ClauseTrace>,
+        mut trace: Option<Vec<LiteralTrace>>,
         updates: &[LiteralTrace],
-    ) -> (Self, Option<ClauseTrace>) {
+    ) -> (Self, Option<Vec<LiteralTrace>>) {
         let clause = match &mut trace {
-            Some(base) => base.normalize(literals, updates),
+            Some(base) => {
+                LiteralTrace::compose(base, updates);
+                Self::update_trace(literals, base)
+            }
             None => Self::new(literals),
         };
         (clause, trace)
@@ -332,17 +335,17 @@ mod trace_tests {
     use super::*;
     #[test]
     fn a_single_position_retains_its_orientation_unless_impossible() {
-        let (_, trace) = ClauseTrace::from_literal(Literal::parse("c3 = c1"), true);
+        let (_, trace) = Clause::from_traced_literal(Literal::parse("c3 = c1"), true);
         assert_eq!(
-            trace.literals,
+            trace,
             [LiteralTrace::Output {
                 index: 0,
                 flipped: true
             }]
         );
-        let (clause, trace) = ClauseTrace::from_literal(Literal::parse("c1 != c1"), true);
+        let (clause, trace) = Clause::from_traced_literal(Literal::parse("c1 != c1"), true);
         assert!(clause.is_impossible());
-        assert_eq!(trace.literals, [LiteralTrace::Impossible]);
+        assert_eq!(trace, [LiteralTrace::Impossible]);
     }
 
     #[test]
@@ -391,35 +394,15 @@ impl LiteralTrace {
     }
 }
 
-/// Each position in the original active clause has one recorded outcome.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClauseTrace {
-    pub literals: Vec<LiteralTrace>,
-}
-
-impl ClauseTrace {
+impl Clause {
     /// Normalize a single inference result in its premise's orientation.
-    pub fn from_literal(literal: Literal, flipped: bool) -> (Clause, Self) {
-        Self::from_inference(
+    pub fn from_traced_literal(literal: Literal, flipped: bool) -> (Self, Vec<LiteralTrace>) {
+        Self::new_with_trace(
             vec![literal],
             vec![LiteralTrace::Output { index: 0, flipped }],
         )
     }
 
-    /// Advance positions through normalization.
-    pub fn from_inference(output: Vec<Literal>, positions: Vec<LiteralTrace>) -> (Clause, Self) {
-        let (clause, literals) = Clause::new_with_trace(output, positions);
-        (clause, Self { literals })
-    }
-
-    /// Advance the original positions in place.
-    pub fn normalize(&mut self, output: Vec<Literal>, changes: &[LiteralTrace]) -> Clause {
-        LiteralTrace::compose(&mut self.literals, changes);
-        Clause::update_trace(output, &mut self.literals)
-    }
-}
-
-impl Clause {
     /// Preserve shared variable positions across the entire witness group.
     /// Ordinary clause normalization would renumber each clause separately.
     pub fn with_variable_prefix(

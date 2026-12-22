@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::clause::{Clause, ClauseTrace, LiteralTrace};
+use crate::clause::{Clause, LiteralTrace};
 use crate::fingerprint::FingerprintUnifier;
 use crate::literal::Literal;
 use crate::pattern_tree::LiteralSet;
@@ -286,7 +286,7 @@ impl ActiveSet {
             });
             literals.push(literal);
         }
-        let (clause, trace) = ClauseTrace::from_inference(literals, trace);
+        let (clause, trace) = Clause::new_with_trace(literals, trace);
         let mut step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
         step.trace = Some(trace);
         Some(step)
@@ -476,10 +476,10 @@ impl ActiveSet {
     fn equality_resolution_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
+        mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
         clause.visit_equality_resolutions(|i, literals, positions| {
-            let (clause, trace) = ClauseTrace::from_inference(literals, positions);
+            let (clause, trace) = Clause::new_with_trace(literals, positions);
             if !clause.is_tautology() {
                 emit(
                     clause,
@@ -506,7 +506,7 @@ impl ActiveSet {
     fn function_elimination_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
+        mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
         for (i, target) in clause.literals.iter().enumerate() {
             // Check if we can eliminate the functions from the ith literal.
@@ -549,7 +549,7 @@ impl ActiveSet {
                         flipped: index == i && flipped,
                     })
                     .collect();
-                let (clause, trace) = ClauseTrace::from_inference(literals, positions);
+                let (clause, trace) = Clause::new_with_trace(literals, positions);
                 emit(
                     clause,
                     Rule::FunctionElimination(DirectInfo {
@@ -582,7 +582,7 @@ impl ActiveSet {
     fn equality_factoring_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
+        mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
         let Some(st_literal) = clause.literals.first() else {
             return;
@@ -623,7 +623,7 @@ impl ActiveSet {
                             push(unifier.apply_with_direction(Scope::LEFT, lit));
                         }
                     }
-                    let (clause, trace) = ClauseTrace::from_inference(literals, positions);
+                    let (clause, trace) = Clause::new_with_trace(literals, positions);
                     emit(
                         clause,
                         Rule::EqualityFactoring(DirectInfo {
@@ -1082,7 +1082,7 @@ mod tests {
         let trace = step.trace.unwrap();
         assert_eq!(step.rule.trace_source(), Some(2));
         assert_eq!(
-            trace.literals,
+            trace,
             [LiteralTrace::Output {
                 index: 0,
                 flipped: false
@@ -1100,14 +1100,14 @@ mod tests {
             .iter()
             .position(|l| l.left == set.get_step(premise).clause.literals[0].left)
             .unwrap();
-        step.trace = Some(ClauseTrace {
-            literals: (0..2)
+        step.trace = Some(
+            (0..2)
                 .map(|index| LiteralTrace::Output {
                     index,
                     flipped: true,
                 })
                 .collect(),
-        });
+        );
         let step = set.simplify(step).unwrap();
         assert_eq!(step.literal_trace().len(), 2);
         assert_eq!(
@@ -1139,7 +1139,7 @@ mod tests {
             .unwrap();
         long.clause.literals[i].flip();
         let step = set.try_resolution(0, &long, i, 1, &short, 0, true).unwrap();
-        let trace = step.trace.unwrap().literals;
+        let trace = step.trace.unwrap();
         assert_eq!(
             trace[i],
             LiteralTrace::Eliminated {
