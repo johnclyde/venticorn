@@ -167,3 +167,24 @@ pub(super) fn prove_concrete(project: &mut Project, module: &str, goal: &str) ->
     assert_eq!(outcome, Outcome::Success);
     proof.expect("concrete proof generation failed")
 }
+
+pub(super) fn prove_and_check_concrete(
+    project: &mut Project,
+    module: &str,
+    goal: &str,
+) -> ConcreteProof {
+    let (env, prover, outcome) = search(project, module, goal);
+    assert_eq!(outcome, Outcome::Success);
+    let module_id = env.module_id;
+    let node = project
+        .get_env_by_id(module_id)
+        .unwrap()
+        .get_node_by_name(goal);
+    let proof = prover
+        .get_uncondensed_proof(false)
+        .unwrap()
+        .make_concrete(&node.bindings_for_codegen())
+        .unwrap();
+    Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
+    proof
+}

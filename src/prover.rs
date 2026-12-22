@@ -152,6 +152,16 @@ impl Prover {
         self.error = Some(message.to_owned());
     }
 
+    /// Check a candidate independently using the facts available at the goal.
+    /// The checker never imports this prover's learned clauses.
+    pub fn check_proof(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        proof: &crate::proof::ConcreteProof,
+    ) -> Result<(), crate::checker::CheckError> {
+        crate::checker::Checker::check_proof(project, node, proof)
+    }
+
     pub fn get_final_step(&self) -> Option<&ProofStep> {
         self.final_step.as_ref()
     }

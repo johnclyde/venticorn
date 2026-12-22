@@ -412,6 +412,9 @@ impl TermGraph {
             decomp: key.clone(),
             adjacent: vec![],
         };
+        if self.verbose {
+            eprintln!("graph term {} = {}", term_id.0, term_info.term);
+        }
         self.terms.push(term_info);
         let group_info = Some(GroupInfo {
             terms: vec![term_id],
@@ -442,6 +445,9 @@ impl TermGraph {
             decomp: key.clone(),
             adjacent: vec![],
         };
+        if self.verbose {
+            eprintln!("graph term {} = {}", term_id.0, term_info.term);
+        }
         self.terms.push(term_info);
         let group_info = Some(GroupInfo {
             terms: vec![term_id],
