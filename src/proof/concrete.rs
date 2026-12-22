@@ -1,6 +1,7 @@
 // Modified for Venticorn.
 use super::*;
 use crate::clause::LiteralTrace;
+use crate::code_generator::Claim;
 use crate::unifier::{Scope, Unifier};
 use crate::variable_map::VariableMap;
 
@@ -777,7 +778,7 @@ impl Proof<'_> {
                 continue;
             }
             let (definitions, claims) =
-                generator.clause_to_code(&instance.clause, true, rendering)?;
+                generator.clause_to_code(Claim::Assert(&instance.clause), rendering)?;
             lines.extend(definitions);
             if implicit {
                 continue;
@@ -893,8 +894,12 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                let (definitions, claims) =
-                    generator.clause_to_code(clause, positive, rendering)?;
+                let claim = if positive {
+                    Claim::Assert(clause)
+                } else {
+                    Claim::Deny(clause)
+                };
+                let (definitions, claims) = generator.clause_to_code(claim, rendering)?;
                 lines.extend(definitions);
                 for code in claims {
                     if emitted.insert(code.clone()) {
@@ -961,8 +966,8 @@ mod tests {
                 crate::term::Term::new_true(),
             )],
         };
-        let result =
-            crate::code_generator::CodeGenerator::new(&env.bindings).clause_to_code(&c, true, &n);
+        let result = crate::code_generator::CodeGenerator::new(&env.bindings)
+            .clause_to_code(Claim::Assert(&c), &n);
         assert!(matches!(result, Err(CodeGenError::Skolem(_))));
     }
 
