@@ -994,15 +994,13 @@ impl Normalizer {
             return AcornValue::Bool(false);
         }
         let mut var_types = vec![];
-        let mut denormalized_literals = vec![];
-        for literal in &clause.literals {
-            denormalized_literals.push(self.denormalize_literal(literal, &mut var_types));
-        }
-        let mut answer = denormalized_literals.pop().unwrap();
-        for subvalue in denormalized_literals.into_iter().rev() {
-            answer = AcornValue::or(subvalue, answer);
-        }
-        AcornValue::forall(var_types, answer)
+        let disjunction = clause
+            .literals
+            .iter()
+            .map(|literal| self.denormalize_literal(literal, &mut var_types))
+            .reduce(AcornValue::or)
+            .expect("nonempty clause");
+        AcornValue::forall(var_types, disjunction)
     }
 
     pub fn atom_str(&self, atom: &Atom) -> String {

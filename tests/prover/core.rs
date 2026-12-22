@@ -919,7 +919,7 @@ fn generate_a_ground_implication() {
     );
 
     let proof = prove_and_check_concrete(&mut p, "main", "goal");
-    assert_eq!(proof.direct, ["not g(y) or (not f(y) or h(y))"]);
+    assert_eq!(proof.direct, ["not g(y) or not f(y) or h(y)"]);
     assert!(proof.indirect.is_empty());
 }
 
@@ -1127,7 +1127,7 @@ fn reconstruct_reversed_equalities_in_a_disjunction() {
     );
 
     let proof = prove_and_check_concrete(&mut p, "main", "goal");
-    assert_eq!(proof.direct, ["f(y) = z or (h(y) = f(y) or g(y) = f(y))"]);
+    assert_eq!(proof.direct, ["f(y) = z or h(y) = f(y) or g(y) = f(y)"]);
     // Search can derive both sides of the contradiction passively or
     // activate the positive equality first.
     assert!(
@@ -1950,7 +1950,7 @@ fn test_concrete_proof_with_long_skolem_definition() {
         .find(|s| s.starts_with("let "))
         .expect("missing witness");
     assert!(
-        witness.contains(" and ") && witness.matches(" or ").count() == 2,
+        witness.contains(") and (") && witness.matches(" or ").count() == 2,
         "{witness}"
     );
 }
