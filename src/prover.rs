@@ -411,6 +411,12 @@ impl Prover {
     /// Print a completed proof using the same scoped clauses and premises as the editor.
     pub fn print_proof_in_scope(&self, project: &Project, bindings: &BindingMap) -> Option<Proof> {
         let proof = self.get_proof()?;
+        self.print_proof(project, bindings, &proof);
+        Some(proof)
+    }
+
+    /// Print a previously selected proof without changing its dependency graph.
+    pub fn print_proof(&self, project: &Project, bindings: &BindingMap, proof: &Proof) {
         println!(
             "Activated {} steps, including {} non-factual steps.",
             self.num_activated(),
@@ -433,7 +439,6 @@ impl Prover {
                 println!("  using {role}: {}", display(premise));
             }
         }
-        Some(proof)
     }
 
     /// Print the internal clauses when no project or lexical scope is available.
@@ -470,9 +475,9 @@ impl Prover {
         Some(proof)
     }
 
-    // Proof output needs only mathematical dependencies. Search advice may also
-    // retain the clauses that inspired useful specializations.
-    fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof> {
+    /// Return the proof before presentation changes. Set include_inspiration to
+    /// retain clauses that guided specialization when collecting search advice.
+    pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof> {
         let final_step = match &self.final_step {
             Some(step) => step,
             None => return None,
