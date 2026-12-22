@@ -2597,4 +2597,22 @@ mod reference_tests {
             .documentation(&crate::names::LocalName::attribute("Box", "wrap"))
             .is_none());
     }
+    #[test]
+    fn typeclass_docs_resolve_in_instance_headers_and_imported_bounds() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/classes.ac",
+            "/// Supplies zero\ntypeclass Z: HasZero {\n 0: Z\n}",
+        );
+        p.mock("/mock/main.ac","from classes import HasZero\n/// Naturals\ninductive Nat {\n 0\n}\ninstance Nat: HasZero {\n let 0 = Nat.0\n}\ntheorem keep<Z: HasZero>(a: Z) { a = a }");
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(documented(&p, env, 5, 9).1, "Naturals");
+        for (line, col) in [(0, 20), (5, 14), (8, 16)] {
+            assert_eq!(
+                documented(&p, env, line, col),
+                ("typeclass HasZero".into(), "Supplies zero".into())
+            );
+        }
+    }
 }

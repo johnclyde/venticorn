@@ -2479,6 +2479,11 @@ impl Environment {
 
     fn document_declaration(&mut self, statement: &Statement, text: String) {
         let name = match &statement.statement {
+            StatementInfo::Typeclass(ts) => {
+                self.bindings
+                    .document(LocalName::unqualified(ts.typeclass_name.text()), text);
+                return;
+            }
             StatementInfo::Type(ts) if ts.type_expr.is_axiom() => &ts.name,
             StatementInfo::Structure(ss) => &ss.name,
             StatementInfo::Inductive(is) => &is.name,
