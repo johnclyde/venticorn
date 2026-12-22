@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 //! Reconstruct source expressions from checked types and values.
 use crate::acorn_type::{AcornType, Datatype, PotentialType, Typeclass};
 use crate::acorn_value::{AcornValue, ConstantInstance};
@@ -162,6 +163,24 @@ impl<'a> CodeGenerator<'a> {
                 return name;
             }
         }
+    }
+
+    /// Prepare each statement after applying the deduction sign. A negated
+    /// disjunction can yield several independent lines.
+    pub(crate) fn clause_values(
+        clause: &crate::clause::Clause,
+        positive: bool,
+        normalizer: &crate::normalizer::Normalizer,
+    ) -> Vec<AcornValue> {
+        let value = normalizer.denormalize(clause);
+        let signed = if positive {
+            value
+        } else {
+            value.pretty_negate()
+        };
+        let mut terms = vec![];
+        signed.into_conjuncts(&mut terms);
+        terms
     }
 
     /// Consume the generator so even a failed render cannot leak a binder.
