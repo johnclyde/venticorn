@@ -604,8 +604,7 @@ impl Prover {
             // before accounting for the ordering of the concrete equation.
             let (literal, flipped) =
                 Literal::new_with_flip(true, usage.input_term, usage.output_term);
-            let (clause, trace) =
-                ClauseTrace::from_literal(pattern_id, literal, flipped ^ !usage.forwards);
+            let (clause, trace) = ClauseTrace::from_literal(literal, flipped ^ !usage.forwards);
             // One specialization can justify repeated uses of the same equality.
             if !new_clauses.insert(clause.clone()) {
                 continue;
@@ -1091,7 +1090,7 @@ mod inspiration_tests {
             (pattern_id, Some(target_id))
         );
         assert_eq!(step.active_dependencies(), vec![pattern_id]);
-        assert_eq!(step.trace.as_ref().unwrap().base_id, pattern_id);
+        assert_eq!(step.rule.trace_source(), Some(pattern_id));
         let mut proof = Proof::new(
             &prover.normalizer,
             &AcornValue::Bool(false),

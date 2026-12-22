@@ -286,7 +286,7 @@ impl ActiveSet {
             });
             literals.push(literal);
         }
-        let (clause, trace) = ClauseTrace::from_inference(long_id, literals, trace);
+        let (clause, trace) = ClauseTrace::from_inference(literals, trace);
         let mut step = ProofStep::resolution(long_id, long_step, short_id, short_step, clause);
         step.trace = Some(trace);
         Some(step)
@@ -479,7 +479,7 @@ impl ActiveSet {
         mut emit: impl FnMut(Clause, Rule, ClauseTrace),
     ) {
         clause.visit_equality_resolutions(|i, literals, positions| {
-            let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
+            let (clause, trace) = ClauseTrace::from_inference(literals, positions);
             if !clause.is_tautology() {
                 emit(
                     clause,
@@ -549,7 +549,7 @@ impl ActiveSet {
                         flipped: index == i && flipped,
                     })
                     .collect();
-                let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
+                let (clause, trace) = ClauseTrace::from_inference(literals, positions);
                 emit(
                     clause,
                     Rule::FunctionElimination(DirectInfo {
@@ -623,7 +623,7 @@ impl ActiveSet {
                             push(unifier.apply_with_direction(Scope::LEFT, lit));
                         }
                     }
-                    let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
+                    let (clause, trace) = ClauseTrace::from_inference(literals, positions);
                     emit(
                         clause,
                         Rule::EqualityFactoring(DirectInfo {
@@ -1080,7 +1080,7 @@ mod tests {
         );
         assert_eq!(step.clause, Clause::parse("c2 != c1"));
         let trace = step.trace.unwrap();
-        assert_eq!(trace.base_id, 2);
+        assert_eq!(step.rule.trace_source(), Some(2));
         assert_eq!(
             trace.literals,
             [LiteralTrace::Output {
@@ -1101,7 +1101,6 @@ mod tests {
             .position(|l| l.left == set.get_step(premise).clause.literals[0].left)
             .unwrap();
         step.trace = Some(ClauseTrace {
-            base_id: 7,
             literals: (0..2)
                 .map(|index| LiteralTrace::Output {
                     index,
@@ -1110,7 +1109,7 @@ mod tests {
                 .collect(),
         });
         let step = set.simplify(step).unwrap();
-        assert_eq!(step.trace.as_ref().unwrap().base_id, 7);
+        assert_eq!(step.literal_trace().len(), 2);
         assert_eq!(
             step.literal_trace()[i],
             LiteralTrace::Eliminated {
