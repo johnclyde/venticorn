@@ -62,6 +62,7 @@ pub mod term_graph;
 pub mod termination_checker;
 pub mod token;
 pub mod token_map;
+pub mod truth_table_set;
 pub mod type_map;
 mod type_unifier;
 pub mod unifier;
