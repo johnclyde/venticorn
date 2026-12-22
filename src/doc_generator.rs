@@ -321,7 +321,13 @@ impl<'a> DocGenerator<'a> {
             GlobalName::unqualified(class.module_id, class.name.clone()),
         )?;
         for name in members.into_values() {
+            let inherited = name.attribute_parts().and_then(|(_, owner, member)| {
+                (owner != class.name).then(|| format!("Inherited from {owner}.{member}."))
+            });
             self.section(&mut output, scope, name)?;
+            if let Some(note) = inherited {
+                writeln!(output, "\n{note}")?;
+            }
         }
         Ok(())
     }
