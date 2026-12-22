@@ -294,6 +294,19 @@ impl fmt::Display for ProofStep {
 }
 
 impl ProofStep {
+    /// Recover the premise before simplification. A reduced output alone
+    /// cannot justify treating that output as an original assumption.
+    pub(crate) fn initial_assumption(&self) -> Option<&Clause> {
+        let Rule::Assumption(info) = &self.rule else {
+            return None;
+        };
+        match &info.original {
+            Some(original) => Some(&original.0),
+            None if self.simplification_rules.is_empty() => Some(&self.clause),
+            None => None,
+        }
+    }
+
     /// Capture an assumption only on its first reduction. An unchanged
     /// premise already has its original clause and an implicit identity map.
     pub(crate) fn trace_assumption(&mut self) {
