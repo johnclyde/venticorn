@@ -928,3 +928,38 @@ fn generate_a_ground_implication() {
     );
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
+
+#[test]
+fn test_concrete_proof_with_passive_resolution() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Foo -> Bool = axiom
+        let h: Foo -> Bool = axiom
+
+        axiom rule1(x: Foo) {
+            g(x)
+        }
+
+        axiom rule2(x: Foo) {
+            f(x) implies not g(x)
+        }
+
+        axiom rule3(x: Foo) {
+            h(x) implies f(x)
+        }
+
+        theorem goal(y: Foo) {
+            not h(y)
+        }
+        "#,
+    );
+
+    assert_eq!(prove(&mut p, "main", "goal").0, Outcome::Success);
+}
