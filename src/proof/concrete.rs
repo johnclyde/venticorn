@@ -564,7 +564,52 @@ impl Proof<'_> {
             .iter()
             .filter_map(|(id, step)| step.rule.is_negated_goal().then_some(*id))
             .collect();
-        let is_goal: Vec<_> = steps.iter().map(|s| goals.contains(&s.id)).collect();
+        // A theorem definition is available during search. It must never
+        // appear as a justification of that very theorem in generated code.
+        let goal_sources: Vec<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(_, step)| match &step.rule {
+                Rule::Assumption(info) if step.rule.is_negated_goal() => {
+                    Some((info.source.module, info.source.range))
+                }
+                _ => None,
+            })
+            .collect();
+        let aliases: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(id, step)| match &step.rule {
+                Rule::Assumption(info)
+                    if matches!(info.source.source_type, SourceType::ConstantDefinition(..))
+                        && goal_sources.contains(&(info.source.module, info.source.range)) =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect();
+        let targets: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(_, step)| {
+                let Rule::Assumption(info) = &step.rule else {
+                    return None;
+                };
+                if !step.rule.is_negated_goal() {
+                    return None;
+                }
+                let original = info.original.as_ref().map_or(&step.clause, |c| &c.0);
+                let [unit] = original.literals.as_slice() else {
+                    return None;
+                };
+                (!unit.has_any_variable()).then(|| unit.negate())
+            })
+            .collect();
+        let is_goal: Vec<_> = steps
+            .iter()
+            .map(|s| goals.contains(&s.id) || aliases.contains(&s.id))
+            .collect();
         let (direct, indirect) = classify(&steps, &is_goal);
         // Existing ground assumptions are already available to the checker.
         // Still include specializations of universally quantified assumptions.
@@ -602,6 +647,19 @@ impl Proof<'_> {
         });
         let redundant = |i: usize, positive: bool| {
             let step = &steps[i];
+            if let [unit] = step.clause.literals.as_slice() {
+                // Preserve explicit instances of a universal axiom even if
+                // one happens to be the requested conclusion.
+                if !step.premises.is_empty()
+                    && (if positive {
+                        targets.contains(unit)
+                    } else {
+                        targets.contains(&unit.negate())
+                    })
+                {
+                    return true;
+                }
+            }
             if positive {
                 implicit.contains(&step.clause)
                     || (Some(step.id) == discharge && !step.premises.is_empty())
