@@ -211,9 +211,17 @@ impl Checker {
         // Require every conjunct of the positive goal. A single proved
         // conjunct cannot justify the others.
         let clauses = symbols
+            .clone()
             .normalize_value(&negated.clone().pretty_negate(), true)
             .map_err(CheckError::Normalization)?;
-        graph.check_line(&clauses)
+        if graph.clone().check_line(&clauses).is_ok() {
+            return Ok(());
+        }
+        // Keep any fresh symbols from the positive attempt private.
+        let counterexample = symbols
+            .normalize_value(negated, true)
+            .map_err(CheckError::Normalization)?;
+        graph.check_negated_goal(&counterexample)
     }
 
     /// Seed from normalized inputs before search. Counterfactual statements
@@ -269,6 +277,15 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn refuting_one_part_of_a_counterexample_is_sufficient() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0"));
+        let negated = [Clause::parse("c1"), Clause::parse("not c0")];
+        checker.check_negated_goal(&negated).unwrap();
+        assert_eq!(checker.evaluate_clause(&negated[0]), None);
+        assert!(!checker.has_contradiction());
+    }
     #[test]
     fn negated_goal_steps_are_never_premises() {
         let mut step = crate::proof_step::ProofStep::mock("c0");
