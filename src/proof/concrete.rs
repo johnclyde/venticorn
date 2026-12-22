@@ -270,15 +270,21 @@ impl Proof<'_> {
         let mut result = vec![];
         let mut maps = u.into_maps().skip(1);
         let (_, base_map) = maps.next().ok_or_else(|| invalid("missing base scope"))?;
-        if base.iter().any(|lit| {
-            base_map.ground_term(&lit.left).is_none() || base_map.ground_term(&lit.right).is_none()
-        }) {
+        if base
+            .iter()
+            .any(|lit| !base_map.grounds(&lit.left) || !base_map.grounds(&lit.right))
+        {
             return Err(CodeGenError::UnhandledValue(
                 "base clause remains generic".into(),
             ));
         }
         for (id, (_, map)) in inputs.into_iter().zip(maps) {
-            if map.specialize_clause(self.input_clause(id)?).is_none() {
+            if !self
+                .input_clause(id)?
+                .literals
+                .iter()
+                .all(|l| map.grounds(&l.left) && map.grounds(&l.right))
+            {
                 return Err(CodeGenError::UnhandledValue(
                     "resolution input is not ground".into(),
                 ));
