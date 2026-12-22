@@ -157,59 +157,8 @@ impl Expression {
 
 impl fmt::Display for Expression {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Expression::Singleton(token) => write!(f, "{}", token),
-            Expression::Unary(token, subexpression) => {
-                let spacer = if token.token_type == TokenType::Minus {
-                    ""
-                } else {
-                    " "
-                };
-                write!(f, "{}{}{}", token, spacer, subexpression)
-            }
-            Expression::Binary(left, token, right) => {
-                let left_spacer = if token.token_type.left_space() {
-                    " "
-                } else {
-                    ""
-                };
-                let right_spacer = if token.token_type.right_space() {
-                    " "
-                } else {
-                    ""
-                };
-                write!(
-                    f,
-                    "{}{}{}{}{}",
-                    left, left_spacer, token, right_spacer, right
-                )
-            }
-            Expression::Apply(left, right) => {
-                write!(f, "{}{}", left, right)
-            }
-            Expression::Grouping(left, e, right) => {
-                write!(f, "{}{}{}", left, e, right)
-            }
-            Expression::Binder(token, args, sub, _) => {
-                write!(f, "{}", token)?;
-                Declaration::write_vec(f, args)?;
-                write!(f, " {{ {} }}", sub)
-            }
-            Expression::IfThenElse(_, cond, if_block, else_block, _) => {
-                write!(f, "if {} {{ {} }}", cond, if_block)?;
-                if let Some(other) = else_block {
-                    write!(f, " else {{ {} }}", other)?;
-                }
-                Ok(())
-            }
-            Expression::Match(_, scrutinee, cases, _) => {
-                write!(f, "match {} {{", scrutinee)?;
-                for (pat, exp) in cases {
-                    write!(f, " {} {{ {} }}", pat, exp)?;
-                }
-                write!(f, " }}")
-            }
-        }
+        let a = Arena::new();
+        self.layout(&a).render_fmt(usize::MAX, f)
     }
 }
 
@@ -286,20 +235,6 @@ impl Declaration {
             }
             tokens.skip_newlines();
         }
-    }
-
-    fn write_vec(f: &mut fmt::Formatter, decls: &Vec<Declaration>) -> fmt::Result {
-        let mut first = true;
-        for decl in decls {
-            if first {
-                write!(f, "(")?;
-                first = false;
-            } else {
-                write!(f, ", ")?;
-            }
-            write!(f, "{}", decl)?;
-        }
-        write!(f, ")")
     }
 }
 
