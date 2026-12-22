@@ -571,7 +571,8 @@ impl Prover {
         let mut max_depth = 0;
         let inequality_step = self.active_set.get_step(contradiction.inequality_id);
         let mut truthiness = inequality_step.truthiness;
-        for (left, right, rewrite_info) in contradiction.rewrite_chain {
+        for usage in contradiction.rewrite_chain {
+            let rewrite_info = usage.source;
             let rewrite_step = self.active_set.get_step(rewrite_info.pattern_id.get());
             truthiness = truthiness.combine(rewrite_step.truthiness);
 
@@ -588,14 +589,12 @@ impl Prover {
 
             // Create a new proof step, without activating it, to express the
             // specific equality used by this rewrite.
-            let literal = Literal::equals(left, right);
+            let literal = Literal::equals(usage.input_term, usage.output_term);
             let clause = Clause::new(vec![literal]);
-            if new_clauses.contains(&clause) {
-                // We already created a step for this equality
-                // TODO: is it really okay to not insert any sort of id here?
+            // One specialization can justify repeated uses of the same equality.
+            if !new_clauses.insert(clause.clone()) {
                 continue;
             }
-            new_clauses.insert(clause.clone());
             let step = ProofStep::specialization_with_inspiration(
                 rewrite_info.pattern_id.get(),
                 rewrite_info.inspiration_id.map(|id| id.get()),
