@@ -54,6 +54,18 @@ mod tests {
     }
 
     #[test]
+    fn a_universal_clause_cannot_supply_a_ground_fact() {
+        let mut checker = Checker::new();
+        for text in ["c0(x0)", "c1 = x0", "c0(c1) or c2(x0)"] {
+            let generic = Clause::parse(text);
+            assert!(!checker.insert_clause(&generic));
+            assert!(!checker.check_clause(&generic));
+        }
+        assert_eq!(checker.next, 0);
+        assert!(!checker.check_clause(&Clause::parse("c0(c1)")));
+    }
+
+    #[test]
     fn requires_a_known_ground_fact() {
         let mut checker = Checker::new();
         let fact = Clause::parse("c0 = c1");
