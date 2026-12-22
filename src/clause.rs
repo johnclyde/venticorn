@@ -235,6 +235,22 @@ pub enum LiteralTrace {
 mod trace_tests {
     use super::*;
     #[test]
+    fn a_single_position_retains_its_orientation_unless_impossible() {
+        let (_, trace) = ClauseTrace::from_literal(5, Literal::parse("c3 = c1"), true);
+        assert_eq!(trace.base_id, 5);
+        assert_eq!(
+            trace.literals,
+            [LiteralTrace::Output {
+                index: 0,
+                flipped: true
+            }]
+        );
+        let (clause, trace) = ClauseTrace::from_literal(6, Literal::parse("c1 != c1"), true);
+        assert!(clause.is_impossible());
+        assert_eq!(trace.literals, [LiteralTrace::Impossible]);
+    }
+
+    #[test]
     fn traced_normalization_agrees_with_the_plain_constructor() {
         let inputs = vec![
             Literal::parse("c3(x7)"),
@@ -288,6 +304,15 @@ pub struct ClauseTrace {
 }
 
 impl ClauseTrace {
+    /// Normalize a single inference result in its premise's orientation.
+    pub fn from_literal(base_id: usize, literal: Literal, flipped: bool) -> (Clause, Self) {
+        Self::from_inference(
+            base_id,
+            vec![literal],
+            vec![LiteralTrace::Output { index: 0, flipped }],
+        )
+    }
+
     /// Attach the source step while advancing positions through normalization.
     pub fn from_inference(
         base_id: usize,
