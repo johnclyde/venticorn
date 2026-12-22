@@ -1975,3 +1975,49 @@ fn reflexive_order_replays_without_a_spurious_self_disequality() {
         Err(venticorn::checker::CheckError::Unproved(_))
     ));
 }
+
+#[test]
+fn test_concrete_proof_using_unimported_function() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/foo.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Bool = axiom
+        let g: Foo -> Bool = axiom
+        let h: Foo -> Bool = axiom
+
+        axiom rule1(x: Foo) {
+            f(x) implies g(x)
+        }
+
+        axiom rule2(x: Foo) {
+            g(x) implies h(x)
+        }
+        "#,
+    );
+
+    p.mock(
+        "/mock/bar.ac",
+        r#"
+        from foo import Foo, f, h
+        "#,
+    );
+
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        from bar import Foo, f, h
+
+        theorem goal {
+            f(Foo.foo) implies h(Foo.foo)
+        }
+        "#,
+    );
+
+    assert_eq!(prove(&mut p, "main", "goal").0, Outcome::Success);
+}
