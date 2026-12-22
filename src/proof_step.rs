@@ -91,6 +91,9 @@ pub struct RewriteInfo {
     pub target_id: usize,
     pub target_left: bool,
     pub path: Box<[usize]>,
+    // Rebuild the literal even if it disappeared during simplification.
+    // The rest of the ground target is already available via target_id.
+    pub replacement: Box<Term>,
     /// True for a left-to-right use of the pattern equality.
     pub forwards: bool,
 }
@@ -548,6 +551,7 @@ impl ProofStep {
             target_id,
             target_left,
             path: path.into(),
+            replacement: Box::new(new_subterm.clone()),
             forwards,
         });
 
