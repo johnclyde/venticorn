@@ -9,9 +9,12 @@ use crate::display::DisplayClause;
 use crate::environment::Environment;
 use crate::fact::Fact;
 use crate::literal::Literal;
+#[cfg(test)]
 use crate::module::ModuleId;
 use crate::monomorphizer::Monomorphizer;
-use crate::names::{GlobalName, LocalName};
+use crate::names::GlobalName;
+#[cfg(test)]
+use crate::names::LocalName;
 use crate::normalization_map::NormalizationMap;
 use crate::proof_scope::ProofScope;
 use crate::proof_step::{ProofStep, Truthiness};
@@ -221,6 +224,11 @@ impl Normalizer {
         (self.witnesses.by_shape.len(), self.witnesses.by_id.len())
     }
 
+    /// The full signature includes the surrounding universal arguments.
+    pub fn get_skolem_type(&self, id: AtomId) -> Option<&AcornType> {
+        self.skolem_types.get(usize::from(id))
+    }
+
     /// Look up the actual allocation, never another instance of the same shape.
     pub fn get_skolem_info(&self, id: AtomId) -> Option<&SkolemInfo> {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
@@ -407,13 +415,11 @@ impl Normalizer {
                     if !c.params.is_empty() {
                         return Err("skolem witnesses cannot have type arguments".into());
                     }
-                    let LocalName::Skolem(index) = c.global_name().local_name else {
-                        return Err("invalid structured skolem name".into());
-                    };
-                    if c.global_name().declaring_module() != ModuleId::UNUSED {
-                        return Err("witness has a declaration module".into());
-                    }
-                    if self.skolem_types.get(usize::from(index)) != Some(&c.instance_type) {
+                    let index = c
+                        .global_name()
+                        .skolem_id()
+                        .ok_or("invalid structured skolem name")?;
+                    if self.get_skolem_type(index) != Some(&c.instance_type) {
                         return Err("unknown skolem identifier or mismatched type".into());
                     }
                     let type_id = self.map.add_type(&c.instance_type);
@@ -1226,6 +1232,8 @@ mod tests {
         assert_eq!(norm.witness_counts(), (1, 2));
         assert_eq!(norm.get_skolem_info(1).unwrap().ids(), &[1]);
         assert!(norm.get_skolem_info(2).is_none());
+        assert!(norm.get_skolem_type(2).is_none());
+        assert_eq!(norm.get_skolem_type(0), norm.get_skolem_type(1));
         assert!(norm.get_skolem_info(0).unwrap().clauses()[0].has_skolem());
         assert!(!Arc::ptr_eq(
             &norm.witnesses.by_id[&0],

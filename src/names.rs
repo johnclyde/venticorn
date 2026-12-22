@@ -101,6 +101,13 @@ impl fmt::Display for GlobalName {
 }
 
 impl GlobalName {
+    pub(crate) fn skolem_id(&self) -> Option<crate::atom::AtomId> {
+        match self.local_name {
+            LocalName::Skolem(id) if self.module_id == ModuleId::UNUSED => Some(id),
+            _ => None,
+        }
+    }
+
     pub(crate) fn skolem(id: crate::atom::AtomId) -> Self {
         Self::new(ModuleId::UNUSED, LocalName::Skolem(id))
     }
