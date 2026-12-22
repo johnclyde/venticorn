@@ -342,3 +342,19 @@ fn witness_binders_record_each_annotation_and_only_the_selected_values() {
         assert_eq!(v.constant_name().unwrap().to_string(), name);
     }
 }
+
+#[test]
+fn declaration_ranges_follow_scope_snapshots() {
+    let mut env = Environment::test();
+    env.add("let p = true");
+    let mut child = env.child(1, false);
+    child.add("let q = false");
+    let p = LocalName::unqualified("p");
+    let q = LocalName::unqualified("q");
+    assert_eq!(
+        child.bindings.definition_ranges[&p],
+        env.bindings.definition_ranges[&p]
+    );
+    assert!(child.bindings.definition_ranges.contains_key(&q));
+    assert!(!env.bindings.definition_ranges.contains_key(&q));
+}

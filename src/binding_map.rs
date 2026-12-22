@@ -71,6 +71,9 @@ pub struct BindingMap {
     /// This is code generation metadata only and cannot establish membership.
     imported_inference_prefixes: HashMap<GlobalName, usize>,
 
+    // Full declaration ranges support proof provenance and visibility checks.
+    pub(crate) definition_ranges: HashMap<LocalName, Range>,
+
     // Documentation follows the same structured names as definition ranges.
     // Cloning a scope shares the index until a documented binding is added.
     documentation: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
@@ -272,6 +275,7 @@ impl BindingMap {
             proof_scope: ProofScope::default(),
             imported_instance_members: HashMap::new(),
             imported_inference_prefixes: HashMap::new(),
+            definition_ranges: HashMap::new(),
             documentation: Default::default(),
             constant_definitions: HashMap::new(),
             instance_attribute_definitions: HashMap::new(),

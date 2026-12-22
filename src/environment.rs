@@ -97,9 +97,6 @@ pub struct Environment {
     pending_docs: PendingDocs,
     token_map: TokenMap<TokenInfo>,
 
-    /// The region in the source document where a name was defined
-    definition_ranges: HashMap<LocalName, Range>,
-
     /// Whether a plain "false" is anywhere in this environment.
     /// This indicates that the environment is supposed to have contradictory facts.
     pub includes_explicit_false: bool,
@@ -131,7 +128,6 @@ impl Environment {
             module_docs: String::new(),
             in_preamble: true,
             pending_docs: PendingDocs::default(),
-            definition_ranges: HashMap::new(),
             includes_explicit_false: false,
             first_line: 0,
             line_types: Vec::new(),
@@ -151,7 +147,6 @@ impl Environment {
             module_docs: String::new(),
             in_preamble: false,
             pending_docs: PendingDocs::default(),
-            definition_ranges: self.definition_ranges.clone(),
             includes_explicit_false: false,
             first_line,
             line_types: Vec::new(),
@@ -272,7 +267,7 @@ impl Environment {
         let Some((potential, definition)) = self.bindings.definition_entry(name) else {
             return;
         };
-        let range = *self.definition_ranges.get(name).unwrap();
+        let range = *self.bindings.definition_ranges.get(name).unwrap();
         let source = Source::constant_definition(
             self.module_id,
             range,
@@ -319,7 +314,7 @@ impl Environment {
             definition,
             None,
         );
-        self.definition_ranges.insert(name.clone(), range);
+        self.bindings.definition_ranges.insert(name.clone(), range);
         self.add_definition_named(project, &name);
     }
 
@@ -387,7 +382,8 @@ impl Environment {
                     unqualified = LocalName::unqualified(name);
                     &unqualified
                 };
-                self.definition_ranges
+                self.bindings
+                    .definition_ranges
                     .get(key)
                     .map_or(true, |range| range.start.line <= line)
             })
@@ -639,7 +635,9 @@ impl Environment {
                         PotentialValue::Resolved(value.clone()),
                     );
                 }
-                self.definition_ranges.insert(constant_name.clone(), range);
+                self.bindings
+                    .definition_ranges
+                    .insert(constant_name.clone(), range);
                 return Ok(());
             }
         }
@@ -858,6 +856,7 @@ impl Environment {
                 Some(lambda_claim),
             );
             staged
+                .bindings
                 .definition_ranges
                 .insert(LocalName::unqualified(name), range);
         }
@@ -923,7 +922,6 @@ impl Environment {
         let theorem = ts.name.as_deref().map(LocalName::unqualified);
         if theorem.is_some() {
             self.bindings = staged.bindings;
-            self.definition_ranges = staged.definition_ranges;
         }
         let index = self.push_node(node);
         self.add_node_lines(index, &statement.range());
@@ -956,7 +954,8 @@ impl Environment {
             start: statement.first_token.start_pos(),
             end: fss.satisfy_token.end_pos(),
         };
-        self.definition_ranges
+        self.bindings
+            .definition_ranges
             .insert(LocalName::unqualified(&fss.name), definition_range);
 
         let (_, mut arg_names, mut arg_types, condition, _) =
@@ -1139,7 +1138,8 @@ impl Environment {
             .bindings
             .add_type_family(&ss.name, formals.clone())
             .resolve(arbitrary_params.clone(), &ss.name_token)?;
-        self.definition_ranges
+        self.bindings
+            .definition_ranges
             .insert(LocalName::unqualified(&ss.name), statement.range());
         let AcornType::Data(owner, _) = &struct_type else {
             return Err(ss.name_token.error("expected a structure type"));
@@ -1643,7 +1643,8 @@ impl Environment {
                 ),
             ),
         ));
-        self.definition_ranges
+        self.bindings
+            .definition_ranges
             .insert(LocalName::unqualified(&is.name), statement.range());
 
         for formal in &formals {
@@ -1995,6 +1996,7 @@ impl Environment {
                 },
             );
             staged
+                .bindings
                 .definition_ranges
                 .insert(constant_name.clone(), range);
             staged.push_node(node);
@@ -2005,7 +2007,6 @@ impl Environment {
             staged.bindings.remove_data_type(name.text());
         }
         self.bindings = staged.bindings;
-        self.definition_ranges = staged.definition_ranges;
         self.nodes.extend(staged.nodes);
         self.add_other_lines(statement);
         Ok(())
@@ -2042,7 +2043,8 @@ impl Environment {
         for (quant_name, quant_type) in quant_names.iter().zip(quant_types.iter()) {
             self.bindings
                 .add_unqualified_constant(quant_name, vec![], quant_type.clone(), None);
-            self.definition_ranges
+            self.bindings
+                .definition_ranges
                 .insert(LocalName::unqualified(quant_name), statement.range());
         }
 
@@ -2551,13 +2553,11 @@ impl Environment {
         // Declaration admission is transactional; failures cannot leak temporary parameters,
         // generated members, proof facts, or source visibility into the parent environment.
         let bindings = self.bindings.clone();
-        let definitions = self.definition_ranges.clone();
         let node_count = self.nodes.len();
         let explicit_false = self.includes_explicit_false;
         let result = self.add_statement_inner(project, statement);
         if result.is_err() {
             self.bindings = bindings;
-            self.definition_ranges = definitions;
             self.nodes.truncate(node_count);
             self.includes_explicit_false = explicit_false;
         }
@@ -2607,7 +2607,8 @@ impl Environment {
                 .evaluate_potential_type(&ts.type_expr)?;
             self.bindings.add_potential_type_alias(&ts.name, potential);
         };
-        self.definition_ranges
+        self.bindings
+            .definition_ranges
             .insert(LocalName::unqualified(&ts.name), statement.range());
         Ok(())
     }
@@ -2736,7 +2737,8 @@ impl Environment {
             .import_extensions(owner, local_name, statement)?;
         self.bindings.import_typeclass_signatures(owner);
         self.bindings.import_instance_members(owner);
-        self.definition_ranges
+        self.bindings
+            .definition_ranges
             .insert(LocalName::unqualified(local_name), statement.range());
 
         // Bring the imported names into this environment
@@ -2747,7 +2749,8 @@ impl Environment {
                 name,
                 Some(&mut self.token_map),
             )?;
-            self.definition_ranges
+            self.bindings
+                .definition_ranges
                 .insert(LocalName::unqualified(name.text()), statement.range());
         }
 
@@ -3332,14 +3335,14 @@ mod definition_range_tests {
  clean
 }",
         );
-        let before = env.definition_ranges.clone();
+        let before = env.bindings.definition_ranges.clone();
         env.bad(
             "class State {
  let temporary: Bool = true
  let invalid: Missing = axiom
 }",
         );
-        assert_eq!(env.definition_ranges, before);
+        assert_eq!(env.bindings.definition_ranges, before);
         assert!(!env.bindings.has_constant_name("State.temporary"));
         env.add(
             "class State {
@@ -3347,9 +3350,11 @@ mod definition_range_tests {
 }",
         );
         assert!(env
+            .bindings
             .definition_ranges
             .contains_key(&LocalConstantName::attribute("State", "temporary")));
         assert!(!env
+            .bindings
             .definition_ranges
             .contains_key(&LocalConstantName::unqualified("State.temporary")));
     }
@@ -3383,7 +3388,7 @@ mod declaration_owner_tests {
             let statement = Statement::parse_str(source).unwrap();
             let nodes = env.nodes.len();
             let line = env.last_line();
-            let ranges = env.definition_ranges.clone();
+            let ranges = env.bindings.definition_ranges.clone();
             let scope = env.bindings.proof_scope().clone();
             let class = Typeclass {
                 module_id: env.module_id,
@@ -3417,7 +3422,7 @@ mod declaration_owner_tests {
             );
             assert_eq!(env.nodes.len(), nodes);
             assert_eq!(env.last_line(), line);
-            assert_eq!(env.definition_ranges, ranges);
+            assert_eq!(env.bindings.definition_ranges, ranges);
             assert_eq!(env.bindings.proof_scope(), &scope);
             assert!(!env.bindings.name_in_use("State.Marked.flag"));
             env.add("instance State: Marked {\n let flag: Bool = true\n}");
