@@ -1676,3 +1676,19 @@ fn test_concrete_proof_multiple_simplifying() {
     assert_eq!(uses, ["f(Foo.bar)", "f(Foo.foo)"]);
     assert!(c.indirect.is_empty());
 }
+
+#[test]
+fn test_concrete_proof_plain_true() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        theorem goal {
+            true
+        }
+        "#,
+    );
+
+    let (_, c) = check_both_proofs(&mut p, "main", "goal");
+    assert_eq!(c, Vec::<String>::new());
+}

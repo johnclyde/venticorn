@@ -576,3 +576,15 @@ fn concrete_replay_checks_piped_claims_in_both_commands() {
         .unwrap();
     assert_eq!(line.status.code(), Some(2));
 }
+
+#[test]
+fn concrete_truth_closes_without_inventing_a_proof_line() {
+    let fixture = Fixture::new("concrete_true");
+    fs::write(fixture.0.join("library/truth.ac"), "theorem goal { true }").unwrap();
+    let output = fixture.run(&["--concrete", "--module", "truth"]);
+    assert!(
+        output.status.success() && text(&output).contains("1/1 OK"),
+        "{}",
+        text(&output)
+    );
+}
