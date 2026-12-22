@@ -438,11 +438,32 @@ impl<'a> Builder<'a> {
         outcome: Outcome,
         elapsed: Duration,
     ) -> bool {
+        self.finish_search_with(prover, goal_context, outcome, elapsed, None)
+    }
+
+    /// A failed independent check is a verification error. Never downgrade
+    /// it to a presentation warning or record the goal as a success.
+    pub(crate) fn finish_search_with(
+        &mut self,
+        prover: &Prover,
+        goal_context: &GoalContext,
+        outcome: Outcome,
+        elapsed: Duration,
+        replay: Option<&dyn Fn(&Prover) -> Result<(), crate::checker::CheckError>>,
+    ) -> bool {
         self.metrics.goals_done += 1;
         self.search_attempt_finished(prover, elapsed);
         match outcome {
             Outcome::Success => {
-                if let Err(message) = self.check_presentation(prover) {
+                if let Some(check) = replay {
+                    if let Err(error) = check(prover) {
+                        self.log_proving_error(
+                            goal_context,
+                            &format!("concrete proof check failed: {error}"),
+                        );
+                        return false;
+                    }
+                } else if let Err(message) = self.check_presentation(prover) {
                     self.log_proving_warning(goal_context, message);
                     return false;
                 }
@@ -694,6 +715,15 @@ mod tests {
         expected_goals: usize,
         retry: bool,
     ) -> Builder<'static> {
+        simulate_checked_result(outcome, expected_goals, retry, None)
+    }
+
+    fn simulate_checked_result(
+        outcome: Outcome,
+        expected_goals: usize,
+        retry: bool,
+        replay: Option<&dyn Fn(&Prover) -> Result<(), crate::checker::CheckError>>,
+    ) -> Builder<'static> {
         let mut project = Project::new_mock();
         project.mock("/mock/main.ac", "theorem identity { true }");
         let module = ModuleRef::Name("main".into());
@@ -720,10 +750,34 @@ mod tests {
             assert_eq!(builder.goals_done, 0);
             assert_eq!(builder.status, BuildStatus::Good);
         }
-        builder.search_finished(&prover, &goal, outcome, Duration::from_secs(1));
+        builder.finish_search_with(&prover, &goal, outcome, Duration::from_secs(1), replay);
         builder.module_proving_complete(&module);
         builder.finish_build(true);
         builder
+    }
+
+    #[test]
+    fn rejected_replay_never_counts_or_caches_a_verified_goal() {
+        let builder = simulate_checked_result(
+            Outcome::Success,
+            1,
+            false,
+            Some(&|_| {
+                Err(crate::checker::CheckError::Unproved(
+                    "missing premise".into(),
+                ))
+            }),
+        );
+        assert!(builder.status.is_error());
+        assert_eq!(
+            (
+                builder.goals_done,
+                builder.searches_total,
+                builder.num_success
+            ),
+            (1, 1, 0)
+        );
+        assert!(builder.cache().is_none());
     }
 
     #[test]
