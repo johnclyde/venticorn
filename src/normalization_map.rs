@@ -165,6 +165,12 @@ impl NormalizationMap {
         self.types.check_clause(clause);
     }
 
+    pub(crate) fn known_monomorph(&self, instance: &ConstantInstance) -> Option<Term> {
+        self.types
+            .monomorph_mapping(instance)
+            .map(|(atom, ty)| Term::atom(ty, atom))
+    }
+
     /// Intern a fully monomorphic instance, retaining every ordered actual.
     /// The normalizer validates the effective type and all actuals first.
     pub fn term_from_monomorph(&mut self, instance: &ConstantInstance) -> Term {
