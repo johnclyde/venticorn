@@ -114,3 +114,62 @@ fn require_a_category_file_even_in_an_existing_directory() {
         }
     }
 }
+
+#[test]
+fn regeneration_preserves_manual_pages_copies_and_local_edits() {
+    let root = OutputDir::new();
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/item.ac",
+        "type Item: axiom\ntype Old: axiom\ntype Edited: axiom",
+    );
+    let generator = DocGenerator::new(&project);
+    let generate = || generator.generate(&root.0).unwrap();
+    assert_eq!(generate(), 3);
+    let page = root.0.join("Item.md");
+    let original = fs::read(&page).unwrap();
+    assert_eq!(generate(), 3);
+    assert_eq!(fs::read(&page).unwrap(), original);
+    fs::copy(&page, root.0.join("Copy.md")).unwrap();
+    fs::write(root.0.join("notes.md"), "mine").unwrap();
+    let edited = root.0.join("Edited.md");
+    let changed = format!("notes\n{}", fs::read_to_string(&edited).unwrap());
+    fs::write(&edited, &changed).unwrap();
+
+    let mut next = Project::new_mock();
+    next.mock(
+        "/mock/item.ac",
+        "type Item: axiom\nattributes Item {\n let ready = true\n}",
+    );
+    assert_eq!(DocGenerator::new(&next).generate(&root.0).unwrap(), 1);
+    assert!(fs::read_to_string(&page).unwrap().contains("## ready"));
+    assert!(!root.0.join("Old.md").exists());
+    assert_eq!(fs::read_to_string(edited).unwrap(), changed);
+    assert_eq!(fs::read_to_string(root.0.join("notes.md")).unwrap(), "mine");
+    assert_eq!(fs::read(root.0.join("Copy.md")).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(root.0.join("_category_.json")).unwrap(),
+        "{}"
+    );
+}
+
+#[test]
+fn a_manual_page_blocks_the_entire_update() {
+    let root = OutputDir::new();
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "type Earlier: axiom\ntype Item: axiom");
+    let page = root.0.join("Item.md");
+    fs::write(&page, "handwritten").unwrap();
+    let generator = DocGenerator::new(&project);
+    assert!(generator.generate(&root.0).is_err());
+    assert_eq!(fs::read_to_string(&page).unwrap(), "handwritten");
+    assert!(!root.0.join("Earlier.md").exists());
+    #[cfg(unix)]
+    {
+        fs::remove_file(&page).unwrap();
+        std::os::unix::fs::symlink("absent", &page).unwrap();
+        assert!(generator.generate(&root.0).is_err());
+        assert!(page.is_symlink());
+        assert!(!root.0.join("Earlier.md").exists());
+    }
+}
