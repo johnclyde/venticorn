@@ -46,6 +46,19 @@ class CompletionTest(unittest.TestCase):
             self.assertEqual(self.hover(1, column)["contents"]["value"], "type Nat")
         self.assertEqual(self.hover(1, 33)["contents"]["value"], "n: Nat")
 
+    def test_hover_keeps_docs_separate_from_code_and_uses_source_names(self):
+        self.open("/// Logical identity\n/// Takes one proposition\ndefine identity(p: Bool) -> Bool { p }\nlet answer = identity(true)\n")
+        self.assertEqual(self.hover(2, 35)["contents"], {"language": "acorn", "value": "p: Bool"})
+        self.assertEqual(self.hover(3, 14), {
+            "contents": [
+                {"language": "acorn", "value": "identity: Bool -> Bool"},
+                {"language": "plaintext", "value": "Logical identity\nTakes one proposition"},
+            ],
+            "range": {"start": {"line": 3, "character": 13},
+                      "end": {"line": 3, "character": 21}},
+        })
+        self.assertIsNone(self.hover(0, 5))
+
     def test_hover_is_limited_to_saved_document_positions(self):
         self.open("from nat import Nat, saved\nlet alias: Nat = saved\n")
         self.assertEqual(self.hover(1, 19), {

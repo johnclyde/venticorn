@@ -245,3 +245,17 @@ fn typeclass_docs_resolve_in_instance_headers_and_imported_bounds() {
         );
     }
 }
+
+#[test]
+fn proof_local_names_render_in_source_spelling_with_scoped_docs() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac","theorem keep(p: Bool) { p implies p } by {\n /// Saved hypothesis\n let saved: Bool = p and true\n saved implies saved\n}");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(label(&p, env, 0, 24), "p: Bool");
+    assert_eq!(label(&p, env, 2, 19), "p: Bool");
+    assert_eq!(
+        documented(&p, env, 3, 1),
+        ("saved: Bool".into(), "Saved hypothesis".into())
+    );
+}
