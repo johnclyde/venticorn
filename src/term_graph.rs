@@ -594,14 +594,26 @@ impl TermGraph {
         }
     }
 
-    fn discard_satisfied(&mut self, id: ClauseId) {
+    fn literal_truth(&self, l: &LiteralInfo) -> Option<bool> {
+        let a = self.get_group_id(l.left);
+        let b = self.get_group_id(l.right);
+        if a == b {
+            Some(l.positive)
+        } else if self.get_group_info(a).inequalities.contains_key(&b) {
+            Some(!l.positive)
+        } else {
+            None
+        }
+    }
+
+    fn reduce_clause(&mut self, id: ClauseId) {
         let Some(info) = &self.clauses[id.0] else {
             return;
         };
         if info
             .literals
             .iter()
-            .any(|l| l.positive && self.get_group_id(l.left) == self.get_group_id(l.right))
+            .any(|l| self.literal_truth(l) == Some(true))
         {
             let info = self.clauses[id.0].take().unwrap();
             self.unwatch(id, &info);
@@ -618,7 +630,7 @@ impl TermGraph {
                 SemanticOperation::Inequality(a, b, step) => {
                     self.set_terms_not_equal_once(a, b, step)
                 }
-                SemanticOperation::Recheck(id) => self.discard_satisfied(id),
+                SemanticOperation::Recheck(id) => self.reduce_clause(id),
                 SemanticOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
             }
         }
@@ -695,6 +707,10 @@ impl TermGraph {
         if prev.is_some() {
             panic!("asymmetry in group inequalities");
         }
+        let a = &self.groups[group1.0 as usize].as_ref().unwrap().clauses;
+        let b = &self.groups[group2.0 as usize].as_ref().unwrap().clauses;
+        self.pending
+            .extend(a.intersection(b).copied().map(SemanticOperation::Recheck));
     }
 
     fn as_compound(&self, term: TermId) -> (TermId, &Vec<TermId>) {
@@ -914,6 +930,13 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_known_disequality_discharges_a_negative_literal() {
+        let mut g = TermGraph::new();
+        g.insert_clause(&Clause::parse("c0 = c2 or c1 != c3"), StepId(0));
+        g.set_terms_not_equal(g.get_str("c1"), g.get_str("c3"), StepId(1));
+        assert_eq!(g.clause_count(g.get_str("c0")), 0);
+    }
     #[test]
     fn satisfaction_retires_the_other_watches_after_a_merge() {
         let mut g = TermGraph::new();
