@@ -638,6 +638,14 @@ impl BindingMap {
     }
 
     /// Look up a type name, including families that still require arguments.
+    /// Direct declarations in this module, excluding typeclass instances.
+    pub(crate) fn declared_members(&self, owner: &str) -> impl Iterator<Item = &str> {
+        self.member_names
+            .get(owner)
+            .into_iter()
+            .flat_map(|names| names.keys().map(String::as_str))
+    }
+
     pub fn get_type_for_typename(&self, name: &str) -> Option<&PotentialType> {
         self.typename_to_type.get(name)
     }

@@ -16,6 +16,7 @@ pub mod constant_map;
 pub mod constant_name;
 pub mod dataset;
 pub mod display;
+pub mod doc_generator;
 pub mod environment;
 pub mod evaluator;
 pub mod expression;
