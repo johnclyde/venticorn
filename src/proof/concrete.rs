@@ -752,10 +752,7 @@ impl Proof<'_> {
                 .ok_or_else(|| CodeGenError::internal("missing refutation step"))?;
             // Congruence already accounts for rewriting equal terms and for
             // a function disequality with just one differing argument.
-            if matches!(
-                step.rule,
-                Rule::Rewrite(_) | Rule::FunctionElimination(_) | Rule::EqualityFactoring(_)
-            ) {
+            if matches!(step.rule, Rule::Rewrite(_) | Rule::FunctionElimination(_)) {
                 continue;
             }
             if ConcreteStepId::assumption(id, step) == Some(instance.id)

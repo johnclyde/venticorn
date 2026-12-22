@@ -44,7 +44,7 @@ pub struct Checker {
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
-    disjunctions: Vec<Clause>,
+    disjunctions: std::collections::HashSet<Clause>,
     // A graph stores only one verdict for a pair. Preserve explicit
     // signed facts as well when a later assertion closes the branch.
     units: std::collections::HashSet<crate::literal::Literal>,
@@ -57,7 +57,7 @@ impl Default for Checker {
             graph: TermGraph::new(),
             universal: ClauseSet::new(),
             indexed: Default::default(),
-            disjunctions: Vec::new(),
+            disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
             next: 0,
         }
@@ -107,6 +107,7 @@ impl Checker {
             // Insert it below so the graph detects that contradiction.
             if self.graph.evaluate_clause(clause) != Some(true)
                 && self.universal.find_generalization(clause.clone()).is_none()
+                && !self.disjunctions.contains(clause)
                 && !self.reduced_disjunct(clause)
             {
                 return Err(CheckError::Unproved(format!(
@@ -451,29 +452,32 @@ impl Checker {
     /// Keep patterns out of the ground congruence graph. Both indexes use
     /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
-        if clause.has_any_variable() {
-            // Every pivot removes a literal. Deduplicate converging paths
-            // before expanding again and never revisit a ground result.
-            let mut pending = vec![clause.clone()];
-            while let Some(pattern) = pending.pop() {
-                if !pattern.has_any_variable() {
-                    self.insert_clause(&pattern);
-                } else if self.indexed.insert(pattern.clone()) {
-                    pending.extend(pattern.equality_resolutions());
-                    self.universal.insert(pattern, self.next);
-                    self.next += 1;
+        // Resolution drops a literal. Factoring replaces a positive equality
+        // with a disequality. Both strictly decrease (length, positives).
+        let mut pending = vec![clause.clone()];
+        while let Some(current) = pending.pop() {
+            if current.has_any_variable() {
+                if !self.indexed.insert(current.clone()) {
+                    continue;
                 }
+                pending.extend(current.equality_resolutions());
+                pending.extend(current.equality_factorings());
+                self.universal.insert(current, self.next);
+            } else {
+                if let [unit] = current.literals.as_slice() {
+                    if !self.units.insert(unit.clone()) {
+                        continue;
+                    }
+                } else if current.len() > 1 {
+                    if !self.disjunctions.insert(current.clone()) {
+                        continue;
+                    }
+                    pending.extend(current.equality_factorings());
+                }
+                self.graph.insert_clause(&current, StepId(self.next));
             }
-            return true;
-        } else {
-            if let [unit] = clause.literals.as_slice() {
-                self.units.insert(unit.clone());
-            } else if clause.len() > 1 {
-                self.disjunctions.push(clause.clone());
-            }
-            self.graph.insert_clause(clause, StepId(self.next));
+            self.next += 1;
         }
-        self.next += 1;
         true
     }
 
@@ -495,7 +499,7 @@ impl Checker {
     }
 
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        self.evaluate_clause(clause) == Some(true)
+        self.disjunctions.contains(clause) || self.evaluate_clause(clause) == Some(true)
     }
 }
 
@@ -512,6 +516,30 @@ mod tests {
         checker.insert_clause(&Clause::parse("not c2"));
         checker.check_line(&[remaining]).unwrap();
         assert!(checker.check_line(&[Clause::parse("c0")]).is_err());
+    }
+    #[test]
+    fn specialize_a_factored_universal_premise() {
+        let mut checker = Checker::new();
+        let premise = Clause::parse("c3(x0) = c1 or c3(x0) = c2");
+        checker.insert_clause(&premise);
+        checker
+            .check_line(&[Clause::parse("c2 != c1 or c3(c0) = c1")])
+            .unwrap();
+        assert!(!checker.has_contradiction());
+    }
+    #[test]
+    fn check_factors_without_assuming_either_alternative() {
+        let mut checker = Checker::new();
+        let premise = Clause::parse("c3 = c1 or c3 = c2");
+        checker.insert_clause(&premise);
+        let factor = Clause::parse("c2 != c1 or c3 = c1");
+        assert!(checker.check_clause(&factor));
+        checker.check_line(&[factor]).unwrap();
+        assert!(checker.check_line(&[Clause::parse("c3 = c1")]).is_err());
+        assert!(checker
+            .check_line(&[Clause::parse("c2 != c1 or c3 = c0")])
+            .is_err());
+        assert!(!checker.has_contradiction());
     }
     #[test]
     fn separate_existentials_do_not_supply_a_shared_witness() {
@@ -791,11 +819,13 @@ mod tests {
     fn counterexample_propagates_only_in_its_own_branch() {
         let mut checker = Checker::new();
         checker.insert_clause(&Clause::parse("c0 or c1"));
+        let before = checker.next;
         let branch = checker.with_counterexample(&[Clause::parse("not c0")]);
         assert!(branch.check_clause(&Clause::parse("c1")));
         assert!(!branch.has_contradiction());
         assert_eq!(checker.evaluate_clause(&Clause::parse("c1")), None);
-        assert_eq!(checker.next, 1);
+        assert_eq!(checker.next, before);
+        assert!(branch.next > before);
     }
     #[test]
     fn refuting_one_part_of_a_counterexample_is_sufficient() {
