@@ -2,7 +2,7 @@
 //! Reconstruct source expressions from checked types and values.
 use crate::acorn_type::{AcornType, Datatype, PotentialType, Typeclass};
 use crate::acorn_value::{AcornValue, ConstantInstance};
-use crate::binding_map::BindingMap;
+use crate::binding_map::{BindingMap, ModuleSpelling};
 
 use crate::expression::{Declaration, Expression};
 use crate::names::{GlobalName, LocalName};
@@ -117,6 +117,16 @@ impl<'a> CodeGenerator<'a> {
         Err(Error::unnamed_type(acorn_type))
     }
 
+    fn module_to_expr(&self, module: ModuleId) -> Option<Expression> {
+        match self.bindings.module_spelling(module)? {
+            ModuleSpelling::Local(name) => Some(Expression::generate_identifier(name)),
+            ModuleSpelling::Library(path) => {
+                debug_assert!(!path.is_empty());
+                None
+            }
+        }
+    }
+
     fn datatype_to_expr(&self, datatype: &Datatype, arity: usize) -> Option<Expression> {
         if let Some((alias, expected)) = self.bindings.datatype_alias(datatype) {
             if arity != expected {
@@ -129,9 +139,10 @@ impl<'a> CodeGenerator<'a> {
         {
             return Some(Expression::generate_identifier(&datatype.name));
         }
-        self.bindings
-            .module_name(datatype.module_id)
-            .map(|module| Expression::generate_identifier(module).add_dot_str(&datatype.name))
+        Some(
+            self.module_to_expr(datatype.module_id)?
+                .add_dot_str(&datatype.name),
+        )
     }
 
     fn parametrize_type_expr(
@@ -426,14 +437,12 @@ impl<'a> CodeGenerator<'a> {
             }
             _ => {}
         }
-        let module_name = self
-            .bindings
-            .module_name(module)
+        let qualifier = self
+            .module_to_expr(module)
             .ok_or_else(|| Error::UnimportedModule(module, spelling))?;
-        Ok(parts.iter().fold(
-            Expression::generate_identifier(module_name),
-            |left, part| left.add_dot_str(part),
-        ))
+        Ok(parts
+            .iter()
+            .fold(qualifier, |left, part| left.add_dot_str(part)))
     }
 
     /// If use_x is true we use x-variables; otherwise we use k-variables.
