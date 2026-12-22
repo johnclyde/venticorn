@@ -1,7 +1,7 @@
 // Modified for Venticorn to integrate the bundled proofs.
 from semigroup import Semigroup
 
-// Extending the multiplicative semigroup with commutativity.
+/// Extending the multiplicative semigroup with commutativity.
 typeclass S: CommSemigroup extends Semigroup {
     commutative(a: S, b: S) {
         a * b = b * a

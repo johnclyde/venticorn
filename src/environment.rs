@@ -2666,8 +2666,15 @@ impl Environment {
             return Ok(());
         }
         let mut args = vec![];
+        let mut seen = HashSet::new();
         for quantifier in &fas.quantifiers {
             let (arg_name, arg_type) = self.evaluator(project).evaluate_declaration(quantifier)?;
+            let token = quantifier.token();
+            self.bindings
+                .check_unqualified_name_available(&arg_name, token)?;
+            if !seen.insert(token.text()) {
+                return Err(token.error("duplicate variable in forall block"));
+            }
             args.push((arg_name, arg_type));
         }
 

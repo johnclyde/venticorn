@@ -5,7 +5,7 @@ from rat import Rat
 from util import compose, is_constant
 from real_base import min
 from real_field import Real
-from real_ring import lift_seq, converges, cauchy_bound, converges_to, limit, rat_seq, limit_rat, seq_close, tail_bound
+from real_ring import close_and_lt_imp_close, lift_seq, converges, cauchy_bound, converges_to, limit, rat_seq, limit_rat, seq_close, tail_bound
 
 // This file proves theorems about uniform convergence.
 
@@ -638,6 +638,7 @@ theorem add_fns_uniform(f: Real -> Real, g: Real -> Real) {
                     x.is_close(y, delta2)
                     g(x).is_close(g(y), eps2)
                     (f(x) + g(x)).is_close(f(y) + g(y), eps2 + eps2)
+                    close_and_lt_imp_close(f(x) + g(x), f(y) + g(y), eps2 + eps2, eps)
                     (f(x) + g(x)).is_close(f(y) + g(y), eps)
                     add_fns(f, g, x).is_close(add_fns(f, g, y), eps)
                 }

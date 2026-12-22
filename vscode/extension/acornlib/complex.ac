@@ -66,32 +66,14 @@ theorem add_comm(a: Complex, b: Complex) {
 theorem add_assoc(a: Complex, b: Complex, c: Complex) {
     (a + b) + c = a + (b + c)
 } by {
-    // Component-wise expansion
-    let left_re1 = (a + b).re + c.re
-    let left_im1 = (a + b).im + c.im
-    let left_re2 = (a.re + b.re) + c.re
-    let left_im2 = (a.im + b.im) + c.im
-
-    let right_re1 = a.re + (b + c).re
-    let right_im1 = a.im + (b + c).im
-    let right_re2 = a.re + (b.re + c.re)
-    let right_im2 = a.im + (b.im + c.im)
-
-    // Apply real number associativity
-    left_re2 = a.re + (b.re + c.re)  // Real.assoc_add
-    right_re2 = a.re + (b.re + c.re)
-
-    left_im2 = a.im + (b.im + c.im)  // Real.assoc_add
-    right_im2 = a.im + (b.im + c.im)
-
-    // Build final complexes
-    let final_left = Complex.new(left_re2, left_im2)
-    let final_right = Complex.new(right_re2, right_im2)
-
-    // Component-wise equality
-    final_left.re = final_right.re
-    final_left.im = final_right.im
-    final_left = final_right
+    (a + b).re = a.re + b.re
+    (a + b).im = a.im + b.im
+    (b + c).re = b.re + c.re
+    (b + c).im = b.im + c.im
+    (a.re + b.re) + c.re = a.re + (b.re + c.re)
+    (a.im + b.im) + c.im = a.im + (b.im + c.im)
+    ((a + b) + c).re = (a + (b + c)).re
+    ((a + b) + c).im = (a + (b + c)).im
 }
 
 theorem add_zero_right(a: Complex) {
@@ -368,14 +350,12 @@ theorem abs_squared_nonneg(a: Complex) {
 theorem mul_one_right(a: Complex) {
     a * Complex.1 = a
 } by {
-    // Expand the multiplication
-    a * Complex.1 = a * Complex.new(Real.1, Real.0)
-
-    // Apply the definition of complex multiplication
-    a * Complex.1 = Complex.new(
-        a.re * Real.1 - a.im * Real.0,
-        a.re * Real.0 + a.im * Real.1
-    )
+    Complex.1.re = Real.1
+    Complex.1.im = Real.0
+    (a * Complex.1).re = a.re * Complex.1.re - a.im * Complex.1.im
+    (a * Complex.1).im = a.re * Complex.1.im + a.im * Complex.1.re
+    (a * Complex.1).re = a.re
+    (a * Complex.1).im = a.im
 
     // Simplify using real number properties
     a * Complex.1 = Complex.new(a.re, a.im)
@@ -542,7 +522,7 @@ instance Complex: AddCommSemigroup
 from add_monoid import AddMonoid
 
 instance Complex: AddMonoid {
-    let zero: Complex = Complex.0
+    let 0: Complex = Complex.0
 }
 
 from add_comm_monoid import AddCommMonoid
@@ -558,7 +538,7 @@ instance Complex: Semigroup {
 from monoid import Monoid
 
 instance Complex: Monoid {
-    let e: Complex = Complex.1
+    let 1: Complex = Complex.1
 }
 
 from semiring import Semiring
@@ -588,8 +568,8 @@ from field import Field
 instance Complex: Field {
     let inverse: Complex -> Complex = Complex.reciprocal
 } by {
-    AddMonoid.zero<Complex> = Complex.0
-    Monoid.e<Complex> = Complex.1
+    AddMonoid.0<Complex> = Complex.0
+    Monoid.1<Complex> = Complex.1
     forall(x: Complex) {
         Semigroup.mul<Complex>(x, x.reciprocal) = x * x.reciprocal
         if x != Complex.0 {
