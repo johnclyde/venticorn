@@ -237,6 +237,7 @@ fn cli_loads_sources_and_rejects_incompatible_modes_and_broken_sources() {
         String::from_utf8_lossy(&ok.stderr)
     );
     let page = root.0.join("Item.md");
+    assert!(String::from_utf8_lossy(&ok.stderr).contains("warning: no doc comments for 'Item'"));
     let previous = fs::read(&page).unwrap();
     fs::write(&source, "type Item: Missing").unwrap();
     let error = cli(&root, &[]);

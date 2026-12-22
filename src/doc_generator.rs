@@ -26,6 +26,7 @@ struct Page {
 pub struct DocGenerator<'a> {
     project: &'a Project,
     source_base: Option<&'a str>,
+    warn_missing: bool,
 }
 
 impl<'a> DocGenerator<'a> {
@@ -33,7 +34,14 @@ impl<'a> DocGenerator<'a> {
         Self {
             project,
             source_base: project.bundled_source_base(),
+            warn_missing: false,
         }
+    }
+
+    /// Report missing public descriptions when generating reference documentation.
+    pub fn warn_missing_docs(mut self) -> Self {
+        self.warn_missing = true;
+        self
     }
 
     /// Supply the public URL of this library's source directory.
@@ -269,6 +277,8 @@ impl<'a> DocGenerator<'a> {
         }
         if let Some(text) = bindings.documentation(&name) {
             writeln!(output, "\n{text}")?;
+        } else if self.warn_missing {
+            eprintln!("warning: no doc comments for '{name}'");
         }
         if matches!(name, LocalName::Unqualified(_)) {
             if let Some(base) = self.source_base {

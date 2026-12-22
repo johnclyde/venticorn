@@ -85,7 +85,9 @@ fn generate_docs(root: &std::path::Path) -> Result<usize, Box<dyn std::error::Er
     project
         .add_all_targets()
         .map_err(|error| error.to_string())?;
-    Ok(DocGenerator::new(&project).generate(root)?)
+    Ok(DocGenerator::new(&project)
+        .warn_missing_docs()
+        .generate(root)?)
 }
 
 #[tokio::main]
