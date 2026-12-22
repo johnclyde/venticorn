@@ -406,7 +406,8 @@ fn hover_follows_the_provided_method_to_its_documentation() {
     p.mock("/mock/main.ac", CLASS_CALL);
     let id = p.expect_ok("main");
     let env = p.get_env_by_id(id).unwrap();
-    let (_, doc) = documented(&p, env, 11, 23);
+    let (signature, doc) = documented(&p, env, 11, 23);
+    assert_eq!(signature, "Item.is_item: Item -> Bool");
     assert_eq!(doc, "Check for the distinguished element.");
     assert!(destination(&p, env, 11, 23)
         .unwrap()
