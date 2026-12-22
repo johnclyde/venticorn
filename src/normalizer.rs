@@ -455,6 +455,17 @@ impl Normalizer {
         clauses
     }
 
+    /// Reserve the existential prefix in allocation order. The remaining
+    /// variables are universal within their respective clauses.
+    pub fn generalize_witnesses(clauses: &[Clause], ids: &[AtomId]) -> Result<Vec<Clause>> {
+        let symbols: Vec<_> = ids.iter().copied().map(Atom::Skolem).collect();
+        let prefix = crate::atom::VariablePrefix::new(&symbols)?;
+        clauses
+            .iter()
+            .map(|clause| clause.with_variable_prefix(&prefix).map_err(str::to_owned))
+            .collect()
+    }
+
     /// Converts a value to CNF, then to clauses.
     /// Does not handle the "definition" sorts of values.
     fn convert_then_normalize(&mut self, value: &AcornValue, local: bool) -> Result<Vec<Clause>> {
@@ -1027,6 +1038,24 @@ mod tests {
         );
         let mut norm = Normalizer::new();
         norm.check(&env, "goal", &["zerof(x0, x1) = zerof(x2, x1)"]);
+    }
+
+    #[test]
+    fn shared_witness_order_survives_absent_and_repeated_occurrences() {
+        let make = |id| Clause {
+            literals: vec![Literal::new(
+                true,
+                Term::atom(crate::term::BOOL, Atom::Skolem(id)),
+                Term::new_true(),
+            )],
+        };
+        let clauses = vec![make(7), make(2), make(7), make(3)];
+        let generic = Normalizer::generalize_witnesses(&clauses, &[2, 7]).unwrap();
+        assert!(generic[0].has_head(&Atom::Variable(1)));
+        assert!(generic[1].has_head(&Atom::Variable(0)));
+        assert_eq!(generic[2], generic[0]);
+        assert_eq!(generic[3], clauses[3]);
+        assert!(Normalizer::generalize_witnesses(&clauses, &[2, 2]).is_err());
     }
 
     #[test]
