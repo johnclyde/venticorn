@@ -26,3 +26,17 @@ fn only_visible_instances_supply_derived_attributes() {
     env.add("instance Item: Foo {\n let flag = true\n}\ntheorem derived { Item.extra = Foo.extra<Item> }");
     env.add("attributes Item {\n let extra = true\n}\ntheorem preferred { Item.extra = true }");
 }
+
+#[test]
+fn unrelated_members_are_ambiguous_even_with_matching_signatures() {
+    let mut env = Environment::test();
+    env.add("typeclass A: Alpha {\n test: A -> Bool\n}\ntypeclass B: Beta {\n test: B -> Bool\n}\ntype Item: axiom\nlet x: Item = axiom\ninstance Item: Alpha {\n let test = function(a: Item) { true }\n}\ninstance Item: Beta {\n let test = function(b: Item) { false }\n}");
+    for text in ["let ambiguous = x.test", "let ambiguous = Item.test"] {
+        let statement = Statement::parse_str(text).unwrap();
+        let err = env
+            .add_statement(&mut venticorn::project::Project::new_mock(), &statement)
+            .unwrap_err();
+        assert!(err.message().contains("ambiguous"), "{err}");
+    }
+    env.add("let first = Alpha.test(x)\nlet second = Beta.test(x)");
+}
