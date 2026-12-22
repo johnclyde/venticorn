@@ -681,8 +681,13 @@ impl Environment {
         }
         match self_type {
             Some(AcornType::Data(..)) if constant_name.is_qualified() => {}
+            Some(AcornType::Arbitrary(param))
+                if receiver_params == std::slice::from_ref(param)
+                && param.typeclass.as_ref().is_some_and(|class| {
+                    matches!(&constant_name, LocalName::Attribute(owner, _) if owner == &class.name)
+                }) => {}
             None if !constant_name.is_qualified() => {}
-            _ => return Err(ds.name_token.error("class type must be a data type")),
+            _ => return Err(ds.name_token.error("expected a datatype or its bounded representative as receiver")),
         }
         let name = constant_name.to_string();
         if self.bindings.constant_name_in_use(&constant_name) {
