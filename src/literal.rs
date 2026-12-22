@@ -197,6 +197,14 @@ impl Literal {
     }
 
     // Helper function to treat a literal as two terms.
+    pub fn oriented_terms(&self, forwards: bool) -> (&Term, &Term) {
+        if forwards {
+            (&self.left, &self.right)
+        } else {
+            (&self.right, &self.left)
+        }
+    }
+
     // For a literal s = t, get a vector with:
     // (true, s, t)
     // (false, t, s)

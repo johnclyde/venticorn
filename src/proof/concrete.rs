@@ -52,16 +52,8 @@ impl Proof<'_> {
             if !st.positive || !uv.positive {
                 return Err(invalid("factoring requires equalities"));
             }
-            let (s, t) = if first_forwards {
-                (&st.left, &st.right)
-            } else {
-                (&st.right, &st.left)
-            };
-            let (u, v) = if second_forwards {
-                (&uv.left, &uv.right)
-            } else {
-                (&uv.right, &uv.left)
-            };
+            let (s, t) = st.oriented_terms(first_forwards);
+            let (u, v) = uv.oriented_terms(second_forwards);
             // Replay the rule in the original variable scope. The eliminated
             // s != u expresses the condition on the selected sides.
             let mut base_literals = vec![
@@ -136,11 +128,7 @@ impl Proof<'_> {
             let [pattern] = self.input_clause(pattern_id)?.literals.as_slice() else {
                 return Err(invalid("rewrite pattern must be a unit"));
             };
-            let (from, to) = if info.forwards {
-                (&pattern.left, &pattern.right)
-            } else {
-                (&pattern.right, &pattern.left)
-            };
+            let (from, to) = pattern.oriented_terms(info.forwards);
             // Both sides must agree on every shared pattern variable.
             let mut map = VariableMap::new();
             if !pattern.positive
