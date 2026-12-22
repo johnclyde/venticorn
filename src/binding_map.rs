@@ -81,10 +81,10 @@ pub struct BindingMap {
     /// entirety of this environment.
     /// Aliases retain their canonical values in the same records, without ownership.
     /// Includes `<datatype>.<constant>` for members.
-    constant_info: HashMap<LocalName, ConstantInfo>,
+    constant_definitions: HashMap<LocalName, ConstantDefinition>,
     /// Complete instance declarations, including definitions, pending formals, and
     /// checked alias provenance. No duplicate ordinary record is retained.
-    instance_info: HashMap<InstanceName, ConstantInfo>,
+    instance_info: HashMap<InstanceName, ConstantDefinition>,
     /// Compatibility and presentation index: stores actual inserted identities.
     constant_spellings: HashMap<String, LocalName>,
 
@@ -203,7 +203,7 @@ impl TypeclassInfo {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct ConstantInfo {
+struct ConstantDefinition {
     /// The canonical constant value, retaining complete unresolved formal parameters.
     value: PotentialValue,
 
@@ -273,7 +273,7 @@ impl BindingMap {
             imported_instance_members: HashMap::new(),
             imported_inference_prefixes: HashMap::new(),
             documentation: Default::default(),
-            constant_info: HashMap::new(),
+            constant_definitions: HashMap::new(),
             instance_info: HashMap::new(),
             constant_spellings: HashMap::new(),
             member_names: HashMap::new(),
@@ -365,7 +365,7 @@ impl BindingMap {
             .constant_spellings
             .retain(|name, _| visible.contains_key(name));
         result
-            .constant_info
+            .constant_definitions
             .retain(|name, _| result.constant_spellings.get(&name.to_string()) == Some(name));
         result.instance_info.retain(|name, _| {
             let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
@@ -938,11 +938,11 @@ impl BindingMap {
         })
     }
 
-    fn stored_info(&self, name: &LocalName) -> Option<&ConstantInfo> {
+    fn stored_info(&self, name: &LocalName) -> Option<&ConstantDefinition> {
         if let Some(key) = self.instance_key(name) {
             self.instance_info.get(&key)
         } else {
-            self.constant_info.get(name)
+            self.constant_definitions.get(name)
         }
     }
 
@@ -950,16 +950,20 @@ impl BindingMap {
         self.stored_info(name).map(|info| &info.value)
     }
 
-    fn update_stored_info(&mut self, name: &LocalName, update: impl FnOnce(&mut ConstantInfo)) {
+    fn update_stored_info(
+        &mut self,
+        name: &LocalName,
+        update: impl FnOnce(&mut ConstantDefinition),
+    ) {
         let info = if let Some(key) = self.instance_key(name) {
             self.instance_info.get_mut(&key)
         } else {
-            self.constant_info.get_mut(name)
+            self.constant_definitions.get_mut(name)
         };
         update(info.expect("stored constant metadata"));
     }
 
-    fn constant_info_by_spelling(&self, spelling: &str) -> Option<&ConstantInfo> {
+    fn constant_info_by_spelling(&self, spelling: &str) -> Option<&ConstantDefinition> {
         self.stored_info(self.stored_constant_name(spelling)?)
     }
 
@@ -1008,7 +1012,7 @@ impl BindingMap {
     }
 
     /// Return metadata only when the stored value owns the requested declaration.
-    fn canonical_info(&self, name: &GlobalName) -> Option<&ConstantInfo> {
+    fn canonical_info(&self, name: &GlobalName) -> Option<&ConstantDefinition> {
         if name.declaring_module() != self.module_id {
             return None;
         }
@@ -1328,7 +1332,7 @@ impl BindingMap {
         self.record_constant_name(&local_name, name);
         let value = PotentialValue::constant_named(global_name, constant_type, params);
 
-        let info = ConstantInfo {
+        let info = ConstantDefinition {
             value,
             canonical: true,
             checked_instance_alias: false,
@@ -1339,7 +1343,11 @@ impl BindingMap {
         if let Some(key) = self.instance_key(&local_name) {
             &self.instance_info.entry(key).or_insert(info).value
         } else {
-            &self.constant_info.entry(local_name).or_insert(info).value
+            &self
+                .constant_definitions
+                .entry(local_name)
+                .or_insert(info)
+                .value
         }
     }
 
@@ -1374,7 +1382,7 @@ impl BindingMap {
             // Prefer this alias locally to using the qualified, canonical name
             self.constant_to_alias.entry(canonical).or_insert(spelling);
         }
-        let info = ConstantInfo {
+        let info = ConstantDefinition {
             value,
             canonical: false,
             checked_instance_alias: false,
@@ -1385,7 +1393,7 @@ impl BindingMap {
         if let Some(key) = self.instance_key(alias) {
             self.instance_info.insert(key, info);
         } else {
-            self.constant_info.insert(alias.clone(), info);
+            self.constant_definitions.insert(alias.clone(), info);
         }
     }
 
@@ -2956,7 +2964,7 @@ mod name_insertion_tests {
         let scope = bindings.proof_scope.clone();
         let records = |b: &BindingMap| {
             let mut records = b
-                .constant_info
+                .constant_definitions
                 .iter()
                 .map(|(name, info)| {
                     (
@@ -2973,7 +2981,7 @@ mod name_insertion_tests {
             records.sort_by(|left, right| left.0.cmp(&right.0));
             records
         };
-        let constant_info = records(bindings);
+        let constant_definitions = records(bindings);
         let instance_info = bindings.instance_info.clone();
         assert!(catch_unwind(AssertUnwindSafe(|| add(bindings))).is_err());
         assert_eq!(bindings.typename_to_type, types);
@@ -2990,7 +2998,7 @@ mod name_insertion_tests {
         assert_eq!(bindings.name_to_module, modules);
         assert_eq!(bindings.module_to_name, module_reverse);
         assert_eq!(bindings.proof_scope, scope);
-        assert_eq!(records(bindings), constant_info);
+        assert_eq!(records(bindings), constant_definitions);
         assert_eq!(bindings.instance_info, instance_info);
     }
 
@@ -3647,13 +3655,13 @@ mod typed_storage_tests {
     fn check_indexes(bindings: &BindingMap) {
         assert_eq!(
             bindings.constant_spellings.len(),
-            bindings.constant_info.len() + bindings.instance_info.len()
+            bindings.constant_definitions.len() + bindings.instance_info.len()
         );
         for (spelling, name) in &bindings.constant_spellings {
             assert_eq!(&name.to_string(), spelling);
             assert!(bindings.stored_info(name).is_some());
         }
-        for name in bindings.constant_info.keys() {
+        for name in bindings.constant_definitions.keys() {
             assert!(!matches!(name, LocalName::Instance(..)));
             assert_eq!(
                 bindings.constant_spellings.get(&name.to_string()),
@@ -3969,7 +3977,7 @@ mod instance_metadata_tests {
         bindings.mark_as_theorem(&member.to_string());
         let key = bindings.instance_key(&member).unwrap();
         let record = bindings.instance_info.get(&key).unwrap();
-        assert!(!bindings.constant_info.contains_key(&member));
+        assert!(!bindings.constant_definitions.contains_key(&member));
         assert_eq!(Some(record), bindings.stored_info(&member));
         assert_eq!(record.value.unresolved_params(), [param]);
         assert_eq!(record.definition, Some(AcornValue::Bool(true)));
@@ -3980,7 +3988,7 @@ mod instance_metadata_tests {
         assert_eq!(retained.instance_info.get(&key), Some(record));
         let earlier = bindings.for_codegen_at(before, bindings.proof_scope());
         assert!(earlier.instance_info.is_empty());
-        assert!(!earlier.constant_info.contains_key(&member));
+        assert!(!earlier.constant_definitions.contains_key(&member));
 
         let alias = LocalName::instance(&class, "other", "State");
         let canonical = GlobalName::new(
@@ -3994,7 +4002,7 @@ mod instance_metadata_tests {
             .instance_info
             .get(&bindings.instance_key(&alias).unwrap())
             .unwrap();
-        assert!(!bindings.constant_info.contains_key(&alias));
+        assert!(!bindings.constant_definitions.contains_key(&alias));
         assert_eq!(Some(record), bindings.stored_info(&alias));
         assert_eq!(record.value, value);
         assert!(!record.canonical && record.theorem && record.checked_instance_alias);
@@ -4157,7 +4165,7 @@ mod separated_instance_metadata_tests {
             None,
         );
         bindings.mark_as_theorem(&local.to_string());
-        assert!(bindings.constant_info.is_empty());
+        assert!(bindings.constant_definitions.is_empty());
         assert_eq!(
             bindings.get_type_for_constant_name(&local.to_string()),
             Some(AcornType::Bool)
