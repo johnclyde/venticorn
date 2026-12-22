@@ -442,6 +442,19 @@ impl ConcreteStepId {
     }
 }
 
+/// Only outputs can be used as premises. Original assumption inputs are
+/// recovered from their owning simplification and are never requested here.
+#[derive(Default)]
+struct RequiredInstances(HashMap<ProofStepId, Vec<VariableMap>>);
+impl RequiredInstances {
+    fn require(&mut self, id: ProofStepId, map: &VariableMap) {
+        let uses = self.0.entry(id).or_default();
+        if !uses.contains(map) {
+            uses.push(map.clone());
+        }
+    }
+}
+
 /// Backward reconstruction knows the required substitutions before it
 /// knows the positions of the corresponding premises in the final proof.
 struct PendingStep {
@@ -491,14 +504,12 @@ impl Proof<'_> {
         if !matches!(self.all_steps.last(), Some((ProofStepId::Final, s)) if s.finishes_proof()) {
             return Err(CodeGenError::NoProof);
         }
-        let mut needed = HashMap::from([(
-            ConcreteStepId::Output(ProofStepId::Final),
-            vec![VariableMap::new()],
-        )]);
+        let mut needed = RequiredInstances::default();
+        needed.require(ProofStepId::Final, &VariableMap::new());
         let mut pending = Vec::new();
         for &(id, step) in self.all_steps.iter().rev() {
             let output = ConcreteStepId::Output(id);
-            let Some(maps) = needed.remove(&output) else {
+            let Some(maps) = needed.0.remove(&id) else {
                 continue;
             };
             let original = match &step.rule {
@@ -615,10 +626,7 @@ impl Proof<'_> {
                     return Err(CodeGenError::internal("trace omits a dependency"));
                 }
                 for (p, binding) in &inputs {
-                    let uses = needed.entry(ConcreteStepId::Output(*p)).or_default();
-                    if !uses.contains(binding) {
-                        uses.push(binding.clone());
-                    }
+                    needed.require(*p, binding);
                 }
                 let clause = map.specialize_for_replay(&step.clause).ok_or_else(|| {
                     CodeGenError::UnhandledValue(format!(
@@ -639,7 +647,7 @@ impl Proof<'_> {
             // then puts smaller instances before nested uses of the same rule.
             pending[first..].sort_by(|a, b| a.clause.literals.cmp(&b.clause.literals));
         }
-        if !needed.is_empty() {
+        if !needed.0.is_empty() {
             return Err(CodeGenError::internal(
                 "missing or out-of-order proof premise",
             ));
