@@ -39,23 +39,38 @@ impl Proof<'_> {
         }
         let base_id = ProofStepId::Active(trace.base_id);
         let base = self.input_clause(base_id)?;
-        if base.len() != trace.literals.len() {
+        let (map, mut inputs) =
+            self.reconstruct_trace(step, &output, base, &trace.literals, Some(rule.short_id))?;
+        inputs.insert(0, (base_id, map));
+        Ok(inputs)
+    }
+
+    // Follow the original clause even when several reductions preceded activation.
+    fn reconstruct_trace(
+        &self,
+        step: &ProofStep,
+        output: &VariableMap,
+        base: &Clause,
+        positions: &[LiteralTrace],
+        pivot_id: Option<usize>,
+    ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
+        if base.len() != positions.len() {
             return Err(invalid("incomplete literal trace"));
         }
         // Trace positions and orientations refer to the original output.
         // Substitute before unification without sorting or normalizing it.
-        let mut inputs = vec![base_id];
+        let mut inputs = vec![];
         let mut u = Unifier::with_scopes(1);
         let scope = u.add_scope();
         let mut used = vec![false; step.clause.len()];
-        let mut pivot = false;
-        for (original, entry) in base.literals.iter().zip(&trace.literals) {
+        let mut pivot = pivot_id.is_none();
+        for (original, entry) in base.literals.iter().zip(positions) {
             let matched = match *entry {
                 LiteralTrace::Eliminated { step: id, flipped } => {
-                    if id != rule.short_id && !step.simplification_rules.contains(&id) {
+                    if Some(id) != pivot_id && !step.simplification_rules.contains(&id) {
                         return Err(invalid("unrelated elimination premise"));
                     }
-                    pivot |= id == rule.short_id;
+                    pivot |= Some(id) == pivot_id;
                     let premise = ProofStepId::Active(id);
                     let [lit] = self.input_clause(premise)?.literals.as_slice() else {
                         return Err(CodeGenError::UnhandledValue(
@@ -100,7 +115,14 @@ impl Proof<'_> {
             return Err(invalid("trace omits a pivot or output"));
         }
         let mut result = vec![];
-        for (id, (_, map)) in inputs.into_iter().zip(u.into_maps().skip(1)) {
+        let mut maps = u.into_maps().skip(1);
+        let (_, base_map) = maps.next().ok_or_else(|| invalid("missing base scope"))?;
+        if base_map.specialize_clause(base).is_none() {
+            return Err(CodeGenError::UnhandledValue(
+                "base clause remains generic".into(),
+            ));
+        }
+        for (id, (_, map)) in inputs.into_iter().zip(maps) {
             if map.specialize_clause(self.input_clause(id)?).is_none() {
                 return Err(CodeGenError::UnhandledValue(
                     "resolution input is not ground".into(),
@@ -108,7 +130,7 @@ impl Proof<'_> {
             }
             result.push((id, map));
         }
-        Ok(result)
+        Ok((base_map, result))
     }
 }
 
@@ -121,47 +143,6 @@ pub struct GroundStep {
 }
 
 impl Proof<'_> {
-    // If the universal unit activates first, passive simplification can
-    // erase the entire negated goal before resolution records a trace.
-    // Recover this single use only when the original ground goal matches.
-    fn simplified_goal_input(&self, premise: ProofStepId) -> Result<VariableMap, CodeGenError> {
-        let [unit] = self.input_clause(premise)?.literals.as_slice() else {
-            return Err(invalid("expected a unit simplifier"));
-        };
-        if !unit.left.has_any_variable() && !unit.right.has_any_variable() {
-            return Ok(VariableMap::new());
-        }
-        let NodeValue::NegatedGoal(goal) = &self.nodes[0].value else {
-            return Err(invalid("missing original goal"));
-        };
-        let unsupported = || {
-            CodeGenError::UnhandledValue(
-                "cannot recover a ground unit for the simplified goal".into(),
-            )
-        };
-        let crate::normalizer::Normalization::Clauses(clauses) =
-            self.normalizer.clone().normalize(goal, true)
-        else {
-            return Err(unsupported());
-        };
-        let [clause] = clauses.as_slice() else {
-            return Err(unsupported());
-        };
-        let [target] = clause.literals.as_slice() else {
-            return Err(unsupported());
-        };
-        if clause.has_any_variable() || clause.has_skolem() || unit.positive == target.positive {
-            return Err(unsupported());
-        }
-        for (left, right) in [(&target.left, &target.right), (&target.right, &target.left)] {
-            let mut map = VariableMap::new();
-            if map.match_terms(&unit.left, left) && map.match_terms(&unit.right, right) {
-                return Ok(map);
-            }
-        }
-        Err(unsupported())
-    }
-
     /// Follow only the substitutions required by the final contradiction.
     /// Keep this separate from the presentation graph, which can be condensed.
     pub fn reconstruct_instances(&self) -> Result<Vec<GroundStep>, CodeGenError> {
@@ -181,22 +162,25 @@ impl Proof<'_> {
                         step.clause
                     ))
                 })?;
-                let inputs = if step.trace.is_some() {
-                    let inputs = self.reconstruct_step(step, map.clone())?;
-                    if step
-                        .dependencies()
-                        .iter()
-                        .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
-                    {
-                        return Err(invalid("trace omits a dependency"));
+                let mut assumption = None;
+                let original = match &step.rule {
+                    Rule::Assumption(info) => info.original.as_deref(),
+                    _ => None,
+                };
+                let inputs = if let Some((base, positions)) = original {
+                    let (base_map, inputs) =
+                        self.reconstruct_trace(step, &map, base, positions, None)?;
+                    if base.has_any_variable() && !step.rule.is_negated_goal() {
+                        assumption = Some(
+                            base_map
+                                .specialize_clause(base)
+                                .ok_or_else(|| invalid("unbound assumption"))?,
+                        );
                     }
                     inputs
-                } else if id == ProofStepId::Final
-                    && step.rule.is_negated_goal()
-                    && step.simplification_rules.len() == 1
-                {
-                    let premise = ProofStepId::Active(step.simplification_rules[0]);
-                    vec![(premise, self.simplified_goal_input(premise)?)]
+                } else if step.trace.is_some() {
+                    let inputs = self.reconstruct_step(step, map.clone())?;
+                    inputs
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(format!(
@@ -211,13 +195,20 @@ impl Proof<'_> {
                         .map(|p| (p, VariableMap::new()))
                         .collect()
                 };
+                if step
+                    .dependencies()
+                    .iter()
+                    .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
+                {
+                    return Err(invalid("trace omits a dependency"));
+                }
                 for (p, binding) in &inputs {
                     let uses = needed.entry(*p).or_default();
                     if !uses.contains(binding) {
                         uses.push(binding.clone());
                     }
                 }
-                pending.push(((id, map), clause, inputs));
+                pending.push(((id, map), clause, inputs, assumption));
             }
         }
         if !needed.is_empty() {
@@ -226,7 +217,7 @@ impl Proof<'_> {
 
         let mut indices = HashMap::new();
         let mut instances = Vec::with_capacity(pending.len());
-        for (key, clause, inputs) in pending.into_iter().rev() {
+        for (key, clause, inputs, assumption) in pending.into_iter().rev() {
             let mut premises = Vec::new();
             for input in inputs {
                 let index = *indices
@@ -237,6 +228,14 @@ impl Proof<'_> {
                 }
             }
             let id = key.0;
+            if let Some(original) = assumption {
+                premises.push(instances.len());
+                instances.push(GroundStep {
+                    id,
+                    clause: original,
+                    premises: vec![],
+                });
+            }
             indices.insert(key, instances.len());
             instances.push(GroundStep {
                 id,
@@ -318,8 +317,8 @@ impl Proof<'_> {
             .iter()
             .filter_map(|(id, s)| {
                 (s.rule.is_assumption()
-                    && !s.clause.has_any_variable()
-                    && s.simplification_rules.is_empty())
+                    && s.simplification_rules.is_empty()
+                    && !s.clause.has_any_variable())
                 .then_some(*id)
             })
             .collect();

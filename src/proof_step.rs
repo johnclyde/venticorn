@@ -110,6 +110,9 @@ pub struct AssumptionInfo {
 
     // If this assumption is the definition of a particular atom, this is the atom.
     pub defined_atom: Option<Atom>,
+
+    // Allocated only if a unit simplifies this assumption before activation.
+    pub(crate) original: Option<Box<(Clause, Vec<LiteralTrace>)>>,
 }
 
 // The rules that can generate new clauses, along with the clause ids used to generate.
@@ -288,6 +291,7 @@ impl ProofStep {
     ) -> ProofStep {
         let source = source.clone();
         let rule = Rule::Assumption(AssumptionInfo {
+            original: None,
             source,
             defined_atom,
         });
@@ -627,6 +631,7 @@ impl ProofStep {
         let clause = Clause::parse(s);
         let truthiness = Truthiness::Factual;
         let rule = Rule::Assumption(AssumptionInfo {
+            original: None,
             source: Source::mock(),
             defined_atom: None,
         });

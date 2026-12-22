@@ -961,5 +961,6 @@ fn test_concrete_proof_with_passive_resolution() {
         "#,
     );
 
-    assert_eq!(prove(&mut p, "main", "goal").0, Outcome::Success);
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert!(!proof.direct.is_empty());
 }
