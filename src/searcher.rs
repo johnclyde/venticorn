@@ -77,10 +77,8 @@ impl Searcher {
                 "no usable cached premises for {target} at line {}. Run verification with --cache first.", self.line
             ))?
         } else {
-            project.prover_for_node(&node, true)
+            project.prover_for_node(&node, false)
         };
-        // Batch-guided provers are quiet. Interactive search prints every activation.
-        prover.verbose = true;
         prover.set_goal(&goal);
         loop {
             match prover.partial_search() {

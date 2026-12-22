@@ -178,7 +178,8 @@ fn standalone_search_selects_a_line_and_reports_bad_targets() {
         assert!(
             result.status.success()
                 && text(&result).contains("Success!")
-                && text(&result).contains("checked refutation:"),
+                && text(&result).contains("checked refutation:")
+                && !text(&result).contains("activating:"),
             "{}",
             text(&result)
         );
