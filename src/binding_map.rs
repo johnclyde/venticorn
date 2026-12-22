@@ -801,6 +801,53 @@ impl BindingMap {
         ancestors.iter().any(matches).then_some(member)
     }
 
+    /// Shorten a specialized class member only when this scope can prove
+    /// that concrete lookup selects exactly the same declaration.
+    pub(crate) fn concrete_member<'a>(
+        &self,
+        receiver: &AcornType,
+        name: &'a GlobalName,
+    ) -> Option<&'a str> {
+        let AcornType::Data(data, args) = receiver else {
+            return None;
+        };
+        let (_, _, member) = name.attribute_parts()?;
+        // Foreign native declarations are absent from the local inventory.
+        if !args.is_empty()
+            || data.module_id != self.module_id
+            || self.extension_owner(data, member).is_some()
+            || self
+                .stored_info(&LocalName::attribute(&data.name, member))
+                .is_some()
+        {
+            return None;
+        }
+        let scope = self.proof_scope();
+        let mut matched = false;
+        for key in scope.implementations.keys().filter(|key| &key.data == data) {
+            if !scope.has_class_membership(data, &key.class) {
+                continue;
+            }
+            let bases = scope.ancestors.get(&key.class).into_iter().flatten();
+            for class in std::iter::once(&key.class).chain(bases) {
+                let owner = self
+                    .typeclass_extension_owner(class, member)
+                    .unwrap_or(class.module_id);
+                if owner != self.module_id {
+                    return None;
+                }
+                let local = LocalName::attribute(&class.name, member);
+                if self.stored_info(&local).is_some() {
+                    if name.module_id != owner || name.local_name != local {
+                        return None;
+                    }
+                    matched = true;
+                }
+            }
+        }
+        matched.then_some(member)
+    }
+
     pub(crate) fn typeclass_attribute_owner(
         &self,
         class: &Typeclass,

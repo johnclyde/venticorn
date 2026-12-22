@@ -346,6 +346,13 @@ impl<'a> CodeGenerator<'a> {
             return self.name_to_expr(c.global_name());
         }
         if let [receiver] = c.params.as_slice() {
+            if let Some(member) = self.bindings.concrete_member(receiver, c.global_name()) {
+                return Ok(Expression::generate_binary(
+                    self.type_to_expr(receiver)?,
+                    TokenType::Dot,
+                    Expression::generate_identifier(member),
+                ));
+            }
             if let Some(class) = receiver.as_typeclass_representative() {
                 if let Some(member) = self.bindings.bound_member(class, c.global_name()) {
                     return Ok(Expression::generate_binary(
@@ -392,6 +399,7 @@ impl<'a> CodeGenerator<'a> {
                         receiver
                             .as_typeclass_representative()
                             .and_then(|bound| self.bindings.bound_member(bound, c.global_name()))
+                            .or_else(|| self.bindings.concrete_member(&receiver, c.global_name()))
                     }
                     _ => None,
                 };
