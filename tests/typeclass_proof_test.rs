@@ -558,3 +558,34 @@ fn typeclass_theorems_combine_with_an_explicit_instance_call() {
         (2, 2, 0)
     );
 }
+
+#[test]
+fn a_concrete_method_can_override_a_provided_method_without_changing_it() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        r#"
+typeclass A: Flagged {
+    tag: A
+}
+attributes A: Flagged {
+    define flag(self) -> Bool { false }
+}
+inductive Item {
+    item
+}
+instance Item: Flagged {
+    let tag = Item.item
+}
+attributes Item {
+    define flag(self) -> Bool { true }
+}
+theorem concrete(x: Item) { x.flag }
+theorem provided(x: Item) { not Flagged.flag<Item>(x) }
+"#,
+    );
+    project.expect_ok("main");
+    let report = project.sync_build_report();
+    assert_eq!(report.status, BuildStatus::Good);
+    assert_eq!((report.goals_done, report.num_success), (2, 2));
+}
