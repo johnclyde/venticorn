@@ -84,7 +84,7 @@ pub struct BindingMap {
     constant_definitions: HashMap<LocalName, ConstantDefinition>,
     /// Complete instance declarations, including definitions, pending formals, and
     /// checked alias provenance. No duplicate ordinary record is retained.
-    instance_info: HashMap<InstanceName, ConstantDefinition>,
+    instance_attribute_definitions: HashMap<InstanceName, ConstantDefinition>,
     /// Compatibility and presentation index: stores actual inserted identities.
     constant_spellings: HashMap<String, LocalName>,
 
@@ -274,7 +274,7 @@ impl BindingMap {
             imported_inference_prefixes: HashMap::new(),
             documentation: Default::default(),
             constant_definitions: HashMap::new(),
-            instance_info: HashMap::new(),
+            instance_attribute_definitions: HashMap::new(),
             constant_spellings: HashMap::new(),
             member_names: HashMap::new(),
             unqualified_names: BTreeMap::new(),
@@ -367,7 +367,7 @@ impl BindingMap {
         result
             .constant_definitions
             .retain(|name, _| result.constant_spellings.get(&name.to_string()) == Some(name));
-        result.instance_info.retain(|name, _| {
+        result.instance_attribute_definitions.retain(|name, _| {
             let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
             self.instance_target(&name.class.name) == name.class
                 && result.constant_spellings.get(&local.to_string()) == Some(&local)
@@ -862,7 +862,7 @@ impl BindingMap {
         // Membership is still provisional. Only the checked implementation
         // record for this concrete target may supply the bridge.
         let implementation = self
-            .instance_info
+            .instance_attribute_definitions
             .get(&key)
             .filter(|entry| entry.canonical || entry.checked_instance_alias)
             .and_then(|entry| match &entry.value {
@@ -940,7 +940,7 @@ impl BindingMap {
 
     fn stored_info(&self, name: &LocalName) -> Option<&ConstantDefinition> {
         if let Some(key) = self.instance_key(name) {
-            self.instance_info.get(&key)
+            self.instance_attribute_definitions.get(&key)
         } else {
             self.constant_definitions.get(name)
         }
@@ -956,7 +956,7 @@ impl BindingMap {
         update: impl FnOnce(&mut ConstantDefinition),
     ) {
         let info = if let Some(key) = self.instance_key(name) {
-            self.instance_info.get_mut(&key)
+            self.instance_attribute_definitions.get_mut(&key)
         } else {
             self.constant_definitions.get_mut(name)
         };
@@ -1341,7 +1341,11 @@ impl BindingMap {
             constructor,
         };
         if let Some(key) = self.instance_key(&local_name) {
-            &self.instance_info.entry(key).or_insert(info).value
+            &self
+                .instance_attribute_definitions
+                .entry(key)
+                .or_insert(info)
+                .value
         } else {
             &self
                 .constant_definitions
@@ -1391,7 +1395,7 @@ impl BindingMap {
             constructor: None,
         };
         if let Some(key) = self.instance_key(alias) {
-            self.instance_info.insert(key, info);
+            self.instance_attribute_definitions.insert(key, info);
         } else {
             self.constant_definitions.insert(alias.clone(), info);
         }
@@ -2982,7 +2986,7 @@ mod name_insertion_tests {
             records
         };
         let constant_definitions = records(bindings);
-        let instance_info = bindings.instance_info.clone();
+        let instance_attribute_definitions = bindings.instance_attribute_definitions.clone();
         assert!(catch_unwind(AssertUnwindSafe(|| add(bindings))).is_err());
         assert_eq!(bindings.typename_to_type, types);
         assert_eq!(bindings.type_to_typename, reverse);
@@ -2999,7 +3003,10 @@ mod name_insertion_tests {
         assert_eq!(bindings.module_to_name, module_reverse);
         assert_eq!(bindings.proof_scope, scope);
         assert_eq!(records(bindings), constant_definitions);
-        assert_eq!(bindings.instance_info, instance_info);
+        assert_eq!(
+            bindings.instance_attribute_definitions,
+            instance_attribute_definitions
+        );
     }
 
     #[test]
@@ -3655,7 +3662,7 @@ mod typed_storage_tests {
     fn check_indexes(bindings: &BindingMap) {
         assert_eq!(
             bindings.constant_spellings.len(),
-            bindings.constant_definitions.len() + bindings.instance_info.len()
+            bindings.constant_definitions.len() + bindings.instance_attribute_definitions.len()
         );
         for (spelling, name) in &bindings.constant_spellings {
             assert_eq!(&name.to_string(), spelling);
@@ -3668,7 +3675,7 @@ mod typed_storage_tests {
                 Some(name)
             );
         }
-        for name in bindings.instance_info.keys() {
+        for name in bindings.instance_attribute_definitions.keys() {
             assert_eq!(name.class.module_id, bindings.module_id);
             let local = LocalName::instance(&name.typeclass, &name.attribute, &name.class.name);
             assert_eq!(
@@ -3882,7 +3889,7 @@ mod instance_storage_tests {
         assert!(!bindings
             .proof_scope()
             .has_membership(FIRST_NORMAL, "State", &class));
-        let values = bindings.instance_info.clone();
+        let values = bindings.instance_attribute_definitions.clone();
         let spellings = bindings.constant_spellings.clone();
         let positions = bindings.name_positions.clone();
         assert!(
@@ -3895,7 +3902,7 @@ mod instance_storage_tests {
             )))
             .is_err()
         );
-        assert_eq!(bindings.instance_info, values);
+        assert_eq!(bindings.instance_attribute_definitions, values);
         assert_eq!(bindings.constant_spellings, spellings);
         assert_eq!(bindings.name_positions, positions);
         assert_eq!(
@@ -3908,7 +3915,7 @@ mod instance_storage_tests {
             Some(value.clone())
         );
         let earlier = bindings.for_codegen_at(before, bindings.proof_scope());
-        assert!(earlier.instance_info.is_empty());
+        assert!(earlier.instance_attribute_definitions.is_empty());
         assert!(earlier.get_constant_value("State.Marked.flag").is_none());
         let current = bindings.for_codegen_at(bindings.codegen_position(), bindings.proof_scope());
         assert_eq!(current.get_constant_value_named(&member), Some(value));
@@ -3976,7 +3983,7 @@ mod instance_metadata_tests {
         );
         bindings.mark_as_theorem(&member.to_string());
         let key = bindings.instance_key(&member).unwrap();
-        let record = bindings.instance_info.get(&key).unwrap();
+        let record = bindings.instance_attribute_definitions.get(&key).unwrap();
         assert!(!bindings.constant_definitions.contains_key(&member));
         assert_eq!(Some(record), bindings.stored_info(&member));
         assert_eq!(record.value.unresolved_params(), [param]);
@@ -3985,9 +3992,12 @@ mod instance_metadata_tests {
         assert!(record.canonical && record.theorem && !record.checked_instance_alias);
         assert!(bindings.get_constant_value_named(&member).is_none());
         let retained = bindings.for_codegen_at(bindings.codegen_position(), bindings.proof_scope());
-        assert_eq!(retained.instance_info.get(&key), Some(record));
+        assert_eq!(
+            retained.instance_attribute_definitions.get(&key),
+            Some(record)
+        );
         let earlier = bindings.for_codegen_at(before, bindings.proof_scope());
-        assert!(earlier.instance_info.is_empty());
+        assert!(earlier.instance_attribute_definitions.is_empty());
         assert!(!earlier.constant_definitions.contains_key(&member));
 
         let alias = LocalName::instance(&class, "other", "State");
@@ -3999,7 +4009,7 @@ mod instance_metadata_tests {
         bindings.add_checked_instance_alias(&alias, canonical, value.clone());
         bindings.mark_as_theorem(&alias.to_string());
         let record = bindings
-            .instance_info
+            .instance_attribute_definitions
             .get(&bindings.instance_key(&alias).unwrap())
             .unwrap();
         assert!(!bindings.constant_definitions.contains_key(&alias));
@@ -4229,12 +4239,12 @@ mod typed_theorem_marking_tests {
             "flag",
             "State",
         );
-        let records = bindings.instance_info.clone();
+        let records = bindings.instance_attribute_definitions.clone();
         let position = bindings.codegen_position();
         assert!(
             catch_unwind(AssertUnwindSafe(|| bindings.mark_as_theorem_named(&foreign))).is_err()
         );
-        assert_eq!(bindings.instance_info, records);
+        assert_eq!(bindings.instance_attribute_definitions, records);
         assert_eq!(bindings.codegen_position(), position);
         assert!(!bindings.is_theorem_named(&local));
         bindings.mark_as_theorem_named(&local);
