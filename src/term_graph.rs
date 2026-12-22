@@ -1170,6 +1170,16 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn shortening_a_disjunction_removes_only_the_refuted_watch() {
+        let g =
+            TermGraph::with_clauses(&["not g0(c2,c3)", "not g1(c2,c3) or g0(c2,c3) or c3 = c2"]);
+        assert_eq!(g.clause_count(g.get_str("g0(c2,c3)")), 0);
+        for term in ["g1(c2,c3)", "c2", "c3"] {
+            assert_eq!(g.clause_count(g.get_str(term)), 1, "{term}");
+        }
+        assert_eq!(g.clauses[0].as_ref().unwrap().literals.len(), 2);
+    }
+    #[test]
     fn recheck_both_directions_when_an_inequality_moves() {
         for swap in [false, true] {
             for reversed in [false, true] {
