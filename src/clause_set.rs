@@ -185,3 +185,117 @@ mod order_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn different_heads_decide_before_arguments() {
+        let a = Term::parse("c1(x0)");
+        let b = Term::parse("c2(x0, x1)");
+        assert_eq!(
+            sub_invariant_term_cmp(&a, false, &b, false),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            sub_invariant_term_cmp(&a, false, &Term::parse("c1(c2)"), false),
+            None
+        );
+    }
+
+    use super::*;
+
+    #[test]
+    fn test_clause_set_basic_generalization() {
+        let mut clause_set = ClauseSet::new();
+
+        let general_clause = Clause::parse("c0(x0, c1) or c2(c3, x0)");
+        clause_set.insert(general_clause, 1);
+
+        let special_clause = Clause::parse("c2(c3, c3) or c0(c3, c1)");
+        let result = clause_set.find_generalization(special_clause);
+        assert_eq!(result, Some(1), "Should find the generalization");
+    }
+
+    #[test]
+    fn test_clause_set_reordered_literals() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("c0(x0) or c1(c2, x0) or c3(x0, c4)");
+        clause_set.insert(clause, 2);
+
+        let special1 = Clause::parse("c1(c2, c5) or c3(c5, c4) or c0(c5)");
+        assert_eq!(clause_set.find_generalization(special1), Some(2));
+
+        let special2 = Clause::parse("c3(c6, c4) or c0(c6) or c1(c2, c6)");
+        assert_eq!(clause_set.find_generalization(special2), Some(2));
+    }
+
+    #[test]
+    fn test_clause_set_flipped_equality() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("x0 = c0 or c1(x0)");
+        clause_set.insert(clause, 3);
+
+        let special = Clause::parse("c2 = c0 or c1(c2)");
+        assert_eq!(clause_set.find_generalization(special), Some(3));
+
+        let special2 = Clause::parse("c0 = c3 or c1(c3)");
+        assert_eq!(clause_set.find_generalization(special2), Some(3));
+    }
+
+    #[test]
+    fn test_clause_set_no_generalization() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("c0(c1, c2) or c3(c4)");
+        clause_set.insert(clause, 4);
+
+        let no_match1 = Clause::parse("c0(c1, c4) or c3(c4)");
+        assert_eq!(clause_set.find_generalization(no_match1), None);
+
+        let no_match2 = Clause::parse("c0(c2, c1) or c3(c4)");
+        assert_eq!(clause_set.find_generalization(no_match2), None);
+    }
+
+    #[test]
+    fn test_clause_set_multiple_variables() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("c0(x0, x1) or c1(x1, x0)");
+        clause_set.insert(clause, 5);
+
+        let special1 = Clause::parse("c0(c2, c3) or c1(c3, c2)");
+        assert_eq!(clause_set.find_generalization(special1), Some(5));
+
+        let special2 = Clause::parse("c1(c4, c5) or c0(c5, c4)");
+        assert_eq!(clause_set.find_generalization(special2), Some(5));
+
+        let no_match = Clause::parse("c0(c2, c3) or c1(c4, c5)");
+        assert_eq!(clause_set.find_generalization(no_match), None);
+    }
+
+    #[test]
+    fn test_clause_set_single_literal() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause1 = Clause::parse("c0(x0, c1)");
+        clause_set.insert(clause1, 6);
+
+        let clause2 = Clause::parse("x0 = c1");
+        clause_set.insert(clause2, 7);
+
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c0(c2, c1)")),
+            Some(6)
+        );
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c2 = c1")),
+            Some(7)
+        );
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c1 = c2")),
+            Some(7)
+        );
+    }
+}
