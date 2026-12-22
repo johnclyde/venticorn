@@ -380,6 +380,7 @@ fn a_receiver_call_indexes_the_method_token_separately() {
     let env = p.get_env_by_id(id).unwrap();
     let method = env.get_token_info(6, 24).unwrap();
     assert_eq!(method.text, "check");
+    assert_eq!(label(&p, env, 6, 24), "Item.check: (Item, Bool) -> Bool");
     let range = p.hover(env, 6, 24).unwrap().range.unwrap();
     assert_eq!((range.start.character, range.end.character), (23, 28));
     assert_eq!(env.get_token_info(6, 19).unwrap().text, "item");
