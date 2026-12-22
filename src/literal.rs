@@ -9,7 +9,7 @@ use crate::term::{Term, TypeId};
 // In normalized form, left is the "larger" term.
 // Literals like "foo(a, b, c)" are treated as equalities having both
 // a left and a right side, by making a right side equal to the special constant "true".
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Literal {
     pub positive: bool,
     pub left: Term,

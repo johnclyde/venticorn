@@ -7,7 +7,7 @@ use crate::literal::Literal;
 /// A clause is a disjunction (an "or") of literals, universally quantified over some variables.
 /// We include the types of the universal variables it is quantified over.
 /// It cannot contain existential quantifiers.
-#[derive(Debug, Eq, PartialEq, Hash, Clone)]
+#[derive(Debug, Eq, PartialEq, Hash, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Clause {
     pub literals: Vec<Literal>,
 }
@@ -575,4 +575,13 @@ fn variable_prefix_preserves_function_types_and_nested_sharing() {
     assert!(clause.has_skolem());
     assert_eq!(clause.find_skolems(), vec![8]);
     assert!(rewritten.find_skolems().is_empty());
+}
+
+#[test]
+fn typed_clauses_round_trip_through_json() {
+    let mut clause = Clause::parse("g1(x0, s2) != c0 or g3(x0)");
+    clause.literals[0].left.head_type = 7;
+    let json = serde_json::to_string(&clause).unwrap();
+    assert_eq!(serde_json::from_str::<Clause>(&json).unwrap(), clause);
+    assert!(serde_json::from_str::<Clause>(r#"{"literals":[{}]}"#).is_err());
 }
