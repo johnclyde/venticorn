@@ -200,17 +200,38 @@ impl<'a> CodeGenerator<'a> {
         positive: bool,
         normalizer: &crate::normalizer::Normalizer,
     ) -> Result<Vec<String>, Error> {
-        if let Some(&id) = clause.find_skolems().first() {
-            if let Some(ty) = normalizer.get_skolem_type(id) {
-                let name = self.reserve_witness(id, ty)?;
-                return Err(Error::Skolem(format!("missing declaration for {name}")));
+        let ids = clause.find_skolems();
+        let mut output = vec![];
+        if !ids.is_empty() {
+            let groups = normalizer.find_skolem_info(&ids).map_err(Error::Skolem)?;
+            for group in groups {
+                let first = group.ids()[0];
+                if self.witnesses.contains_key(&first) {
+                    continue;
+                }
+                let mut declarations = vec![];
+                for &id in group.ids() {
+                    let ty = normalizer
+                        .get_skolem_type(id)
+                        .ok_or_else(|| Error::Skolem(format!("s{id}")))?;
+                    let name = self.reserve_witness(id, ty)?;
+                    declarations.push(format!("{name}: {}", self.type_to_expr(ty)?));
+                }
+                let condition = normalizer
+                    .denormalize_skolems(first)
+                    .map_err(Error::Skolem)?;
+                let code = self.render_value(&condition)?;
+                let names = match declarations.as_slice() {
+                    [only] => only.clone(),
+                    _ => format!("({})", declarations.join(", ")),
+                };
+                output.push(format!("let {names} satisfy {{ {code} }}"));
             }
-            return Err(Error::Skolem(format!("missing declaration for s{id}")));
         }
-        Self::clause_values(clause, positive, normalizer)
-            .into_iter()
-            .map(|term| self.render_value(&term))
-            .collect()
+        for term in Self::clause_values(clause, positive, normalizer) {
+            output.push(self.render_value(&term)?);
+        }
+        Ok(output)
     }
 
     /// Prepare each statement after applying the deduction sign. A negated
