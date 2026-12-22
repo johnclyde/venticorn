@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -34,6 +35,11 @@ impl fmt::Display for Literal {
 }
 
 impl Literal {
+    /// Reverse an equation or disequation without changing its sign.
+    pub fn flip(&mut self) {
+        std::mem::swap(&mut self.left, &mut self.right);
+    }
+
     // Normalizes the direction.
     // The larger term should be on the left of the literal.
     pub fn new(positive: bool, left: Term, right: Term) -> Literal {
