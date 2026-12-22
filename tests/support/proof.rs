@@ -174,11 +174,14 @@ pub(super) fn prove_and_check_concrete(
         .get_env_by_id(module_id)
         .unwrap()
         .get_node_by_name(goal);
-    let proof = prover
-        .get_uncondensed_proof(false)
-        .unwrap()
-        .make_concrete(&node.bindings_for_codegen())
-        .unwrap();
+    let derivation = prover.get_uncondensed_proof(false).unwrap();
+    let bindings = node.bindings_for_codegen();
+    let proof = derivation.make_concrete(&bindings).unwrap();
+    let refutation = ConcreteProof {
+        direct: vec![],
+        indirect: derivation.make_refutation(&bindings).unwrap(),
+    };
+    Prover::check_proof(project, &node, &refutation).expect("independent refutation check failed");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
     proof
 }

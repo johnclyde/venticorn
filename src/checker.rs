@@ -120,21 +120,29 @@ impl Checker {
         Ok(())
     }
 
-    /// Removing individually refuted alternatives is sound even if
-    /// the remaining literal clashes with a counterexample assumption.
+    /// The remaining alternatives are justified when every omitted
+    /// alternative of a known disjunction has been refuted.
     fn reduced_disjunct(&self, clause: &Clause) -> bool {
-        let [unit] = clause.literals.as_slice() else {
+        if clause.is_impossible() {
             return false;
-        };
-        self.units.contains(unit)
-            || self.disjunctions.iter().any(|premise| {
-                premise.literals.contains(unit)
-                    && premise.literals.iter().all(|lit| {
-                        lit == unit
-                            || self.graph.evaluate_literal(lit) == Some(false)
-                            || self.units.contains(&lit.negate())
-                    })
-            })
+        }
+        if let [unit] = clause.literals.as_slice() {
+            if self.units.contains(unit) {
+                return true;
+            }
+        }
+        self.disjunctions.iter().any(|premise| {
+            clause.len() < premise.len()
+                && clause
+                    .literals
+                    .iter()
+                    .all(|lit| premise.literals.contains(lit))
+                && premise.literals.iter().all(|lit| {
+                    clause.literals.contains(lit)
+                        || self.graph.evaluate_literal(lit) == Some(false)
+                        || self.units.contains(&lit.negate())
+                })
+        })
     }
 
     fn prepare_terms(&mut self, clause: &Clause) {
@@ -493,6 +501,18 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_partial_disjunction_requires_evidence_for_every_removal() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("c0 or c1 or c2"));
+        let remaining = Clause::parse("c0 or c1");
+        assert!(checker
+            .check_line(std::slice::from_ref(&remaining))
+            .is_err());
+        checker.insert_clause(&Clause::parse("not c2"));
+        checker.check_line(&[remaining]).unwrap();
+        assert!(checker.check_line(&[Clause::parse("c0")]).is_err());
+    }
     #[test]
     fn separate_existentials_do_not_supply_a_shared_witness() {
         let mut project = Project::new_mock();

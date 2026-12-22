@@ -729,6 +729,49 @@ impl Proof<'_> {
             .collect()
     }
 
+    /// Render a single sequence under the negated goal, preserving inference order.
+    /// The checker supplies the initial ground assumptions and detects the conflict.
+    pub fn make_refutation(&self, bindings: &BindingMap) -> Result<Vec<String>, CodeGenError> {
+        let mut choices = ProofChoices(Some(std::borrow::Cow::Borrowed(self.normalizer)));
+        let steps = self.reconstruct_with(&mut choices)?;
+        let rendering = choices
+            .0
+            .as_deref()
+            .ok_or_else(|| CodeGenError::internal("missing rendering scope"))?;
+        let aliases = self.goal_aliases();
+        let mut generator = crate::code_generator::CodeGenerator::new(bindings);
+        let mut emitted = HashSet::new();
+        let mut lines = Vec::new();
+        for instance in steps {
+            let id = instance.id.proof_step();
+            if aliases.contains(&id) || instance.clause.is_impossible() {
+                continue;
+            }
+            let step = self
+                .proof_step(id)
+                .ok_or_else(|| CodeGenError::internal("missing refutation step"))?;
+            // Congruence already accounts for rewriting equal terms and for
+            // a function disequality with just one differing argument.
+            if matches!(
+                step.rule,
+                Rule::Rewrite(_) | Rule::FunctionElimination(_) | Rule::EqualityFactoring(_)
+            ) {
+                continue;
+            }
+            if ConcreteStepId::assumption(id, step) == Some(instance.id)
+                && !self.generic_clause(instance.id)?.has_any_variable()
+            {
+                continue;
+            }
+            for code in generator.clause_to_code(&instance.clause, true, rendering)? {
+                if emitted.insert(code.clone()) {
+                    lines.push(code);
+                }
+            }
+        }
+        Ok(lines)
+    }
+
     /// Generate candidate lines from the instantiated clauses. The verifier
     /// remains responsible for checking the generated statements.
     pub fn make_concrete(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
