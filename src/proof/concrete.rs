@@ -511,13 +511,27 @@ impl Proof<'_> {
             return Err(CodeGenError::NoProof);
         }
         let mut needed = RequiredInstances::default();
-        needed.require(ProofStepId::Final, &VariableMap::new());
         let mut pending = Vec::new();
         for &(id, step) in self.all_steps.iter().rev() {
-            let maps = needed.take(id);
-            if maps.is_empty() {
+            // The final step has no consumer. It starts the backward pass
+            // directly, without a synthetic entry in the premise index.
+            let root = if id == ProofStepId::Final {
+                if !pending.is_empty() {
+                    return Err(CodeGenError::internal("multiple final proof steps"));
+                }
+                Some(VariableMap::new())
+            } else {
+                None
+            };
+            let requested = if root.is_some() {
+                Vec::new()
+            } else {
+                needed.take(id)
+            };
+            if root.is_none() && requested.is_empty() {
                 continue;
             }
+            let maps = root.into_iter().chain(requested);
             let original = match &step.rule {
                 Rule::Assumption(info) => info.original.as_deref(),
                 _ => None,
@@ -1288,6 +1302,8 @@ mod tests {
         assert_eq!(output.id, final_id);
         assert_eq!(output.premises.len(), 2);
         assert!(output.premises.iter().all(|p| *p < steps.len() - 1));
+        proof.add_step(ProofStepId::Final, &last);
+        assert!(proof.reconstruct_instances().is_err());
     }
 
     #[test]
