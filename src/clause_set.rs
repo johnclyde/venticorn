@@ -21,10 +21,12 @@ impl ClauseSet {
         }
     }
     /// Index every orientation that a specialization could require.
-    /// The caller supplies literal order.
+    /// Stream admissible orders into the index without retaining a permutation list.
     pub fn insert(&mut self, mut clause: Clause, id: usize) {
         orientations(&mut clause, 0, &mut |form| {
-            self.tree.insert_clause(form.clone(), id)
+            orders(form, 0, &mut |ordered| {
+                self.tree.insert_clause(ordered.clone(), id)
+            })
         });
     }
     /// Look up a ground instance. A variable query has no canonical direction.
@@ -37,7 +39,39 @@ impl ClauseSet {
                 literal.flip();
             }
         }
+        // All heads are fixed. The comparison is total on these terms.
+        clause
+            .literals
+            .sort_by(|a, b| compare_literals(b, a).expect("ground literal"));
         self.tree.find_clause(&clause).copied()
+    }
+}
+
+fn compare_literals(a: &Literal, b: &Literal) -> Option<Ordering> {
+    let first = sub_invariant_term_cmp(&a.left, !a.positive, &b.left, !b.positive)?;
+    if first != Ordering::Equal {
+        return Some(first);
+    }
+    sub_invariant_term_cmp(&a.right, !a.positive, &b.right, !b.positive)
+}
+
+// Select a maximal remaining literal. Comparing only with the previous
+// choice would miss an inversion across an incomparable middle literal.
+fn orders(c: &mut Clause, at: usize, visit: &mut impl FnMut(&Clause)) {
+    if at == c.len() {
+        visit(c);
+        return;
+    }
+    for i in at..c.len() {
+        if c.literals[at..]
+            .iter()
+            .any(|l| compare_literals(l, &c.literals[i]) == Some(Ordering::Greater))
+        {
+            continue;
+        }
+        c.literals.swap(at, i);
+        orders(c, at + 1, visit);
+        c.literals.swap(at, i);
     }
 }
 
@@ -45,7 +79,7 @@ fn direction(l: &Literal) -> Option<Ordering> {
     sub_invariant_term_cmp(&l.left, false, &l.right, false)
 }
 
-fn orientations(clause: &mut Clause, i: usize, visit: &mut impl FnMut(&Clause)) {
+fn orientations(clause: &mut Clause, i: usize, visit: &mut impl FnMut(&mut Clause)) {
     if i == clause.len() {
         visit(clause);
         return;
@@ -100,6 +134,26 @@ pub fn sub_invariant_term_cmp(
 
 #[cfg(test)]
 mod order_tests {
+    #[test]
+    fn substituted_arguments_can_exchange_the_first_two_literals() {
+        let mut set = ClauseSet::new();
+        set.insert(Clause::parse("c0(x0) or c0(c2) or c1(x0)"), 3);
+        for arg in ["c1", "c3"] {
+            let query = format!("c0(c2) or c1({arg}) or c0({arg})");
+            assert_eq!(set.find_generalization(Clause::parse(&query)), Some(3));
+        }
+        assert_eq!(
+            set.find_generalization(Clause::parse("c0(c2) or c1(c1) or c0(c3)")),
+            None
+        );
+    }
+    #[test]
+    fn empty_clauses_have_one_order() {
+        let mut set = ClauseSet::new();
+        set.insert(Clause::impossible(), 7);
+        assert_eq!(set.find_generalization(Clause::impossible()), Some(7));
+    }
+
     #[test]
     fn directions_are_selected_after_substitution() {
         let mut set = ClauseSet::new();
