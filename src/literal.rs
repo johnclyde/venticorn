@@ -287,3 +287,16 @@ impl Ord for Literal {
         self.partial_cmp(other).unwrap()
     }
 }
+
+impl Literal {
+    pub fn with_variable_prefix(
+        &self,
+        prefix: &crate::atom::VariablePrefix,
+    ) -> Result<Self, &'static str> {
+        Ok(Self::new(
+            self.positive,
+            self.left.with_variable_prefix(prefix)?,
+            self.right.with_variable_prefix(prefix)?,
+        ))
+    }
+}
