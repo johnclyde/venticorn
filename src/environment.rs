@@ -1886,6 +1886,10 @@ impl Environment {
             .clone()
             .expect("declared interface");
         let inherited = !info.direct_bases().is_empty();
+        staged.bindings.definition_targets.insert(
+            LocalName::unqualified(&class.name),
+            ts.typeclass_name.range(),
+        );
         staged.bindings.stage_typeclass_bases(&class, &info);
         if inherited {
             let source = Source::new(
@@ -1900,6 +1904,10 @@ impl Environment {
             staged.push_node(Node::extension(project, &staged, relation));
         }
         for (token, _) in &ts.constants {
+            staged.bindings.definition_targets.insert(
+                LocalName::attribute(&class.name, token.text()),
+                token.range(),
+            );
             let name = token.text();
             staged.bindings.add_typeclass_attribute(
                 &class,
@@ -2005,6 +2013,10 @@ impl Environment {
                 .bindings
                 .definition_ranges
                 .insert(constant_name.clone(), range);
+            staged
+                .bindings
+                .definition_targets
+                .insert(constant_name, condition.name.range());
             staged.push_node(node);
         }
         info.record_local_members(&class);
