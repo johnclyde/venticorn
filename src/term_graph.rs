@@ -1155,6 +1155,21 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_refuted_alternative_propagates_the_remaining_application() {
+        for reverse in [false, true] {
+            let mut g = TermGraph::new();
+            let mut premises = ["g1(c1, c1) or g2(c1, c1)", "not g1(c1, c1)"];
+            if reverse {
+                premises.reverse();
+            }
+            for (i, s) in premises.into_iter().enumerate() {
+                g.insert_clause_str(s, StepId(i));
+            }
+            assert_eq!(g.evaluate_clause(&Clause::parse("g2(c1, c1)")), Some(true));
+            assert!(!g.has_contradiction());
+        }
+    }
+    #[test]
     fn evaluate_an_unseen_congruent_application_without_interning_it() {
         for relation in ["=", "!="] {
             let mut g = TermGraph::new();
