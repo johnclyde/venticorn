@@ -134,7 +134,10 @@ impl SkolemKey {
         }
         Ok(Self {
             types: types.to_vec(),
-            clauses: Normalizer::generalize_witnesses(clauses, ids)?,
+            clauses: Normalizer::generalize_witnesses(clauses, ids)?
+                .into_iter()
+                .map(|c| Clause::new_without_normalizing_ids(c.literals))
+                .collect(),
         })
     }
 }
@@ -955,6 +958,22 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn witness_keys_preserve_slots_across_conjuncts() {
+        let mut n = Normalizer::new();
+        let query = |second| {
+            AcornValue::exists(
+                vec![AcornType::Bool, AcornType::Bool],
+                AcornValue::and(
+                    AcornValue::Variable(0, AcornType::Bool),
+                    AcornValue::Variable(second, AcornType::Bool),
+                ),
+            )
+        };
+        n.normalize_value(&query(1), true).unwrap();
+        assert!(n.find_exact_skolem_info(&query(1)).unwrap().is_some());
+        assert!(n.find_exact_skolem_info(&query(0)).unwrap().is_none());
+    }
     #[test]
     fn exact_witness_lookup_cannot_register_its_own_query() {
         let mut n = Normalizer::new();
