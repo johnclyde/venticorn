@@ -60,6 +60,26 @@ impl Literal {
         (literal, flipped)
     }
 
+    /// Replace a subterm and report whether the original sides traded places.
+    pub fn replace_at_path(
+        &self,
+        left: bool,
+        path: &[usize],
+        replacement: Term,
+    ) -> (Literal, bool) {
+        let (side, other) = if left {
+            (&self.left, &self.right)
+        } else {
+            (&self.right, &self.left)
+        };
+        let (output, flipped) = Self::new_with_flip(
+            self.positive,
+            side.replace_at_path(path, replacement),
+            other.clone(),
+        );
+        (output, flipped ^ !left)
+    }
+
     pub fn positive(term: Term) -> Literal {
         Literal::new(true, term, Term::new_true())
     }
