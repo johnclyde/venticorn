@@ -31,7 +31,7 @@ impl Body {
     }
 }
 
-/// A named constant such as `let flag: Bool = true`. A class may also define numeric names.
+/// A named constant such as `let flag: Bool = true`. Attributes may also define numeric names.
 pub struct LetStatement {
     pub name: String,
     pub name_token: Token,
@@ -183,17 +183,20 @@ impl ImportStatement {
     }
 }
 
-/// A class statement defines attributes accessible through a type or an instance.
-pub struct ClassStatement {
+/// An attributes block adds members accessible through a type or its values.
+pub struct AttributesStatement {
     pub name: String,
     pub name_token: Token,
     pub type_params: Vec<TypeParamExpr>,
 
-    /// The body of a class statement
+    /// The body containing the members
     pub body: Body,
 }
 
-/// A numerals statement determines what class is used for numeric literals.
+/// Compatibility name for the original block syntax.
+pub type ClassStatement = AttributesStatement;
+
+/// A numerals statement determines what datatype is used for numeric literals.
 pub struct NumeralsStatement {
     pub type_expr: Expression,
 }
@@ -273,7 +276,7 @@ pub enum StatementInfo {
     Structure(StructureStatement),
     Inductive(InductiveStatement),
     Import(ImportStatement),
-    Class(ClassStatement),
+    Attributes(AttributesStatement),
     Numerals(NumeralsStatement),
     Solve(SolveStatement),
     /// A collection of statements under the `problem` keyword.
@@ -814,8 +817,8 @@ fn parse_from_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
     Ok(statement)
 }
 
-/// Parses a class statement where the "class" keyword has already been found.
-fn parse_class_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
+/// Parse the block after either supported keyword.
+fn parse_attributes_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     let name_token = tokens.expect_type_name()?;
     let type_params = TypeParamExpr::parse_list(tokens)?;
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
@@ -825,7 +828,7 @@ fn parse_class_statement(keyword: Token, tokens: &mut TokenIter) -> Result<State
         statements,
         right_brace: right_brace.clone(),
     };
-    let cs = ClassStatement {
+    let attributes = AttributesStatement {
         name: name_token.to_string(),
         name_token,
         type_params,
@@ -834,7 +837,7 @@ fn parse_class_statement(keyword: Token, tokens: &mut TokenIter) -> Result<State
     let statement = Statement {
         first_token: keyword,
         last_token: right_brace,
-        statement: StatementInfo::Class(cs),
+        statement: StatementInfo::Attributes(attributes),
     };
     Ok(statement)
 }
@@ -1251,10 +1254,10 @@ impl Statement {
                 }
             }
 
-            StatementInfo::Class(cs) => {
-                write!(f, "{} {}", self.first_token.text(), cs.name)?;
-                write_type_params(f, &cs.type_params)?;
-                write_block(f, &cs.body.statements, indentation)
+            StatementInfo::Attributes(attributes) => {
+                write!(f, "{} {}", self.first_token.text(), attributes.name)?;
+                write_type_params(f, &attributes.type_params)?;
+                write_block(f, &attributes.body.statements, indentation)
             }
 
             StatementInfo::Numerals(ds) => {
@@ -1405,7 +1408,7 @@ impl Statement {
                     }
                     TokenType::Class | TokenType::Attributes => {
                         let keyword = tokens.next().unwrap();
-                        let s = parse_class_statement(keyword, tokens)?;
+                        let s = parse_attributes_statement(keyword, tokens)?;
                         return Ok((Some(s), None));
                     }
                     TokenType::Numerals => {
