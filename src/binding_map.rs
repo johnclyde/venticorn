@@ -2916,15 +2916,15 @@ impl BindingMap {
         let AcornType::Function(function) = signature else {
             return false;
         };
+        let Some(arguments) = function.arg_types.get(..supplied) else {
+            return false;
+        };
+        // Inspect formal names in the declaration, even if two actual types
+        // coincide. Only the supplied prefix participates in inference.
         params.len() == constant.params.len()
-            && supplied <= function.arg_types.len()
-            && params.iter().all(|name| {
-                function
-                    .arg_types
-                    .iter()
-                    .take(supplied)
-                    .any(|t| t.has_type_variable(&name.name))
-            })
+            && params
+                .iter()
+                .all(|param| arguments.iter().any(|ty| ty.has_type_variable(&param.name)))
     }
 
     /// Render one expression using the names visible in this scope.
