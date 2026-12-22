@@ -1273,3 +1273,22 @@ fn test_concrete_proof_with_function_elimination() {
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
+
+#[test]
+fn eliminating_a_function_needs_no_intermediate_line() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type Item: axiom
+        let a: Item = axiom
+        let b: Item = axiom
+        let f: Item -> Item = axiom
+        axiom separate { f(a) != f(b) }
+        theorem different { a != b }
+    "#,
+    );
+    let proof = prove_concrete(&mut p, "main", "different");
+    assert!(proof.direct.is_empty(), "{proof:?}");
+    assert!(proof.indirect.is_empty(), "{proof:?}");
+}
