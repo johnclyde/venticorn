@@ -383,6 +383,14 @@ impl Project {
         self.add_target_by_ref(&ModuleRef::Name(module_name.to_string()))
     }
 
+    /// Add a single in-memory file to a fresh verifier project. Use a file
+    /// identity so imports cannot resolve to this target by module name.
+    pub(crate) fn add_stdin_target(&mut self, text: String) -> Result<(), ImportError> {
+        let path = PathBuf::from("<stdin>");
+        self.open_files.insert(path.clone(), (text, 0));
+        self.try_add_target(&ModuleRef::File(path))
+    }
+
     // Resolve real files before deciding whether they belong to the library. This
     // keeps relative paths and symlinks identical to imports of the same module.
     pub fn add_target_by_path(&mut self, path: &Path) -> Result<(), LoadError> {

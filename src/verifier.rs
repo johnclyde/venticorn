@@ -119,12 +119,33 @@ impl Verifier {
         mut handler: impl FnMut(&Project, BuildEvent),
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
-        let mut project = Project::local_with_mode(start, self.mode)
+        let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
+        // A stream has no persistent file identity.
+        let mode = if from_stdin {
+            VerifierMode::Full
+        } else {
+            self.mode
+        };
+        let mut project = Project::local_with_mode(start, mode)
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
-            if !self.named_module && target.ends_with(".ac") {
+            if from_stdin {
+                use std::io::{IsTerminal, Read};
+                let mut input = std::io::stdin().lock();
+                if input.is_terminal() {
+                    return Err("pipe source into verify - to read standard input".into());
+                }
+                let mut text = String::new();
+                input
+                    .read_to_string(&mut text)
+                    .map_err(|e| format!("error reading standard input: {e}"))?;
+                drop(input);
+                if let Err(error) = project.add_stdin_target(text) {
+                    load_failure = Some(format!("error loading standard input: {error}"));
+                }
+            } else if !self.named_module && target.ends_with(".ac") {
                 project
                     .add_target_by_path(&start.join(target))
                     .map_err(|error| format!("error loading file: {}", error))?;
@@ -151,7 +172,7 @@ impl Verifier {
 
         let mut builder = project.builder(|event| handler(&project, event));
         builder.include_declarations = !print_stats;
-        builder.log_when_slow = self.mode == VerifierMode::Filtered;
+        builder.log_when_slow = mode == VerifierMode::Filtered;
         builder.log_secondary_errors = targeted;
         if self.dataset {
             builder.create_dataset();
@@ -181,7 +202,8 @@ impl Verifier {
 
 #[derive(clap::Args)]
 pub struct VerificationArgs {
-    /// Verify one module name or .ac file; omit to verify the library.
+    /// Verify a module, an .ac file or piped source (-). Omit to verify the library.
+    /// Piped source is verified without caching.
     target: Option<String>,
 
     /// Verify one module (compatible with the positional module argument).

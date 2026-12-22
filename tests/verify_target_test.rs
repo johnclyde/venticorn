@@ -416,3 +416,42 @@ fn both_commands_fail_when_a_cached_library_stops_verifying() {
         assert!(!text(&bad).contains("Verification succeeded."));
     }
 }
+
+#[test]
+fn piped_source_uses_library_imports_and_never_reuses_previous_input() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let fixture = Fixture::new("pipe");
+    let run = |source: &[u8]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_verify"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", fixture.0.join("library"))
+            .args(["--cache", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(source).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let ok = run(b"import base\ntheorem { base.item = base.item }");
+    assert!(
+        ok.status.success() && text(&ok).contains("1/1 OK"),
+        "{}",
+        text(&ok)
+    );
+    let bad = run(b"theorem { false }");
+    assert!(
+        !bad.status.success() && text(&bad).contains("<stdin>"),
+        "{}",
+        text(&bad)
+    );
+    let invalid = run(&[0xff]);
+    assert!(
+        !invalid.status.success() && text(&invalid).contains("error reading standard input"),
+        "{}",
+        text(&invalid)
+    );
+    assert!(!fixture.0.join("<stdin>").exists());
+}
