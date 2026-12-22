@@ -165,6 +165,11 @@ impl<'a> CodeGenerator<'a> {
             ));
         }
         if let LocalName::Attribute(receiver, member) = &name.local_name {
+            if let Some(class) = self.bindings.get_typeclass_for_name(receiver) {
+                if self.bindings.typeclass_extension_owner(class, member) == Some(module) {
+                    return Ok(Expression::generate_identifier_chain(&[receiver, member]));
+                }
+            }
             if let Some(class) = self
                 .bindings
                 .get_type_for_typename(receiver)

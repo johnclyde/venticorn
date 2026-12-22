@@ -1786,10 +1786,10 @@ impl Environment {
             .get_typeclass_for_name(attributes.name_token.text())
             .cloned()
         {
-            if class.module_id != self.module_id {
+            if attributes.name_token.text() != class.name {
                 return Err(attributes
                     .name_token
-                    .error("expected a locally declared typeclass"));
+                    .error("extend the canonical typeclass name"));
             }
             if let Some(param) = attributes.type_params.first() {
                 return Err(param.error("typeclass attributes do not accept extra parameters"));

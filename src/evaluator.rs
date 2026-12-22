@@ -385,7 +385,11 @@ impl<'ctx> Evaluator<'ctx> {
         let bases = scope.ancestors.get(class).into_iter().flatten();
         let mut result = None;
         for owner in std::iter::once(class).chain(bases) {
-            let name = GlobalName::typeclass_attribute(owner, member);
+            let module = self
+                .bindings
+                .typeclass_extension_owner(owner, member)
+                .unwrap_or(owner.module_id);
+            let name = GlobalName::new(module, LocalName::attribute(&owner.name, member));
             let Some(value) = self
                 .bindings
                 .bindings_for_module(name.module_id, self.project)
