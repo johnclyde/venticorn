@@ -1326,7 +1326,7 @@ fn test_concrete_proof_with_skolem() {
     assert!(
         matches!(
             proof,
-            Err(venticorn::code_gen_error::CodeGenError::Skolem(_))
+            Err(venticorn::code_gen_error::CodeGenError::Skolem(ref name)) if name.contains("s0")
         ),
         "{proof:?}"
     );
