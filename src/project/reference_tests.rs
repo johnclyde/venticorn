@@ -371,17 +371,29 @@ fn theorem_link_selects_its_name_after_the_keyword() {
     );
 }
 
-const METHOD_CALL: &str="inductive Item {\n item\n}\nattributes Item {\n define check(self, flag: Bool) -> Bool { flag }\n}\nlet result = Item.item.check(true)";
+const METHOD_CALL: &str="inductive Item {\n item\n}\nattributes Item {\n /// Test a flag.\n define check(self, flag: Bool) -> Bool { flag }\n}\nlet result = Item.item.check(true)";
 #[test]
 fn a_receiver_call_indexes_the_method_token_separately() {
     let mut p = Project::new_mock();
     p.mock("/mock/main.ac", METHOD_CALL);
     let id = p.expect_ok("main");
     let env = p.get_env_by_id(id).unwrap();
-    let method = env.get_token_info(6, 24).unwrap();
+    let method = env.get_token_info(7, 24).unwrap();
     assert_eq!(method.text, "check");
-    assert_eq!(label(&p, env, 6, 24), "Item.check: (Item, Bool) -> Bool");
-    let range = p.hover(env, 6, 24).unwrap().range.unwrap();
+    assert_eq!(label(&p, env, 7, 24), "Item.check: (Item, Bool) -> Bool");
+    let range = p.hover(env, 7, 24).unwrap().range.unwrap();
     assert_eq!((range.start.character, range.end.character), (23, 28));
-    assert_eq!(env.get_token_info(6, 19).unwrap().text, "item");
+    assert_eq!(env.get_token_info(7, 19).unwrap().text, "item");
+}
+
+#[test]
+fn bound_calls_keep_the_method_comment_and_declaration_link() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac", METHOD_CALL);
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 7, 24).1, "Test a flag.");
+    assert!(destination(&p, env, 7, 24)
+        .unwrap()
+        .ends_with("main.ac#6,9)"));
 }
