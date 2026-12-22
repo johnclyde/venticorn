@@ -353,6 +353,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn one_simplifier_can_remove_oppositely_oriented_occurrences() {
+        let unit = Literal::parse("c4(x0) = c3(x0)");
+        let mut step = ProofStep::mock("c4(c1) != c3(c1) or c4(c2) != c3(c2)");
+        step.clause.literals[1].flip();
+        assert!(make_simplified(&mut step, &unit, 7, 0, false)
+            .unwrap()
+            .is_impossible());
+        let crate::proof_step::Rule::Assumption(info) = step.rule else {
+            unreachable!()
+        };
+        assert_eq!(
+            info.original.unwrap().1,
+            [
+                LiteralTrace::Eliminated {
+                    step: 7,
+                    flipped: false
+                },
+                LiteralTrace::Eliminated {
+                    step: 7,
+                    flipped: true
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn match_both_sides_with_one_binding() {
         let left = Term::parse("c0(x0)");
         let right = Term::parse("c1(x0)");
