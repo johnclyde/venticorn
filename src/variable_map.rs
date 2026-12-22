@@ -143,6 +143,19 @@ impl VariableMap {
         Some(Clause::new(output))
     }
 
+    /// Check bindings without constructing a temporary term.
+    pub(crate) fn grounds(&self, t: &Term) -> bool {
+        if let Atom::Variable(i) = t.head {
+            let Some(bound) = self.get_mapping(i) else {
+                return false;
+            };
+            if bound.term_type != t.head_type || bound.has_any_variable() {
+                return false;
+            }
+        }
+        t.args.iter().all(|a| self.grounds(a))
+    }
+
     pub(crate) fn ground_term(&self, t: &Term) -> Option<Term> {
         let mut out = match t.head {
             Atom::Variable(i) => {
