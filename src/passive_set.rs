@@ -1,4 +1,4 @@
-use crate::clause::Clause;
+use crate::clause::{Clause, LiteralTrace};
 use crate::features::Features;
 use crate::fingerprint::FingerprintSpecializer;
 use crate::literal::Literal;
@@ -62,7 +62,6 @@ fn pair_specializes(left1: &Term, right1: &Term, left2: &Term, right2: &Term) ->
 
 // Match a second occurrence against the original orientation of the unit.
 // Each use can require its own substitution and direction.
-#[cfg(test)]
 fn match_direction(left: &Term, right: &Term, literal: &Literal) -> Option<bool> {
     if pair_specializes(left, right, &literal.left, &literal.right) {
         return Some(false);
@@ -70,37 +69,54 @@ fn match_direction(left: &Term, right: &Term, literal: &Literal) -> Option<bool>
     pair_specializes(left, right, &literal.right, &literal.left).then_some(true)
 }
 
-// Makes a new clause by simplifying a bunch of literals with respect to a given literal.
-// left and right do not have to have variables normalized.
-// We already know literals[index] is a specialization of the given literal.
-// Returns None if the clause is tautologically implied by the literal we are simplifying with.
+// The indexed occurrence already matched. Other occurrences may match in
+// either direction and are independently quantified uses of the same unit.
 fn make_simplified(
-    left: &Term,
-    right: &Term,
-    positive: bool,
+    step: &mut ProofStep,
+    unit: &Literal,
+    activated_id: usize,
     index: usize,
-    literals: Vec<Literal>,
+    flipped: bool,
 ) -> Option<Clause> {
-    if literals[index].positive == positive {
-        return None;
-    }
-    let mut new_literals = vec![];
+    let literals = std::mem::take(&mut step.clause.literals);
+    let mut updates = step
+        .trace
+        .as_ref()
+        .map(|_| Vec::with_capacity(literals.len()));
+    let mut output = Vec::with_capacity(literals.len() - 1);
     for (i, literal) in literals.into_iter().enumerate() {
-        if i == index {
-            continue;
-        }
-        // The reverse pass handles remaining occurrences in its own direction.
-        if pair_specializes(left, right, &literal.left, &literal.right) {
-            if literal.positive == positive {
-                // The whole clause is implied by the literal we are simplifying with.
+        let direction = if i == index {
+            Some(flipped)
+        } else {
+            match_direction(&unit.left, &unit.right, &literal)
+        };
+        if let Some(flipped) = direction {
+            if literal.positive == unit.positive {
                 return None;
             }
-            // This specific literal is unsatisfiable.
-            continue;
+            if let Some(trace) = &mut updates {
+                trace.push(LiteralTrace::Eliminated {
+                    step: activated_id,
+                    flipped,
+                });
+            }
+        } else {
+            if let Some(trace) = &mut updates {
+                trace.push(LiteralTrace::Output {
+                    index: output.len(),
+                    flipped: false,
+                });
+            }
+            output.push(literal);
         }
-        new_literals.push(literal);
     }
-    Some(Clause::new(new_literals))
+    let (clause, trace) = Clause::new_composing_traces(
+        output,
+        step.trace.take(),
+        updates.as_deref().unwrap_or_default(),
+    );
+    step.trace = trace;
+    Some(clause)
 }
 
 impl PassiveSet {
@@ -197,8 +213,10 @@ impl PassiveSet {
         activated_step: &ProofStep,
         left: &Term,
         right: &Term,
-        positive: bool,
+        flipped: bool,
     ) {
+        let unit = &activated_step.clause.literals[0];
+        let positive = unit.positive;
         let mut new_steps = vec![];
         for &(clause_id, literal_index) in self.literals.find_specializing(left, right) {
             let step = match &self.clauses[clause_id] {
@@ -233,17 +251,16 @@ impl PassiveSet {
                 // So it's just redundant. We can forget about it.
                 continue;
             }
-            let Some(new_clause) = make_simplified(
-                left,
-                right,
-                positive,
-                literal_index,
-                std::mem::take(&mut step.clause.literals),
-            ) else {
+            let Some(new_clause) =
+                make_simplified(&mut step, unit, activated_id, literal_index, flipped)
+            else {
                 continue;
             };
-            let short_steps = &[(activated_id, activated_step)];
-            new_steps.push(ProofStep::simplified(step, short_steps, new_clause));
+            let trace = step.trace.take();
+            let mut result =
+                ProofStep::simplified(step, &[(activated_id, activated_step)], new_clause);
+            result.trace = trace;
+            new_steps.push(result);
         }
 
         self.push_batch(new_steps);
@@ -277,16 +294,10 @@ impl PassiveSet {
     pub fn simplify(&mut self, activated_id: usize, step: &ProofStep) {
         assert!(step.clause.literals.len() == 1);
         let literal = &step.clause.literals[0];
-        self.simplify_one_direction(
-            activated_id,
-            &step,
-            &literal.left,
-            &literal.right,
-            literal.positive,
-        );
+        self.simplify_one_direction(activated_id, &step, &literal.left, &literal.right, false);
         if !literal.strict_kbo() {
             let (right, left) = literal.normalized_reversed();
-            self.simplify_one_direction(activated_id, &step, &right, &left, literal.positive);
+            self.simplify_one_direction(activated_id, &step, &right, &left, true);
         }
     }
 
@@ -333,6 +344,51 @@ mod tests {
         assert_eq!(match_direction(&left, &right, &lit), Some(true));
         lit.left = Term::parse("c1(c3)");
         assert_eq!(match_direction(&left, &right, &lit), None);
+    }
+
+    #[test]
+    fn passive_simplification_composes_the_eliminated_positions() {
+        use crate::clause::ClauseTrace;
+        let mut step = ProofStep::mock("c0(c1) or c0(c2) or c3");
+        step.trace = Some(ClauseTrace {
+            base_id: 4,
+            literals: (0..3)
+                .map(|index| LiteralTrace::Output {
+                    index,
+                    flipped: false,
+                })
+                .collect(),
+        });
+        let trace = step
+            .clause
+            .literals
+            .iter()
+            .map(|l| {
+                if l.left == Term::parse("c3") {
+                    LiteralTrace::Output {
+                        index: 0,
+                        flipped: false,
+                    }
+                } else {
+                    LiteralTrace::Eliminated {
+                        step: 5,
+                        flipped: false,
+                    }
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut passive = PassiveSet::new();
+        passive.push_batch(vec![step]);
+        passive.simplify(5, &ProofStep::mock("not c0(x0)"));
+        let result = passive.pop().unwrap();
+        assert_eq!(result.clause, Clause::parse("c3"));
+        assert_eq!(
+            result.trace,
+            Some(ClauseTrace {
+                base_id: 4,
+                literals: trace
+            })
+        );
     }
 
     #[test]
