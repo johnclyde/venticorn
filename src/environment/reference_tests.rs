@@ -386,3 +386,11 @@ fn typeclass_navigation_distinguishes_members() {
         Position::new(1, 1)
     );
 }
+
+#[test]
+fn duplicate_forall_variables_are_diagnostics_before_block_admission() {
+    let mut env = Environment::test();
+    env.bad("theorem shadow(g: Bool) { g = g } by {\n forall(g: Bool) { g = g }\n}");
+    env.bad("forall(g: Bool, g: Bool) { g = g }");
+    env.add("forall(g: Bool) { g = g }");
+}
