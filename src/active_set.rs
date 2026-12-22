@@ -478,7 +478,7 @@ impl ActiveSet {
     fn equality_resolution_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
+        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
     ) {
         for i in 0..clause.literals.len() {
             // See if we can eliminate the ith literal.
@@ -517,7 +517,7 @@ impl ActiveSet {
                         id,
                         detail: Some(DirectDetail::Resolution { pivot: i }),
                     }),
-                    Some(trace),
+                    trace,
                 );
             }
         }
@@ -536,7 +536,7 @@ impl ActiveSet {
     fn function_elimination_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
+        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
     ) {
         for (i, target) in clause.literals.iter().enumerate() {
             // Check if we can eliminate the functions from the ith literal.
@@ -589,7 +589,7 @@ impl ActiveSet {
                             argument: j,
                         }),
                     }),
-                    Some(trace),
+                    trace,
                 );
             }
         }
@@ -612,7 +612,7 @@ impl ActiveSet {
     fn equality_factoring_inferences(
         clause: &Clause,
         id: usize,
-        mut emit: impl FnMut(Clause, Rule, Option<ClauseTrace>),
+        mut emit: impl FnMut(Clause, Rule, ClauseTrace),
     ) {
         let Some(st_literal) = clause.literals.first() else {
             return;
@@ -664,7 +664,7 @@ impl ActiveSet {
                                 second_forwards,
                             }),
                         }),
-                        Some(trace),
+                        trace,
                     );
                 }
             }
@@ -905,7 +905,7 @@ impl ActiveSet {
         // they can operate directly on the general form.
         let mut emit = |clause, rule, trace| {
             let mut step = ProofStep::direct(&activated_step, rule, clause);
-            step.trace = trace;
+            step.trace = Some(trace);
             output.push(step);
         };
         Self::equality_resolution_inferences(&activated_step.clause, activated_id, &mut emit);
