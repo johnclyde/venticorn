@@ -471,44 +471,14 @@ impl ActiveSet {
     ///   u != v
     /// then if we can unify u and v, we can eliminate this literal from the clause.
     pub fn equality_resolution(clause: &Clause) -> Vec<Clause> {
-        let mut output = Vec::new();
-        Self::equality_resolution_inferences(clause, 0, |clause, _, _| output.push(clause));
-        output
+        clause.equality_resolutions()
     }
     fn equality_resolution_inferences(
         clause: &Clause,
         id: usize,
         mut emit: impl FnMut(Clause, Rule, ClauseTrace),
     ) {
-        for i in 0..clause.literals.len() {
-            // See if we can eliminate the ith literal.
-            let literal = &clause.literals[i];
-            if literal.positive {
-                // Negative literals come before positive ones so we're done
-                break;
-            }
-
-            // The variables are in the same scope, which we will call "left".
-            let mut unifier = Unifier::new();
-            if !unifier.unify(Scope::LEFT, &literal.left, Scope::LEFT, &literal.right) {
-                continue;
-            }
-
-            // One position for each original literal, including the pivot.
-            let mut literals = Vec::with_capacity(clause.len() - 1);
-            let mut positions = Vec::with_capacity(clause.len());
-            for (j, lit) in clause.literals.iter().enumerate() {
-                if j == i {
-                    positions.push(LiteralTrace::Impossible);
-                } else {
-                    let (literal, flipped) = unifier.apply_with_direction(Scope::LEFT, lit);
-                    positions.push(LiteralTrace::Output {
-                        index: literals.len(),
-                        flipped,
-                    });
-                    literals.push(literal);
-                }
-            }
+        clause.visit_equality_resolutions(|i, literals, positions| {
             let (clause, trace) = ClauseTrace::from_inference(id, literals, positions);
             if !clause.is_tautology() {
                 emit(
@@ -520,7 +490,7 @@ impl ActiveSet {
                     trace,
                 );
             }
-        }
+        });
     }
 
     /// Tries to do inference using the function elimination (FE) rule.
