@@ -644,7 +644,14 @@ impl Proof<'_> {
             ));
         }
 
-        let mut indices = HashMap::new();
+        PendingStep::in_proof_order(pending)
+    }
+}
+
+impl PendingStep {
+    /// Resolve premise references only after all substitutions have been recovered.
+    fn in_proof_order(pending: Vec<Self>) -> Result<Vec<GroundStep>, CodeGenError> {
+        let mut indices = HashMap::with_capacity(pending.len());
         let mut instances = Vec::with_capacity(pending.len());
         for PendingStep {
             output,
@@ -654,7 +661,7 @@ impl Proof<'_> {
             assumption,
         } in pending.into_iter().rev()
         {
-            let mut premises = Vec::new();
+            let mut premises = Vec::with_capacity(inputs.len() + usize::from(assumption.is_some()));
             for (source, map) in inputs {
                 let input = (ConcreteStepId::Output(source), map);
                 let index = *indices
@@ -672,7 +679,12 @@ impl Proof<'_> {
                     premises: vec![],
                 });
             }
-            indices.insert((output, substitution), instances.len());
+            if indices
+                .insert((output, substitution), instances.len())
+                .is_some()
+            {
+                return Err(CodeGenError::internal("duplicate ground proof instance"));
+            }
             instances.push(GroundStep {
                 id: output,
                 clause,
@@ -958,6 +970,24 @@ impl Proof<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn proof_order_rejects_duplicate_and_missing_instance_keys() {
+        let id = ProofStepId::Active(0);
+        let step = || PendingStep {
+            output: ConcreteStepId::Output(id),
+            substitution: VariableMap::new(),
+            clause: Clause::parse("g0"),
+            inputs: vec![],
+            assumption: None,
+        };
+        assert!(PendingStep::in_proof_order(vec![step(), step()]).is_err());
+        let mut missing = step();
+        missing
+            .inputs
+            .push((ProofStepId::Active(1), VariableMap::new()));
+        assert!(PendingStep::in_proof_order(vec![missing]).is_err());
+    }
+
     #[test]
     fn split_conjunctions_without_splitting_alternatives() {
         let a = AcornValue::Bool(true);
