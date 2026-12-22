@@ -53,10 +53,31 @@ impl Proof<'_> {
             let base = Clause {
                 literals: vec![literal],
             };
-            self.reconstruct_trace(step, &output, &base, &trace.literals, None)?;
-            return Err(CodeGenError::UnhandledValue(
-                "rewrite needs a pattern substitution".into(),
-            ));
+            let (substitution, mut inputs) =
+                self.reconstruct_trace(step, &output, &base, &trace.literals, None)?;
+            let destination = substitution
+                .ground_term(&info.replacement)
+                .ok_or_else(|| invalid("unbound rewrite replacement"))?;
+            let pattern_id = ProofStepId::Active(info.pattern_id);
+            let [pattern] = self.input_clause(pattern_id)?.literals.as_slice() else {
+                return Err(invalid("rewrite pattern must be a unit"));
+            };
+            let (from, to) = if info.forwards {
+                (&pattern.left, &pattern.right)
+            } else {
+                (&pattern.right, &pattern.left)
+            };
+            // Both sides must agree on every shared pattern variable.
+            let mut map = VariableMap::new();
+            if !pattern.positive
+                || !map.match_terms(from, source)
+                || !map.match_terms(to, &destination)
+            {
+                return Err(invalid("rewrite does not instantiate its pattern"));
+            }
+            inputs.push((pattern_id, map));
+            inputs.push((target_id, VariableMap::new()));
+            return Ok(inputs);
         }
         self.reconstruct_resolution(step, &output, trace)
     }
@@ -447,6 +468,49 @@ mod tests {
         );
         steps[4].premises.push(2);
         assert_eq!(classify(&steps, &goals), (vec![(0, true)], vec![2, 3]));
+    }
+
+    #[test]
+    fn check_both_sides_of_a_rewrite_that_closes_the_goal() {
+        use crate::term::Term;
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        let pattern = ProofStep::mock("c3(x0) = c2(x0)");
+        let target = ProofStep::mock("c3(c0) != c2(c0)");
+        proof.add_step(ProofStepId::Active(0), &pattern);
+        proof.add_step(ProofStepId::Active(1), &target);
+        let make = |left, dest: &str| {
+            ProofStep::directed_rewrite(
+                0,
+                &pattern,
+                1,
+                &target,
+                left,
+                &[],
+                left,
+                &Term::parse(dest),
+            )
+        };
+        for step in [make(true, "c2(c0)"), make(false, "c3(c0)")] {
+            assert!(step.clause.is_impossible());
+            let inputs = proof.reconstruct_step(&step, VariableMap::new()).unwrap();
+            assert_eq!(inputs.len(), 2);
+            assert_eq!(
+                inputs[0].1.specialize_clause(&pattern.clause),
+                Some(Clause::parse("c3(c0) = c2(c0)"))
+            );
+        }
+        let invalid = make(true, "c2(c1)");
+        assert!(proof
+            .reconstruct_step(&invalid, VariableMap::new())
+            .is_err());
+        let mut bad_path = make(true, "c2(c0)");
+        if let Rule::Rewrite(info) = &mut bad_path.rule {
+            info.path = vec![42].into();
+        }
+        assert!(proof
+            .reconstruct_step(&bad_path, VariableMap::new())
+            .is_err());
     }
 
     #[test]
