@@ -48,14 +48,10 @@ struct TraceInputs {
 
 impl Proof<'_> {
     fn input_clause(&self, id: ProofStepId) -> Result<&Clause, CodeGenError> {
-        let node = self
-            .id_map
-            .get(&id)
-            .and_then(|n| self.nodes.get(*n as usize));
-        match node.map(|n| &n.value) {
-            Some(NodeValue::Clause(c)) => Ok(c),
-            _ => Err(invalid("missing input clause")),
-        }
+        self.proof_step(id)
+            .filter(|_| id != ProofStepId::Final)
+            .map(|s| &s.clause)
+            .ok_or_else(|| invalid("missing input clause"))
     }
 
     /// Recover one ground substitution per use of an inference premise.
@@ -912,6 +908,9 @@ mod tests {
             .iter()
             .find(|s| matches!(s.rule, Rule::EqualityFactoring(_)))
             .unwrap();
+        // Replaying the inference cannot depend on a printable proof.
+        proof.nodes.clear();
+        proof.id_map.clear();
         let inputs = proof.reconstruct_step(step, VariableMap::new()).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!(

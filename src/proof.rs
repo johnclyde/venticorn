@@ -149,6 +149,9 @@ pub struct Proof<'a> {
     // previous steps.
     pub all_steps: Vec<(ProofStepId, &'a ProofStep)>,
 
+    // Lookup for verification, independent of the presentation graph.
+    positions: HashMap<ProofStepId, usize>,
+
     // The graph representation of the proof.
     // Nodes are indexed by node id.
     // The goal is always id zero.
@@ -204,6 +207,7 @@ impl<'a> Proof<'a> {
         let mut proof = Proof {
             normalizer,
             all_steps: vec![],
+            positions: HashMap::new(),
             nodes: vec![],
             condensed: false,
             id_map: HashMap::new(),
@@ -255,7 +259,13 @@ impl<'a> Proof<'a> {
         }
 
         self.id_map.insert(id.clone(), node_id);
+        self.positions.insert(id, self.all_steps.len());
         self.all_steps.push((id, step));
+    }
+
+    fn proof_step(&self, id: ProofStepId) -> Option<&'a ProofStep> {
+        let (found, step) = self.all_steps.get(*self.positions.get(&id)?)?;
+        (*found == id).then_some(*step)
     }
 
     pub fn has_active_id(&self, active_id: usize) -> bool {
