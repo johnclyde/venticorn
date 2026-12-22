@@ -57,15 +57,16 @@ fn pair_specializes(left1: &Term, right1: &Term, left2: &Term, right2: &Term) ->
     s.match_terms(left1, left2) && s.match_terms(right1, right2)
 }
 
-// Tries both directions
-fn pair_specializes_either_way(left: &Term, right: &Term, literal: &Literal) -> bool {
+// Match a second occurrence against the original orientation of the unit.
+// Each use can require its own substitution and direction.
+fn match_direction(left: &Term, right: &Term, literal: &Literal) -> Option<bool> {
     if left.term_type != literal.left.term_type {
-        return false;
+        return None;
     }
     if pair_specializes(left, right, &literal.left, &literal.right) {
-        return true;
+        return Some(false);
     }
-    pair_specializes(left, right, &literal.right, &literal.left)
+    pair_specializes(left, right, &literal.right, &literal.left).then_some(true)
 }
 
 // Makes a new clause by simplifying a bunch of literals with respect to a given literal.
@@ -87,7 +88,7 @@ fn make_simplified(
         if i == index {
             continue;
         }
-        if pair_specializes_either_way(left, right, &literal) {
+        if match_direction(left, right, &literal).is_some() {
             if literal.positive == positive {
                 // The whole clause is implied by the literal we are simplifying with.
                 return None;
@@ -315,6 +316,22 @@ impl PassiveSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_both_sides_with_one_binding() {
+        let left = Term::parse("c0(x0)");
+        let right = Term::parse("c1(x0)");
+        let mut lit = Literal {
+            left: Term::parse("c0(c2)"),
+            right: Term::parse("c1(c2)"),
+            positive: false,
+        };
+        assert_eq!(match_direction(&left, &right, &lit), Some(false));
+        lit.flip();
+        assert_eq!(match_direction(&left, &right, &lit), Some(true));
+        lit.left = Term::parse("c1(c3)");
+        assert_eq!(match_direction(&left, &right, &lit), None);
+    }
 
     #[test]
     fn test_passive_set_simplification() {
