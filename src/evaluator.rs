@@ -8,7 +8,7 @@ use crate::compilation::ErrorSource;
 use crate::expression::Expression;
 use crate::expression::{Declaration, TypeParamExpr};
 use crate::named_entity::NamedEntity;
-use crate::names::{GlobalName, LocalName};
+use crate::names::LocalName;
 use crate::project::Project;
 use crate::token::{Token, TokenType};
 use crate::token_map::{TokenInfo, TokenMap};
@@ -385,11 +385,7 @@ impl<'ctx> Evaluator<'ctx> {
         let bases = scope.ancestors.get(class).into_iter().flatten();
         let mut result = None;
         for owner in std::iter::once(class).chain(bases) {
-            let module = self
-                .bindings
-                .typeclass_extension_owner(owner, member)
-                .unwrap_or(owner.module_id);
-            let name = GlobalName::new(module, LocalName::attribute(&owner.name, member));
+            let name = self.bindings.class_member_name(owner, member);
             let Some(value) = self
                 .bindings
                 .bindings_for_module(name.module_id, self.project)
@@ -410,11 +406,7 @@ impl<'ctx> Evaluator<'ctx> {
         datatype: &Datatype,
         member: &str,
     ) -> Option<PotentialValue> {
-        let owner = self
-            .bindings
-            .extension_owner(datatype, member)
-            .unwrap_or(datatype.module_id);
-        let name = GlobalName::datatype_attribute(owner, datatype, member);
+        let name = self.bindings.datatype_member_name(datatype, member);
         self.bindings
             .bindings_for_module(name.module_id, self.project)?
             .declared_value(&name)

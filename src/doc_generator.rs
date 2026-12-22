@@ -297,9 +297,7 @@ impl<'a> DocGenerator<'a> {
                 if member.chars().all(char::is_numeric) {
                     continue;
                 }
-                let module = scope
-                    .typeclass_extension_owner(origin, member)
-                    .unwrap_or(origin.module_id);
+                let module = scope.class_member_name(origin, member).module_id;
                 if members.insert(member, (module, &origin.name)).is_some() {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidData,
@@ -332,9 +330,7 @@ impl<'a> DocGenerator<'a> {
             .filter(|name| !name.chars().all(char::is_numeric))
             .collect();
         for member in members {
-            let module = scope
-                .extension_owner(data, member)
-                .unwrap_or(data.module_id);
+            let module = scope.datatype_member_name(data, member).module_id;
             self.section(&mut output, scope, module, &data.name, Some(member))?;
         }
         Ok(())
