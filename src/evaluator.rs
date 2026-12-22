@@ -373,24 +373,32 @@ impl<'ctx> Evaluator<'ctx> {
         Ok(value)
     }
 
-    /// Resolve the original declaration directly, even for a re-exported interface.
-    fn evaluate_typeclass_attribute(
+    /// Look up each original declaration once, including attributes added after
+    /// the interface was declared. A shared ancestor contributes only one name.
+    pub(crate) fn evaluate_typeclass_attribute(
         &self,
+        source: &dyn ErrorSource,
         class: &Typeclass,
         member: &str,
-    ) -> Option<PotentialValue> {
-        let bindings = self
-            .bindings
-            .bindings_for_module(class.module_id, self.project)?;
-        // While checking a declaration, its own earlier members are already
-        // bound but its completed interface has not been published yet.
-        let owner = bindings
-            .typeclass_attribute_owner(class, member)
-            .unwrap_or(class);
-        let name = GlobalName::typeclass_attribute(owner, member);
-        self.bindings
-            .bindings_for_module(name.declaring_module(), self.project)?
-            .declared_value(&name)
+    ) -> compilation::Result<Option<PotentialValue>> {
+        let scope = self.bindings.proof_scope();
+        let bases = scope.ancestors.get(class).into_iter().flatten();
+        let mut result = None;
+        for owner in std::iter::once(class).chain(bases) {
+            let name = GlobalName::typeclass_attribute(owner, member);
+            let Some(value) = self
+                .bindings
+                .bindings_for_module(name.module_id, self.project)
+                .and_then(|bindings| bindings.declared_value(&name))
+            else {
+                continue;
+            };
+            if result.is_some() {
+                return Err(source.error(&format!("ambiguous inherited attribute '{}'", member)));
+            }
+            result = Some(value);
+        }
+        Ok(result)
     }
 
     pub(crate) fn evaluate_type_attribute(
@@ -439,7 +447,7 @@ impl<'ctx> Evaluator<'ctx> {
             if &key.data != datatype || !scope.has_class_membership(datatype, &key.class) {
                 continue;
             }
-            let Some(value) = self.evaluate_typeclass_attribute(&key.class, member) else {
+            let Some(value) = self.evaluate_typeclass_attribute(source, &key.class, member)? else {
                 continue;
             };
             if let Some(previous) = &found {
@@ -498,7 +506,7 @@ impl<'ctx> Evaluator<'ctx> {
                 (
                     class.module_id,
                     &class.name,
-                    self.evaluate_typeclass_attribute(class, name),
+                    self.evaluate_typeclass_attribute(source, class, name)?,
                 )
             }
             _ => {
@@ -555,14 +563,14 @@ impl<'ctx> Evaluator<'ctx> {
             Some(NamedEntity::Type(t)) => {
                 if let AcornType::Variable(param) | AcornType::Arbitrary(param) = &t {
                     if let Some(class) = &param.typeclass {
-                        let member =
-                            self.evaluate_typeclass_attribute(class, name)
-                                .ok_or_else(|| {
-                                    name_token.error(&format!(
-                                        "{} has no attribute named '{}'",
-                                        class.name, name
-                                    ))
-                                })?;
+                        let member = self
+                            .evaluate_typeclass_attribute(name_token, class, name)?
+                            .ok_or_else(|| {
+                                name_token.error(&format!(
+                                    "{} has no attribute named '{}'",
+                                    class.name, name
+                                ))
+                            })?;
                         return self
                             .specialize_member(name_token, member, t)
                             .map(NamedEntity::Value);
@@ -663,7 +671,7 @@ impl<'ctx> Evaluator<'ctx> {
                     ))
                 }),
             Some(NamedEntity::Typeclass(class)) => self
-                .evaluate_typeclass_attribute(&class, name)
+                .evaluate_typeclass_attribute(name_token, &class, name)?
                 .map(NamedEntity::new)
                 .ok_or_else(|| {
                     name_token.error(&format!("{} has no attribute named '{}'", class.name, name))

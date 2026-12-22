@@ -1879,6 +1879,22 @@ impl Environment {
     ) -> compilation::Result<()> {
         let mut member_docs = PendingDocs::default();
         for substatement in &attributes.body.statements {
+            if let Some(class) = receiver_type.as_typeclass_representative() {
+                let token = match &substatement.statement {
+                    StatementInfo::Let(ls) => Some(&ls.name_token),
+                    StatementInfo::Define(ds) => Some(&ds.name_token),
+                    _ => None,
+                };
+                if let Some(token) = token {
+                    if self
+                        .evaluator(project)
+                        .evaluate_typeclass_attribute(token, class, token.text())?
+                        .is_some()
+                    {
+                        return Err(token.error("typeclass attribute already defined or inherited"));
+                    }
+                }
+            }
             match &substatement.statement {
                 StatementInfo::DocComment(text) => {
                     member_docs.push(substatement.first_line(), text);
