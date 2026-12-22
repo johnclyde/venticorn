@@ -51,6 +51,9 @@ fn operator_aliases_preserve_the_checked_function_identity() {
 fn nonfunction_operators_and_reserved_names_still_reject_without_publication() {
     let mut env = Environment::new_test();
     env.add("type Item: axiom");
+    assert!(
+        Statement::parse_str("class Item {\n define constraint(x: Item) -> Item { x }\n}").is_err()
+    );
     for (member, expected) in [
         (
             "let add: Item = axiom",
@@ -62,6 +65,8 @@ fn nonfunction_operators_and_reserved_names_still_reject_without_publication() {
         ),
         ("let read: (Item, Item) -> Item = axiom", "reserved word"),
         ("let new: Item = axiom", "reserved word"),
+        ("let induction: Item = axiom", "reserved word"),
+        ("define induction(x: Item) -> Item { x }", "reserved word"),
     ] {
         let statement = Statement::parse_str(&format!("class Item {{\n{member}\n}}")).unwrap();
         let count = env.nodes.len();
@@ -73,7 +78,13 @@ fn nonfunction_operators_and_reserved_names_still_reject_without_publication() {
         assert_eq!(env.nodes.len(), count);
         assert_eq!(env.bindings.proof_scope(), &scope);
     }
-    for name in ["Item.add", "Item.mul", "Item.read", "Item.new"] {
+    for name in [
+        "Item.add",
+        "Item.mul",
+        "Item.read",
+        "Item.new",
+        "Item.induction",
+    ] {
         assert!(env.bindings.get_constant_value(name).is_none());
     }
     env.add("class Item {\n define combine(self, other: Item) -> Item { self }\n let add: (Item, Item) -> Item = Item.combine\n}");

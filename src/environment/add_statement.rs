@@ -342,14 +342,11 @@ impl Environment {
                 .name_token
                 .error("numeric literals may not be defined outside an attributes block"));
         }
-        if ls.name_token.text() == "self"
-            || ls.name_token.text() == "new"
-            || ls.name_token.text() == "read"
-        {
-            return Err(ls.name_token.error(&format!(
-                "'{}' is a reserved word. use a different name",
-                ls.name_token.text()
-            )));
+        ls.name_token.check_not_reserved()?;
+        if ls.name_token.text() == "read" {
+            return Err(ls
+                .name_token
+                .error("'read' is a reserved word. use a different name"));
         }
         let name = constant_name.to_string();
         if self.bindings.constant_name_in_use(&constant_name) {
@@ -509,12 +506,7 @@ impl Environment {
         self.bindings
             .definition_targets
             .insert(constant_name.clone(), ds.name_token.range());
-        if ds.name_token.text() == "new" || ds.name_token.text() == "self" {
-            return Err(ds.name_token.error(&format!(
-                "'{}' is a reserved word. use a different name",
-                ds.name_token.text()
-            )));
-        }
+        ds.name_token.check_not_reserved()?;
         if !receiver_params.is_empty() && !ds.type_params.is_empty() {
             return Err(ds.type_params[0]
                 .error("generic datatype members cannot declare additional type parameters"));
@@ -801,12 +793,7 @@ impl Environment {
         statement: &Statement,
         fss: &crate::statement::FunctionSatisfyStatement,
     ) -> compilation::Result<()> {
-        if fss.name_token.text() == "new" || fss.name_token.text() == "self" {
-            return Err(fss.name_token.error(&format!(
-                "'{}' is a reserved word. use a different name",
-                fss.name_token.text()
-            )));
-        }
+        fss.name_token.check_not_reserved()?;
         self.bindings
             .check_unqualified_name_available(fss.name_token.text(), statement)?;
 
