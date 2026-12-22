@@ -448,6 +448,21 @@ pub struct GroundStep {
     pub premises: Vec<usize>,
 }
 
+impl GroundStep {
+    // Grounding can turn a deduction into a disjunction of self-disequalities.
+    // Its premises already close the branch. Keep original premise instances
+    // intact, including any false alternatives needed for matching.
+    fn closes_branch(&self) -> bool {
+        self.clause.is_impossible()
+            || (!self.premises.is_empty()
+                && self
+                    .clause
+                    .literals
+                    .iter()
+                    .all(|literal| literal.is_impossible()))
+    }
+}
+
 impl Proof<'_> {
     /// Follow only the substitutions required by the final contradiction.
     /// Keep this separate from the presentation graph, which can be condensed.
@@ -667,7 +682,7 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
     let mut known = vec![None; steps.len()];
     let mut direct = Vec::new();
     for (i, step) in steps.iter().enumerate() {
-        if step.clause.is_impossible() {
+        if step.closes_branch() {
             known[i] = Some(false);
         } else if !is_goal[i] && step.premises.iter().all(|&p| known[p] == Some(true)) {
             known[i] = Some(true);
@@ -745,7 +760,7 @@ impl Proof<'_> {
         let mut lines = Vec::new();
         for instance in steps {
             let id = instance.id.proof_step();
-            if aliases.contains(&id) || instance.clause.is_impossible() {
+            if aliases.contains(&id) || instance.closes_branch() {
                 continue;
             }
             let step = self
@@ -968,6 +983,28 @@ mod tests {
         assert_eq!(maps[0].get_mapping(1), maps[1].get_mapping(4));
         assert_eq!(maps[0].get_mapping(1).unwrap().get_head(), &Atom::Skolem(0));
         assert!(n.get_skolem_type(0).is_none());
+    }
+
+    #[test]
+    fn only_derived_all_false_instances_close_the_branch() {
+        let mut step = GroundStep {
+            id: ConcreteStepId::Output(ProofStepId::Active(1)),
+            clause: Clause {
+                literals: vec![crate::literal::Literal::parse("c0 != c0")],
+            },
+            premises: vec![],
+        };
+        assert!(!step.closes_branch());
+        step.premises.push(0);
+        assert!(step.closes_branch());
+        step.clause
+            .literals
+            .push(crate::literal::Literal::parse("c1 != c1"));
+        assert!(step.closes_branch());
+        step.clause
+            .literals
+            .push(crate::literal::Literal::parse("c2"));
+        assert!(!step.closes_branch());
     }
 
     #[test]

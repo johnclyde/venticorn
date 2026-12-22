@@ -1954,3 +1954,24 @@ fn test_concrete_proof_with_long_skolem_definition() {
         "{witness}"
     );
 }
+
+#[test]
+fn reflexive_order_replays_without_a_spurious_self_disequality() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/nat.ac",
+        include_str!("../../vscode/extension/acornlib/nat.ac"),
+    );
+    let module = p.expect_ok("nat");
+    let node = p.get_env_by_id(module).unwrap().get_node_by_name("lte_ref");
+    let mut prover = p.prover_for_node(&node, false);
+    prover.set_goal(&node.goal_context().unwrap());
+    assert_eq!(prover.verification_search(), Outcome::Success);
+    let mut lines = prover.check_concrete(&p, &node).unwrap();
+    // Even a valid refutation does not justify a trailing false assertion.
+    lines.push("0 != 0".into());
+    assert!(matches!(
+        venticorn::checker::Checker::check_refutation(&p, &node, &lines),
+        Err(venticorn::checker::CheckError::Unproved(_))
+    ));
+}
