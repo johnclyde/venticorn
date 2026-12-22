@@ -513,6 +513,17 @@ impl AcornValue {
         Self::not_equals(left, right)
     }
 
+    /// Split only a top-level conjunction, preserving the order of its leaves.
+    pub fn into_conjuncts(self, output: &mut Vec<Self>) {
+        match self {
+            Self::Binary(BinaryOp::And, a, b) => {
+                a.into_conjuncts(output);
+                b.into_conjuncts(output);
+            }
+            value => output.push(value),
+        }
+    }
+
     /// Construct logical conjunction.
     pub fn and(left: AcornValue, right: AcornValue) -> AcornValue {
         AcornValue::Binary(BinaryOp::And, Box::new(left), Box::new(right))
