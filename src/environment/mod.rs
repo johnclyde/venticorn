@@ -4,7 +4,7 @@ use crate::acorn_type::{AcornType, TypeParam};
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
 use crate::block::{Block, Node, NodeCursor};
-use crate::compilation;
+
 use crate::fact::{DefinitionFact, Fact};
 use crate::module::ModuleId;
 use crate::names::{GlobalName, LocalName};
@@ -13,7 +13,7 @@ use crate::proof_step::Truthiness;
 use crate::proposition::Proposition;
 use crate::source::Source;
 use crate::statement::Statement;
-use crate::token::{Token, TokenIter};
+
 use crate::token_map::{TokenInfo, TokenMap};
 use std::collections::{BTreeSet, HashSet};
 use tower_lsp::lsp_types::{CompletionItem, Position, Range};
@@ -378,30 +378,6 @@ impl Environment {
                     .get(key)
                     .map_or(true, |range| range.start.line <= line)
             })
-    }
-
-    /// Parse these tokens and add them to the environment.
-    /// The project resolves imports and other referenced modules.
-    pub fn add_tokens(
-        &mut self,
-        project: &mut Project,
-        tokens: Vec<Token>,
-    ) -> compilation::Result<()> {
-        let mut tokens = TokenIter::new(tokens);
-        loop {
-            match Statement::parse(&mut tokens, false) {
-                Ok((Some(statement), _)) => {
-                    if let Err(e) = self.add_statement(project, &statement) {
-                        return Err(e);
-                    }
-                }
-                Ok((None, _)) => return Ok(()),
-                Err(e) => {
-                    self.pending_docs = PendingDocs::default();
-                    return Err(e);
-                }
-            }
-        }
     }
 
     // Every module imported anywhere in this file contributes to proof identity,
