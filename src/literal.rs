@@ -60,6 +60,11 @@ impl Literal {
         (literal, flipped)
     }
 
+    pub fn get_term_at_path(&self, left: bool, path: &[usize]) -> Option<&Term> {
+        let side = if left { &self.left } else { &self.right };
+        side.get_term_at_path(path)
+    }
+
     /// Replace a subterm and report whether the original sides traded places.
     pub fn replace_at_path(
         &self,

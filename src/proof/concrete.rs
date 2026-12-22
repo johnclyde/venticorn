@@ -31,7 +31,29 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
-        if step.rule.is_rewrite() {
+        if let Rule::Rewrite(info) = &step.rule {
+            if trace.base_id != info.target_id {
+                return Err(invalid("wrong rewrite target"));
+            }
+            let target_id = ProofStepId::Active(info.target_id);
+            let [target] = self.input_clause(target_id)?.literals.as_slice() else {
+                return Err(invalid("rewrite target must be a unit"));
+            };
+            let source = target
+                .get_term_at_path(info.target_left, &info.path)
+                .ok_or_else(|| invalid("bad rewrite position"))?;
+            if target.has_any_variable()
+                || source.get_term_type() != info.replacement.get_term_type()
+            {
+                return Err(invalid("invalid rewrite target or replacement type"));
+            }
+            // Replay from the unnormalized variable numbers, even for t != t.
+            let (literal, _) =
+                target.replace_at_path(info.target_left, &info.path, (*info.replacement).clone());
+            let base = Clause {
+                literals: vec![literal],
+            };
+            self.reconstruct_trace(step, &output, &base, &trace.literals, None)?;
             return Err(CodeGenError::UnhandledValue(
                 "rewrite needs a pattern substitution".into(),
             ));
