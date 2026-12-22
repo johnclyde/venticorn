@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 use super::*;
 use crate::clause::LiteralTrace;
-use crate::code_generator::{EmittedClaims, ProofRenderer};
+use crate::code_generator::ProofRenderer;
 use crate::unifier::{Scope, Unifier};
 use crate::variable_map::VariableMap;
 
@@ -331,18 +331,47 @@ impl Proof<'_> {
         let scope = u.add_scope();
         let mut used = vec![false; step.clause.len()];
         let mut pivot = pivot_id.is_none();
-        for (original, entry) in base.iter().zip(positions) {
+        for (position, (original, entry)) in base.iter().zip(positions).enumerate() {
             let matched = match *entry {
                 LiteralTrace::Eliminated { step: id, flipped } => {
                     if Some(id) != pivot_id && !step.simplification_rules.contains(&id) {
                         return Err(CodeGenError::internal("unrelated elimination premise"));
                     }
-                    pivot |= Some(id) == pivot_id;
+                    let is_pivot = Some(id) == pivot_id;
                     let premise = ProofStepId::Active(id);
-                    let [lit] = self.input_clause(premise)?.literals.as_slice() else {
-                        return Err(CodeGenError::UnhandledValue(
-                            "resolution against a non-unit clause".into(),
-                        ));
+                    let other_clause = self.input_clause(premise)?;
+                    // A universal unit may close several positions under
+                    // different substitutions. Only the binary pivot is unique.
+                    if is_pivot && pivot && other_clause.len() != 1 {
+                        return Err(CodeGenError::internal("repeated binary resolution pivot"));
+                    }
+                    pivot |= is_pivot;
+                    let lit = match other_clause.literals.as_slice() {
+                        [unit] => unit,
+                        [a, b]
+                            if is_pivot
+                                && base.len() == 2
+                                && !base.iter().any(|l| l.has_any_variable())
+                                && !other_clause.has_any_variable() =>
+                        {
+                            // A ∨ B and ¬A ∨ B. The common B must survive in
+                            // both original premises, even if later simplified.
+                            let shared = &base[1 - position];
+                            if a == shared {
+                                b
+                            } else if b == shared {
+                                a
+                            } else {
+                                return Err(CodeGenError::internal(
+                                    "binary resolution has no shared literal",
+                                ));
+                            }
+                        }
+                        _ => {
+                            return Err(CodeGenError::UnhandledValue(
+                                "unsupported non-unit elimination".into(),
+                            ))
+                        }
                     };
                     inputs.push(premise);
                     let other = u.add_scope();
@@ -996,6 +1025,7 @@ impl Proof<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::code_generator::EmittedClaims;
     #[test]
     fn declarations_precede_claims_and_duplicates_do_not_cross_branches() {
         let mut emitted = EmittedClaims::default();
@@ -1502,6 +1532,48 @@ mod tests {
             inputs[0].1.specialize_clause(&base.clause),
             Some(Clause::parse("c0(c2) or c1"))
         );
+    }
+
+    #[test]
+    fn replay_requires_both_binary_premises_to_share_the_survivor() {
+        let n = Normalizer::new();
+        for (other, valid) in [
+            ("not c0 or c1", true),
+            ("not c0 or c2", false),
+            ("c0 or c1", false),
+            ("not c0 or not c1", false),
+        ] {
+            let base = ProofStep::mock("c0 or c1");
+            let short = ProofStep::mock(other);
+            let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+            proof.add_step(ProofStepId::Active(0), &base);
+            proof.add_step(ProofStepId::Active(1), &short);
+            let mut step = ProofStep::resolution(0, &base, 1, &short, Clause::parse("c1"));
+            step.trace = Some(
+                base.clause
+                    .literals
+                    .iter()
+                    .map(|l| {
+                        if l.to_string() == "c0" {
+                            LiteralTrace::Eliminated {
+                                step: 1,
+                                flipped: false,
+                            }
+                        } else {
+                            LiteralTrace::Output {
+                                index: 0,
+                                flipped: false,
+                            }
+                        }
+                    })
+                    .collect(),
+            );
+            assert_eq!(
+                proof.reconstruct_step(&step, VariableMap::new()).is_ok(),
+                valid,
+                "{other}"
+            );
+        }
     }
 
     #[test]
