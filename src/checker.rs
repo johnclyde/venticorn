@@ -208,10 +208,12 @@ impl Checker {
                 other => other,
             })?;
         }
+        // Require every conjunct of the positive goal. A single proved
+        // conjunct cannot justify the others.
         let clauses = symbols
-            .normalize_value(negated, true)
+            .normalize_value(&negated.clone().pretty_negate(), true)
             .map_err(CheckError::Normalization)?;
-        graph.check_negated_goal(&clauses)
+        graph.check_line(&clauses)
     }
 
     /// Seed from normalized inputs before search. Counterfactual statements
@@ -267,6 +269,21 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn positive_goal_requires_all_conjuncts() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac", "let a: Bool = axiom\nlet b: Bool = axiom\naxiom known { a }\ntheorem partial { a and b }");
+        let id = p.expect_ok("main");
+        let node = p.get_env_by_id(id).unwrap().get_node_by_name("partial");
+        let empty = crate::proof::ConcreteProof {
+            direct: vec![],
+            indirect: vec![],
+        };
+        assert!(matches!(
+            Checker::check_proof(&p, &node, &empty),
+            Err(CheckError::Unproved(_))
+        ));
+    }
     #[test]
     fn specialization_requires_one_substitution_for_the_entire_line() {
         let mut c = Checker::new();
