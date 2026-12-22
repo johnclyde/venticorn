@@ -137,12 +137,11 @@ impl Environment {
     /// A proof header can be evaluated in the enclosing scope even when
     /// the line is associated with the child block. Search by exact span.
     pub(crate) fn reference_at(&self, pos: Position) -> Option<(Range, &TokenInfo)> {
-        if let Some(LineType::Node(index)) = self.get_line_type(pos.line) {
-            if let Some(block) = self.nodes[index].get_block() {
-                if let Some(hit) = block.env.reference_at(pos) {
-                    return Some(hit);
-                }
-            }
+        if let Some(hit) = self
+            .env_for_line_step(pos.line)
+            .and_then(|env| env.reference_at(pos))
+        {
+            return Some(hit);
         }
         self.token_map.get(pos)
     }
@@ -308,17 +307,24 @@ impl Environment {
         })
     }
 
+    fn env_for_line_step(&self, line: u32) -> Option<&Environment> {
+        let LineType::Node(index) = self.get_line_type(line)? else {
+            return None;
+        };
+        self.nodes[index].get_block().map(|block| &block.env)
+    }
+
     /// Find the innermost proof environment containing this saved source line.
     pub fn env_for_line(&self, line: u32) -> &Environment {
-        if let Some(LineType::Node(index)) = self.get_line_type(line) {
-            if let Some(block) = self.nodes[index].get_block() {
-                // A line following this closing brace belongs to the parent scope.
-                if block.env.get_line_type(line) != Some(LineType::Closing) {
-                    return block.env.env_for_line(line);
-                }
+        let mut scope = self;
+        while let Some(child) = scope.env_for_line_step(line) {
+            // A completion after the closing brace belongs to the parent.
+            if child.get_line_type(line) == Some(LineType::Closing) {
+                break;
             }
+            scope = child;
         }
-        self
+        scope
     }
 
     pub fn get_completions(
@@ -3523,6 +3529,17 @@ mod reference_tests {
         let class = &env.get_token_info(7, 14).unwrap().entity;
         assert_eq!(&env.get_token_info(10, 16).unwrap().entity, class);
         assert_eq!(&env.get_token_info(15, 10).unwrap().entity, class);
+    }
+    #[test]
+    fn bounded_claim_and_body_are_indexed_in_their_evaluation_scopes() {
+        let env = bounded_proof();
+        assert_eq!(env.get_token_info(10, 28).unwrap().text, "Z");
+        for (col, name) in [(1, "a"), (11, "Z"), (13, "0")] {
+            assert_eq!(env.get_token_info(11, col).unwrap().text, name);
+        }
+        let proof = env.env_for_line(13);
+        assert_eq!(proof.get_token_info(13, 8).unwrap().text, "Z");
+        assert!(std::ptr::eq(env.env_for_line(14), &env));
     }
     #[test]
     fn rejected_statement_does_not_publish_partial_references() {
