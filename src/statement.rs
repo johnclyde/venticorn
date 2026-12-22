@@ -84,6 +84,7 @@ pub type PropStatement = ClaimStatement;
 /// A type name and its defining expression.
 pub struct TypeStatement {
     pub name: String,
+    pub name_token: Token,
     pub type_expr: Expression,
 }
 
@@ -552,6 +553,7 @@ fn parse_type_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statem
     let last_token = type_expr.last_token().clone();
     let ts = TypeStatement {
         name: name_token.to_string(),
+        name_token,
         type_expr,
     };
     let statement = Statement {
