@@ -2471,4 +2471,16 @@ mod reference_tests {
         assert_eq!(label(&p, env, 0, 39), "x: T");
         assert_eq!(label(&p, env, 1, 11), "equals: (T, T) -> Bool");
     }
+    #[test]
+    fn hover_labels_generic_type_constructors_as_types() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/main.ac",
+            "inductive Box<T> {\n wrap(T)\n}\nlet boxed: Box<Bool> = axiom",
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        assert_eq!(label(&p, env, 3, 11), "type Box<T>");
+        assert_eq!(label(&p, env, 3, 15), "type Bool");
+    }
 }
