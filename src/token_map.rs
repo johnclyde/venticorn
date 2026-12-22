@@ -29,7 +29,7 @@ impl TokenInfo {
         use crate::{acorn_type::AcornType, named_entity::NamedEntity, names::LocalName};
         use std::borrow::Cow;
         let name = match &self.entity {
-            NamedEntity::Value(value) => value.constant_name()?,
+            NamedEntity::Value(value) => value.unapply().constant_name()?,
             NamedEntity::Unresolved(declaration) => declaration.global_name(),
             NamedEntity::Typeclass(class) => {
                 return Some((

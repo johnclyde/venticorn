@@ -2178,6 +2178,15 @@ impl AcornValue {
         }
     }
 
+    /// Peel applications without copying their arguments or changing the checked head.
+    pub(crate) fn unapply(&self) -> &Self {
+        let mut value = self;
+        while let Self::Application(app) = value {
+            value = &app.function;
+        }
+        value
+    }
+
     /// Borrow the identity only when the constant has no type arguments.
     pub fn simple_constant_name(&self) -> Option<&GlobalName> {
         match self {
