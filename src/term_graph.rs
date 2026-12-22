@@ -1276,9 +1276,10 @@ mod tests {
     #[test]
     fn evaluate_an_unseen_congruent_application_without_interning_it() {
         for relation in ["=", "!="] {
-            let mut g = TermGraph::new();
-            g.insert_clause_str(&format!("g1(c1, g2(c2, c3)) {relation} c4"), StepId(1));
-            g.insert_clause_str("g2(c2, c3) = g2(c3, c2)", StepId(2));
+            let g = TermGraph::with_clauses(&[
+                &format!("g1(c1, g2(c2, c3)) {relation} c4"),
+                "g2(c2, c3) = g2(c3, c2)",
+            ]);
             let count = g.terms.len();
             let query = Clause::parse(&format!("g1(c1, g2(c3, c2)) {relation} c4"));
             assert_eq!(g.evaluate_clause(&query), Some(true));
@@ -1406,9 +1407,7 @@ mod tests {
     }
     #[test]
     fn preexisting_facts_reduce_a_new_clause_immediately() {
-        let mut g = TermGraph::new();
-        g.insert_clause_str("c1 != c2", StepId(0));
-        g.insert_clause_str("c1 = c2 or c3 = c4", StepId(1));
+        let g = TermGraph::with_clauses(&["c1 != c2", "c1 = c2 or c3 = c4"]);
         g.assert_eq(g.get_str("c3"), g.get_str("c4"));
         assert!(g.pending.is_empty());
     }
