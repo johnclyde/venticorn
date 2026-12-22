@@ -381,6 +381,9 @@ fn interfaces_include_inherited_requirements_laws_and_visible_extensions() {
     generator
         .document_typeclass("main", "Child", &mut page)
         .unwrap();
+    assert!(std::str::from_utf8(&page)
+        .unwrap()
+        .contains("## flag\n\n```acorn\nflag: Bool\n```\n\nThe flag."));
     assert_eq!(prose(page), "# Child\n\nA stronger class.\n\n## extra\n\nAvailable by import.\n\n## flag\n\nThe flag.\n\n## law\n\nIts law.\n\n## own\n");
     assert_eq!(generator.generate(&root.0).unwrap(), 1);
     assert!(root.0.join("Child.md").exists());
