@@ -726,10 +726,62 @@ impl TermGraph {
         })
     }
 
+    // Match every signed alternative modulo congruence, including multiplicity.
+    // Probe the smallest watch set instead of walking the entire clause store.
+    pub(crate) fn contains_disjunction(&self, clause: &Clause) -> bool {
+        if clause.len() < 2 || clause.has_any_variable() {
+            return false;
+        }
+        let key = |positive, left, right| {
+            let a = self.get_group_id(left);
+            let b = self.get_group_id(right);
+            (positive, a.min(b), a.max(b))
+        };
+        let mut query = Vec::with_capacity(clause.len());
+        for literal in &clause.literals {
+            let (Some(left), Some(right)) = (
+                self.congruent_term_id(&literal.left),
+                self.congruent_term_id(&literal.right),
+            ) else {
+                return false;
+            };
+            query.push(key(literal.positive, left, right));
+        }
+        let candidates = query
+            .iter()
+            .flat_map(|&(_, a, b)| [a, b])
+            .map(|id| &self.get_group_info(id).clauses)
+            .min_by_key(|set| set.len())
+            .unwrap();
+        if candidates.is_empty() {
+            return false;
+        }
+        query.sort_unstable();
+        let mut stored = Vec::with_capacity(query.len());
+        candidates.iter().any(|id| {
+            let Some(info) = &self.clauses[id.0] else {
+                return false;
+            };
+            if info.literals.len() != query.len() {
+                return false;
+            }
+            stored.clear();
+            stored.extend(
+                info.literals
+                    .iter()
+                    .map(|l| key(l.positive, l.left, l.right)),
+            );
+            stored.sort_unstable();
+            stored == query
+        })
+    }
+
     /// Entailment includes explosion. Evaluation keeps the actual truth
     /// value separate so callers can still demand independent evidence.
     pub fn check_clause(&self, clause: &Clause) -> bool {
-        self.has_contradiction() || self.evaluate_clause(clause) == Some(true)
+        self.has_contradiction()
+            || self.evaluate_clause(clause) == Some(true)
+            || self.contains_disjunction(clause)
     }
 
     /// A true alternative decides a disjunction even after an unknown one.
@@ -1169,6 +1221,22 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn disjunction_lookup_respects_congruence_sign_and_all_alternatives() {
+        let graph = TermGraph::with_clauses(&["g0 = g1 or g2 != g3", "g4 = g0"]);
+        let old_len = graph.terms.len();
+        for (text, expected) in [
+            ("g0 = g1 or g2 != g3", true),
+            ("g3 != g2 or g1 = g4", true),
+            ("g4 = g1", false),
+            ("g4 = g1 or g2 = g3", false),
+            ("g4 = g1 or g2 != g5", false),
+            ("g4 = g1 or g0 = g1", false),
+        ] {
+            assert_eq!(graph.check_clause(&Clause::parse(text)), expected, "{text}");
+        }
+        assert_eq!(graph.terms.len(), old_len);
+    }
     #[test]
     fn shortening_a_disjunction_removes_only_the_refuted_watch() {
         let g =
