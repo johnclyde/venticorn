@@ -4,6 +4,7 @@ use std::fmt;
 use std::hash::Hash;
 
 use crate::atom::Atom;
+use crate::clause::Clause;
 use crate::term::Term;
 
 /// Each term has a unique id.
@@ -437,6 +438,39 @@ impl TermGraph {
         result_term_id
     }
 
+    fn watch(&mut self, id: ClauseId, info: &ClauseInfo) {
+        for term in info.terms() {
+            let group = self.get_group_id(term);
+            self.groups[group.0 as usize]
+                .as_mut()
+                .unwrap()
+                .clauses
+                .insert(id);
+        }
+    }
+
+    /// Record a ground disjunction. Intern every term before indexing its
+    /// current group because interning can trigger a congruence merge.
+    pub fn insert_clause(&mut self, clause: &Clause, step: StepId) {
+        assert!(
+            !clause.has_any_variable(),
+            "the term graph accepts only concrete clauses"
+        );
+        let literals = clause
+            .literals
+            .iter()
+            .map(|l| LiteralInfo {
+                positive: l.positive,
+                left: self.insert_term(&l.left),
+                right: self.insert_term(&l.right),
+            })
+            .collect();
+        let info = ClauseInfo { literals, step };
+        let id = ClauseId(self.clauses.len());
+        self.watch(id, &info);
+        self.clauses.push(Some(info));
+    }
+
     // Merge the small group into the large group.
     fn remap_group(
         &mut self,
@@ -508,6 +542,7 @@ impl TermGraph {
         let new_info = self.groups[new_group.0 as usize]
             .as_mut()
             .expect("group is remapped");
+        new_info.clauses.extend(old_info.clauses);
         new_info.terms.extend(old_info.terms);
         new_info.compounds.extend(keep_compounds);
         for (group, value) in old_info.inequalities {
@@ -817,6 +852,17 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn group_merges_preserve_one_watch_per_disjunction() {
+        let mut g = TermGraph::new();
+        g.insert_clause(&Clause::parse("c0 = c2 or c1 != c3"), StepId(0));
+        let a = g.get_str("c0");
+        let b = g.get_str("c1");
+        g.set_eq(a, b, StepId(1));
+        assert_eq!(g.clause_count(a), 1);
+        assert_eq!(g.clause_count(b), 1);
+        assert_eq!(g.clauses[0].as_ref().unwrap().step, StepId(0));
+    }
     #[test]
     fn clause_records_preserve_term_identity_and_sign() {
         let mut g = TermGraph::new();
