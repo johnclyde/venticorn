@@ -288,6 +288,16 @@ pub struct ClauseTrace {
 }
 
 impl ClauseTrace {
+    /// Attach the source step while advancing positions through normalization.
+    pub fn from_inference(
+        base_id: usize,
+        output: Vec<Literal>,
+        positions: Vec<LiteralTrace>,
+    ) -> (Clause, Self) {
+        let (clause, literals) = Clause::new_with_trace(output, positions);
+        (clause, Self { base_id, literals })
+    }
+
     /// Advance the original positions in place, keeping their source step.
     pub fn normalize(&mut self, output: Vec<Literal>, changes: &[LiteralTrace]) -> Clause {
         LiteralTrace::compose(&mut self.literals, changes);
