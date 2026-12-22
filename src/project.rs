@@ -15,6 +15,7 @@ use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
 use crate::build_cache::{CachedGoal, PremiseSet};
 use crate::builder::{BuildCache, BuildEvent, BuildStatus, Builder};
+use crate::code_generator::CodeGenerator;
 use crate::compilation;
 use crate::environment::Environment;
 use crate::fact::Fact;
@@ -22,9 +23,11 @@ use crate::goal::GoalContext;
 use crate::module::{
     Module, ModuleHash, ModuleHasher, ModuleId, ModuleRecord, ModuleRef, FIRST_NORMAL,
 };
+use crate::named_entity::NamedEntity;
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
 use crate::prover::{Outcome, Prover};
 use crate::token::{Token, TokenType};
+use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
 
 // Per-module build state is separate from compatibility traversal callbacks.
@@ -1480,24 +1483,40 @@ impl Project {
         }
     }
 
-    fn hover_label(&self, info: &crate::token_map::TokenInfo) -> String {
-        if let crate::named_entity::NamedEntity::Module(id) = &info.entity {
-            if let Some(ModuleRef::Name(name)) =
-                self.modules.get(*id as usize).map(|m| &m.descriptor)
-            {
-                return format!("module {name}");
+    fn hover_label(
+        &self,
+        env: &Environment,
+        info: &TokenInfo,
+    ) -> Result<String, crate::code_generator::Error> {
+        match &info.entity {
+            NamedEntity::Module(id) => {
+                if let Some(ModuleRef::Name(name)) =
+                    self.modules.get(*id as usize).map(|m| &m.descriptor)
+                {
+                    return Ok(format!("module {name}"));
+                }
             }
+            NamedEntity::Type(ty) => {
+                let code = CodeGenerator::new(&env.bindings).type_to_expr(ty)?;
+                return Ok(format!("type {code}"));
+            }
+            _ => {}
         }
-        info.to_string()
+        Ok(info.to_string())
     }
 
     /// Resolve an exact hover span in a checked module.
     pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
-        let (_, range, info) = env.find_token(Position::new(line, character))?;
+        let (scope, range, info) = env.find_token(Position::new(line, character))?;
+        // Some checked terms cannot be expressed in the current namespace.
+        // Keep their semantic display and range without exposing generator errors.
+        let label = self
+            .hover_label(scope, info)
+            .unwrap_or_else(|_| info.to_string());
         Some(Hover {
             contents: HoverContents::Scalar(MarkedString::LanguageString(LanguageString {
                 language: "acorn".to_owned(),
-                value: self.hover_label(info),
+                value: label,
             })),
             range: Some(range),
         })
@@ -2347,7 +2366,7 @@ mod reference_tests {
         assert!(env.get_token_info(0, 12).is_none());
         assert_eq!(env.get_token_info(0, 13).unwrap().to_string(), "module foo");
         let (_, _, info) = env.find_token(Position::new(0, 13)).unwrap();
-        assert_eq!(project.hover_label(info), "module stuff.foo");
+        assert_eq!(project.hover_label(env, info).unwrap(), "module stuff.foo");
         assert!(env.get_token_info(0, 16).is_none());
     }
     #[test]
