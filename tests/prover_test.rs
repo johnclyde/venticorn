@@ -1478,3 +1478,11 @@ fn generated_direct_conclusion_replays_as_a_valid_proof() {
     );
     verify_fails(&invalid);
 }
+
+#[test]
+fn documentation_cannot_supply_or_remove_a_proof_premise() {
+    let true_claim = "/// Documentation\ntheorem goal(p: Bool) { p implies p }";
+    assert_eq!(prove_text(true_claim, "goal"), Outcome::Success);
+    let false_claim = "/// axiom assume_all(p: Bool) { p }\ntheorem goal(p: Bool) { p }";
+    assert_eq!(prove_text(false_claim, "goal"), Outcome::Exhausted);
+}

@@ -342,37 +342,44 @@ fn parse_args(tokens: &mut TokenIter, terminator: TokenType) -> Result<(Vec<Decl
     Ok((declarations, terminator))
 }
 
+/// Skip standalone comment lines only if a continuation actually follows.
+/// Otherwise the documentation belongs to the next declaration.
+fn take_continuation(tokens: &mut TokenIter, expected: TokenType) -> bool {
+    tokens.skip_newlines();
+    let mut index = 0;
+    while let Some(token) = tokens.peek_nth(index) {
+        match token.token_type {
+            TokenType::NewLine | TokenType::DocComment => index += 1,
+            kind if kind == expected => {
+                for _ in 0..=index {
+                    tokens.next();
+                }
+                return true;
+            }
+            _ => break,
+        }
+    }
+    false
+}
+
 /// Parses a by block if that's the next thing in the token stream.
 /// Takes the right brace that ended the previous expression.
 /// Returns the last token parsed.
 /// Consumes newlines in any case.
 fn parse_by_block(right_brace: Token, tokens: &mut TokenIter) -> Result<(Option<Body>, Token)> {
-    loop {
-        match tokens.peek() {
-            Some(token) => {
-                if token.token_type == TokenType::NewLine {
-                    tokens.next();
-                    continue;
-                }
-                if token.token_type != TokenType::By {
-                    break;
-                }
-                tokens.next();
-                let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
-                let (statements, right_brace) = parse_block(tokens)?;
-                return Ok((
-                    Some(Body {
-                        left_brace,
-                        statements,
-                        right_brace: right_brace.clone(),
-                    }),
-                    right_brace,
-                ));
-            }
-            None => break,
-        }
+    if !take_continuation(tokens, TokenType::By) {
+        return Ok((None, right_brace));
     }
-    Ok((None, right_brace))
+    let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
+    let (statements, right_brace) = parse_block(tokens)?;
+    Ok((
+        Some(Body {
+            left_brace,
+            statements,
+            right_brace: right_brace.clone(),
+        }),
+        right_brace,
+    ))
 }
 
 /// Parses a theorem where the keyword identifier (axiom or theorem) has already been found.
@@ -574,22 +581,10 @@ fn parse_forall_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stat
 }
 
 /// If there is an "else { ...statements }" body, parse and consume it.
-/// Returns None and consumes nothing if there is not an "else" body here.
+/// Leave any following declaration and its documentation intact.
 fn parse_else_body(tokens: &mut TokenIter) -> Result<Option<Body>> {
-    loop {
-        match tokens.peek() {
-            Some(token) => match token.token_type {
-                TokenType::NewLine => {
-                    tokens.next();
-                }
-                TokenType::Else => {
-                    tokens.next();
-                    break;
-                }
-                _ => return Ok(None),
-            },
-            None => return Ok(None),
-        }
+    if !take_continuation(tokens, TokenType::Else) {
+        return Ok(None);
     }
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
     let (statements, right_brace) = parse_block(tokens)?;
@@ -2109,5 +2104,16 @@ mod tests {
         assert_eq!(s.range().start.character, 2);
         assert!(matches!(s.statement, StatementInfo::DocComment(text) if text == "Example text"));
         ok("///");
+    }
+    #[test]
+    fn comments_before_continuations_do_not_split_statements() {
+        let theorem = should_parse("theorem yes { true }\n/// Proof note\nby {\n true\n}");
+        assert!(matches!(theorem.statement, StatementInfo::Theorem(ts) if ts.body.is_some()));
+        let branches = should_parse("if true {\n true\n}\n/// Branch note\nelse {\n true\n}");
+        assert!(matches!(branches.statement, StatementInfo::If(s) if s.else_body.is_some()));
+        let mut tokens =
+            TokenIter::new(Token::scan("theorem yes { true }\n/// Next\nlet x = true"));
+        Statement::parse(&mut tokens, false).unwrap();
+        assert_eq!(tokens.peek_type(), Some(TokenType::DocComment));
     }
 }
