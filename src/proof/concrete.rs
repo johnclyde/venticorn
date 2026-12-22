@@ -227,6 +227,7 @@ impl Proof<'_> {
             let Some(maps) = needed.remove(&id) else {
                 continue;
             };
+            let first = pending.len();
             for map in maps {
                 let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
                     CodeGenError::UnhandledValue(format!(
@@ -324,6 +325,9 @@ impl Proof<'_> {
                 }
                 pending.push(((id, map), clause, inputs, assumption));
             }
+            // Ordering is local to uses of one step. Reversing pending below
+            // then puts smaller instances before nested uses of the same rule.
+            pending[first..].sort_by(|a, b| a.1.literals.cmp(&b.1.literals));
         }
         if !needed.is_empty() {
             return Err(invalid("missing or out-of-order proof premise"));
