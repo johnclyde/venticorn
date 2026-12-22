@@ -112,10 +112,138 @@ impl Proof<'_> {
     }
 }
 
+/// One ground use of a proof step. Premises index earlier entries in the same result.
+#[derive(Debug, PartialEq, Eq)]
+pub struct GroundStep {
+    pub id: ProofStepId,
+    pub clause: Clause,
+    pub premises: Vec<usize>,
+}
+
+impl Proof<'_> {
+    /// Follow only the substitutions required by the final contradiction.
+    /// Keep this separate from the presentation graph, which can be condensed.
+    pub fn reconstruct_instances(&self) -> Result<Vec<GroundStep>, CodeGenError> {
+        if !matches!(self.all_steps.last(), Some((ProofStepId::Final, s)) if s.finishes_proof()) {
+            return Err(CodeGenError::NoProof);
+        }
+        let mut needed = HashMap::from([(ProofStepId::Final, vec![VariableMap::new()])]);
+        let mut pending = Vec::new();
+        for &(id, step) in self.all_steps.iter().rev() {
+            let Some(maps) = needed.remove(&id) else {
+                continue;
+            };
+            for map in maps {
+                let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
+                    CodeGenError::UnhandledValue("missing ground substitution".into())
+                })?;
+                let inputs = if step.trace.is_some() {
+                    let inputs = self.reconstruct_step(step, map.clone())?;
+                    if step
+                        .dependencies()
+                        .iter()
+                        .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
+                    {
+                        return Err(invalid("trace omits a dependency"));
+                    }
+                    inputs
+                } else {
+                    if step.clause.has_any_variable() && !step.rule.is_assumption() {
+                        return Err(CodeGenError::UnhandledValue(
+                            "generic deduction without a trace".into(),
+                        ));
+                    }
+                    // Already-ground deductions need no substitution. An unmet
+                    // demand on a universal premise will fail at specialization.
+                    step.dependencies()
+                        .into_iter()
+                        .map(|p| (p, VariableMap::new()))
+                        .collect()
+                };
+                for (p, binding) in &inputs {
+                    let uses = needed.entry(*p).or_default();
+                    if !uses.contains(binding) {
+                        uses.push(binding.clone());
+                    }
+                }
+                pending.push(((id, map), clause, inputs));
+            }
+        }
+        if !needed.is_empty() {
+            return Err(invalid("missing or out-of-order proof premise"));
+        }
+
+        let mut indices = HashMap::new();
+        let mut instances = Vec::with_capacity(pending.len());
+        for (key, clause, inputs) in pending.into_iter().rev() {
+            let mut premises = Vec::new();
+            for input in inputs {
+                let index = *indices
+                    .get(&input)
+                    .ok_or_else(|| invalid("missing input instance"))?;
+                if !premises.contains(&index) {
+                    premises.push(index);
+                }
+            }
+            let id = key.0;
+            indices.insert(key, instances.len());
+            instances.push(GroundStep {
+                id,
+                clause,
+                premises,
+            });
+        }
+        Ok(instances)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clause::ClauseTrace;
+    #[test]
+    fn keep_distinct_instantiations_of_one_universal_unit() {
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        assert!(matches!(
+            proof.reconstruct_instances(),
+            Err(CodeGenError::NoProof)
+        ));
+        let base = ProofStep::mock("not c0(c1) or not c0(c2)");
+        let unit = ProofStep::mock("c0(x0)");
+        let mut step = ProofStep::resolution(0, &base, 1, &unit, Clause::impossible());
+        step.trace = Some(ClauseTrace {
+            base_id: 0,
+            literals: vec![
+                LiteralTrace::Eliminated {
+                    step: 1,
+                    flipped: false
+                };
+                2
+            ],
+        });
+        proof.add_step(ProofStepId::Active(0), &base);
+        proof.add_step(ProofStepId::Active(1), &unit);
+        proof.add_step(ProofStepId::Final, &step);
+        let steps = proof.reconstruct_instances().unwrap();
+        assert_eq!(steps.len(), 4);
+        let units: HashSet<_> = steps
+            .iter()
+            .filter(|s| s.id == ProofStepId::Active(1))
+            .map(|s| s.clause.clone())
+            .collect();
+        assert_eq!(
+            units,
+            HashSet::from([Clause::parse("c0(c1)"), Clause::parse("c0(c2)")])
+        );
+        assert_eq!(
+            steps[3].premises.iter().copied().collect::<HashSet<_>>(),
+            HashSet::from([0, 1, 2])
+        );
+        proof.all_steps.remove(1);
+        assert!(proof.reconstruct_instances().is_err());
+    }
+
     #[test]
     fn ground_survivors_before_unifying_the_pivot() {
         let n = Normalizer::new();
