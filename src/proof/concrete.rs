@@ -27,6 +27,9 @@ impl Proof<'_> {
         step: &ProofStep,
         output: VariableMap,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
+        if output.output_has_any_variable() {
+            return Err(invalid("inference output contains an unresolved variable"));
+        }
         let trace = step
             .trace
             .as_ref()
@@ -678,6 +681,9 @@ mod tests {
             .unwrap();
         let mut map = VariableMap::new();
         map.set(0, crate::term::Term::parse("c3"));
+        let mut generic = map.clone();
+        generic.set(5, crate::term::Term::parse("c3(x0)"));
+        assert!(proof.reconstruct_step(step, generic).is_err());
         let inputs = proof.reconstruct_step(step, map.clone()).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!(

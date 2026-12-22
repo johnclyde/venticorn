@@ -120,6 +120,11 @@ impl VariableMap {
         self.map.push(None);
     }
 
+    /// Assigned terms must be ground. An unassigned slot is harmless until read.
+    pub fn output_has_any_variable(&self) -> bool {
+        self.map.iter().flatten().any(Term::has_any_variable)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.map.is_empty()
     }
