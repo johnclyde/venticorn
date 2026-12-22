@@ -266,6 +266,8 @@ enum SemanticOperation {
 /// equality, inequality, and subterm relationships.
 #[derive(Clone)]
 pub struct TermGraph {
+    /// Trace insertions only when explicitly requested by a diagnostic caller.
+    verbose: bool,
     // terms maps TermId to TermInfo.
     terms: Vec<TermInfo>,
 
@@ -311,6 +313,15 @@ impl TermGraph {
             contradiction: None,
             empty_clause: false,
             used_reduction: false,
+            verbose: false,
+        }
+    }
+
+    /// Opt-in graph diagnostics go to stderr and leave proof output untouched.
+    pub fn new_verbose() -> Self {
+        Self {
+            verbose: true,
+            ..Self::new()
         }
     }
 
@@ -517,6 +528,9 @@ impl TermGraph {
     /// Record a ground disjunction. Intern every term before indexing its
     /// current group because interning can trigger a congruence merge.
     pub fn insert_clause(&mut self, clause: &Clause, step: StepId) {
+        if self.verbose {
+            eprintln!("graph step {} adds {clause}", step.0);
+        }
         assert!(
             !clause.has_any_variable(),
             "the term graph accepts only concrete clauses"
@@ -1389,5 +1403,17 @@ mod tests {
         g.set_eq(c3, c6, StepId(3));
         assert!(g.has_contradiction_trace());
         assert!(g.has_contradiction());
+    }
+}
+
+#[test]
+fn verbose_mode_preserves_graph_verdicts() {
+    let mut quiet = TermGraph::new();
+    let mut verbose = TermGraph::new_verbose();
+    assert!(!quiet.verbose && verbose.verbose);
+    for graph in [&mut quiet, &mut verbose] {
+        graph.insert_clause(&Clause::parse("c0 = c1"), StepId(0));
+        graph.insert_clause(&Clause::parse("c1 = c2"), StepId(1));
+        assert_eq!(graph.evaluate_clause(&Clause::parse("c0 = c2")), Some(true));
     }
 }
