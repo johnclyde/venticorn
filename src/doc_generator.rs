@@ -90,6 +90,38 @@ impl<'a> DocGenerator<'a> {
         Ok(pages.len())
     }
 
+    // An authoritative facade can enrich its own implementation, but two
+    // unrelated declarations must never silently overwrite the same file.
+    fn should_document_entity(
+        module: &ModuleRef,
+        id: ModuleId,
+        name: &str,
+        owner: ModuleId,
+        previous: Option<&Page>,
+    ) -> io::Result<bool> {
+        if id != owner && !module.is_authoritative_name(name) {
+            return Ok(false);
+        }
+        if let Some(other) = previous {
+            // A public entry point can add methods to the same declaration
+            // exported by a top-level implementation module.
+            let public = module.is_authoritative_name(name);
+            if owner != other.owner || public == other.source.is_authoritative_name(name) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "conflicting pages for {name} in {} and {module}",
+                        other.source
+                    ),
+                ));
+            }
+            if !public {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     // Resolve collisions before the first write. Sort modules so both the output
     // and the order in which conflicting declarations are reported are stable.
     fn pages(&self) -> io::Result<BTreeMap<String, Page>> {
@@ -114,24 +146,15 @@ impl<'a> DocGenerator<'a> {
                     format!("incomplete module {module}"),
                 )
             })?;
-            let mut insert = |name: &str, owner: ModuleId, contents| {
-                if let Some(other) = pages.get(name) {
-                    // A public entry point can add methods to the same declaration
-                    // exported by a top-level implementation module.
-                    let public = module.is_authoritative_name(name);
-                    if owner != other.owner || public == other.source.is_authoritative_name(name) {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!(
-                                "conflicting pages for {name} in {} and {module}",
-                                other.source
-                            ),
-                        ));
-                    }
-                    if !public {
-                        return Ok(());
-                    }
+            let mut insert = |name: &str,
+                              owner: ModuleId,
+                              render: &dyn Fn(&mut Vec<u8>) -> io::Result<()>|
+             -> io::Result<()> {
+                if !Self::should_document_entity(module, id, name, owner, pages.get(name))? {
+                    return Ok(());
                 }
+                let mut contents = Vec::new();
+                render(&mut contents)?;
                 pages.insert(
                     name.to_owned(),
                     Page {
@@ -143,18 +166,14 @@ impl<'a> DocGenerator<'a> {
                 Ok(())
             };
             for data in bindings.datatypes() {
-                if id == data.module_id || module.is_authoritative_name(&data.name) {
-                    let mut contents = Vec::new();
-                    self.write_type(bindings, data, &mut contents)?;
-                    insert(&data.name, data.module_id, contents)?;
-                }
+                insert(&data.name, data.module_id, &|out| {
+                    self.write_type(bindings, data, out)
+                })?;
             }
             for class in bindings.typeclasses() {
-                if id == class.module_id || module.is_authoritative_name(&class.name) {
-                    let mut contents = Vec::new();
-                    self.write_typeclass(bindings, class, &mut contents)?;
-                    insert(&class.name, class.module_id, contents)?;
-                }
+                insert(&class.name, class.module_id, &|out| {
+                    self.write_typeclass(bindings, class, out)
+                })?;
             }
         }
         Ok(pages)
