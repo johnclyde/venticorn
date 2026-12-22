@@ -302,16 +302,27 @@ impl Checker {
                         code.to_owned(),
                     );
                 }
+                // Resolve with the fresh constants in scope. A well-typed
+                // condition is not itself evidence for the next claim.
+                Self::evaluate_claim(&decl.condition, project, bindings)?;
                 return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
-        let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
-        let value = evaluator.evaluate_value(&claim, Some(&AcornType::Bool))?;
+        let value = Self::evaluate_claim(&claim, project, bindings)?;
         let clauses = symbols
             .normalize_value(&value, true)
             .map_err(CheckError::Normalization)?;
         self.check_line(&clauses)
+    }
+
+    fn evaluate_claim(
+        expr: &crate::expression::Expression,
+        project: &Project,
+        bindings: &BindingMap,
+    ) -> Result<AcornValue, CheckError> {
+        let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
+        Ok(evaluator.evaluate_value(expr, Some(&AcornType::Bool))?)
     }
 
     fn replay(
@@ -455,6 +466,35 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn declaration_conditions_resolve_to_local_constants() {
+        let mut c = Checker::new();
+        let p = Project::new_mock();
+        let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut n = crate::normalizer::Normalizer::new();
+        n.normalize_value(
+            &AcornValue::exists(
+                vec![AcornType::Bool],
+                AcornValue::Variable(0, AcornType::Bool),
+            ),
+            true,
+        )
+        .unwrap();
+        let mut scope = Cow::Borrowed(&b);
+        c.check_code(
+            "let picked: Bool satisfy { picked }",
+            &p,
+            &mut scope,
+            &mut n,
+        )
+        .unwrap();
+        let expr = crate::expression::Expression::parse_value_string("picked").unwrap();
+        assert!(matches!(
+            Checker::evaluate_claim(&expr, &p, &scope),
+            Ok(AcornValue::Constant(_))
+        ));
+        assert!(Checker::evaluate_claim(&expr, &p, &b).is_err());
+    }
     #[test]
     fn only_a_fresh_typed_choice_changes_the_private_scope() {
         let mut c = Checker::new();
