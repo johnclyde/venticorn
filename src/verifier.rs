@@ -83,13 +83,13 @@ impl Verifier {
     pub fn verify_from(&self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
         self.verify_with(
             start,
-            |event| {
+            |project, event| {
                 if let Some(message) = event.log_message {
                     let message = message.trim_end_matches('\n');
                     if let Some(diagnostic) = event.diagnostic {
                         println!(
                             "{}, line {}: {}",
-                            event.module,
+                            project.display_path(&event.module),
                             diagnostic.range.start.line + 1,
                             message
                         );
@@ -105,7 +105,7 @@ impl Verifier {
     /// Capture events instead of printing progress or aggregate statistics.
     pub fn verify_with_events(&self, start: &Path) -> Result<VerifierOutput, String> {
         let mut events = Vec::new();
-        let (status, metrics) = self.verify_with(start, |event| events.push(event), false)?;
+        let (status, metrics) = self.verify_with(start, |_, event| events.push(event), false)?;
         Ok(VerifierOutput {
             status,
             metrics,
@@ -116,7 +116,7 @@ impl Verifier {
     fn verify_with(
         &self,
         start: &Path,
-        handler: impl FnMut(BuildEvent),
+        mut handler: impl FnMut(&Project, BuildEvent),
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
         let mut project = Project::local_with_mode(start, self.mode)
@@ -142,13 +142,14 @@ impl Verifier {
         if targeted {
             if let Some((module, error)) = project.circular_import() {
                 return Err(format!(
-                    "{module}, line {}: {error}Compilation failed.",
+                    "{}, line {}: {error}Compilation failed.",
+                    project.display_path(module),
                     error.range().start.line + 1
                 ));
             }
         }
 
-        let mut builder = project.builder(handler);
+        let mut builder = project.builder(|event| handler(&project, event));
         builder.include_declarations = !print_stats;
         builder.log_when_slow = self.mode == VerifierMode::Filtered;
         builder.log_secondary_errors = targeted;
