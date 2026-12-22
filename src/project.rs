@@ -1531,28 +1531,27 @@ impl Project {
             .declaration_text(&LocalName::unqualified(&data.name))
     }
 
-    /// Follow the declaration identity while retaining proof-local bindings.
-    pub(crate) fn declaration_docs<'a>(
+    /// Keep nested bindings when a reference belongs to the current module.
+    /// Foreign names already carry the declaring module, including extensions.
+    fn declaration_env<'a>(
         &'a self,
-        scope: &'a BindingMap,
+        scope: &'a Environment,
+        module: ModuleId,
+    ) -> Option<&'a Environment> {
+        if module == scope.module_id {
+            Some(scope)
+        } else {
+            self.get_env_by_id(module)
+        }
+    }
+
+    fn definition_link(
+        &self,
         module: ModuleId,
         name: &LocalName,
-    ) -> Option<&'a str> {
-        scope.bindings_for_module(module, self)?.documentation(name)
-    }
-
-    fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
-        if let NamedEntity::Module(id) = &info.entity {
-            return self.get_env_by_id(*id)?.module_docs();
-        }
-        let (module, name) = info.documentation_key()?;
-        self.declaration_docs(&scope.bindings, module, &name)
-    }
-
-    fn definition_link(&self, scope: &Environment, info: &TokenInfo) -> Option<MarkedString> {
-        let (module, name) = info.documentation_key()?;
-        let bindings = scope.bindings.bindings_for_module(module, self)?;
-        let start = bindings.get_definition_range(&name)?.start;
+        bindings: &BindingMap,
+    ) -> Option<MarkedString> {
+        let start = bindings.get_definition_range(name)?.start;
         // Only checked names and local file URIs can create active Markdown.
         let url = Url::from_file_path(self.path_from_module_id(module)?).ok()?;
         let path = url.as_str().replace('(', "%28").replace(')', "%29");
@@ -1577,8 +1576,23 @@ impl Project {
             language: "acorn".to_owned(),
             value: label,
         });
-        let docs = self.hover_docs(scope, info);
-        let link = self.definition_link(scope, info);
+        let (docs, link) = match &info.entity {
+            NamedEntity::Module(module) => (
+                self.get_env_by_id(*module)
+                    .and_then(|env| env.module_docs()),
+                None,
+            ),
+            _ => info
+                .documentation_key()
+                .and_then(|(module, name)| {
+                    let bindings = &self.declaration_env(scope, module)?.bindings;
+                    Some((
+                        bindings.documentation(&name),
+                        self.definition_link(module, &name, bindings),
+                    ))
+                })
+                .unwrap_or_default(),
+        };
         let contents = if docs.is_none() && link.is_none() {
             HoverContents::Scalar(signature)
         } else {
