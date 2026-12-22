@@ -493,6 +493,21 @@ impl Normalizer {
             _ => Err(format!("Cannot convert {} to term", value)),
         }
     }
+    /// At a Boolean equality boundary a negation flips the sign of
+    /// the comparison. A negated term inside an application cannot be
+    /// moved out this way.
+    fn comparison_term(&mut self, mut value: &AcornValue, local: bool) -> Result<(Term, bool)> {
+        let mut negated = false;
+        while let AcornValue::Not(inner) = value {
+            negated = !negated;
+            value = inner;
+        }
+        match value {
+            AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
+            _ => Ok((self.term_from_value(value, local)?, negated)),
+        }
+    }
+
     /// Returns an error if the value cannot be converted to a literal.
     /// Swaps left and right if needed, to sort.
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
@@ -505,15 +520,14 @@ impl Normalizer {
             AcornValue::Application(app) => {
                 Ok(Literal::positive(self.term_from_application(app, local)?))
             }
-            AcornValue::Binary(BinaryOp::Equals, left, right) => {
-                let left_term = self.term_from_value(&*left, local)?;
-                let right_term = self.term_from_value(&*right, local)?;
-                Ok(Literal::equals(left_term, right_term))
-            }
-            AcornValue::Binary(BinaryOp::NotEquals, left, right) => {
-                let left_term = self.term_from_value(&*left, local)?;
-                let right_term = self.term_from_value(&*right, local)?;
-                Ok(Literal::not_equals(left_term, right_term))
+            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
+                let (a, neg_a) = self.comparison_term(left, local)?;
+                let (b, neg_b) = self.comparison_term(right, local)?;
+                Ok(Literal::new(
+                    matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
+                    a,
+                    b,
+                ))
             }
             AcornValue::Not(subvalue) => {
                 Ok(Literal::negative(self.term_from_value(subvalue, local)?))
@@ -958,6 +972,33 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn boolean_comparisons_preserve_negation_parity() {
+        let mut n = Normalizer::new();
+        let v = AcornValue::Variable(0, AcornType::Bool);
+        let t = AcornValue::Bool(true);
+        for op in [BinaryOp::Equals, BinaryOp::NotEquals] {
+            for left in [false, true] {
+                for right in [false, true] {
+                    let a = if left { v.clone().negate() } else { v.clone() };
+                    let b = if right {
+                        AcornValue::Bool(false)
+                    } else {
+                        t.clone()
+                    };
+                    let lit = n
+                        .literal_from_value(
+                            &AcornValue::Binary(op.clone(), Box::new(a), Box::new(b)),
+                            true,
+                        )
+                        .unwrap();
+                    assert_eq!(lit.positive, (op == BinaryOp::Equals) ^ left ^ right);
+                    assert!(lit.right.is_true());
+                }
+            }
+        }
+        assert!(n.term_from_value(&AcornValue::Bool(false), true).is_err());
+    }
     #[test]
     fn witness_keys_preserve_slots_across_conjuncts() {
         let mut n = Normalizer::new();
