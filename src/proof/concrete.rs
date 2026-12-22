@@ -676,10 +676,10 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                if clause.has_skolem() {
-                    return Err(CodeGenError::Skolem(
-                        "concrete clause contains a Skolem term".into(),
-                    ));
+                if let Some(&id) = clause.find_skolems().first() {
+                    return Err(CodeGenError::Skolem(format!(
+                        "missing declaration for s{id}"
+                    )));
                 }
                 let value = self.normalizer.denormalize(clause);
                 let value = if positive {
