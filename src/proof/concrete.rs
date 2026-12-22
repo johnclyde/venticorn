@@ -804,15 +804,13 @@ impl Proof<'_> {
                 && step
                     .initial_assumption()
                     .is_some_and(|source| !source.has_any_variable());
-            if implicit && instance.clause.find_skolems().is_empty() {
+            if implicit {
+                generator.clause_witnesses(&instance.clause, rendering, &mut lines)?;
                 continue;
             }
             let (definitions, claims) =
                 generator.clause_to_code(Claim::Assert(&instance.clause), rendering)?;
             lines.extend(definitions);
-            if implicit {
-                continue;
-            }
             for code in claims {
                 if emitted.insert(code.clone()) {
                     lines.push(code);

@@ -254,6 +254,17 @@ impl<'a> CodeGenerator<'a> {
         Ok(())
     }
 
+    /// An existing assumption can introduce witnesses without needing to
+    /// denormalize or print its claim a second time.
+    pub(crate) fn clause_witnesses(
+        &mut self,
+        clause: &crate::clause::Clause,
+        normalizer: &crate::normalizer::Normalizer,
+        lines: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        self.define_witnesses(&clause.find_skolems(), normalizer, lines)
+    }
+
     /// Keep declarations separate so an implicit premise may introduce
     /// its witnesses without asserting that premise as a new proof line.
     pub(crate) fn clause_to_code(
@@ -262,7 +273,7 @@ impl<'a> CodeGenerator<'a> {
         normalizer: &crate::normalizer::Normalizer,
     ) -> Result<(Vec<String>, Vec<String>), Error> {
         let mut definitions = Vec::new();
-        self.define_witnesses(&claim.clause().find_skolems(), normalizer, &mut definitions)?;
+        self.clause_witnesses(claim.clause(), normalizer, &mut definitions)?;
         let mut claims = Vec::new();
         for term in Self::clause_values(claim, normalizer) {
             claims.push(self.render_value(&term)?);
