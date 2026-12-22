@@ -1480,13 +1480,24 @@ impl Project {
         }
     }
 
+    fn hover_label(&self, info: &crate::token_map::TokenInfo) -> String {
+        if let crate::named_entity::NamedEntity::Module(id) = &info.entity {
+            if let Some(ModuleRef::Name(name)) =
+                self.modules.get(*id as usize).map(|m| &m.descriptor)
+            {
+                return format!("module {name}");
+            }
+        }
+        info.to_string()
+    }
+
     /// Resolve an exact hover span in a checked module.
     pub fn hover(&self, env: &Environment, line: u32, character: u32) -> Option<Hover> {
         let (_, range, info) = env.find_token(Position::new(line, character))?;
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::PlainText,
-                value: info.to_string(),
+                value: self.hover_label(info),
             }),
             range: Some(range),
         })
@@ -2335,6 +2346,8 @@ mod reference_tests {
         assert!(env.get_token_info(0, 7).is_none());
         assert!(env.get_token_info(0, 12).is_none());
         assert_eq!(env.get_token_info(0, 13).unwrap().to_string(), "module foo");
+        let (_, _, info) = env.find_token(Position::new(0, 13)).unwrap();
+        assert_eq!(project.hover_label(info), "module stuff.foo");
         assert!(env.get_token_info(0, 16).is_none());
     }
     #[test]
