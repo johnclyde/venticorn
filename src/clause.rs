@@ -248,3 +248,12 @@ impl LiteralTrace {
         }
     }
 }
+
+impl LiteralTrace {
+    pub fn step_id(&self) -> Option<usize> {
+        match *self {
+            Self::Eliminated { step, .. } => Some(step),
+            _ => None,
+        }
+    }
+}

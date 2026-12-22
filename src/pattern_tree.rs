@@ -700,8 +700,8 @@ impl PatternTree<()> {
 /// the set contains a generalization for a new literal.
 #[derive(Clone)]
 pub struct LiteralSet {
-    // Stores (sign, id) for each literal.
-    tree: PatternTree<(bool, usize)>,
+    // Sign, step ID and direction relative to the original literal.
+    tree: PatternTree<(bool, usize, bool)>,
 }
 
 impl LiteralSet {
@@ -715,22 +715,23 @@ impl LiteralSet {
     /// after substitution. Inserting the opposite sign replaces the old entry.
     pub fn insert(&mut self, literal: &Literal, id: usize) {
         self.tree
-            .insert_pair(&literal.left, &literal.right, (literal.positive, id));
+            .insert_pair(&literal.left, &literal.right, (literal.positive, id, false));
         if !literal.strict_kbo() {
             let (right, left) = literal.normalized_reversed();
-            self.tree.insert_pair(&right, &left, (literal.positive, id));
+            self.tree
+                .insert_pair(&right, &left, (literal.positive, id, true));
         }
     }
 
-    /// Checks whether any literal in the tree is a generalization of the provided literal.
-    /// If so, returns a pair with:
-    ///   1. whether the sign of the generalization matches the literal
-    ///   2. the id of the generalization
+    /// Match sign and source step without retaining the orientation.
     pub fn find_generalization(&self, literal: &Literal) -> Option<(bool, usize)> {
-        match self.tree.find_pair(&literal.left, &literal.right) {
-            Some(&(sign, id)) => Some((sign == literal.positive, id)),
-            None => None,
-        }
+        self.find_with_direction(literal)
+            .map(|(sign, id, _)| (sign, id))
+    }
+
+    pub fn find_with_direction(&self, literal: &Literal) -> Option<(bool, usize, bool)> {
+        let &(sign, id, reversed) = self.tree.find_pair(&literal.left, &literal.right)?;
+        Some((sign == literal.positive, id, reversed))
     }
 }
 
@@ -896,6 +897,22 @@ mod tests {
         assert!(set.find_generalization(&lit).unwrap().0);
     }
 
+    #[test]
+    fn matching_records_the_selected_direction() {
+        let mut set = LiteralSet::new();
+        // Distinct fixed arguments distinguish the two index entries.
+        let pattern = Literal::parse("c0(x0, c1) = c0(c1, x0)");
+        set.insert(&pattern, 42);
+        let mut query = Literal::parse("c0(c4, c1) != c0(c1, c4)");
+        let (sign, id, direction) = set.find_with_direction(&query).unwrap();
+        assert!(!sign);
+        assert_eq!(id, 42);
+        query.flip();
+        assert_eq!(
+            set.find_with_direction(&query),
+            Some((false, 42, !direction))
+        );
+    }
     #[test]
     fn test_literal_set_literal_reversing() {
         let mut set = LiteralSet::new();
