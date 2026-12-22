@@ -611,3 +611,23 @@ fn concrete_verification_bypasses_cached_module_results() {
     assert!(run("--concrete").contains("1 searches performed"));
     assert!(run("--cache").contains("0 searches performed"));
 }
+
+#[test]
+fn concrete_replay_resolves_nested_module_and_file_targets() {
+    let fixture = Fixture::new("concrete_nested");
+    let dir = fixture.0.join("library/foo");
+    fs::create_dir(&dir).unwrap();
+    fs::write(
+        dir.join("bar.ac"),
+        "import base\ntheorem goal { base.item = base.item }",
+    )
+    .unwrap();
+    for target in ["foo.bar", "library/foo/bar.ac"] {
+        let output = fixture.run(&["--concrete", target]);
+        let report = text(&output);
+        assert!(
+            output.status.success() && report.contains("1/1 OK"),
+            "{report}"
+        );
+    }
+}
