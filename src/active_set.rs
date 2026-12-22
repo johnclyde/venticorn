@@ -834,7 +834,7 @@ impl ActiveSet {
         for new_clause in ActiveSet::equality_resolution(&activated_step.clause) {
             output.push(ProofStep::direct(
                 &activated_step,
-                Rule::EqualityResolution(activated_id),
+                Rule::EqualityResolution(activated_id.into()),
                 new_clause,
             ));
         }
@@ -842,7 +842,7 @@ impl ActiveSet {
         for clause in ActiveSet::equality_factoring(&activated_step.clause) {
             output.push(ProofStep::direct(
                 &activated_step,
-                Rule::EqualityFactoring(activated_id),
+                Rule::EqualityFactoring(activated_id.into()),
                 clause,
             ));
         }
@@ -850,7 +850,7 @@ impl ActiveSet {
         for clause in ActiveSet::function_elimination(&activated_step.clause) {
             output.push(ProofStep::direct(
                 &activated_step,
-                Rule::FunctionElimination(activated_id),
+                Rule::FunctionElimination(activated_id.into()),
                 clause,
             ));
         }
@@ -1078,7 +1078,7 @@ mod tests {
         let support_id = set.insert(support.clone());
         let inspiration = ProofStep::new_direct(
             &support,
-            Rule::FunctionElimination(support_id),
+            Rule::FunctionElimination(support_id.into()),
             Clause::parse("c1(c2) = c4"),
         );
         let inspiration_id = set.insert(inspiration);

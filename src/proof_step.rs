@@ -117,6 +117,18 @@ pub struct AssumptionInfo {
     pub(crate) original: Option<Box<(Clause, Vec<LiteralTrace>)>>,
 }
 
+/// A single active premise, independent of any later simplification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DirectInfo {
+    pub id: usize,
+}
+
+impl From<usize> for DirectInfo {
+    fn from(id: usize) -> Self {
+        Self { id }
+    }
+}
+
 // The rules that can generate new clauses, along with the clause ids used to generate.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Rule {
@@ -127,9 +139,9 @@ pub enum Rule {
     Rewrite(RewriteInfo),
 
     // Rules with only one source clause
-    EqualityFactoring(usize),
-    EqualityResolution(usize),
-    FunctionElimination(usize),
+    EqualityFactoring(DirectInfo),
+    EqualityResolution(DirectInfo),
+    FunctionElimination(DirectInfo),
     Specialization(SpecializationInfo),
 
     // A contradiction found by repeatedly rewriting identical terms.
@@ -154,7 +166,7 @@ impl Rule {
             ],
             Rule::EqualityFactoring(rewritten)
             | Rule::EqualityResolution(rewritten)
-            | Rule::FunctionElimination(rewritten) => vec![ProofStepId::Active(*rewritten)],
+            | Rule::FunctionElimination(rewritten) => vec![ProofStepId::Active(rewritten.id)],
             Rule::Specialization(info) => vec![ProofStepId::Active(info.pattern_id)],
             Rule::MultipleRewrite(multi_rewrite_info) => {
                 let mut answer = vec![ProofStepId::Active(multi_rewrite_info.inequality_id)];
