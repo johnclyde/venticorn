@@ -1263,12 +1263,13 @@ fn test_concrete_proof_with_function_elimination() {
             f(g(Foo.foo)) != f(g(Foo.bar))
         }
 
-        theorem goal {
+        theorem distinct {
             g(Foo.foo) != g(Foo.bar)
         }
         "#,
     );
 
-    let (outcome, _) = prove(&mut p, "main", "goal");
-    assert_eq!(outcome, Outcome::Success);
+    let proof = prove_concrete(&mut p, "main", "distinct");
+    assert!(proof.direct.is_empty(), "{proof:?}");
+    assert!(proof.indirect.is_empty(), "{proof:?}");
 }
