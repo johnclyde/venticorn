@@ -336,3 +336,36 @@ fn test_prover_iteration_methods() {
 
     // I could test more here. But do I need to?
 }
+
+#[test]
+fn directory_modules_round_trip_through_nested_imports() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/math/group/default.ac", "type Group: axiom");
+    project.mock(
+        "/mock/main.ac",
+        "from math.group import Group\nlet x: Group = axiom",
+    );
+    project.expect_ok("main");
+    let id = project.expect_ok("math.group");
+    let path = Path::new("/mock/math/group/default.ac");
+    assert_eq!(project.path_from_module_id(id).as_deref(), Some(path));
+    assert_eq!(
+        project.module_ref_from_path(path).unwrap(),
+        ModuleRef::Name("math.group".into())
+    );
+    assert_eq!(
+        project
+            .module_ref_from_path(Path::new("/mock/default.ac"))
+            .unwrap(),
+        ModuleRef::Name("default".into())
+    );
+}
+
+#[test]
+fn a_second_editor_buffer_makes_a_module_ambiguous() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/group.ac", "type Group: axiom");
+    project.mock("/mock/group/default.ac", "type Group: axiom");
+    let error = project.path_from_module_name("group").unwrap_err();
+    assert!(error.to_string().contains("ambiguous"));
+}

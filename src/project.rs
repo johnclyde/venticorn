@@ -1663,6 +1663,9 @@ impl Project {
         let mut name = String::new();
         for (i, component) in components.iter().enumerate() {
             let part = if i + 1 == components.len() {
+                if i > 0 && component == "default.ac" {
+                    break;
+                }
                 if !component.ends_with(".ac") {
                     return Err(LoadError(format!(
                         "path {} does not end with .ac",
@@ -1685,19 +1688,24 @@ impl Project {
 
     pub fn path_from_module_name(&self, module_name: &str) -> Result<PathBuf, LoadError> {
         let mut path = self.library_root.clone();
-        let parts: Vec<&str> = module_name.split('.').collect();
-
-        for (i, part) in parts.iter().enumerate() {
+        for part in module_name.split('.') {
             check_valid_module_part(part, module_name)?;
-
-            let component = if i + 1 == parts.len() {
-                format!("{}.ac", part)
-            } else {
-                part.to_string()
-            };
-            path.push(component);
+            path.push(part);
         }
-        Ok(path)
+        let file = path.with_extension("ac");
+        let default = path.join("default.ac");
+        let present = |path: &Path| {
+            self.open_files.contains_key(path) || (self.use_filesystem && path.is_file())
+        };
+        match (present(&file), present(&default)) {
+            (true, true) => Err(LoadError(format!(
+                "ambiguous module '{module_name}': both {} and {} exist",
+                file.display(),
+                default.display()
+            ))),
+            (false, true) => Ok(default),
+            _ => Ok(file),
+        }
     }
 
     pub fn path_from_module_ref(&self, module_ref: &ModuleRef) -> Option<PathBuf> {
@@ -1729,7 +1737,7 @@ impl Project {
 
     // Loads a module from cache if possible, or else from the filesystem.
     // Module names are a .-separated list where each one must be [a-z_].
-    // Each component maps to a subdirectory, except the last one, which maps to a .ac file.
+    // The last component can be a source file or a directory with a default.ac entry.
     // load returns an error if the module-loading process itself has an error.
     // For example, we might have an invalid name, the file might not exist, or this
     // might be a circular import.
