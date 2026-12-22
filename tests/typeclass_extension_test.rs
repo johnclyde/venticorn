@@ -61,3 +61,11 @@ fn operators_dispatch_through_concrete_and_inherited_bounds() {
     let mut env = Environment::test();
     env.add("typeclass A: Addable {\n flag: Bool\n}\nattributes A: Addable {\n define add(self, other: A) -> A { self }\n}\ntypeclass B: MoreAddable extends Addable {\n zero: B\n}\ninductive MyNum {\n zero\n}\ninstance MyNum: Addable {\n let flag = true\n}\ninstance MyNum: MoreAddable {\n let zero = MyNum.zero\n}\ntheorem concrete { MyNum.zero + MyNum.zero = MyNum.zero }\ntheorem generic<T: Addable>(a: T, b: T) { a + b = a }\ntheorem inherited<T: MoreAddable>(a: T, b: T) { a + b = a }");
 }
+
+#[test]
+fn derived_bounds_keep_required_methods_and_constants() {
+    let mut env = Environment::test();
+    env.add("typeclass F: Foo {\n foo: F -> Bool\n flag: Bool\n}\ntypeclass B: Bar extends Foo {\n other: Bool\n}");
+    env.add("define check<B: Bar>(b: B) -> Bool { b.foo = B.flag }");
+    env.bad("define wrong<F: Foo>(f: F) -> Bool { F.other }");
+}
