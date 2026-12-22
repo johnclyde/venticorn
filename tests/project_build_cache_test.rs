@@ -133,3 +133,26 @@ fn warnings_publish_only_independent_successful_modules() {
         .iter()
         .any(|event| event.module == named("bad") && event.diagnostic.is_some()));
 }
+
+#[test]
+fn concrete_replay_requires_fresh_search_even_for_an_unchanged_module() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "let p: Bool = axiom\naxiom fact { p }\ntheorem claim { p }",
+    );
+    assert!(project.sync_build_report().status.is_good());
+    assert_eq!(project.sync_build_report().num_cached, 1);
+    project.check_concrete = true;
+    for _ in 0..2 {
+        let mut report = project.builder(|_| {});
+        project.build(&mut report);
+        assert!(report.status.is_good());
+        assert_eq!(
+            (report.num_cached, report.num_success, report.searches_total),
+            (0, 1, 1)
+        );
+    }
+    project.check_concrete = false;
+    assert_eq!(project.sync_build_report().num_cached, 1);
+}

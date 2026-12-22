@@ -109,6 +109,9 @@ pub struct Project {
     /// Reuse verified goals whose complete cache identity matches. When false,
     /// every goal is searched again; cached premise advice remains available.
     pub check_hashes: bool,
+
+    /// Reprove each goal and require an independently checked refutation.
+    pub check_concrete: bool,
 }
 
 // An error found while importing a module.
@@ -242,6 +245,7 @@ impl Project {
             persistent_cache: None,
             build_stopped: Arc::new(AtomicBool::new(false)),
             check_hashes: true,
+            check_concrete: false,
         }
     }
 
@@ -762,7 +766,9 @@ impl Project {
             return;
         }
 
-        self.seed_persistent_advice(builder);
+        if !self.check_concrete {
+            self.seed_persistent_advice(builder);
+        }
         builder.loading_phase_complete();
 
         // The second pass is the "proving phase".
@@ -779,7 +785,7 @@ impl Project {
                 .load(std::sync::atomic::Ordering::Relaxed)
                 && builder.goals_done == builder.goals_total,
         );
-        if self.cache_policy != CachePolicy::Disabled {
+        if !self.check_concrete && self.cache_policy != CachePolicy::Disabled {
             if let Some(completed) = builder.cache() {
                 self.build_cache.lock().unwrap().merge_completed(completed);
                 if builder.status.is_good() && builder.dataset.is_none() {
@@ -818,7 +824,8 @@ impl Project {
             hash.cloned(),
             Some(ranges.len()),
         );
-        let reuse_requested = self.check_hashes
+        let reuse_requested = !self.check_concrete
+            && self.check_hashes
             && self.cache_policy != CachePolicy::Disabled
             && builder.dataset.is_none();
         let dependencies_verified = reuse_requested
@@ -875,7 +882,8 @@ impl Project {
                 target,
                 hash,
                 reuse_enabled,
-                hints_enabled: self.cache_policy != CachePolicy::Disabled
+                hints_enabled: !self.check_concrete
+                    && self.cache_policy != CachePolicy::Disabled
                     && builder.dataset.is_none(),
                 goal_index: 0,
                 goals: &goals,
@@ -1406,12 +1414,22 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
-        let accepted = builder.finish_search(
-            &search.prover,
-            &goal_context,
-            search.outcome,
-            search.elapsed,
-        );
+        let accepted = if self.check_concrete {
+            builder.finish_search_with(
+                &search.prover,
+                &goal_context,
+                search.outcome,
+                search.elapsed,
+                Some(&|prover| prover.check_concrete(self, node).map(|_| ())),
+            )
+        } else {
+            builder.finish_search(
+                &search.prover,
+                &goal_context,
+                search.outcome,
+                search.elapsed,
+            )
+        };
         if accepted && search.hinted {
             builder.hinted_successes += 1;
         }
