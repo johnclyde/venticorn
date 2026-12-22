@@ -98,7 +98,7 @@ fn import_frontier_changes_rebuild_facts_even_when_memberships_do_not_change() {
 #[test]
 fn complete_actuals_preserve_canonical_bounds_for_explicit_inferred_and_phantom_calls() {
     let mut env = Environment::new_test();
-    env.add(&format!("{DECL}{INSTANCE}define identity<T: Marked>(x: T) -> T {{ x }}\ndefine phantom<T: Marked> -> Bool {{ true }}\nstructure Box<T: Marked> {{\n value: T\n}}\ntype Alias: Item\nlet chosen: Alias = identity<Item>(first)\nlet inferred: Item = identity(first)\nlet flag: Bool = phantom<Alias>\nlet boxed: Box<Item> = Box.new(first)"));
+    env.add(&format!("{DECL}{INSTANCE}define identity<T: Marked>(x: T) -> T {{ x }}\nlet phantom<T: Marked>: Bool = true\nstructure Box<T: Marked> {{\n value: T\n}}\ntype Alias: Item\nlet chosen: Alias = identity<Item>(first)\nlet inferred: Item = identity(first)\nlet flag: Bool = phantom<Alias>\nlet boxed: Box<Item> = Box.new(first)"));
     let class = env
         .bindings
         .get_typeclass_for_name("Marked")

@@ -12,7 +12,7 @@ const PAIR: &str = "structure MagmaPair<T: Magma> {\n first: T\n second: T\n}\nc
 #[test]
 fn bounded_families_retain_formals_and_reopening_inherits_bounds_positionally() {
     let mut env = Environment::new_test();
-    env.add(&format!("{CLASSES}{PAIR}structure Phantom<T: Magma, U: Other> {{\n flag: Bool\n}}\nclass Phantom<A, B> {{\n let value: Bool = axiom\n define preserve(self) -> Phantom<A, B> {{ self }}\n}}\ndefine create<T: Magma, U: Other> -> Phantom<T, U> {{ Phantom.new<T, U>(true) }}"));
+    env.add(&format!("{CLASSES}{PAIR}structure Phantom<T: Magma, U: Other> {{\n flag: Bool\n}}\nclass Phantom<A, B> {{\n let value: Bool = axiom\n define preserve(self) -> Phantom<A, B> {{ self }}\n}}\nlet create<T: Magma, U: Other>: Phantom<T, U> = Phantom.new<T, U>(true)"));
     let magma = env.bindings.get_typeclass_for_name("Magma").unwrap();
     let other = env.bindings.get_typeclass_for_name("Other").unwrap();
     let PotentialType::Unresolved(family) =
@@ -64,8 +64,8 @@ fn invalid_family_actuals_and_conflicting_reopenings_roll_back() {
         "let bad: Bool = MagmaPair.new(true, false).first",
         "define bad<T>(x: T) -> MagmaPair<T> { MagmaPair.new(x, x) }",
         "define bad<T: Other>(x: T) -> MagmaPair<T> { MagmaPair.new(x, x) }",
-        "define bad<T: Magma, U: Other> -> Phantom<U, T> { axiom }",
-        "define bad<T: Magma> -> Bool { Phantom.new<T, Bool>(true).flag }",
+        "let bad<T: Magma, U: Other>: Phantom<U, T> = axiom",
+        "let bad<T: Magma>: Bool = Phantom.new<T, Bool>(true).flag",
         "class MagmaPair<A: Other> { define bad(self) -> Bool { true } }",
         "class MagmaPair<A, B> { define bad(self) -> Bool { true } }",
         "structure Bad<T: Magma, T: Magma> {\n value: T\n}",
@@ -149,7 +149,7 @@ fn imported_family_aliases_and_reexports_keep_canonical_bounds_and_spelling() {
 
 #[test]
 fn bounded_family_witness_emits_nonempty_proof_and_replays() {
-    let source = format!("{CLASSES}structure Marker<T: Magma> {{\n value: Bool\n}}\nclass Marker<T> {{\n define chosen(self) -> Marker<T> {{ axiom }}\n}}\ndefine seed<T: Magma> -> Marker<T> {{ axiom }}\ndefine mul<T: Magma>(a: Marker<T>, b: Marker<T>) -> Marker<T> {{ axiom }}\ndefine marked<T: Magma>(n: Marker<T>) -> Bool {{ exists(d: Marker<T>) {{ mul(seed<T>, d) = n }} }}\naxiom right<T: Magma>(a: Marker<T>, b: Marker<T>) {{ b = seed<T>.chosen -> mul(a, b) = seed<T>.chosen }}\ntheorem goal<T: Magma> {{ marked(seed<T>.chosen) }}");
+    let source = format!("{CLASSES}structure Marker<T: Magma> {{\n value: Bool\n}}\nclass Marker<T> {{\n define chosen(self) -> Marker<T> {{ axiom }}\n}}\nlet seed<T: Magma>: Marker<T> = axiom\ndefine mul<T: Magma>(a: Marker<T>, b: Marker<T>) -> Marker<T> {{ axiom }}\ndefine marked<T: Magma>(n: Marker<T>) -> Bool {{ exists(d: Marker<T>) {{ mul(seed<T>, d) = n }} }}\naxiom right<T: Magma>(a: Marker<T>, b: Marker<T>) {{ b = seed<T>.chosen -> mul(a, b) = seed<T>.chosen }}\ntheorem goal<T: Magma> {{ marked(seed<T>.chosen) }}");
     fn search(source: &str, shallow: bool) -> Outcome {
         let mut project = Project::new_mock();
         project.mock("/mock/main.ac", source);

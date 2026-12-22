@@ -9,7 +9,7 @@ fn parsed_definitions_keep_their_complete_declaration_view_and_proof_behavior() 
     let mut project = Project::new_mock();
     project.mock(
         "/mock/main.ac",
-        "typeclass M: Marked {\n flag: Bool\n}\ndefine chosen<T: Marked, U> -> Bool { true }\ndefine fixed -> Bool { true }\ntheorem goal { fixed }",
+        "typeclass M: Marked {\n flag: Bool\n}\nlet chosen<T: Marked, U>: Bool = true\nlet fixed: Bool = true\ntheorem goal { fixed }",
     );
     let module = project.expect_ok("main");
     let env = project.get_env_by_id(module).unwrap();

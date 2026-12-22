@@ -34,9 +34,9 @@ const DEFINITIONS: &str = r#"
     define identity<T>(value: T) -> T { value }
     define first<T, U>(left: T, right: U) -> T { left }
     define phantom<T>(flag: Bool) -> Bool { flag }
-    define truth<T> -> Bool { true }
-    define lie<T> -> Bool { false }
-    define witness<T> -> T { axiom }
+    let truth<T>: Bool = true
+    let lie<T>: Bool = false
+    let witness<T>: T = axiom
 "#;
 
 #[test]
@@ -135,7 +135,7 @@ fn no_argument_member_definitions_are_rejected_before_class_type_indexing() {
         assert!(errors[0]
             .1
             .message()
-            .contains("must have a 'self' argument"));
+            .contains("Functions must have at least one argument"));
         assert_eq!(errors[0].1.range().start.line, 1);
         assert_eq!(
             errors[0].1.range().end.character - errors[0].1.range().start.character,
@@ -235,7 +235,7 @@ fn generated_phantom_witness_keeps_explicit_arguments_and_replays() {
         type Item: axiom
         let three: Item = axiom
         let mul: (Item, Item) -> Item = axiom
-        define marker<T> -> Item { axiom }
+        let marker<T>: Item = axiom
         define threeven(n: Item) -> Bool {
             exists(d: Item) { mul(three, d) = n }
         }
@@ -284,7 +284,7 @@ fn explicit_instance_codegen_roundtrips_functions_members_and_phantom_types() {
         let item: Item = axiom
         define identity<T>(x: T) -> T { x }
         define first<T,U>(x: T,y: U) -> T { x }
-        define marker<T> -> Item { axiom }
+        let marker<T>: Item = axiom
         class Item { define keep<T>(self, x: T) -> T { x } }
     "#,
     );
@@ -314,7 +314,7 @@ fn explicit_instance_codegen_roundtrips_functions_members_and_phantom_types() {
 
 #[test]
 fn phantom_arguments_distinguish_instances_with_the_same_value_type() {
-    let declarations = "type Item: axiom\ndefine marker<T> -> Item { axiom }";
+    let declarations = "type Item: axiom\nlet marker<T>: Item = axiom";
     assert_eq!(
         prove(&format!(
             "{declarations}\ntheorem goal {{ marker<Bool> = marker<Bool> }}"
