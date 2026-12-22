@@ -404,3 +404,21 @@ fn a_matching_public_module_can_enrich_the_same_top_level_definition() {
         assert!(page.starts_with("# Real\n\nA real number.\n\n## extra\n"));
     }
 }
+
+#[test]
+fn markdown_indentation_and_hard_breaks_survive_generation() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "/// Example  \n///\n///     code\ntypeclass F: Flag {\n ///\tTabbed  \n flag: Bool\n}",
+    );
+    project.expect_ok("main");
+    let mut page = Vec::new();
+    DocGenerator::new(&project)
+        .document_typeclass("main", "Flag", &mut page)
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(page).unwrap(),
+        "# Flag\n\nExample  \n\n    code\n\n## flag\n\n\tTabbed  \n"
+    );
+}

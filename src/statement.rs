@@ -34,7 +34,9 @@ impl PendingDocs {
 }
 
 fn comment_text(token: &Token) -> &str {
-    token.text()[3..].trim()
+    // Keep Markdown indentation, tabs and trailing hard line breaks.
+    let content = &token.text()[3..];
+    content.strip_prefix(' ').unwrap_or(content)
 }
 
 /// A braced sequence of statements, including both delimiters for diagnostics.
@@ -2191,11 +2193,32 @@ mod tests {
         );
     }
     #[test]
+    fn doc_comments_remove_at_most_one_separator_space() {
+        for (source, expected) in [
+            ("///text", "text"),
+            ("/// text", "text"),
+            ("///  text  ", " text  "),
+            ("///\ttext", "\ttext"),
+            ("///   ", "  "),
+        ] {
+            let s = Statement::parse_str(source).unwrap();
+            let printed = s.to_string();
+            for parsed in [s, Statement::parse_str(&printed).unwrap()] {
+                assert!(
+                    matches!(parsed.statement, StatementInfo::DocComment(text) if text == expected)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn documentation_is_a_positioned_non_executable_statement() {
         let s = Statement::parse_str("  ///  Example text  ").unwrap();
-        assert_eq!(s.to_string(), "/// Example text");
+        assert_eq!(s.to_string(), "///  Example text  ");
         assert_eq!(s.range().start.character, 2);
-        assert!(matches!(s.statement, StatementInfo::DocComment(text) if text == "Example text"));
+        assert!(
+            matches!(s.statement, StatementInfo::DocComment(text) if text == " Example text  ")
+        );
         ok("///");
     }
     #[test]
