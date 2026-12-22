@@ -556,14 +556,13 @@ impl ActiveSet {
     /// if we can unify s and u, we can rewrite it to:
     ///   t != v | u = v | R
     ///
-    /// "s = t" must be the first clause, but "u = v" can be any of them.
-    ///
-    /// I find this rule to be unintuitive, extracting an inequality from only equalities.
-    ///
-    /// TODO: This "first clause" constraint seems incomplete or mistaken.
+    /// Restrict the first equality to the leading position. The second
+    /// can be any later positive literal, in either orientation.
     pub fn equality_factoring(clause: &Clause) -> Vec<Clause> {
         let mut answer = vec![];
-        let st_literal = &clause.literals[0];
+        let Some(st_literal) = clause.literals.first() else {
+            return answer;
+        };
         if !st_literal.positive {
             return answer;
         }
@@ -904,6 +903,16 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn factoring_requires_two_positive_equalities() {
+        for clause in [
+            Clause::impossible(),
+            Clause::parse("c1 = c2"),
+            Clause::parse("c1 != c2 or c3 = c4"),
+        ] {
+            assert!(ActiveSet::equality_factoring(&clause).is_empty());
+        }
+    }
     #[test]
     fn rewrite_direction_is_relative_to_the_original_sides() {
         let target = Literal::parse("c3 != c1");
