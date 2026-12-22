@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::acorn_type::Datatype;
 use crate::module::ModuleRef;
+use crate::names::LocalName;
 use crate::project::Project;
 
 pub struct DocGenerator<'a> {
@@ -146,6 +147,9 @@ impl<'a> DocGenerator<'a> {
             .get_bindings(data.module_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing type definition"))?;
         writeln!(output, "# {}", data.name)?;
+        if let Some(text) = owner.documentation(&LocalName::unqualified(&data.name)) {
+            writeln!(output, "\n{text}")?;
+        }
         for member in owner
             .declared_members(&data.name)
             .filter(|name| !name.chars().all(char::is_numeric))
