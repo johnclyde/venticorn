@@ -1010,6 +1010,11 @@ mod inspiration_tests {
                 &project,
             )
             .unwrap();
+        let forged = crate::names::GlobalName::new(main, crate::names::LocalName::Skolem(0));
+        assert!(matches!(
+            crate::code_generator::CodeGenerator::new(bindings).name_to_expr(&forged),
+            Err(CodeGenError::Skolem(_))
+        ));
         let mut prover = Prover::new(&project, false);
         let clauses = prover
             .normalizer
