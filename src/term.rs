@@ -11,7 +11,7 @@ pub const EMPTY: TypeId = 0;
 pub const BOOL: TypeId = 1;
 
 // A term with no args is a plain atom.
-#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Term {
     // The term type is the type of the entire term.
     // For example "2 < 3" has type "Bool".
