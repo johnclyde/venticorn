@@ -1692,3 +1692,36 @@ fn test_concrete_proof_plain_true() {
     let (_, c) = check_both_proofs(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
+
+#[test]
+fn test_concrete_proof_cannot_assume_an_unrelated_inherited_property() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        typeclass F: Foo {
+            foo_property: Bool
+        }
+
+        typeclass B: Bar extends Foo {
+            bar_property: Bool
+        }
+
+        axiom bar_has_foo_property<B: Bar> {
+            B.foo_property
+        }
+
+        typeclass Z: Baz extends Bar {
+            baz_property: Bool
+        }
+
+        theorem goal<B: Baz> {
+            B.bar_property
+        }
+        "#,
+    );
+
+    let node = p.load_module_by_name("main").unwrap();
+    let node = p.get_env_by_id(node).unwrap().get_node_by_name("goal");
+    assert!(venticorn::checker::Checker::check_refutation(&p, &node, &[]).is_err());
+}
