@@ -83,6 +83,9 @@ pub struct BindingMap {
     // Cloning a scope shares the index until a documented binding is added.
     documentation: std::sync::Arc<HashMap<LocalName, std::sync::Arc<str>>>,
 
+    // Checked source declarations are presentation metadata. They carry no proof authority.
+    declaration_text: HashMap<LocalName, std::sync::Arc<str>>,
+
     /// Ordinary constant declarations and aliases in this scope. Instance member
     /// records are stored separately, with all lookups sharing stored_info.
     /// Doesn't handle variables defined on the stack, only ones that will be in scope for the
@@ -284,6 +287,7 @@ impl BindingMap {
             definition_ranges: HashMap::new(),
             definition_targets: HashMap::new(),
             documentation: Default::default(),
+            declaration_text: Default::default(),
             constant_definitions: HashMap::new(),
             instance_attribute_definitions: HashMap::new(),
             constant_spellings: HashMap::new(),
@@ -1234,6 +1238,15 @@ impl BindingMap {
 
     pub fn has_identifier(&self, identifier: &str) -> bool {
         self.has_constant_name(identifier)
+    }
+
+    pub(crate) fn record_declaration(&mut self, name: LocalName, text: String) {
+        self.declaration_text.insert(name, text.into());
+    }
+
+    /// The printed source of a checked declaration in this scope.
+    pub fn declaration_text(&self, name: &LocalName) -> Option<&str> {
+        self.declaration_text.get(name).map(AsRef::as_ref)
     }
 
     pub(crate) fn document(&mut self, name: LocalName, text: String) {

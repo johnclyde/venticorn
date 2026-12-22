@@ -74,6 +74,7 @@ impl Environment {
         let result = self.admit_statement(project, statement);
         let pending = std::mem::replace(&mut self.token_map, previous);
         if result.is_ok() {
+            self.record_declaration(statement);
             if let Some(text) = docs {
                 self.document_declaration(statement, text);
             }
@@ -83,6 +84,17 @@ impl Environment {
             self.line_types.truncate(line_count);
         }
         result
+    }
+
+    fn record_declaration(&mut self, statement: &Statement) {
+        let name = match &statement.statement {
+            StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
+            StatementInfo::Structure(ss) => ss.name_token.text(),
+            StatementInfo::Inductive(is) => is.name_token.text(),
+            _ => return,
+        };
+        self.bindings
+            .record_declaration(LocalName::unqualified(name), statement.to_string());
     }
 
     fn document_declaration(&mut self, statement: &Statement, text: String) {

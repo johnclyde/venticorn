@@ -403,3 +403,29 @@ fn attributes_and_class_extend_the_same_datatype() {
     env.add("type Item: axiom\nclass Item {\n let x: Item = axiom\n}\nattributes Item {\n let y = Item.x\n}\nlet z = Item.y");
     env.expect_type("z", "Item");
 }
+
+#[test]
+fn only_admitted_datatypes_receive_declaration_text() {
+    let mut env = Environment::test();
+    env.add("type Item: axiom\ntype Alias: Item\ninductive Box<T> {\n wrap(T)\n}\nstructure Pair {\n left: Item\n right: Item\n}");
+    env.bad("structure Bad {\n missing: Unknown\n}");
+    for (name, text) in [
+        ("Item", "type Item: axiom"),
+        ("Box", "inductive Box<T> {\n    wrap(T)\n}"),
+        (
+            "Pair",
+            "structure Pair {\n    left: Item\n    right: Item\n}",
+        ),
+    ] {
+        assert_eq!(
+            env.bindings.declaration_text(&LocalName::unqualified(name)),
+            Some(text)
+        );
+    }
+    for name in ["Alias", "Bad"] {
+        assert!(env
+            .bindings
+            .declaration_text(&LocalName::unqualified(name))
+            .is_none());
+    }
+}
