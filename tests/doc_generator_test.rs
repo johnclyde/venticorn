@@ -507,3 +507,24 @@ fn generated_constructor_is_not_a_separate_section() {
         .unwrap();
     assert_eq!(prose(out), "# Pair\n\n## first\n\n## second\n");
 }
+
+#[test]
+fn reexported_constructors_keep_adjacent_descriptions() {
+    let mut project = Project::new_mock();
+    let source="inductive List<T> {\n    /// No elements.\n    nil\n    /// First element.\n    /// Remaining list.\n    cons(T, List<T>)\n}";
+    let printed = venticorn::statement::Statement::parse_str(source)
+        .unwrap()
+        .to_string();
+    assert_eq!(printed, source);
+    project.mock("/mock/detail.ac", source);
+    project.mock("/mock/main.ac", "from detail import List");
+    project.expect_ok("main");
+    let mut out = Vec::new();
+    DocGenerator::new(&project)
+        .document_type("main", "List", &mut out)
+        .unwrap();
+    assert_eq!(
+        prose(out),
+        "# List\n\n## cons\n\nFirst element.\nRemaining list.\n\n## nil\n\nNo elements.\n"
+    );
+}

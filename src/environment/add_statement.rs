@@ -88,7 +88,19 @@ impl Environment {
             StatementInfo::Typeclass(ts) => ts.typeclass_name.text(),
             StatementInfo::Type(ts) if ts.type_expr.is_axiom() => ts.name_token.text(),
             StatementInfo::Structure(ss) => ss.name_token.text(),
-            StatementInfo::Inductive(is) => is.name_token.text(),
+            StatementInfo::Inductive(is) => {
+                let owner = is.name_token.text();
+                for (token, _) in &is.constructors {
+                    let key = LocalName::attribute(owner, token.text());
+                    self.bindings
+                        .definition_targets
+                        .insert(key.clone(), token.range());
+                    if let Some(text) = is.member_docs.get(token.text()) {
+                        self.bindings.document(key, text.clone());
+                    }
+                }
+                owner
+            }
             StatementInfo::Let(ls) => ls.name_token.text(),
             StatementInfo::Define(ds) => ds.name_token.text(),
             StatementInfo::Theorem(ts) => match ts.name() {
