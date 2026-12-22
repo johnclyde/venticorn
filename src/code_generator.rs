@@ -25,6 +25,18 @@ impl<'a> Claim<'a> {
     }
 }
 
+/// Track claims across the direct proof and its counterexample branch.
+/// Declarations are emitted separately as each new witness receives a name.
+#[derive(Default)]
+pub(crate) struct EmittedClaims(std::collections::HashSet<String>);
+impl EmittedClaims {
+    pub(crate) fn append(&mut self, lines: &mut Vec<String>, code: String) {
+        if self.0.insert(code.clone()) {
+            lines.push(code);
+        }
+    }
+}
+
 /// Render proof terms with the aliases and visibility of one source position.
 pub struct CodeGenerator<'a> {
     bindings: &'a BindingMap,
@@ -265,20 +277,20 @@ impl<'a> CodeGenerator<'a> {
         self.define_witnesses(&clause.find_skolems(), normalizer, lines)
     }
 
-    /// Keep declarations separate so an implicit premise may introduce
-    /// its witnesses without asserting that premise as a new proof line.
-    pub(crate) fn clause_to_code(
+    /// Append directly to the current proof branch. The caller owns the
+    /// buffer for the whole attempt and discards it on a rendering error.
+    pub(crate) fn append_claim(
         &mut self,
         claim: Claim<'_>,
         normalizer: &crate::normalizer::Normalizer,
-    ) -> Result<(Vec<String>, Vec<String>), Error> {
-        let mut definitions = Vec::new();
-        self.clause_witnesses(claim.clause(), normalizer, &mut definitions)?;
-        let mut claims = Vec::new();
+        emitted: &mut EmittedClaims,
+        lines: &mut Vec<String>,
+    ) -> Result<(), Error> {
+        self.clause_witnesses(claim.clause(), normalizer, lines)?;
         for term in Self::clause_values(claim, normalizer) {
-            claims.push(self.render_value(&term)?);
+            emitted.append(lines, self.render_value(&term)?);
         }
-        Ok((definitions, claims))
+        Ok(())
     }
 
     /// Prepare each statement after applying the deduction sign. A negated

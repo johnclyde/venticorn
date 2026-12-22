@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 use super::*;
 use crate::clause::LiteralTrace;
-use crate::code_generator::Claim;
+use crate::code_generator::{Claim, EmittedClaims};
 use crate::unifier::{Scope, Unifier};
 use crate::variable_map::VariableMap;
 
@@ -696,22 +696,6 @@ impl PendingStep {
     }
 }
 
-/// Preserve dependency order and deduplicate claims across the direct
-/// proof and its counterexample branch. The generator owns witness names.
-#[derive(Default)]
-struct EmittedClaims(HashSet<String>);
-impl EmittedClaims {
-    fn append(&mut self, lines: &mut Vec<String>, rendered: (Vec<String>, Vec<String>)) {
-        let (definitions, claims) = rendered;
-        lines.extend(definitions);
-        for code in claims {
-            if self.0.insert(code.clone()) {
-                lines.push(code);
-            }
-        }
-    }
-}
-
 /// Ground statements for independent checking in the current environment.
 /// Indirect statements additionally assume the negation of the goal.
 #[derive(Debug, PartialEq, Eq)]
@@ -824,10 +808,12 @@ impl Proof<'_> {
                 generator.clause_witnesses(&instance.clause, rendering, &mut lines)?;
                 continue;
             }
-            emitted.append(
+            generator.append_claim(
+                Claim::Assert(&instance.clause),
+                rendering,
+                &mut emitted,
                 &mut lines,
-                generator.clause_to_code(Claim::Assert(&instance.clause), rendering)?,
-            );
+            )?;
         }
         Ok(lines)
     }
@@ -939,7 +925,7 @@ impl Proof<'_> {
                 } else {
                     Claim::Deny(clause)
                 };
-                emitted.append(lines, generator.clause_to_code(claim, rendering)?);
+                generator.append_claim(claim, rendering, &mut emitted, lines)?;
                 Ok(())
             };
         let mut proof = ConcreteProof {
@@ -980,22 +966,14 @@ mod tests {
     #[test]
     fn declarations_precede_claims_and_duplicates_do_not_cross_branches() {
         let mut emitted = EmittedClaims::default();
-        let mut direct = Vec::new();
-        emitted.append(
-            &mut direct,
-            (
-                vec!["declare".into()],
-                vec!["first".into(), "second".into(), "first".into()],
-            ),
-        );
-        let mut indirect = Vec::new();
-        emitted.append(
-            &mut indirect,
-            (
-                vec!["witness".into()],
-                vec!["second".into(), "third".into()],
-            ),
-        );
+        let mut direct = vec!["declare".to_owned()];
+        for code in ["first", "second", "first"] {
+            emitted.append(&mut direct, code.into());
+        }
+        let mut indirect = vec!["witness".to_owned()];
+        for code in ["second", "third"] {
+            emitted.append(&mut indirect, code.into());
+        }
         assert_eq!(direct, ["declare", "first", "second"]);
         assert_eq!(indirect, ["witness", "third"]);
     }
@@ -1053,8 +1031,14 @@ mod tests {
                 crate::term::Term::new_true(),
             )],
         };
-        let result = crate::code_generator::CodeGenerator::new(&env.bindings)
-            .clause_to_code(Claim::Assert(&c), &n);
+        let mut lines = vec![];
+        let result = crate::code_generator::CodeGenerator::new(&env.bindings).append_claim(
+            Claim::Assert(&c),
+            &n,
+            &mut EmittedClaims::default(),
+            &mut lines,
+        );
+        assert!(lines.is_empty());
         assert!(matches!(result, Err(CodeGenError::Skolem(_))));
     }
 
