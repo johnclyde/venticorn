@@ -3338,7 +3338,7 @@ mod declaration_owner_tests {
     fn a_foreign_ordinary_definition_cannot_capture_a_local_spelling() {
         let env = Environment::new_test();
         let owned = GlobalName::unqualified(env.module_id, "flag".into());
-        let other = GlobalName::unqualified(env.module_id + 1, "flag".into());
+        let other = GlobalName::unqualified(ModuleId(env.module_id.get() + 1), "flag".into());
         assert!(env.declaration_identity(other.into()).is_err());
         assert_eq!(
             env.declaration_identity(owned.into()),
@@ -3367,7 +3367,7 @@ mod declaration_owner_tests {
             let descriptor = DefinedName::instance(
                 &class,
                 "flag",
-                Class::new(env.module_id + 1, "State".into()),
+                Class::new(ModuleId(env.module_id.get() + 1), "State".into()),
             );
             let target = env.bindings.get_type_for_name("State").unwrap().clone();
             let error = match &statement.statement {

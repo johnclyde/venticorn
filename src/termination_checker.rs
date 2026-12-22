@@ -137,19 +137,23 @@ mod identity_tests {
     #[test]
     fn raw_instance_spelling_cannot_bypass_canonical_recursive_identity() {
         let class = Typeclass {
-            module_id: 11,
+            module_id: ModuleId(11),
             name: "Marked".into(),
         };
-        let name =
-            GlobalConstantName::new(10, LocalConstantName::instance(&class, "flag", "State"));
+        let name = GlobalConstantName::new(
+            ModuleId(10),
+            LocalConstantName::instance(&class, "flag", "State"),
+        );
         let value = AcornValue::constant_named(name.clone(), vec![], AcornType::Bool);
-        assert!(!TerminationChecker::new(10, "State.Marked.flag".into(), 0).check(&value));
+        assert!(
+            !TerminationChecker::new(ModuleId(10), "State.Marked.flag".into(), 0).check(&value)
+        );
         assert!(!TerminationChecker::new_named(name.clone(), 0).check(&value));
         let foreign = GlobalConstantName::new(
-            10,
+            ModuleId(10),
             LocalConstantName::instance(
                 &Typeclass {
-                    module_id: 12,
+                    module_id: ModuleId(12),
                     name: "Marked".into(),
                 },
                 "flag",

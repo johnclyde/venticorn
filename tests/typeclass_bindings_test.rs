@@ -1,15 +1,16 @@
 use venticorn::acorn_type::Typeclass;
 use venticorn::binding_map::BindingMap;
+use venticorn::module::ModuleId;
 
 #[test]
 fn class_names_preserve_canonical_identity_and_first_alias() {
-    let mut bindings = BindingMap::new(2);
+    let mut bindings = BindingMap::new(ModuleId(2));
     let first = Typeclass {
-        module_id: 2,
+        module_id: ModuleId(2),
         name: "Magma".into(),
     };
     let foreign = Typeclass {
-        module_id: 3,
+        module_id: ModuleId(3),
         name: "Magma".into(),
     };
     bindings.add_typeclass("Magma", first.clone());
@@ -79,14 +80,14 @@ fn datatype_declarations_reject_reserved_class_names_without_mutation() {
 fn scoped_instance_types_preserve_the_canonical_class_bound() {
     use venticorn::acorn_type::AcornType;
     let class = Typeclass {
-        module_id: 2,
+        module_id: ModuleId(2),
         name: "Magma".into(),
     };
     let foreign = Typeclass {
-        module_id: 3,
+        module_id: ModuleId(3),
         name: "Magma".into(),
     };
-    let mut bindings = BindingMap::new(2);
+    let mut bindings = BindingMap::new(ModuleId(2));
     let instance = bindings.add_arbitrary_type_with_class("M", Some(&class));
     assert_eq!(
         instance,
@@ -103,7 +104,7 @@ fn scoped_instance_types_preserve_the_canonical_class_bound() {
         })
     );
     assert_eq!(
-        instance.parametrize(2, &["M".into()]),
+        instance.parametrize(ModuleId(2), &["M".into()]),
         instance.to_generic()
     );
     assert_ne!(
@@ -127,12 +128,12 @@ fn scoped_instance_types_preserve_the_canonical_class_bound() {
 #[test]
 fn complete_scoped_descriptors_keep_renamed_and_foreign_bounds() {
     use venticorn::acorn_type::{AcornType, TypeParam};
-    let mut bindings = BindingMap::new(2);
+    let mut bindings = BindingMap::new(ModuleId(2));
     for (name, module) in [("Renamed", 2), ("Foreign", 3)] {
         let param = TypeParam {
             name: name.into(),
             typeclass: Some(Typeclass {
-                module_id: module,
+                module_id: ModuleId(module),
                 name: "Magma".into(),
             }),
         };
@@ -178,7 +179,7 @@ fn class_definition_metadata_keeps_canonical_bounds_and_phantom_attributes() {
     assert!(env
         .bindings
         .get_typeclass_info(&Typeclass {
-            module_id: class.module_id + 1,
+            module_id: ModuleId(class.module_id.get() + 1),
             name: class.name.clone(),
         })
         .is_none());

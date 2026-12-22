@@ -1,12 +1,13 @@
 use venticorn::acorn_type::{AcornType, Class, TypeParam, Typeclass};
 use venticorn::acorn_value::{AcornValue, ConstantInstance};
+use venticorn::module::ModuleId;
 use venticorn::names::{GlobalName, LocalName};
 
 fn bounded(owner: u16, name: &str) -> TypeParam {
     TypeParam {
         name: name.into(),
         typeclass: Some(Typeclass {
-            module_id: owner,
+            module_id: ModuleId(owner),
             name: "Marked".into(),
         }),
     }
@@ -18,7 +19,7 @@ fn selective_types_preserve_foreign_homonyms_and_outer_fixed_descriptors() {
     let foreign = bounded(8, "T");
     let outer = TypeParam::unconstrained("Outer");
     let unbounded_homonym = TypeParam::unconstrained("T");
-    let owner = Class::new(11, "Family".into());
+    let owner = Class::new(ModuleId(11), "Family".into());
     let nested = AcornType::Data(
         owner.clone(),
         vec![
@@ -58,10 +59,10 @@ fn selective_constants_keep_canonical_identity_order_and_phantom_actuals() {
     let selected = bounded(7, "T");
     let foreign = bounded(8, "T");
     let name = GlobalName::new(
-        11,
+        ModuleId(11),
         LocalName::instance(
             &Typeclass {
-                module_id: 19,
+                module_id: ModuleId(19),
                 name: "Marked".into(),
             },
             "flag",

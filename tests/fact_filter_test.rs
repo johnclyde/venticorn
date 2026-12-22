@@ -39,7 +39,7 @@ fn export_filter_preserves_shared_datatype_principles_and_anonymous_facts() {
         .any(|fact| fact.as_proposition().unwrap().source.name().as_deref() == Some("identity")));
 }
 
-fn project() -> (Project, u16) {
+fn project() -> (Project, venticorn::module::ModuleId) {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/left.ac",

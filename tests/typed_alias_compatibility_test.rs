@@ -1,6 +1,7 @@
 use venticorn::acorn_type::AcornType;
 use venticorn::binding_map::BindingMap;
 use venticorn::constant_name::{GlobalConstantName, LocalConstantName};
+use venticorn::module::ModuleId;
 use venticorn::module::FIRST_NORMAL;
 use venticorn::potential_value::PotentialValue;
 
@@ -8,13 +9,13 @@ use venticorn::potential_value::PotentialValue;
 fn raw_two_part_alias_preserves_attribute_lookup_without_instance_authority() {
     let mut bindings = BindingMap::new(FIRST_NORMAL);
     let canonical = GlobalConstantName::new(
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         LocalConstantName::attribute("Original", "flag"),
     );
     let value = PotentialValue::constant_named(canonical, AcornType::Bool, vec![]);
     bindings.add_alias(
         "Local.flag",
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         "Original.flag".into(),
         value.clone(),
     );
@@ -28,7 +29,7 @@ fn raw_two_part_alias_preserves_attribute_lookup_without_instance_authority() {
     );
     bindings.add_alias(
         "State.Marked.flag",
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         "Original.flag".into(),
         value,
     );
@@ -41,7 +42,7 @@ fn raw_two_part_alias_preserves_attribute_lookup_without_instance_authority() {
 fn raw_external_attribute_alias_is_the_preferred_rendering_without_a_module_import() {
     let mut bindings = BindingMap::new(FIRST_NORMAL);
     let canonical = GlobalConstantName::new(
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         LocalConstantName::attribute("Pair", "new"),
     );
     let value = venticorn::acorn_value::AcornValue::constant_named(
@@ -51,14 +52,14 @@ fn raw_external_attribute_alias_is_the_preferred_rendering_without_a_module_impo
     );
     bindings.add_alias(
         "make",
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         "Pair.new".into(),
         PotentialValue::Resolved(value.clone()),
     );
     assert_eq!(bindings.value_to_code(&value).unwrap(), "make");
     let opaque = venticorn::acorn_value::AcornValue::constant_named(
         GlobalConstantName::new(
-            FIRST_NORMAL + 1,
+            ModuleId(FIRST_NORMAL.get() + 1),
             LocalConstantName::unqualified("State.Marked.flag"),
         ),
         vec![],
@@ -66,7 +67,7 @@ fn raw_external_attribute_alias_is_the_preferred_rendering_without_a_module_impo
     );
     bindings.add_alias(
         "opaque",
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         "State.Marked.flag".into(),
         PotentialValue::Resolved(opaque.clone()),
     );

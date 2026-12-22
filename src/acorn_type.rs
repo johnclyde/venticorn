@@ -712,11 +712,11 @@ mod tests {
     #[test]
     fn typeclass_identity_and_arbitrary_conversion_preserve_the_module() {
         let class = TypeClass {
-            module_id: 2,
+            module_id: ModuleId(2),
             name: "Ordered".into(),
         };
         let other_class = TypeClass {
-            module_id: 3,
+            module_id: ModuleId(3),
             name: "Ordered".into(),
         };
         let variable = AcornType::Variable(crate::acorn_type::TypeParam {

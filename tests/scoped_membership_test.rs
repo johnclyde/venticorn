@@ -4,6 +4,7 @@ use venticorn::acorn_type::{AcornType, TypeParam, Typeclass};
 use venticorn::builder::BuildStatus;
 use venticorn::environment::Environment;
 use venticorn::expression::Expression;
+use venticorn::module::ModuleId;
 use venticorn::persistent_cache::CachePolicy;
 use venticorn::project::Project;
 use venticorn::prover::{Outcome, Prover};
@@ -123,7 +124,10 @@ fn complete_actuals_preserve_canonical_bounds_for_explicit_inferred_and_phantom_
             Class::new(class.module_id, "Item".into()),
             vec![AcornType::Bool],
         ),
-        AcornType::Data(Class::new(class.module_id + 1, "Item".into()), vec![]),
+        AcornType::Data(
+            Class::new(ModuleId(class.module_id.get() + 1), "Item".into()),
+            vec![],
+        ),
         AcornType::new_functional(vec![ty.clone()], ty.clone()),
         AcornType::Arbitrary(TypeParam::unconstrained("U")),
     ] {
@@ -136,7 +140,7 @@ fn complete_actuals_preserve_canonical_bounds_for_explicit_inferred_and_phantom_
     let foreign = TypeParam {
         name: "T".into(),
         typeclass: Some(Typeclass {
-            module_id: class.module_id + 1,
+            module_id: ModuleId(class.module_id.get() + 1),
             name: class.name,
         }),
     };

@@ -76,7 +76,7 @@ impl GoalContext {
     pub(crate) fn canonical_cache_policy(&self) -> Option<[u8; 32]> {
         let modules = self.cache_modules.as_ref()?;
         crate::persistent_cache::goal_policy(std::slice::from_ref(self), &|id| {
-            modules.get(id as usize).cloned()
+            modules.get(id.index()).cloned()
         })
     }
 

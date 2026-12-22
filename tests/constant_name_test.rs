@@ -2,6 +2,7 @@ use venticorn::acorn_type::Class;
 use venticorn::acorn_type::{AcornType, Typeclass};
 use venticorn::binding_map::BindingMap;
 use venticorn::constant_name::LocalConstantName;
+use venticorn::module::ModuleId;
 use venticorn::module::FIRST_NORMAL;
 
 #[test]
@@ -15,7 +16,7 @@ fn structured_availability_preserves_all_namespace_collisions() {
             name: "Class".into(),
         },
     );
-    bindings.import_module("dependency", FIRST_NORMAL + 1);
+    bindings.import_module("dependency", ModuleId(FIRST_NORMAL.get() + 1));
     bindings.add_constant("value", vec![], AcornType::Bool, None, None);
     for name in ["Data", "Class", "dependency", "value"] {
         assert!(bindings.typename_in_use(name), "{}", name);
@@ -53,7 +54,7 @@ fn structured_availability_preserves_all_namespace_collisions() {
 #[test]
 fn constructors_retain_complete_class_and_target_identity() {
     let class = Typeclass {
-        module_id: FIRST_NORMAL + 1,
+        module_id: ModuleId(FIRST_NORMAL.get() + 1),
         name: "Magma".into(),
     };
     assert_eq!(
@@ -97,7 +98,7 @@ fn typed_instance_lookup_requires_its_published_canonical_scope() {
         .clone();
     let good = LocalConstantName::instance(&class, "flag", "State");
     let other_class = Typeclass {
-        module_id: class.module_id + 1,
+        module_id: ModuleId(class.module_id.get() + 1),
         name: class.name.clone(),
     };
     let wrong = LocalConstantName::instance(&other_class, "flag", "State");
@@ -134,7 +135,7 @@ fn checked_lookup_reports_absence_at_the_requesting_token() {
         LocalConstantName::attribute("State", "missing"),
         LocalConstantName::instance(
             &Typeclass {
-                module_id: FIRST_NORMAL + 1,
+                module_id: ModuleId(FIRST_NORMAL.get() + 1),
                 name: "Marked".into(),
             },
             "flag",
@@ -163,13 +164,22 @@ fn owned_type_lookup_preserves_pending_and_computed_alias_types() {
     let formals = vec![TypeParam {
         name: "Unused".into(),
         typeclass: Some(Typeclass {
-            module_id: FIRST_NORMAL + 1,
+            module_id: ModuleId(FIRST_NORMAL.get() + 1),
             name: "Marked".into(),
         }),
     }];
-    let pending =
-        PotentialValue::constant(FIRST_NORMAL + 1, "flag", AcornType::Bool, formals.clone());
-    bindings.add_alias("flag", FIRST_NORMAL + 1, "flag".into(), pending.clone());
+    let pending = PotentialValue::constant(
+        ModuleId(FIRST_NORMAL.get() + 1),
+        "flag",
+        AcornType::Bool,
+        formals.clone(),
+    );
+    bindings.add_alias(
+        "flag",
+        ModuleId(FIRST_NORMAL.get() + 1),
+        "flag".into(),
+        pending.clone(),
+    );
     assert_eq!(
         bindings.get_type_for_constant_name("flag"),
         Some(AcornType::Bool)
@@ -191,7 +201,7 @@ fn owned_type_lookup_preserves_pending_and_computed_alias_types() {
     let expected = lambda.get_type();
     bindings.add_alias(
         "identity",
-        FIRST_NORMAL + 1,
+        ModuleId(FIRST_NORMAL.get() + 1),
         "identity".into(),
         PotentialValue::Resolved(lambda),
     );

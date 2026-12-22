@@ -2,12 +2,13 @@ use venticorn::acorn_type::{AcornType, TypeParam, Typeclass};
 use venticorn::acorn_value::AcornValue;
 use venticorn::binding_map::BindingMap;
 use venticorn::constant_name::{GlobalConstantName, LocalConstantName};
+use venticorn::module::ModuleId;
 
 #[test]
 fn prepared_instance_metadata_requires_exact_owner_but_not_published_membership() {
-    let mut bindings = BindingMap::new(10);
+    let mut bindings = BindingMap::new(ModuleId(10));
     let class = Typeclass {
-        module_id: 11,
+        module_id: ModuleId(11),
         name: "Marked".into(),
     };
     let member = LocalConstantName::instance(&class, "flag", "State");
@@ -32,7 +33,7 @@ fn prepared_instance_metadata_requires_exact_owner_but_not_published_membership(
     for wrong in [
         LocalConstantName::instance(
             &Typeclass {
-                module_id: 12,
+                module_id: ModuleId(12),
                 name: "Marked".into(),
             },
             "flag",
@@ -49,13 +50,13 @@ fn prepared_instance_metadata_requires_exact_owner_but_not_published_membership(
 
 #[test]
 fn named_definition_metadata_retains_phantom_bounds_and_excludes_alias_ownership() {
-    let mut bindings = BindingMap::new(10);
+    let mut bindings = BindingMap::new(ModuleId(10));
     let name = LocalConstantName::attribute("Marked", "flag");
     let params = vec![
         TypeParam {
             name: "M".into(),
             typeclass: Some(Typeclass {
-                module_id: 11,
+                module_id: ModuleId(11),
                 name: "Marked".into(),
             }),
         },
@@ -73,7 +74,7 @@ fn named_definition_metadata_retains_phantom_bounds_and_excludes_alias_ownership
     assert_eq!(found, params.as_slice());
     let value = bindings.get_constant_value_named(&name).unwrap();
     let alias = LocalConstantName::unqualified("alias");
-    bindings.add_alias_named(&alias, GlobalConstantName::new(10, name), value);
+    bindings.add_alias_named(&alias, GlobalConstantName::new(ModuleId(10), name), value);
     bindings.mark_as_theorem("alias");
     assert!(bindings.get_definition_named(&alias).is_none());
     assert!(bindings.get_definition_and_params_named(&alias).is_none());

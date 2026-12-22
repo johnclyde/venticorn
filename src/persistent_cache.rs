@@ -376,7 +376,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
         match module {
             CanonicalModuleIdentity::Builtin(id) => {
                 self.tag(0);
-                self.number(id as u64);
+                self.number(u64::from(id.get()));
             }
             CanonicalModuleIdentity::Loaded(identity) => {
                 self.tag(1);
@@ -704,28 +704,40 @@ mod tests {
 
     #[test]
     fn canonical_policy_covers_nested_actuals_constraints_effective_types_and_match_binders() {
-        let first = annotated_value(2);
-        let second = annotated_value(9);
-        assert_eq!(value_digest(&first, 2), value_digest(&second, 9));
+        let first = annotated_value(ModuleId(2));
+        let second = annotated_value(ModuleId(9));
+        assert_eq!(
+            value_digest(&first, ModuleId(2)),
+            value_digest(&second, ModuleId(9))
+        );
         let mut changed = first.clone();
         if let AcornValue::Match(_, cases) = &mut changed {
             cases[0].0[0] = AcornType::Bool;
         }
-        assert_ne!(value_digest(&first, 2), value_digest(&changed, 2));
+        assert_ne!(
+            value_digest(&first, ModuleId(2)),
+            value_digest(&changed, ModuleId(2))
+        );
         let mut changed = first.clone();
         if let AcornValue::Match(value, _) = &mut changed {
             if let AcornValue::Constant(constant) = value.as_mut() {
                 constant.params.swap(0, 1);
             }
         }
-        assert_ne!(value_digest(&first, 2), value_digest(&changed, 2));
+        assert_ne!(
+            value_digest(&first, ModuleId(2)),
+            value_digest(&changed, ModuleId(2))
+        );
         let mut changed = first.clone();
         if let AcornValue::Match(value, _) = &mut changed {
             if let AcornValue::Constant(constant) = value.as_mut() {
                 constant.instance_type = AcornType::Bool;
             }
         }
-        assert_ne!(value_digest(&first, 2), value_digest(&changed, 2));
+        assert_ne!(
+            value_digest(&first, ModuleId(2)),
+            value_digest(&changed, ModuleId(2))
+        );
         let resolve = |_| None;
         let mut state = PolicyHasher {
             hash: Sha256::new(),
@@ -853,22 +865,28 @@ mod tests {
             );
             goal
         };
-        let resolve = |id| match id {
+        let resolve = |id: ModuleId| match id.get() {
             10 | 90 => Some(ModuleRef::Name("alpha".into())),
             20 | 40 => Some(ModuleRef::Name("beta".into())),
             _ => None,
         };
-        let first = goal_policy(&[key(10, 20)], &resolve).unwrap();
-        assert_eq!(first, goal_policy(&[key(90, 40)], &resolve).unwrap());
-        assert_ne!(first, goal_policy(&[scope_goal(10, 20)], &resolve).unwrap());
-        let mut other = scope_goal(10, 20);
+        let first = goal_policy(&[key(ModuleId(10), ModuleId(20))], &resolve).unwrap();
+        assert_eq!(
+            first,
+            goal_policy(&[key(ModuleId(90), ModuleId(40))], &resolve).unwrap()
+        );
+        assert_ne!(
+            first,
+            goal_policy(&[scope_goal(ModuleId(10), ModuleId(20))], &resolve).unwrap()
+        );
+        let mut other = scope_goal(ModuleId(10), ModuleId(20));
         other.proof_scope.record_bases(
             &Typeclass {
-                module_id: 10,
+                module_id: ModuleId(10),
                 name: "Child".into(),
             },
             &BTreeSet::from([Typeclass {
-                module_id: 99,
+                module_id: ModuleId(99),
                 name: "Base".into(),
             }]),
         );
@@ -878,29 +896,29 @@ mod tests {
     #[test]
     fn implementation_module_participates_in_cache_identity() {
         let make = |id| {
-            let mut goal = scope_goal(10, 20);
+            let mut goal = scope_goal(ModuleId(10), ModuleId(20));
             let key = goal.proof_scope.memberships.first().unwrap().clone();
             goal.proof_scope
                 .record_implementation(key.data, &key.class, id);
             goal
         };
-        let resolve = |id| match id {
+        let resolve = |id: ModuleId| match id.get() {
             10 | 20 | 30 => Some(ModuleRef::Name(format!("mod{id}"))),
             _ => None,
         };
-        let local = goal_policy(&[make(10)], &resolve).unwrap();
-        let remote = goal_policy(&[make(30)], &resolve).unwrap();
+        let local = goal_policy(&[make(ModuleId(10))], &resolve).unwrap();
+        let remote = goal_policy(&[make(ModuleId(30))], &resolve).unwrap();
         assert_ne!(local, remote);
-        assert!(goal_policy(&[make(99)], &resolve).is_none());
+        assert!(goal_policy(&[make(ModuleId(99))], &resolve).is_none());
     }
 
     #[test]
     fn scope_policy_is_canonical_across_load_order_and_import_aliases() {
-        let first = scope_goal(10, 20);
+        let first = scope_goal(ModuleId(10), ModuleId(20));
         // Canonical module order reverses relative to the process-local IDs.
-        let mut second = scope_goal(90, 40);
-        second.proof_scope.imports = Arc::new(vec![40, 90, 40]);
-        let resolve = |id| match id {
+        let mut second = scope_goal(ModuleId(90), ModuleId(40));
+        second.proof_scope.imports = Arc::new(vec![ModuleId(40), ModuleId(90), ModuleId(40)]);
+        let resolve = |id: ModuleId| match id.get() {
             10 | 90 => Some(ModuleRef::Name("alpha".into())),
             20 | 40 => Some(ModuleRef::Name("beta".into())),
             _ => None,
@@ -909,20 +927,20 @@ mod tests {
             goal_policy(&[first], &resolve),
             goal_policy(&[second], &resolve)
         );
-        assert!(goal_policy(&[scope_goal(10, 20)], &resolve).is_some());
+        assert!(goal_policy(&[scope_goal(ModuleId(10), ModuleId(20))], &resolve).is_some());
     }
 
     #[test]
     fn scope_policy_distinguishes_allows_denials_imports_and_canonical_members() {
-        let resolve = |id| match id {
+        let resolve = |id: ModuleId| match id.get() {
             10 => Some(ModuleRef::Name("alpha".into())),
             20 => Some(ModuleRef::Name("beta".into())),
             30 => Some(ModuleRef::Name("foreign".into())),
             _ => None,
         };
-        let original = goal_policy(&[scope_goal(10, 20)], &resolve).unwrap();
+        let original = goal_policy(&[scope_goal(ModuleId(10), ModuleId(20))], &resolve).unwrap();
         for field in 0..8 {
-            let mut changed = scope_goal(10, 20);
+            let mut changed = scope_goal(ModuleId(10), ModuleId(20));
             match field {
                 0 => Arc::make_mut(&mut changed.proof_scope.memberships).clear(),
                 1 => Arc::make_mut(&mut changed.proof_scope.denied_memberships).clear(),
@@ -931,8 +949,8 @@ mod tests {
                     let memberships = Arc::make_mut(&mut changed.proof_scope.memberships);
                     let mut key = memberships.pop_first().unwrap();
                     match field {
-                        3 => key.data.module_id = 30,
-                        4 => key.class.module_id = 30,
+                        3 => key.data.module_id = ModuleId(30),
+                        4 => key.class.module_id = ModuleId(30),
                         5 => key.data.name.push('x'),
                         _ => key.class.name.push('x'),
                     }
@@ -952,7 +970,7 @@ mod tests {
             );
         }
         // The same membership in both groups must not cancel its denied identity.
-        let mut both = scope_goal(10, 20);
+        let mut both = scope_goal(ModuleId(10), ModuleId(20));
         let key = both.proof_scope.memberships.first().unwrap().clone();
         Arc::make_mut(&mut both.proof_scope.denied_memberships).insert(key);
         assert_ne!(original, goal_policy(&[both], &resolve).unwrap());
@@ -960,13 +978,13 @@ mod tests {
 
     #[test]
     fn scope_policy_refuses_unresolved_identities_in_each_group() {
-        let resolve = |id| match id {
+        let resolve = |id: ModuleId| match id.get() {
             10 => Some(ModuleRef::Name("alpha".into())),
             20 => Some(ModuleRef::Name("beta".into())),
             _ => None,
         };
         for field in 0..3 {
-            let mut goal = scope_goal(10, 20);
+            let mut goal = scope_goal(ModuleId(10), ModuleId(20));
             match field {
                 0 | 1 => {
                     let group = if field == 0 {
@@ -976,10 +994,10 @@ mod tests {
                     };
                     let group = Arc::make_mut(group);
                     let mut key = group.pop_first().unwrap();
-                    key.class.module_id = 99;
+                    key.class.module_id = ModuleId(99);
                     group.insert(key);
                 }
-                _ => Arc::make_mut(&mut goal.proof_scope.imports).push(99),
+                _ => Arc::make_mut(&mut goal.proof_scope.imports).push(ModuleId(99)),
             }
             assert!(goal_policy(&[goal], &resolve).is_none(), "field {field}");
         }
@@ -997,28 +1015,37 @@ mod tests {
         fs::write(&file, "").unwrap();
         let other = root.join("other.ac");
         fs::write(&other, "").unwrap();
-        let original = goal_policy(&[scope_goal(10, 20)], &|id| match id {
-            10 => Some(ModuleRef::File(file.clone())),
-            20 => Some(ModuleRef::Name("classes".into())),
-            _ => None,
-        })
+        let original = goal_policy(
+            &[scope_goal(ModuleId(10), ModuleId(20))],
+            &|id: ModuleId| match id.get() {
+                10 => Some(ModuleRef::File(file.clone())),
+                20 => Some(ModuleRef::Name("classes".into())),
+                _ => None,
+            },
+        )
         .unwrap();
-        let same = goal_policy(&[scope_goal(90, 40)], &|id| match id {
-            90 => Some(ModuleRef::File(root.join(".").join("types.ac"))),
-            40 => Some(ModuleRef::Name("classes".into())),
-            _ => None,
-        })
+        let same = goal_policy(
+            &[scope_goal(ModuleId(90), ModuleId(40))],
+            &|id: ModuleId| match id.get() {
+                90 => Some(ModuleRef::File(root.join(".").join("types.ac"))),
+                40 => Some(ModuleRef::Name("classes".into())),
+                _ => None,
+            },
+        )
         .unwrap();
         assert_eq!(original, same);
         for replacement in [
             ModuleRef::File(other),
             ModuleRef::Name(file.to_string_lossy().into_owned()),
         ] {
-            let changed = goal_policy(&[scope_goal(10, 20)], &|id| match id {
-                10 => Some(replacement.clone()),
-                20 => Some(ModuleRef::Name("classes".into())),
-                _ => None,
-            })
+            let changed = goal_policy(
+                &[scope_goal(ModuleId(10), ModuleId(20))],
+                &|id: ModuleId| match id.get() {
+                    10 => Some(replacement.clone()),
+                    20 => Some(ModuleRef::Name("classes".into())),
+                    _ => None,
+                },
+            )
             .unwrap();
             assert_ne!(original, changed);
         }
@@ -1148,27 +1175,35 @@ mod constant_identity_tests {
 
     #[test]
     fn embedded_class_identity_is_canonical_and_never_derived_from_display() {
-        let resolve = |id| match id {
+        let resolve = |id: ModuleId| match id.get() {
             10 | 90 => Some(ModuleRef::Name("data".into())),
             20 | 70 => Some(ModuleRef::Name("classes.left".into())),
             30 => Some(ModuleRef::Name("classes.right".into())),
             _ => None,
         };
-        let original = instance(10, 20);
-        let reordered = instance(90, 70);
-        let foreign = instance(10, 30);
+        let original = instance(ModuleId(10), ModuleId(20));
+        let reordered = instance(ModuleId(90), ModuleId(70));
+        let foreign = instance(ModuleId(10), ModuleId(30));
         assert_eq!(original.to_string(), foreign.to_string());
         let expected = digest(&original, &resolve).unwrap();
         assert_eq!(Some(expected), digest(&reordered, &resolve));
         assert_ne!(Some(expected), digest(&foreign, &resolve));
-        assert_eq!(digest(&instance(10, 40), &resolve), None);
-        assert_eq!(digest(&instance(40, 20), &resolve), None);
+        assert_eq!(
+            digest(&instance(ModuleId(10), ModuleId(40)), &resolve),
+            None
+        );
+        assert_eq!(
+            digest(&instance(ModuleId(40), ModuleId(20)), &resolve),
+            None
+        );
     }
 
     #[test]
     fn local_name_variants_actual_order_and_effective_type_are_framed_separately() {
-        let resolve = |id| (id == 10 || id == 20).then(|| ModuleRef::Name(format!("module{id}")));
-        let original = instance(10, 20);
+        let resolve = |id: ModuleId| {
+            (id.get() == 10 || id.get() == 20).then(|| ModuleRef::Name(format!("module{id}")))
+        };
+        let original = instance(ModuleId(10), ModuleId(20));
         let AcornValue::Constant(mut opaque) = original.clone() else {
             unreachable!()
         };
@@ -1183,7 +1218,7 @@ mod constant_identity_tests {
         };
         specialized.params = vec![
             AcornType::Bool,
-            AcornType::Data(Class::new(10, "Item".into()), vec![]),
+            AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]),
         ];
         let first = AcornValue::Constant(specialized.clone());
         specialized.params.reverse();
@@ -1192,7 +1227,8 @@ mod constant_identity_tests {
             digest(&AcornValue::Constant(specialized.clone()), &resolve)
         );
         specialized.params.clear();
-        specialized.instance_type = AcornType::Data(Class::new(10, "Item".into()), vec![]);
+        specialized.instance_type =
+            AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]);
         assert_ne!(
             digest(&original, &resolve),
             digest(&AcornValue::Constant(specialized), &resolve)
@@ -1200,7 +1236,7 @@ mod constant_identity_tests {
         let attribute = |local_name| {
             AcornValue::Constant(ConstantInstance {
                 name: GlobalConstantName {
-                    module_id: 10,
+                    module_id: ModuleId(10),
                     local_name,
                 },
                 params: vec![],

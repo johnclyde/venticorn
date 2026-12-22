@@ -1,6 +1,7 @@
 use venticorn::builder::BuildStatus;
 use venticorn::environment::Environment;
 use venticorn::goal::Goal;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 use venticorn::prover::Outcome;
 use venticorn::statement::Statement;
@@ -165,7 +166,7 @@ fn claimless_problem_retains_its_false_child_and_cannot_complete_a_module_cache(
 
 #[test]
 fn a_trailing_claimless_block_cannot_export_an_earlier_claim() {
-    let mut env = Environment::new(2);
+    let mut env = Environment::new(ModuleId(2));
     let statement = Statement::parse_str("forall(x: Bool) {\n true\n problem { true }\n}").unwrap();
     let error = env
         .add_statement(&mut Project::new_mock(), &statement)

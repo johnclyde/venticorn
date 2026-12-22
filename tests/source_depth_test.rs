@@ -2,6 +2,7 @@ use tower_lsp::lsp_types::Range;
 use venticorn::acorn_value::AcornValue;
 use venticorn::environment::Environment;
 use venticorn::goal::Goal;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 use venticorn::proposition::{Proposition, SourceType};
 
@@ -78,7 +79,7 @@ fn lexical_depth_survives_same_scope_staging_and_real_children() {
 #[test]
 fn value_and_source_transforms_preserve_depth_and_visibility() {
     let original =
-        Proposition::anonymous(AcornValue::Bool(true), 7, Range::default()).with_depth(4);
+        Proposition::anonymous(AcornValue::Bool(true), ModuleId(7), Range::default()).with_depth(4);
     let replaced = original.with_value(AcornValue::Bool(false));
     let specialized = original.instantiate(&[]);
     for transformed in [replaced, specialized] {
@@ -101,7 +102,7 @@ fn value_and_source_transforms_preserve_depth_and_visibility() {
 fn lexical_role_does_not_rewrite_explicit_compatibility_fact_roles() {
     use venticorn::fact::Fact;
     use venticorn::proof_step::Truthiness;
-    let prop = Proposition::anonymous(AcornValue::Bool(true), 7, Range::default());
+    let prop = Proposition::anonymous(AcornValue::Bool(true), ModuleId(7), Range::default());
     assert_eq!(prop.truthiness(), Truthiness::Factual);
     assert_eq!(
         prop.clone().with_depth(2).truthiness(),

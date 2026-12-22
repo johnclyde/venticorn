@@ -262,11 +262,11 @@ mod tests {
     #[test]
     fn distinguish_incompatible_bounds_from_missing_instances() {
         let bound = Typeclass {
-            module_id: 1,
+            module_id: crate::module::ModuleId(1),
             name: "Ordered".into(),
         };
         let other = Typeclass {
-            module_id: 2,
+            module_id: crate::module::ModuleId(2),
             ..bound.clone()
         };
         let var = AcornType::Variable(TypeParam {
@@ -283,7 +283,10 @@ mod tests {
             check(&arbitrary),
             Err(UnificationError::IncompatibleBounds(&other, &bound))
         );
-        let family = AcornType::Data(Class::new(3, "Box".into()), vec![AcornType::Bool]);
+        let family = AcornType::Data(
+            Class::new(crate::module::ModuleId(3), "Box".into()),
+            vec![AcornType::Bool],
+        );
         assert_eq!(check(&family), Err(UnificationError::Mismatch));
     }
 
@@ -291,7 +294,10 @@ mod tests {
     fn a_function_and_its_nested_result_share_one_binding() {
         let var = AcornType::Variable(TypeParam::unconstrained("T"));
         let wrap = |module, args| AcornType::Data(Class::new(module, "Box".into()), args);
-        let pattern = AcornType::new_functional(vec![var.clone()], wrap(1, vec![var]));
+        let pattern = AcornType::new_functional(
+            vec![var.clone()],
+            wrap(crate::module::ModuleId(1), vec![var]),
+        );
         let matches = |args, result| {
             pattern.match_instance(
                 &AcornType::new_functional(args, result),
@@ -300,39 +306,42 @@ mod tests {
         };
         assert!(matches(
             vec![AcornType::Bool],
-            wrap(1, vec![AcornType::Bool])
+            wrap(crate::module::ModuleId(1), vec![AcornType::Bool])
         ));
         assert!(!matches(
             vec![AcornType::Empty],
-            wrap(1, vec![AcornType::Bool])
+            wrap(crate::module::ModuleId(1), vec![AcornType::Bool])
         ));
         assert!(!matches(
             vec![AcornType::Bool],
-            wrap(2, vec![AcornType::Bool])
+            wrap(crate::module::ModuleId(2), vec![AcornType::Bool])
         ));
-        assert!(!matches(vec![AcornType::Bool], wrap(1, vec![])));
+        assert!(!matches(
+            vec![AcornType::Bool],
+            wrap(crate::module::ModuleId(1), vec![])
+        ));
         assert!(!matches(
             vec![AcornType::Bool; 2],
-            wrap(1, vec![AcornType::Bool])
+            wrap(crate::module::ModuleId(1), vec![AcornType::Bool])
         ));
     }
 
     #[test]
     fn prebound_variables_still_need_authority_in_the_current_scope() {
         let class = Typeclass {
-            module_id: 1,
+            module_id: crate::module::ModuleId(1),
             name: "Ordered".into(),
         };
         let var = AcornType::Variable(TypeParam {
             name: "T".into(),
             typeclass: Some(class.clone()),
         });
-        let data = AcornType::Data(Class::new(2, "Nat".into()), vec![]);
+        let data = AcornType::Data(Class::new(crate::module::ModuleId(2), "Nat".into()), vec![]);
         let mut scope = ProofScope::default();
-        scope.record_instance(2, "Nat", &class);
+        scope.record_instance(crate::module::ModuleId(2), "Nat", &class);
         let mut mapping = HashMap::new();
         assert!(var.match_instance_in_scope(&data, &mut mapping, &scope));
-        scope.deny_instance(2, "Nat", &class);
+        scope.deny_instance(crate::module::ModuleId(2), "Nat", &class);
         assert!(!var.match_instance_in_scope(&data, &mut mapping, &scope));
     }
 }

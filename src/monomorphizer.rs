@@ -330,11 +330,16 @@ mod membership_fact_tests {
     #[test]
     fn nested_demands_report_the_missing_instance_and_discard_partial_bindings() {
         let bound = Typeclass {
-            module_id: 2,
+            module_id: crate::module::ModuleId(2),
             name: "Marked".into(),
         };
-        let data = Class::new(3, "Item".into());
-        let wrap = |x| AcornType::Data(Class::new(4, "Box".into()), vec![x]);
+        let data = Class::new(crate::module::ModuleId(3), "Item".into());
+        let wrap = |x| {
+            AcornType::Data(
+                Class::new(crate::module::ModuleId(4), "Box".into()),
+                vec![x],
+            )
+        };
         let formals = [
             TypeParam::unconstrained("T"),
             TypeParam {
@@ -371,21 +376,27 @@ mod membership_fact_tests {
     #[test]
     fn reflected_membership_cannot_grant_or_revive_bounded_proof_authority() {
         let class = Typeclass {
-            module_id: 2,
+            module_id: crate::module::ModuleId(2),
             name: "Marked".into(),
         };
         let foreign = Typeclass {
-            module_id: 9,
+            module_id: crate::module::ModuleId(9),
             name: "Marked".into(),
         };
-        let data = Class::new(3, "Item".into());
+        let data = Class::new(crate::module::ModuleId(3), "Item".into());
         let actual = AcornType::Data(data.clone(), vec![]);
         let formal = AcornType::Variable(TypeParam {
             name: "T".into(),
             typeclass: Some(class.clone()),
         });
-        let predicate =
-            |actual| AcornValue::constant(2, "flag".into(), vec![actual], AcornType::Bool);
+        let predicate = |actual| {
+            AcornValue::constant(
+                crate::module::ModuleId(2),
+                "flag".into(),
+                vec![actual],
+                AcornType::Bool,
+            )
+        };
         let law = Fact::new(
             Proposition::new(predicate(formal), Source::mock()),
             Truthiness::Factual,
@@ -431,7 +442,7 @@ mod membership_fact_tests {
                     prover.add_fact(reflection.clone());
                 }
                 let mut context = crate::goal::GoalContext::new(
-                    &crate::environment::Environment::new(2),
+                    &crate::environment::Environment::new(crate::module::ModuleId(2)),
                     crate::goal::Goal::Prove(goal.clone()),
                     0,
                     0,
@@ -457,7 +468,7 @@ mod extension_tests {
     #[test]
     fn a_reflected_extension_cannot_grant_a_bound() {
         let tc = |name: &str| Typeclass {
-            module_id: 1,
+            module_id: crate::module::ModuleId(1),
             name: name.into(),
         };
         let (child, base) = (tc("Child"), tc("Base"));

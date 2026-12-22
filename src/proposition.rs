@@ -386,14 +386,14 @@ mod explicit_parameters_tests {
 
     fn setup() -> (TypeParam, AcornType, ProofScope, ProofScope, ProofScope) {
         let class = Typeclass {
-            module_id: 7,
+            module_id: ModuleId(7),
             name: "Marked".into(),
         };
         let formal = TypeParam {
             name: "T".into(),
             typeclass: Some(class.clone()),
         };
-        let data = Class::new(8, "Item".into());
+        let data = Class::new(ModuleId(8), "Item".into());
         let actual = AcornType::Data(data.clone(), vec![]);
         let mut allowed = ProofScope::default();
         allowed.record_instance(data.module_id, &data.name, &class);
@@ -404,7 +404,7 @@ mod explicit_parameters_tests {
             data.module_id,
             &data.name,
             &Typeclass {
-                module_id: 9,
+                module_id: ModuleId(9),
                 ..class
             },
         );
@@ -423,7 +423,7 @@ mod explicit_parameters_tests {
         let (formal, ..) = setup();
         let flag = |param| {
             AcornValue::constant(
-                7,
+                ModuleId(7),
                 "flag".into(),
                 vec![AcornType::Variable(param)],
                 AcornType::Bool,
@@ -439,7 +439,7 @@ mod explicit_parameters_tests {
             source,
         );
         prop.validate_params().unwrap();
-        prop.params[0].typeclass.as_mut().unwrap().module_id += 1;
+        prop.params[0].typeclass.as_mut().unwrap().module_id.0 += 1;
         assert!(prop.validate_params().is_err());
         prop.params[0] = formal.clone();
         prop.value = flag(TypeParam::unconstrained("Missing"));
@@ -458,7 +458,7 @@ mod explicit_parameters_tests {
             ..t.clone()
         };
         let value = AcornValue::constant(
-            7,
+            ModuleId(7),
             "flag".into(),
             vec![
                 AcornType::Variable(t.clone()),
@@ -467,7 +467,7 @@ mod explicit_parameters_tests {
             AcornType::Bool,
         );
         let source = Source {
-            module: 7,
+            module: ModuleId(7),
             depth: 3,
             importable: true,
             source_type: SourceType::ConstantDefinition(value.clone(), "flag".into()),
@@ -520,7 +520,7 @@ mod explicit_parameters_tests {
         });
         for actual in [
             generic.clone(),
-            AcornType::Data(Class::new(8, "List".into()), vec![generic]),
+            AcornType::Data(Class::new(ModuleId(8), "List".into()), vec![generic]),
         ] {
             let substitutions = [("T".into(), actual)];
             assert!(original
@@ -543,8 +543,14 @@ mod explicit_parameters_tests {
     #[test]
     fn explicit_bounds_control_demand_and_phantom_facts_never_emit() {
         let (formal, actual, allowed, denied, foreign) = setup();
-        let predicate =
-            |actual| AcornValue::constant(7, "predicate".into(), vec![actual], AcornType::Bool);
+        let predicate = |actual| {
+            AcornValue::constant(
+                ModuleId(7),
+                "predicate".into(),
+                vec![actual],
+                AcornType::Bool,
+            )
+        };
         // The occurrence is deliberately unconstrained; the declaration metadata carries the bound.
         let law = Proposition::generic(
             predicate(AcornType::Variable(TypeParam::unconstrained("T"))),
@@ -560,7 +566,7 @@ mod explicit_parameters_tests {
             (allowed.clone(), Outcome::Success),
         ] {
             let mut context = GoalContext::new(
-                &Environment::new(8),
+                &Environment::new(ModuleId(8)),
                 Goal::Prove(Proposition::new(predicate(actual.clone()), Source::mock())),
                 0,
                 0,
@@ -617,7 +623,8 @@ mod explicit_parameters_tests {
             .unwrap();
         let project = Project::new_mock();
         for (prop, valid) in [(original, false), (fixed, true)] {
-            let mut context = GoalContext::new(&Environment::new(8), Goal::Prove(prop), 0, 0, 0);
+            let mut context =
+                GoalContext::new(&Environment::new(ModuleId(8)), Goal::Prove(prop), 0, 0, 0);
             context.proof_scope = allowed.clone();
             assert_eq!(context.goal.has_generic(), !valid);
             let mut prover = Prover::with_scope(&project, false, allowed.clone());

@@ -2,6 +2,7 @@ use tower_lsp::lsp_types::{Position, Range};
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_value::AcornValue;
 use venticorn::environment::Environment;
+use venticorn::module::ModuleId;
 use venticorn::project::Project;
 use venticorn::proposition::{Proposition, SourceType};
 use venticorn::prover::{Outcome, Prover};
@@ -107,10 +108,13 @@ fn datatype_sources_name_members_and_keep_shared_principles() {
 #[test]
 fn stable_source_identifiers_are_separate_from_human_descriptions() {
     let range = Range::new(Position::new(2, 0), Position::new(2, 4));
-    let anonymous = Proposition::anonymous(AcornValue::Bool(true), 1, range);
+    let anonymous = Proposition::anonymous(AcornValue::Bool(true), ModuleId(1), range);
     assert_eq!(anonymous.source.name().as_deref(), Some("3"));
     assert_eq!(anonymous.source.description(), "line 3");
-    assert_eq!(anonymous.source.qualified_name(), Some((1, "3".into())));
+    assert_eq!(
+        anonymous.source.qualified_name(),
+        Some((ModuleId(1), "3".into()))
+    );
     assert_eq!(
         anonymous
             .with_negated_goal(AcornValue::Bool(false))
@@ -119,7 +123,7 @@ fn stable_source_identifiers_are_separate_from_human_descriptions() {
         None
     );
     assert_eq!(
-        Proposition::premise(AcornValue::Bool(true), 1, range)
+        Proposition::premise(AcornValue::Bool(true), ModuleId(1), range)
             .source
             .name(),
         None
@@ -202,7 +206,7 @@ fn instance_relationships_keep_stable_names_and_separate_member_sources() {
     use venticorn::module::ModuleRef;
 
     let range = Range::new(Position::new(3, 0), Position::new(8, 1));
-    let marker = Proposition::instance(None, 1, range, "Item".into(), "Marked".into());
+    let marker = Proposition::instance(None, ModuleId(1), range, "Item".into(), "Marked".into());
     assert_eq!(marker.value, AcornValue::Bool(true));
     assert_eq!(marker.source.range, range);
     assert_eq!(
@@ -215,11 +219,11 @@ fn instance_relationships_keep_stable_names_and_separate_member_sources() {
     );
     assert_eq!(
         marker.source.qualified_fact_name(),
-        Some((1, "Item.instance.Marked".into()))
+        Some((ModuleId(1), "Item.instance.Marked".into()))
     );
     let explicit = Proposition::instance(
         Some(AcornValue::Bool(false)),
-        1,
+        ModuleId(1),
         range,
         "Item".into(),
         "Marked".into(),

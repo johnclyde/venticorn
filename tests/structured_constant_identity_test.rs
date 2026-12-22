@@ -5,6 +5,7 @@ use venticorn::constant_name::{GlobalConstantName, LocalConstantName};
 use venticorn::expression::Expression;
 use venticorn::fact::Fact;
 use venticorn::literal::Literal;
+use venticorn::module::ModuleId;
 use venticorn::monomorphizer::Monomorphizer;
 use venticorn::normalizer::Normalizer;
 use venticorn::project::Project;
@@ -13,10 +14,10 @@ use venticorn::proposition::Source;
 
 fn name(class_module: u16) -> GlobalConstantName {
     GlobalConstantName::new(
-        10,
+        ModuleId(10),
         LocalConstantName::instance(
             &Typeclass {
-                module_id: class_module,
+                module_id: ModuleId(class_module),
                 name: "Marked".into(),
             },
             "flag",

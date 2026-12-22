@@ -44,7 +44,7 @@ fn completed_policy_cannot_be_relabelled_when_publishing_to_disk() {
     assert_eq!(files.len(), 1);
     let original = std::fs::read(&files[0]).unwrap();
     std::fs::remove_file(&files[0]).unwrap();
-    let Module::Ok(env) = &mut project.modules[id as usize].state else {
+    let Module::Ok(env) = &mut project.modules[id.index()].state else {
         panic!()
     };
     let block = env
@@ -65,7 +65,7 @@ fn completed_policy_cannot_be_relabelled_when_publishing_to_disk() {
     );
     project.persist_completed(&completed);
     assert!(records().is_empty());
-    let Module::Ok(env) = &mut project.modules[id as usize].state else {
+    let Module::Ok(env) = &mut project.modules[id.index()].state else {
         panic!()
     };
     env.nodes

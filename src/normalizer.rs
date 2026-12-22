@@ -1070,16 +1070,19 @@ mod ownership_tests {
     #[test]
     fn cloned_pending_facts_retain_exact_membership_and_denial_authority() {
         let class = Typeclass {
-            module_id: 2,
+            module_id: crate::module::ModuleId(2),
             name: "Marked".into(),
         };
         let formal = AcornType::Variable(TypeParam {
             name: "T".into(),
             typeclass: Some(class.clone()),
         });
-        let data = AcornType::Data(crate::acorn_type::Class::new(3, "Item".into()), vec![]);
+        let data = AcornType::Data(
+            crate::acorn_type::Class::new(crate::module::ModuleId(3), "Item".into()),
+            vec![],
+        );
         let generic = AcornValue::constant(
-            2,
+            crate::module::ModuleId(2),
             "choose".into(),
             vec![formal.clone()],
             AcornType::functional(vec![formal.clone()], formal.clone()),
@@ -1094,15 +1097,15 @@ mod ownership_tests {
             Truthiness::Factual,
         );
         let demand = AcornValue::constant(
-            2,
+            crate::module::ModuleId(2),
             "choose".into(),
             vec![data.clone()],
             AcornType::functional(vec![data.clone()], data),
         );
         let mut scope = ProofScope::default();
-        scope.record_instance(3, "Item", &class);
+        scope.record_instance(crate::module::ModuleId(3), "Item", &class);
         let mut denied = scope.clone();
-        denied.deny_instance(3, "Item", &class);
+        denied.deny_instance(crate::module::ModuleId(3), "Item", &class);
         let mut allowed = Normalizer::with_scope(scope);
         assert!(allowed.monomorphize_fact(fact.clone()).is_empty());
         let mut copied = allowed.clone();
@@ -1132,9 +1135,14 @@ mod fact_step_tests {
             Truthiness::Hypothetical,
             Truthiness::Counterfactual,
         ] {
-            let value = AcornValue::constant(2, "flag".into(), vec![], AcornType::Bool);
+            let value = AcornValue::constant(
+                crate::module::ModuleId(2),
+                "flag".into(),
+                vec![],
+                AcornType::Bool,
+            );
             let mut source = Source::mock();
-            source.module = 2;
+            source.module = crate::module::ModuleId(2);
             source.range.start.line = 7;
             source.range.end.line = 9;
             source.source_type = SourceType::ConstantDefinition(value.clone(), "flag".into());
@@ -1240,7 +1248,12 @@ mod empty_clause_tests {
     fn a_false_definition_does_not_acquire_a_defined_atom_shortcut() {
         let mut source = Source::mock();
         source.source_type = SourceType::ConstantDefinition(
-            AcornValue::constant(2, "flag".into(), vec![], AcornType::Bool),
+            AcornValue::constant(
+                crate::module::ModuleId(2),
+                "flag".into(),
+                vec![],
+                AcornType::Bool,
+            ),
             "flag".into(),
         );
         let steps = Normalizer::new()
@@ -1414,7 +1427,7 @@ mod checked_instance_alias_tests {
             Truthiness::Factual,
         );
         let foreign = Typeclass {
-            module_id: class.module_id + 1,
+            module_id: crate::module::ModuleId(class.module_id.get() + 1),
             name: class.name.clone(),
         };
         let mut foreign_scope = ProofScope::default();
@@ -1685,7 +1698,7 @@ mod skolemization_error_tests {
     #[test]
     fn checked_skolemization_preserves_parameterized_term_validation() {
         let concrete = AcornValue::constant_named(
-            GlobalName::new(5, LocalName::unqualified("flag")),
+            GlobalName::new(crate::module::ModuleId(5), LocalName::unqualified("flag")),
             vec![AcornType::Bool],
             AcornType::Bool,
         );
@@ -1700,7 +1713,7 @@ mod skolemization_error_tests {
             .expect_clauses()
             .is_empty());
         let generic = AcornValue::constant_named(
-            GlobalName::new(5, LocalName::unqualified("flag")),
+            GlobalName::new(crate::module::ModuleId(5), LocalName::unqualified("flag")),
             vec![AcornType::Variable(TypeParam::unconstrained("Phantom"))],
             AcornType::Bool,
         );

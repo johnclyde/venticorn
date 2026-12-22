@@ -1,5 +1,6 @@
 use venticorn::acorn_type::{AcornType, TypeParam, Typeclass};
 use venticorn::acorn_value::AcornValue;
+use venticorn::module::ModuleId;
 use venticorn::proof_step::Truthiness;
 use venticorn::proposition::Proposition;
 use venticorn::source::Source;
@@ -9,14 +10,14 @@ fn parameter_lists_show_bounds_without_using_display_as_identity() {
     let bounded = TypeParam {
         name: "Z".into(),
         typeclass: Some(Typeclass {
-            module_id: 7,
+            module_id: ModuleId(7),
             name: "Marked".into(),
         }),
     };
     let foreign = TypeParam {
         name: "Z".into(),
         typeclass: Some(Typeclass {
-            module_id: 8,
+            module_id: ModuleId(8),
             name: "Marked".into(),
         }),
     };
@@ -43,7 +44,7 @@ fn proposition_display_includes_phantom_formals_without_changing_metadata() {
     let params = vec![TypeParam {
         name: "T".into(),
         typeclass: Some(Typeclass {
-            module_id: 9,
+            module_id: ModuleId(9),
             name: "Marked".into(),
         }),
     }];

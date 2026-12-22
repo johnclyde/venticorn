@@ -154,7 +154,7 @@ pub use crate::module::ModuleFingerprint;
 
 fn new_modules() -> Vec<ModuleRecord> {
     let mut modules = vec![];
-    while modules.len() < FIRST_NORMAL as usize {
+    while modules.len() < FIRST_NORMAL.index() {
         modules.push(ModuleRecord::anonymous());
     }
     modules
@@ -233,7 +233,7 @@ impl Project {
             use_filesystem: true,
             open_files: HashMap::new(),
             modules: new_modules(),
-            cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL as usize]),
+            cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]),
             module_map: HashMap::new(),
             targets: HashSet::new(),
             build_cache: Arc::new(Mutex::new(BuildCache::default())),
@@ -338,7 +338,7 @@ impl Project {
     // TODO: do this incrementally instead of dropping everything.
     fn drop_modules(&mut self) {
         self.modules = new_modules();
-        self.cache_modules = Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL as usize]);
+        self.cache_modules = Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]);
         self.module_map = HashMap::new();
     }
 
@@ -513,7 +513,7 @@ impl Project {
         let mut cache = self.build_cache.lock().unwrap().clone();
         if let Some(storage) = &self.persistent_cache {
             for (id, hash) in self.current_disk_hashes() {
-                let module = &self.modules[id as usize].descriptor;
+                let module = &self.modules[id.index()].descriptor;
                 let env = self.get_env_by_id(id).unwrap();
                 let goals = env
                     .iter_goals()
@@ -521,7 +521,7 @@ impl Project {
                     .collect::<Vec<_>>();
                 let Some(record) = storage.record(module, &hash, &goals, |id| {
                     self.modules
-                        .get(id as usize)
+                        .get(id.index())
                         .map(|module| module.descriptor.clone())
                 }) else {
                     continue;
@@ -532,7 +532,7 @@ impl Project {
                 let mut dependencies = env
                     .proof_dependencies()
                     .into_iter()
-                    .map(|id| self.modules[id as usize].descriptor.clone())
+                    .map(|id| self.modules[id.index()].descriptor.clone())
                     .collect::<Vec<_>>();
                 dependencies.sort();
                 dependencies.dedup();
@@ -560,6 +560,13 @@ impl Project {
 
     // Read all source bytes again before disk reuse/publication. An open editor
     // snapshot or a dependency changed on disk must not become a saved success.
+    fn module_ids(&self) -> impl Iterator<Item = ModuleId> {
+        // Checked allocation keeps every occupied index representable, even
+        // when the exclusive upper bound itself no longer fits in u16.
+        (FIRST_NORMAL.index()..self.modules.len())
+            .map(|i| ModuleId::from_index(i).expect("allocated module id"))
+    }
+
     fn current_disk_hashes(&self) -> HashMap<ModuleId, ModuleHash> {
         fn visit(
             project: &Project,
@@ -587,7 +594,7 @@ impl Project {
                     let dependency_hash =
                         visit(project, dependency, hashes, visiting, stale, unsaved)?;
                     hash.add_dependency(
-                        &project.modules[dependency as usize].descriptor,
+                        &project.modules[dependency.index()].descriptor,
                         dependency_hash.fingerprint(),
                     );
                 }
@@ -618,7 +625,7 @@ impl Project {
                         .then_some(canonical)
                 })
                 .collect::<HashSet<_>>();
-            for id in FIRST_NORMAL..self.modules.len() as ModuleId {
+            for id in self.module_ids() {
                 visit(self, id, &mut hashes, &mut visiting, &mut stale, &unsaved);
             }
         }
@@ -633,7 +640,7 @@ impl Project {
             return;
         }
         for (id, hash) in self.current_disk_hashes() {
-            let module = &self.modules[id as usize].descriptor;
+            let module = &self.modules[id.index()].descriptor;
             let Some(cached) = completed.get(module) else {
                 continue;
             };
@@ -647,7 +654,7 @@ impl Project {
             }
             if let Some(record) = storage.record(module, &hash, &goals, |id| {
                 self.modules
-                    .get(id as usize)
+                    .get(id.index())
                     .map(|module| module.descriptor.clone())
             }) {
                 storage.save(&record.with_premises(cached.theorem_premises()));
@@ -664,15 +671,16 @@ impl Project {
         let Some(storage) = &self.persistent_cache else {
             return;
         };
-        let loaded = (FIRST_NORMAL..self.modules.len() as ModuleId)
+        let loaded = self
+            .module_ids()
             .filter(|id| self.get_env_by_id(*id).is_some())
             .filter_map(|id| {
-                let module = &self.modules[id as usize].descriptor;
+                let module = &self.modules[id.index()].descriptor;
                 Some((HintModule::from_loaded(module)?, module.clone()))
             })
             .collect::<BTreeMap<_, _>>();
         for (id, _) in self.current_disk_hashes() {
-            let module = &self.modules[id as usize].descriptor;
+            let module = &self.modules[id.index()].descriptor;
             if !self.targets.contains(module) {
                 continue;
             }
@@ -784,7 +792,7 @@ impl Project {
         let dependencies = env
             .proof_dependencies()
             .into_iter()
-            .map(|id| self.modules[id as usize].descriptor.clone())
+            .map(|id| self.modules[id.index()].descriptor.clone())
             .collect();
         let goals = env
             .iter_goals()
@@ -813,7 +821,7 @@ impl Project {
                         return false;
                     };
                     builder.previous_cache().matches(
-                        &self.modules[id as usize].descriptor,
+                        &self.modules[id.index()].descriptor,
                         self.get_module_hash(id),
                         &dependency
                             .iter_goals()
@@ -1119,7 +1127,7 @@ impl Project {
                 .source()
                 .and_then(|source| source.qualified_name())
                 .and_then(|(id, name)| {
-                    let module = &self.modules.get(id as usize)?.descriptor;
+                    let module = &self.modules.get(id.index())?.descriptor;
                     if premises
                         .get(module)
                         .is_some_and(|names| names.contains(&name))
@@ -1149,7 +1157,7 @@ impl Project {
                     if let Some((id, name)) =
                         child.source().and_then(|source| source.qualified_name())
                     {
-                        if let Some(module) = project.modules.get(id as usize) {
+                        if let Some(module) = project.modules.get(id.index()) {
                             if let Some(names) = remaining.get_mut(&module.descriptor) {
                                 names.remove(&name);
                             }
@@ -1186,7 +1194,7 @@ impl Project {
     fn collect_theorem_premises(&self, prover: &Prover) -> Option<PremiseSet> {
         let mut premises = PremiseSet::new();
         for (module_id, name) in prover.get_useful_source_names()? {
-            let module = self.modules.get(module_id as usize)?.descriptor.clone();
+            let module = self.modules.get(module_id.index())?.descriptor.clone();
             if module == ModuleRef::Anonymous {
                 return None;
             }
@@ -1467,11 +1475,11 @@ impl Project {
     }
 
     pub fn get_module_hash(&self, module_id: ModuleId) -> Option<&ModuleHash> {
-        self.modules.get(module_id as usize)?.hash.as_ref()
+        self.modules.get(module_id.index())?.hash.as_ref()
     }
 
     pub fn get_module_by_id(&self, module_id: ModuleId) -> &Module {
-        match self.modules.get(module_id as usize) {
+        match self.modules.get(module_id.index()) {
             Some(module) => &module.state,
             None => &Module::None,
         }
@@ -1501,12 +1509,10 @@ impl Project {
                 let display = AcornType::Data(ty.class.clone(), params);
                 format!("type {}", generator.hover_type(&display)?)
             }
-            NamedEntity::Module(id) => {
-                match self.modules.get(*id as usize).map(|m| &m.descriptor) {
-                    Some(ModuleRef::Name(name)) => format!("module {name}"),
-                    _ => info.to_string(),
-                }
-            }
+            NamedEntity::Module(id) => match self.modules.get(id.index()).map(|m| &m.descriptor) {
+                Some(ModuleRef::Name(name)) => format!("module {name}"),
+                _ => info.to_string(),
+            },
             NamedEntity::Typeclass(class) => format!(
                 "typeclass {}",
                 env.bindings
@@ -1585,7 +1591,10 @@ impl Project {
         let mut errors = vec![];
         for (module_id, module) in self.modules.iter().enumerate() {
             if let Module::Error(e) = &module.state {
-                errors.push((module_id as ModuleId, e));
+                errors.push((
+                    ModuleId::from_index(module_id).expect("allocated module id"),
+                    e,
+                ));
             }
         }
         errors
@@ -1692,7 +1701,7 @@ impl Project {
     }
 
     pub fn path_from_module_id(&self, module_id: ModuleId) -> Option<PathBuf> {
-        self.path_from_module_ref(&self.modules.get(module_id as usize)?.descriptor)
+        self.path_from_module_ref(&self.modules.get(module_id.index())?.descriptor)
     }
 
     // Loads a module from cache if possible, or else from the filesystem.
@@ -1721,7 +1730,8 @@ impl Project {
         let text = self.read_file(&path)?;
 
         // Give this module an id before parsing it, so that we can catch circular imports.
-        let module_id = self.modules.len() as ModuleId;
+        let module_id = ModuleId::from_index(self.modules.len())
+            .ok_or_else(|| LoadError("too many modules in project".into()))?;
         self.modules.push(ModuleRecord::loading(module_ref.clone()));
         Arc::make_mut(&mut self.cache_modules).push(module_ref.clone());
         self.module_map.insert(module_ref.clone(), module_id);
@@ -1739,7 +1749,7 @@ impl Project {
                 .into_iter()
                 .map(|id| {
                     Some((
-                        &self.modules.get(id as usize)?.descriptor,
+                        &self.modules.get(id.index())?.descriptor,
                         self.get_hash(id)?,
                     ))
                 })
@@ -1754,7 +1764,7 @@ impl Project {
         } else {
             None
         };
-        self.modules[module_id as usize].finish_loading(module, fingerprint);
+        self.modules[module_id.index()].finish_loading(module, fingerprint);
 
         Ok(module_id)
     }
@@ -1844,7 +1854,7 @@ impl Project {
         for dependency in dependencies {
             let selected = match filter {
                 None => None,
-                Some(filter) => match filter.get(&self.modules[dependency as usize].descriptor) {
+                Some(filter) => match filter.get(&self.modules[dependency.index()].descriptor) {
                     Some(names) => Some(names),
                     None => continue,
                 },
@@ -2184,11 +2194,11 @@ mod tests {
         assert_eq!(cycles.len(), 1);
         let (origin, error) = cycles[0];
         assert_eq!(
-            p.modules[origin as usize].descriptor,
+            p.modules[origin.index()].descriptor,
             ModuleRef::Name("c".into())
         );
         assert_eq!(
-            p.modules[error.circular.unwrap() as usize].descriptor,
+            p.modules[error.circular.unwrap().index()].descriptor,
             ModuleRef::Name("a".into())
         );
         assert!(error.message().contains("circular import of 'a'"));

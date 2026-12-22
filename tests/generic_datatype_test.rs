@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_type::Class;
+use venticorn::module::ModuleId;
 
 fn data(name: &str, args: Vec<AcornType>) -> AcornType {
-    AcornType::Data(Class::new(10, name.into()), args)
+    AcornType::Data(Class::new(ModuleId(10), name.into()), args)
 }
 
 #[test]
@@ -16,7 +17,7 @@ fn datatype_arguments_preserve_identity_and_recursive_type_operations() {
     assert!(nested.is_generic());
     assert!(nested.has_type_variable("T"));
     assert!(!nested.is_normalized());
-    assert!(nested.refers_to(10, "Inner"));
+    assert!(nested.refers_to(ModuleId(10), "Inner"));
     let concrete = data("Outer", vec![data("Inner", vec![AcornType::Bool])]);
     assert_eq!(
         nested.instantiate(&[("T".into(), AcornType::Bool)]),
@@ -26,7 +27,10 @@ fn datatype_arguments_preserve_identity_and_recursive_type_operations() {
     assert!(nested.match_instance(&concrete, &mut mapping));
     assert_eq!(mapping.get("T"), Some(&AcornType::Bool));
     assert!(!nested.match_instance(
-        &AcornType::Data(Class::new(11, "Outer".into()), vec![AcornType::Bool]),
+        &AcornType::Data(
+            Class::new(ModuleId(11), "Outer".into()),
+            vec![AcornType::Bool]
+        ),
         &mut HashMap::new()
     ));
     assert!(!nested.match_instance(&data("Outer", vec![]), &mut HashMap::new()));
@@ -45,7 +49,7 @@ fn datatype_arguments_preserve_identity_and_recursive_type_operations() {
                 typeclass: None
             })]
         )
-        .parametrize(10, &["T".into()]),
+        .parametrize(ModuleId(10), &["T".into()]),
         data("Wrap", vec![variable])
     );
 }
@@ -151,7 +155,7 @@ fn arbitrary_type_detection_visits_effective_and_binder_metadata() {
     let wrapped = data("Wrap", vec![arbitrary.clone()]);
     let constant = AcornValue::Constant(ConstantInstance {
         name: venticorn::constant_name::GlobalConstantName::new(
-            10,
+            ModuleId(10),
             venticorn::constant_name::LocalConstantName::unqualified("hidden"),
         ),
         params: vec![],
@@ -294,9 +298,9 @@ fn arbitrary_conversion_preserves_effective_types_and_unused_binders() {
         })],
     );
     for value in [
-        AcornValue::new_constant(10, "hidden".into(), vec![], arbitrary.clone()),
+        AcornValue::new_constant(ModuleId(10), "hidden".into(), vec![], arbitrary.clone()),
         AcornValue::new_constant(
-            10,
+            ModuleId(10),
             "phantom".into(),
             vec![arbitrary.clone()],
             AcornType::Bool,
