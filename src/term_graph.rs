@@ -515,6 +515,8 @@ impl TermGraph {
         let id = ClauseId(self.clauses.len());
         self.watch(id, &info);
         self.clauses.push(Some(info));
+        self.pending.push(SemanticOperation::Recheck(id));
+        self.process_pending();
     }
 
     // Merge the small group into the large group.
@@ -1022,6 +1024,14 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preexisting_facts_reduce_a_new_clause_immediately() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 != c2", StepId(0));
+        g.insert_clause_str("c1 = c2 or c3 = c4", StepId(1));
+        g.assert_eq(g.get_str("c3"), g.get_str("c4"));
+        assert!(g.pending.is_empty());
+    }
     #[test]
     fn coalescing_watched_endpoints_removes_the_retired_group() {
         for equation in ["c1 = c2", "c2 = c1"] {
