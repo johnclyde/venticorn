@@ -3,7 +3,7 @@ use crate::acorn_type::AcornType;
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
 use crate::clause::Clause;
-use crate::clause_set::ClauseSet;
+use crate::generalization_set::GeneralizationSet;
 use crate::project::Project;
 use std::borrow::Cow;
 
@@ -56,7 +56,7 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
-    universal: ClauseSet,
+    universal: GeneralizationSet,
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
@@ -71,7 +71,7 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::new(),
-            universal: ClauseSet::new(),
+            universal: GeneralizationSet::new(),
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
