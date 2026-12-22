@@ -110,8 +110,14 @@ impl Environment {
             _ => return,
         };
         let key = LocalName::unqualified(name);
-        self.bindings
-            .record_declaration(key.clone(), statement.to_string());
+        // The specialized binders already attached their checked source.
+        if !matches!(
+            statement.statement,
+            StatementInfo::Theorem(_) | StatementInfo::FunctionSatisfy(_)
+        ) {
+            self.bindings
+                .record_declaration(key.clone(), statement.to_string());
+        }
         if let Some(text) = docs {
             self.bindings.document(key, text);
         }
@@ -703,6 +709,7 @@ impl Environment {
                 type_params.clone(),
                 lambda_claim.get_type(),
                 Some(lambda_claim),
+                statement.to_string(),
             );
             staged
                 .bindings
@@ -860,7 +867,13 @@ impl Environment {
         let function_type = AcornType::functional(arg_types.clone(), return_type);
         let function_constant = self
             .bindings
-            .add_unqualified_constant(fss.name_token.text(), vec![], function_type, None)
+            .add_unqualified_constant(
+                fss.name_token.text(),
+                vec![],
+                function_type,
+                None,
+                statement.to_string(),
+            )
             .clone()
             .resolved()
             .expect("satisfy declarations are monomorphic");

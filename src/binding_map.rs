@@ -1346,8 +1346,8 @@ impl BindingMap {
 
     /// Block parameters have no standalone statement to use as a declaration.
     pub(crate) fn bind_parameter(&mut self, name: &str, ty: AcornType) -> &PotentialValue {
-        self.record_declaration(LocalName::unqualified(name), format!("{name}: {ty}"));
-        self.add_unqualified_constant(name, vec![], ty, None)
+        let signature = format!("{name}: {ty}");
+        self.add_unqualified_constant(name, vec![], ty, None, signature)
     }
 
     /// Bind a bare declaration without interpreting punctuation as a member path.
@@ -1357,7 +1357,9 @@ impl BindingMap {
         params: Vec<TypeParam>,
         ty: AcornType,
         definition: Option<AcornValue>,
+        source: String,
     ) -> &PotentialValue {
+        self.record_declaration(LocalName::unqualified(name), source);
         self.insert_declaration(
             GlobalName::unqualified(self.module_id, name.to_owned()),
             params,
