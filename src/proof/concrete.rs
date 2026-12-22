@@ -265,32 +265,27 @@ impl Proof<'_> {
             inputs.push((target_id, VariableMap::new()));
             return Ok(inputs);
         }
-        self.reconstruct_resolution(step, output, trace, choices)
+        self.reconstruct_resolution(step, output, trace.base_id, &trace.literals, choices)
     }
 
     fn reconstruct_resolution(
         &self,
         step: &ProofStep,
         output: &VariableMap,
-        trace: &crate::clause::ClauseTrace,
+        source: usize,
+        positions: &[LiteralTrace],
         choices: &mut ProofChoices,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
-        if trace.base_id != rule.long_id {
+        if source != rule.long_id {
             return Err(invalid("trace base disagrees with resolution"));
         }
-        let base_id = ProofStepId::Active(trace.base_id);
+        let base_id = ProofStepId::Active(source);
         let base = self.input_clause(base_id)?;
-        let (map, mut inputs) = self.reconstruct_trace(
-            step,
-            output,
-            base,
-            &trace.literals,
-            Some(rule.short_id),
-            choices,
-        )?;
+        let (map, mut inputs) =
+            self.reconstruct_trace(step, output, base, positions, Some(rule.short_id), choices)?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
