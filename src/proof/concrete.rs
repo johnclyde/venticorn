@@ -15,7 +15,8 @@ impl ProofChoices<'_> {
         };
         let mut slots = std::collections::BTreeMap::new();
         for map in maps.iter() {
-            map.unresolved_types(&mut slots).map_err(invalid)?;
+            map.unresolved_types(&mut slots)
+                .map_err(CodeGenError::internal)?;
         }
         if slots.is_empty() {
             return Ok(());
@@ -29,14 +30,11 @@ impl ProofChoices<'_> {
             choices.insert(id, term);
         }
         for map in maps {
-            map.fill_unresolved(&choices).map_err(invalid)?;
+            map.fill_unresolved(&choices)
+                .map_err(CodeGenError::internal)?;
         }
         Ok(())
     }
-}
-
-fn invalid(message: &str) -> CodeGenError {
-    CodeGenError::InternalError(message.into())
 }
 
 /// The base scope belongs to the rule being replayed. Each eliminated
@@ -50,7 +48,7 @@ impl Proof<'_> {
     fn generic_clause(&self, id: ConcreteStepId) -> Result<&Clause, CodeGenError> {
         let step = self
             .proof_step(id.proof_step())
-            .ok_or_else(|| invalid("missing input clause"))?;
+            .ok_or_else(|| CodeGenError::internal("missing input clause"))?;
         match id {
             ConcreteStepId::Output(_) => Ok(&step.clause),
             ConcreteStepId::Assumption(_) => match &step.rule {
@@ -58,15 +56,15 @@ impl Proof<'_> {
                     .original
                     .as_ref()
                     .map(|pair| &pair.0)
-                    .ok_or_else(|| invalid("missing original assumption")),
-                _ => Err(invalid("expected an assumption")),
+                    .ok_or_else(|| CodeGenError::internal("missing original assumption")),
+                _ => Err(CodeGenError::internal("expected an assumption")),
             },
         }
     }
 
     fn input_clause(&self, id: ProofStepId) -> Result<&Clause, CodeGenError> {
         if id == ProofStepId::Final {
-            return Err(invalid("contradiction cannot be a premise"));
+            return Err(CodeGenError::internal("contradiction cannot be a premise"));
         }
         self.generic_clause(ConcreteStepId::Output(id))
     }
@@ -88,28 +86,31 @@ impl Proof<'_> {
         choices: &mut ProofChoices,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         if output.output_has_any_variable() {
-            return Err(invalid("inference output contains an unresolved variable"));
+            return Err(CodeGenError::internal(
+                "inference output contains an unresolved variable",
+            ));
         }
-        let trace = step
-            .trace
-            .as_ref()
-            .ok_or_else(|| invalid(&format!("missing inference trace for {}", step.clause)))?;
+        let trace = step.trace.as_ref().ok_or_else(|| {
+            CodeGenError::internal(format!("missing inference trace for {}", step.clause))
+        })?;
         let source_id = step
             .rule
             .trace_source()
-            .ok_or_else(|| invalid("unexpected inference trace"))?;
+            .ok_or_else(|| CodeGenError::internal("unexpected inference trace"))?;
         let source_id = ProofStepId::Active(source_id);
         if let Rule::FunctionElimination(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
-                return Err(invalid("missing function elimination position"));
+                return Err(CodeGenError::internal(
+                    "missing function elimination position",
+                ));
             };
             let id = source_id;
             let source = self.input_clause(id)?;
             let target = source
                 .literals
                 .get(literal)
-                .ok_or_else(|| invalid("missing function literal"))?;
+                .ok_or_else(|| CodeGenError::internal("missing function literal"))?;
             let (left, right) = (&target.left, &target.right);
             if target.positive
                 || left.head != right.head
@@ -123,7 +124,7 @@ impl Proof<'_> {
                     .enumerate()
                     .any(|(index, (a, b))| (index == argument) != (a != b))
             {
-                return Err(invalid("invalid function elimination"));
+                return Err(CodeGenError::internal("invalid function elimination"));
             }
             let mut intermediate = source.literals.clone();
             intermediate[literal] = crate::literal::Literal {
@@ -149,10 +150,12 @@ impl Proof<'_> {
         }
         if let Rule::EqualityResolution(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Resolution { pivot }) = info.detail else {
-                return Err(invalid("missing equality resolution pivot"));
+                return Err(CodeGenError::internal("missing equality resolution pivot"));
             };
             if trace.get(pivot) != Some(&LiteralTrace::Impossible) {
-                return Err(invalid("inconsistent equality resolution pivot"));
+                return Err(CodeGenError::internal(
+                    "inconsistent equality resolution pivot",
+                ));
             }
             let id = source_id;
             let TraceInputs {
@@ -172,17 +175,17 @@ impl Proof<'_> {
                 second_forwards,
             }) = info.detail
             else {
-                return Err(invalid("missing factoring selection"));
+                return Err(CodeGenError::internal("missing factoring selection"));
             };
             let id = source_id;
             let base = self.input_clause(id)?;
             if second == 0 || second >= base.len() {
-                return Err(invalid("invalid factoring source"));
+                return Err(CodeGenError::internal("invalid factoring source"));
             }
             let st = &base.literals[0];
             let uv = &base.literals[second];
             if !st.positive || !uv.positive {
-                return Err(invalid("factoring requires equalities"));
+                return Err(CodeGenError::internal("factoring requires equalities"));
             }
             let (s, t) = st.oriented_terms(first_forwards);
             let (u, v) = uv.oriented_terms(second_forwards);
@@ -238,15 +241,17 @@ impl Proof<'_> {
         if let Rule::Rewrite(info) = &step.rule {
             let target_id = source_id;
             let [target] = self.input_clause(target_id)?.literals.as_slice() else {
-                return Err(invalid("rewrite target must be a unit"));
+                return Err(CodeGenError::internal("rewrite target must be a unit"));
             };
             let source = target
                 .get_term_at_path(info.target_left, &info.path)
-                .ok_or_else(|| invalid("bad rewrite position"))?;
+                .ok_or_else(|| CodeGenError::internal("bad rewrite position"))?;
             if target.has_any_variable()
                 || source.get_term_type() != info.replacement.get_term_type()
             {
-                return Err(invalid("invalid rewrite target or replacement type"));
+                return Err(CodeGenError::internal(
+                    "invalid rewrite target or replacement type",
+                ));
             }
             // Replay from the unnormalized variable numbers, even for t != t.
             let (literal, _) =
@@ -258,10 +263,10 @@ impl Proof<'_> {
             } = self.reconstruct_literals(step, output, &[literal], trace, None, choices)?;
             let destination = substitution
                 .ground_term(&info.replacement)
-                .ok_or_else(|| invalid("unbound rewrite replacement"))?;
+                .ok_or_else(|| CodeGenError::internal("unbound rewrite replacement"))?;
             let pattern_id = ProofStepId::Active(info.pattern_id);
             let [pattern] = self.input_clause(pattern_id)?.literals.as_slice() else {
-                return Err(invalid("rewrite pattern must be a unit"));
+                return Err(CodeGenError::internal("rewrite pattern must be a unit"));
             };
             let (from, to) = pattern.oriented_terms(info.forwards);
             // Both sides must agree on every shared pattern variable.
@@ -270,14 +275,18 @@ impl Proof<'_> {
                 || !map.match_terms(from, source)
                 || !map.match_terms(to, &destination)
             {
-                return Err(invalid("rewrite does not instantiate its pattern"));
+                return Err(CodeGenError::internal(
+                    "rewrite does not instantiate its pattern",
+                ));
             }
             inputs.push((pattern_id, map));
             inputs.push((target_id, VariableMap::new()));
             return Ok(inputs);
         }
         let Rule::Resolution(rule) = &step.rule else {
-            return Err(invalid("unexpected trace on a non-resolution step"));
+            return Err(CodeGenError::internal(
+                "unexpected trace on a non-resolution step",
+            ));
         };
         let base_id = source_id;
         let base = self.input_clause(base_id)?;
@@ -312,7 +321,7 @@ impl Proof<'_> {
         choices: &mut ProofChoices,
     ) -> Result<TraceInputs, CodeGenError> {
         if base.len() != positions.len() {
-            return Err(invalid("incomplete literal trace"));
+            return Err(CodeGenError::internal("incomplete literal trace"));
         }
         // Trace positions and orientations refer to the original output.
         // Substitute before unification without sorting or normalizing it.
@@ -325,7 +334,7 @@ impl Proof<'_> {
             let matched = match *entry {
                 LiteralTrace::Eliminated { step: id, flipped } => {
                     if Some(id) != pivot_id && !step.simplification_rules.contains(&id) {
-                        return Err(invalid("unrelated elimination premise"));
+                        return Err(CodeGenError::internal("unrelated elimination premise"));
                     }
                     pivot |= Some(id) == pivot_id;
                     let premise = ProofStepId::Active(id);
@@ -344,10 +353,10 @@ impl Proof<'_> {
                         .clause
                         .literals
                         .get(index)
-                        .ok_or_else(|| invalid("invalid trace output index"))?;
+                        .ok_or_else(|| CodeGenError::internal("invalid trace output index"))?;
                     let lit = output
                         .ground_literal(lit)
-                        .ok_or_else(|| invalid("unbound or mistyped conclusion"))?;
+                        .ok_or_else(|| CodeGenError::internal("unbound or mistyped conclusion"))?;
                     used[index] = true;
                     lit.positive == original.positive
                         && u.unify_literals(scope, original, Scope::OUTPUT, &lit, flipped)
@@ -357,19 +366,21 @@ impl Proof<'_> {
                 }
             };
             if !matched {
-                return Err(invalid(
+                return Err(CodeGenError::internal(
                     "literal does not match its recorded orientation or sign",
                 ));
             }
         }
         if !pivot || used.contains(&false) {
-            return Err(invalid("trace omits a pivot or output"));
+            return Err(CodeGenError::internal("trace omits a pivot or output"));
         }
         let mut result = Vec::with_capacity(inputs.len());
         let mut maps: Vec<_> = u.into_maps().skip(1).map(|(_, map)| map).collect();
         choices.ground(&mut maps)?;
         let mut maps = maps.into_iter();
-        let base_map = maps.next().ok_or_else(|| invalid("missing base scope"))?;
+        let base_map = maps
+            .next()
+            .ok_or_else(|| CodeGenError::internal("missing base scope"))?;
         if base
             .iter()
             .any(|lit| !base_map.grounds(&lit.left) || !base_map.grounds(&lit.right))
@@ -379,7 +390,7 @@ impl Proof<'_> {
             ));
         }
         if inputs.len() != maps.len() {
-            return Err(invalid("missing or extra elimination scope"));
+            return Err(CodeGenError::internal("missing or extra elimination scope"));
         }
         for (id, map) in inputs.into_iter().zip(maps) {
             if !self
@@ -469,40 +480,50 @@ impl Proof<'_> {
                                 .specialize_clause(
                                     self.generic_clause(ConcreteStepId::Assumption(id))?,
                                 )
-                                .ok_or_else(|| invalid("unbound assumption"))?,
+                                .ok_or_else(|| CodeGenError::internal("unbound assumption"))?,
                         );
                     }
                     inputs
                 } else if let Rule::PassiveContradiction(count) = &step.rule {
                     if *count != 2 {
-                        return Err(invalid("expected two opposing passive units"));
+                        return Err(CodeGenError::internal(
+                            "expected two opposing passive units",
+                        ));
                     }
                     let left = self.input_clause(ProofStepId::Passive(0))?;
                     let right = self.input_clause(ProofStepId::Passive(1))?;
                     let ([a], [b]) = (left.literals.as_slice(), right.literals.as_slice()) else {
-                        return Err(invalid("expected passive units"));
+                        return Err(CodeGenError::internal("expected passive units"));
                     };
                     if a.negate() != *b {
-                        return Err(invalid("passive units are not complementary"));
+                        return Err(CodeGenError::internal(
+                            "passive units are not complementary",
+                        ));
                     }
                     let mut maps = [VariableMap::new(), VariableMap::new()];
                     if a.has_any_variable() {
                         if choices.0.is_none() {
-                            return Err(invalid(
+                            return Err(CodeGenError::internal(
                                 "passive units do not give a ground contradiction",
                             ));
                         }
-                        maps[0].keep_unmapped(left).map_err(invalid)?;
-                        maps[1].keep_unmapped(right).map_err(invalid)?;
+                        maps[0]
+                            .keep_unmapped(left)
+                            .map_err(CodeGenError::internal)?;
+                        maps[1]
+                            .keep_unmapped(right)
+                            .map_err(CodeGenError::internal)?;
                         choices.ground(&mut maps)?;
                         let grounded_left = maps[0]
                             .ground_literal(a)
-                            .ok_or_else(|| invalid("unbound passive unit"))?;
+                            .ok_or_else(|| CodeGenError::internal("unbound passive unit"))?;
                         let grounded_right = maps[1]
                             .ground_literal(b)
-                            .ok_or_else(|| invalid("unbound passive unit"))?;
+                            .ok_or_else(|| CodeGenError::internal("unbound passive unit"))?;
                         if grounded_left.negate() != grounded_right {
-                            return Err(invalid("ground instances are not complementary"));
+                            return Err(CodeGenError::internal(
+                                "ground instances are not complementary",
+                            ));
                         }
                     }
                     vec![
@@ -517,17 +538,19 @@ impl Proof<'_> {
                     for (i, id) in premises.iter().enumerate() {
                         let clause = self.input_clause(*id)?;
                         let [unit] = clause.literals.as_slice() else {
-                            return Err(invalid("rewrite chain requires units"));
+                            return Err(CodeGenError::internal("rewrite chain requires units"));
                         };
                         if unit.positive != (i != 0) || clause.has_any_variable() {
-                            return Err(invalid(
+                            return Err(CodeGenError::internal(
                                 "expected one disequality followed by ground equalities",
                             ));
                         }
                         graph.insert_clause(clause, crate::term_graph::StepId(i));
                     }
                     if !graph.has_contradiction_trace() {
-                        return Err(invalid("rewrite chain does not close its disequality"));
+                        return Err(CodeGenError::internal(
+                            "rewrite chain does not close its disequality",
+                        ));
                     }
                     premises
                         .into_iter()
@@ -555,7 +578,7 @@ impl Proof<'_> {
                     .iter()
                     .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
                 {
-                    return Err(invalid("trace omits a dependency"));
+                    return Err(CodeGenError::internal("trace omits a dependency"));
                 }
                 for (p, binding) in &inputs {
                     let uses = needed.entry(ConcreteStepId::Output(*p)).or_default();
@@ -579,7 +602,9 @@ impl Proof<'_> {
             pending[first..].sort_by(|a, b| a.1.literals.cmp(&b.1.literals));
         }
         if !needed.is_empty() {
-            return Err(invalid("missing or out-of-order proof premise"));
+            return Err(CodeGenError::internal(
+                "missing or out-of-order proof premise",
+            ));
         }
 
         let mut indices = HashMap::new();
@@ -590,7 +615,7 @@ impl Proof<'_> {
                 let input = (ConcreteStepId::Output(source), map);
                 let index = *indices
                     .get(&input)
-                    .ok_or_else(|| invalid("missing input instance"))?;
+                    .ok_or_else(|| CodeGenError::internal("missing input instance"))?;
                 if !premises.contains(&index) {
                     premises.push(index);
                 }
@@ -673,7 +698,7 @@ impl Proof<'_> {
         let rendering = choices
             .0
             .as_deref()
-            .ok_or_else(|| invalid("missing rendering scope"))?;
+            .ok_or_else(|| CodeGenError::internal("missing rendering scope"))?;
         let goals: HashSet<_> = self
             .all_steps
             .iter()

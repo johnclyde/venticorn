@@ -516,7 +516,7 @@ impl<'a> CodeGenerator<'a> {
         match value {
             AcornValue::Variable(i, _) => {
                 let name = self.var_names.get(*i as usize).ok_or_else(|| {
-                    Error::InternalError(format!("unbound variable {i} in generated expression"))
+                    Error::internal(format!("unbound variable {i} in generated expression"))
                 })?;
                 Ok(Expression::generate_identifier(name))
             }
@@ -678,6 +678,10 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self::InternalError(message.into())
+    }
+
     pub fn skolem(s: &str) -> Error {
         Error::Skolem(s.to_string())
     }
