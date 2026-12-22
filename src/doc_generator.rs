@@ -145,8 +145,11 @@ impl<'a> DocGenerator<'a> {
             .project
             .get_bindings(data.module_id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing type definition"))?;
-        writeln!(output, "# {} Type Documentation", data.name)?;
-        for member in owner.declared_members(&data.name) {
+        writeln!(output, "# {}", data.name)?;
+        for member in owner
+            .declared_members(&data.name)
+            .filter(|name| !name.chars().all(char::is_numeric))
+        {
             writeln!(output, "\n## {member}")?;
         }
         Ok(())
