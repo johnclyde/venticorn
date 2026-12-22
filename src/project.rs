@@ -2483,4 +2483,16 @@ mod reference_tests {
         assert_eq!(label(&p, env, 3, 11), "type Box<T>");
         assert_eq!(label(&p, env, 3, 15), "type Bool");
     }
+    #[test]
+    fn inference_keeps_each_qualified_argument_reference() {
+        let mut p = Project::new_mock();
+        p.mock("/mock/main.ac","inductive Nat {\n 0\n}\ndefine equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(Nat.0, Nat.0)");
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        for start in [18, 25] {
+            assert_eq!(label(&p, env, 4, start), "type Nat");
+            assert!(p.hover(env, 4, start + 3).is_none());
+            assert_eq!(label(&p, env, 4, start + 4), "Nat.0: Nat");
+        }
+    }
 }
