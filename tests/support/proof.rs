@@ -167,6 +167,14 @@ pub(super) fn prove_and_check_concrete(
     module: &str,
     goal: &str,
 ) -> ConcreteProof {
+    check_both_proofs(project, module, goal).0
+}
+
+pub(super) fn check_both_proofs(
+    project: &mut Project,
+    module: &str,
+    goal: &str,
+) -> (ConcreteProof, Vec<String>) {
     let (env, prover, outcome) = search(project, module, goal);
     assert_eq!(outcome, Outcome::Success);
     let module_id = env.module_id;
@@ -183,5 +191,5 @@ pub(super) fn prove_and_check_concrete(
     };
     Prover::check_proof(project, &node, &refutation).expect("independent refutation check failed");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
-    proof
+    (proof, refutation.indirect)
 }
