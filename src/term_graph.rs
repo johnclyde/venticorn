@@ -1022,6 +1022,17 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn partial_reduction_retires_watches_before_reusing_groups() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c3 != c4 or c5 != c6", StepId(0));
+        g.insert_clause_str("c1 != c2", StepId(1));
+        assert_eq!(g.clause_count(g.get_str("c1")), 0);
+        g.insert_clause_str("c3 = c4", StepId(2));
+        assert!(!g.has_contradiction());
+        assert_eq!(g.clause_count(g.get_str("c5")), 0);
+        assert!(g.clauses[0].is_none());
+    }
+    #[test]
     fn singletons_keep_direct_evidence_and_empty_clauses_have_none() {
         let mut g = TermGraph::new();
         g.insert_clause_str("c1 = c2", StepId(1));
