@@ -134,16 +134,22 @@ impl Environment {
             .map(|(_, info)| info)
     }
 
-    /// A proof header can be evaluated in the enclosing scope even when
-    /// the line is associated with the child block. Search by exact span.
-    pub(crate) fn reference_at(&self, pos: Position) -> Option<(Range, &TokenInfo)> {
-        if let Some(hit) = self
+    /// Return the scope that evaluated the token and its exact UTF-16 span.
+    /// A header may belong to the enclosing scope on a line shared with a proof.
+    pub(crate) fn find_token(&self, pos: Position) -> Option<(&Environment, Range, &TokenInfo)> {
+        if let Some(found) = self
             .env_for_line_step(pos.line)
-            .and_then(|env| env.reference_at(pos))
+            .and_then(|env| env.find_token(pos))
         {
-            return Some(hit);
+            return Some(found);
         }
-        self.token_map.get(pos)
+        self.token_map
+            .get(pos)
+            .map(|(range, info)| (self, range, info))
+    }
+
+    pub(crate) fn reference_at(&self, pos: Position) -> Option<(Range, &TokenInfo)> {
+        self.find_token(pos).map(|(_, range, info)| (range, info))
     }
 
     fn next_line(&self) -> u32 {
@@ -3325,10 +3331,12 @@ mod reference_tests {
         env.add("theorem identity(p: Bool) { p implies p } by {\n p\n}");
         let position = Position::new(1, 1);
         assert!(env.get_token_info(1, 1).is_none());
-        let (range, info) = env.reference_at(position).unwrap();
+        let (scope, range, info) = env.find_token(position).unwrap();
+        assert!(std::ptr::eq(scope, env.env_for_line(1)));
+        assert!(!std::ptr::eq(scope, &env));
         assert_eq!(range.start, position);
         assert_eq!(info.text, "p");
-        assert!(env.reference_at(Position::new(2, 1)).is_none());
+        assert!(env.find_token(Position::new(2, 1)).is_none());
     }
 
     #[test]
