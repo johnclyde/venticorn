@@ -2446,4 +2446,29 @@ mod reference_tests {
             assert!(p.hover(env, line, col).is_none());
         }
     }
+    fn label(p: &Project, env: &Environment, line: u32, col: u32) -> String {
+        let (scope, _, info) = env.find_token(Position::new(line, col)).unwrap();
+        let expected = p.hover_label(scope, info).unwrap();
+        let hover = p.hover(env, line, col).unwrap();
+        let HoverContents::Scalar(MarkedString::LanguageString(code)) = hover.contents else {
+            panic!("expected a single language-tagged signature")
+        };
+        assert_eq!(code.language, "acorn");
+        assert_eq!(code.value, expected);
+        code.value
+    }
+
+    #[test]
+    fn hover_renders_formals_after_the_signature_scope_is_gone() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/main.ac",
+            "define equals<T>(x: T, y: T) -> Bool { x = y }\nlet same = equals(true, true)",
+        );
+        let module = p.expect_ok("main");
+        let env = p.get_env_by_id(module).unwrap();
+        assert_eq!(label(&p, env, 0, 20), "type T");
+        assert_eq!(label(&p, env, 0, 39), "x: T");
+        assert_eq!(label(&p, env, 1, 11), "equals: (T, T) -> Bool");
+    }
 }
