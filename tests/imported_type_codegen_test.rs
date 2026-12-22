@@ -49,7 +49,7 @@ fn imported_types_generate_qualified_names_and_prefer_local_aliases() {
     );
 }
 #[test]
-fn transitive_types_without_an_accessible_name_fail_cleanly() {
+fn transitive_types_roundtrip_only_through_an_in_scope_provider() {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/hidden.ac",
@@ -60,7 +60,9 @@ fn transitive_types_without_an_accessible_name_fail_cleanly() {
         "import hidden\nlet value: hidden.Secret = hidden.value",
     );
     project.mock("/mock/main.ac", "import bridge");
-    let main = project.load_module_by_name("main").unwrap();
+    project.mock("/mock/unrelated.ac", "theorem ready { true }");
+    let main = project.expect_ok("main");
+    let unrelated = project.expect_ok("unrelated");
     let hidden = project.load_module_by_name("hidden").unwrap();
     let hidden_env = project.get_env_by_id(hidden).unwrap();
     let value = hidden_env
@@ -71,8 +73,15 @@ fn transitive_types_without_an_accessible_name_fail_cleanly() {
             &project,
         )
         .unwrap();
+    let bindings = &project.get_env_by_id(main).unwrap().bindings;
+    let code = bindings.value_to_code(&value).unwrap();
+    assert_eq!(code, "forall(x0: lib(hidden).Secret) { true }");
+    let decoded = bindings
+        .evaluate_value(&Expression::expect_value(&code), None, &project)
+        .unwrap();
+    assert_eq!(decoded, value);
     let error = project
-        .get_env_by_id(main)
+        .get_env_by_id(unrelated)
         .unwrap()
         .bindings
         .value_to_code(&value)

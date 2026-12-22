@@ -432,6 +432,14 @@ impl Expression {
         Self::generate_dot(self, Self::generate_identifier(name))
     }
 
+    pub(crate) fn library_module(path: &str) -> Self {
+        let module = Self::generate_identifier(path);
+        Self::Apply(
+            Box::new(Self::Singleton(TokenType::Lib.generate())),
+            Box::new(Self::generate_grouping(vec![module])),
+        )
+    }
+
     pub fn generate_identifier_chain(parts: &[&str]) -> Expression {
         let mut answer = Expression::generate_identifier(parts[0]);
         for part in &parts[1..] {

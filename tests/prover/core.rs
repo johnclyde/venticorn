@@ -2019,7 +2019,13 @@ fn test_concrete_proof_using_unimported_function() {
         "#,
     );
 
-    assert_eq!(prove(&mut p, "main", "goal").0, Outcome::Success);
+    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("lib(foo).g(Foo.foo)")),
+        "{lines:?}"
+    );
 }
 
 #[test]
