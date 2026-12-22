@@ -28,6 +28,58 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
+    /// Factor the leading equality against a later equality in either direction.
+    /// Positions refer to the unreduced pair and the remaining literals.
+    pub(crate) fn visit_equality_factorings(
+        &self,
+        mut emit: impl FnMut(usize, bool, bool, Vec<Literal>, Vec<LiteralTrace>),
+    ) {
+        use crate::unifier::{Scope, Unifier};
+        let Some(st_literal) = self.literals.first() else {
+            return;
+        };
+        if !st_literal.positive {
+            return;
+        }
+        for (first_forwards, s, t) in st_literal.both_term_pairs() {
+            for i in 1..self.literals.len() {
+                let uv_literal = &self.literals[i];
+                if !uv_literal.positive {
+                    continue;
+                }
+
+                for (second_forwards, u, v) in uv_literal.both_term_pairs() {
+                    // The variables are all in the same scope, which we will call "left".
+                    let mut unifier = Unifier::new();
+                    if !unifier.unify(Scope::LEFT, s, Scope::LEFT, u) {
+                        continue;
+                    }
+                    let mut literals = Vec::with_capacity(self.len());
+                    let mut positions = Vec::with_capacity(self.len());
+                    let mut push = |(literal, flipped)| {
+                        positions.push(LiteralTrace::Output {
+                            index: literals.len(),
+                            flipped,
+                        });
+                        literals.push(literal);
+                    };
+                    push(Literal::new_with_flip(
+                        false,
+                        unifier.apply(Scope::LEFT, t),
+                        unifier.apply(Scope::LEFT, v),
+                    ));
+                    push(unifier.apply_with_direction(Scope::LEFT, uv_literal));
+                    for (j, lit) in self.literals.iter().enumerate().skip(1) {
+                        if j != i {
+                            push(unifier.apply_with_direction(Scope::LEFT, lit));
+                        }
+                    }
+                    emit(i, first_forwards, second_forwards, literals, positions);
+                }
+            }
+        }
+    }
+
     /// Resolve one negative equality at a time, preserving the position
     /// and orientation of each surviving literal before normalization.
     pub(crate) fn visit_equality_resolutions(
