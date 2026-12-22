@@ -890,6 +890,14 @@ impl ActiveSet {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn preserve_the_position_of_a_self_disequality() {
+        let pattern = ProofStep::mock("c3 = c1");
+        let target = ProofStep::mock("c3 != c1");
+        let step = ProofStep::rewrite(0, &pattern, 1, &target, true, &[], &Term::parse("c1"));
+        assert!(step.clause.is_impossible());
+        assert_eq!(step.literal_trace(), [LiteralTrace::Impossible]);
+    }
+    #[test]
     fn rewrite_positions_start_after_replacement() {
         let pattern = ProofStep::mock("c3 = c1");
         let target = ProofStep::mock("c3 != c2");
