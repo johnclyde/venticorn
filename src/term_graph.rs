@@ -696,12 +696,33 @@ impl TermGraph {
         }
     }
 
+    /// A queried spelling can be new even when its arguments already
+    /// belong to a known compound. Follow equivalence classes recursively
+    /// without assigning a new term or changing the graph's proof history.
+    fn congruent_term_id(&self, term: &Term) -> Option<TermId> {
+        let head = *self.decompositions.get(&Decomposition::Atomic(term.head))?;
+        if term.args.is_empty() {
+            return Some(head);
+        }
+        let args = term
+            .args
+            .iter()
+            .map(|arg| self.congruent_term_id(arg).map(|id| self.get_group_id(id)))
+            .collect::<Option<Vec<_>>>()?;
+        self.compound_map
+            .get(&CompoundKey {
+                head: self.get_group_id(head),
+                args,
+            })
+            .copied()
+    }
+
     /// Evaluate a relation using known term identities, without extending the graph.
     pub fn evaluate_literal(&self, literal: &Literal) -> Option<bool> {
         self.literal_truth(&LiteralInfo {
             positive: literal.positive,
-            left: self.get_term_id(&literal.left)?,
-            right: self.get_term_id(&literal.right)?,
+            left: self.congruent_term_id(&literal.left)?,
+            right: self.congruent_term_id(&literal.right)?,
         })
     }
 
@@ -1133,6 +1154,23 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn evaluate_an_unseen_congruent_application_without_interning_it() {
+        for relation in ["=", "!="] {
+            let mut g = TermGraph::new();
+            g.insert_clause_str(&format!("g1(c1, g2(c2, c3)) {relation} c4"), StepId(1));
+            g.insert_clause_str("g2(c2, c3) = g2(c3, c2)", StepId(2));
+            let count = g.terms.len();
+            let query = Clause::parse(&format!("g1(c1, g2(c3, c2)) {relation} c4"));
+            assert_eq!(g.evaluate_clause(&query), Some(true));
+            assert_eq!(
+                g.evaluate_clause(&Clause::parse("g1(c1, g2(c3, c3)) = c4")),
+                None
+            );
+            assert_eq!(g.terms.len(), count);
+            g.validate();
+        }
+    }
     #[test]
     fn checking_a_rewritten_argument_preserves_the_relation() {
         use crate::checker::Checker;
