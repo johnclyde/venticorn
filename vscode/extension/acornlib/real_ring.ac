@@ -596,6 +596,14 @@ theorem sub_lt_is_gt(a: Real, b: Real, c: Real) {
     a + -b > a - c
 }
 
+theorem smaller_pos(a: Real) {
+    a.is_positive implies exists(b: Real) {
+        b.is_positive and b < a
+    }
+} by {
+    a > Real.0
+}
+
 theorem converges_imp_converges_to(q: Nat -> Real) {
     converges(q) implies converges_to(q, limit(q))
 } by {

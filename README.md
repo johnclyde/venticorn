@@ -126,6 +126,8 @@ A library is a directory containing `.ac` files. A compatible mathematical libra
 
 A directory with an `acorn.toml` file can have any name. The verifier searches for the manifest in the working directory and its ancestors. If the library has both the manifest and a `src` directory, sources live under `src` and the cache lives beside it in `.venticorn-cache`. A library without a manifest keeps its flat layout.
 
+For list intervals, import `list` and use `n.range`, `i.until(j)` or `i.upto(j)`. The `nat_addition` module exposes factorial, primality, divisibility and remainder as methods on the pinned natural numbers. The `int_algebra` module provides the corresponding integer part, multiplication by a natural number and divisibility methods.
+
 For algebraic proofs, import `nat_algebra`, `int_algebra`, `rat_algebra`, or `real_algebra` alongside the numeric type you use. These modules supply typeclass instances without adding all their laws to every arithmetic search. Import `Real` from `real` for the full real-number interface. The `complex` module builds on the real field.
 
 [Venticornlib](https://github.com/johnclyde/venticornlib) provides a contained, separately maintained foundation: natural numbers, ordered pairs, and GCD. Its exact adopted commit and module hashes are recorded in [venticornlib.lock.json](venticornlib.lock.json). The corresponding three files in the existing bundle match that pin; the other bundled modules remain available. `scripts/check.sh` checks those hashes locally without fetching from GitHub.

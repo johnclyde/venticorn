@@ -1,10 +1,10 @@
 // Modified for Venticorn to integrate the bundled proofs.
 import real_algebra
-from util import constant
+from util import constant, compose
 from nat import Nat
 import nat_addition
 from rat import Rat
-from list import partial, sum, map, List, range
+from list import partial, sum, map, List
 import real_set
 import real_base
 from real_ring import Real, converges, converges_to, limit, cauchy_bound, tail_bound, add_seq, lift_seq, neg_rat_seq
@@ -26,10 +26,10 @@ theorem partial_suc(a: Nat -> Real, n: Nat) {
     partial(a, n.suc) = partial(a, n) + a(n)
 } by {
     // Simplify the left hand side.
-    partial(a, n.suc) = sum(map(List.range(n.suc), a))
-    List.range(n.suc) = List.range(n) + List.singleton(n)
-    map(List.range(n.suc), a) = map(List.range(n), a) + map(List.singleton(n), a)
-    sum(map(List.range(n.suc), a)) = sum(map(List.range(n), a)) + sum(map(List.singleton(n), a))
+    partial(a, n.suc) = sum(map(n.suc.range, a))
+    n.suc.range = n.range + List.singleton(n)
+    map(n.suc.range, a) = map(n.range, a) + map(List.singleton(n), a)
+    sum(map(n.suc.range, a)) = sum(map(n.range, a)) + sum(map(List.singleton(n), a))
 }
 
 // Theorem: If seq_lte(a, b), then their partials also obey seq_lte.
@@ -699,7 +699,6 @@ theorem tail_partial_converges(a: Nat -> Real, k: Nat) {
             }
             forall(i: Nat) {
                 if n <= i {
-                    partial(a)(i).is_close(limit(partial(a)), eps)
                     i <= k + i
                     n <= k + i
                     let p: Nat -> Real = partial(a)
@@ -806,4 +805,181 @@ theorem partial_tail_conv_imp_partial_conv(a: Nat -> Real, n: Nat) {
     converges(add_seq(tail(partial(a), n), const_seq(-partial(a, n))))
     converges(const_seq(-partial(a, n)))
     converges(tail(partial(a), n))
+}
+
+
+theorem triangle_ineq(a: Real, b: Real) {
+    (a + b).abs <= a.abs + b.abs
+} by {
+    if (a + b).is_negative {
+        (a + b).abs = -(a + b)
+        -(a + b) = -a + -b
+
+        // Show -a + -b <= a.abs + b.abs
+        -b <= b.abs
+        -a + -b <= -a + b.abs
+
+        -a <= a.abs
+        -a + b.abs <= a.abs + b.abs
+
+        (a + b).abs <= a.abs + b.abs
+    } else {
+        (a + b).abs = a + b
+
+        b <= b.abs
+        a + b <= a + b.abs
+
+        a <= a.abs
+        a + b.abs <= a.abs + b.abs
+
+        (a + b).abs <= a.abs + b.abs
+    }
+}
+
+theorem sum_abs_le_abs_sum(items: List<Real>) {
+    sum(items).abs <= sum(map(items, Real.abs))
+} by {
+    define p(xs: List<Real>) -> Bool {
+        sum(xs).abs <= sum(map(xs, Real.abs))
+    }
+
+    // Base case
+    sum(List.nil<Real>).abs = Real.0
+    map(List.nil<Real>, Real.abs) = List.nil<Real>
+    sum(map(List.nil<Real>, Real.abs)) = Real.0
+    Real.0 <= Real.0
+    p(List.nil)
+
+    // Inductive step
+    forall(head: Real, rest: List<Real>) {
+        if p(rest) {
+            sum(rest).abs <= sum(map(rest, Real.abs))
+            (head + sum(rest)).abs <= head.abs + sum(rest).abs
+            head.abs + sum(rest).abs <= head.abs + sum(map(rest, Real.abs))
+            sum(List.cons(head, rest)) = head + sum(rest)
+            map(List.cons(head, rest), Real.abs) = List.cons(Real.abs(head), map(rest, Real.abs))
+            map(List.cons(head, rest), Real.abs) = List.cons(head.abs, map(rest, Real.abs))
+            sum(map(List.cons(head, rest), Real.abs)) = head.abs + sum(map(rest, Real.abs))
+            (head + sum(rest)).abs <= head.abs + sum(map(rest, Real.abs))
+            sum(List.cons(head, rest)).abs = (head + sum(rest)).abs
+            sum(List.cons(head, rest)).abs <= head.abs + sum(map(rest, Real.abs))
+            sum(List.cons(head, rest)).abs <= sum(map(List.cons(head, rest), Real.abs))
+            p(List.cons(head, rest))
+        }
+    }
+}
+
+// Maybe we also want the abs version.
+theorem diff_partial(a: Nat -> Real, m: Nat, n: Nat) {
+    m <= n implies
+    partial(a, n) - partial(a, m) = sum(map(m.until(n), a))
+} by {
+    partial(a, n) = sum(map(n.range, a))
+    partial(a, m) = sum(map(m.range, a))
+    m.range + m.until(n) = n.range
+    map(m.range, a) + map(m.until(n), a) = map(n.range, a)
+    sum(map(n.range, a)) - sum(map(m.range, a)) = sum(map(m.until(n), a))
+}
+
+// Prove diff_partial first so that we can simplify partial closeness.
+theorem abs_conv_imp_conv(a: Nat -> Real) {
+    converges(partial(compose(Real.abs, a)))
+    implies
+    converges(partial(a))
+} by {
+    let p = partial(a)
+    let q = partial(compose(Real.abs, a))
+    forall(eps: Real) {
+        if eps.is_positive {
+            let n: Nat satisfy {
+                cauchy_bound(q, n, eps)
+            }
+            forall(i: Nat, j: Nat) {
+                if n <= i and n <= j {
+                    q(i).is_close(q(j), eps)
+                    (q(i) - q(j)).abs < eps
+                    if i <= j {
+                        partial(compose(Real.abs, a), j) - partial(compose(Real.abs, a), i) = sum(map(i.until(j), compose(Real.abs, a)))
+                        q(j) - q(i) = sum(map(i.until(j), compose(Real.abs, a)))
+                        q(j) - q(i) = sum(map(map(i.until(j), a), Real.abs))
+                        sum(map(i.until(j), a)).abs <= q(j) - q(i)
+                        partial(a, j) - partial(a, i) = sum(map(i.until(j), a))
+                        p(j) - p(i) = sum(map(i.until(j), a))
+                        (p(j) - p(i)).abs <= q(j) - q(i)
+                        q(j).is_close(q(i), eps)
+                        (p(j) - p(i)).abs <= (q(j) - q(i)).abs
+                        (p(j) - p(i)).abs < eps
+                        p(i).is_close(p(j), eps)
+                    } else {
+                        j <= i
+                        partial(compose(Real.abs, a), i) - partial(compose(Real.abs, a), j) = sum(map(j.until(i), compose(Real.abs, a)))
+                        q(i) - q(j) = sum(map(j.until(i), compose(Real.abs, a)))
+                        q(i) - q(j) = sum(map(map(j.until(i), a), Real.abs))
+                        sum(map(j.until(i), a)).abs <= q(i) - q(j)
+                        partial(a, i) - partial(a, j) = sum(map(j.until(i), a))
+                        p(i) - p(j) = sum(map(j.until(i), a))
+                        (p(i) - p(j)).abs <= q(i) - q(j)
+                        q(i).is_close(q(j), eps)
+                        (p(i) - p(j)).abs <= (q(i) - q(j)).abs
+                        (p(i) - p(j)).abs < eps
+                        p(i).is_close(p(j), eps)
+                    }
+                }
+            }
+            cauchy_bound(partial(a), n, eps)
+        }
+    }
+}
+
+numerals Real
+
+theorem pow_nonneg(r: Real, n: Nat) {
+    0 <= r implies 0 <= r.pow(n)
+} by {
+    // Proof by induction
+    define p(k: Nat) -> Bool {
+        0 <= r.pow(k)
+    }
+    1 >= 0
+    0 <= r.pow(Nat.0)
+    p(Nat.0)
+    forall(k: Nat) {
+        if p(k) {
+            0 <= r.pow(k)
+            not r.pow(k).is_negative
+            not r.is_negative
+            not r.pow(k.suc).is_negative
+            0 <= r.pow(k.suc)
+            p(k.suc)
+        }
+    }
+    p(n)
+}
+
+theorem geom_bounded(r: Real, n: Nat) {
+    0 <= r and r < 1 implies
+    sum(map(n.range, r.pow)) * (1 - r) <= 1
+} by {
+    (r + -1) * sum(map(n.range, r.pow)) = r.pow(n) + -1
+    let s = sum(map(n.range, r.pow))
+    (r + -1) * s = r.pow(n) + -1
+    1 - r = -(r + -1)
+    (1 - r) * s = -((r + -1) * s)
+    -((r + -1) * s) = -(r.pow(n) + -1)
+    -(r.pow(n) + -1) = 1 - r.pow(n)
+    (1 - r) * s = 1 - r.pow(n)
+    (1 - r) * sum(map(n.range, r.pow)) = 1 - r.pow(n)
+    sum(map(n.range, r.pow)) * (1 - r) = 1 - r.pow(n)
+    0 <= r.pow(n)
+    let x = r.pow(n)
+    0 <= x
+    0 + -x <= x + -x
+    x + -x = 0
+    0 + -x = -x
+    -x <= 0
+    1 + -x <= 1 + 0
+    1 + 0 = 1
+    1 - x = 1 + -x
+    1 - x <= 1
+    1 - r.pow(n) <= 1
 }

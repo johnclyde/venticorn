@@ -68,3 +68,12 @@ theorem one_plus_four {
 theorem one_plus_five {
     1 + 5 = 6
 }
+
+// Keep method syntax available without modifying the pinned arithmetic core.
+attributes Nat {
+    let is_composite = nat.is_composite
+    let is_prime = nat.is_prime
+    let divides = nat.divides
+    let factorial = nat.factorial
+    let mod = nat.mod
+}

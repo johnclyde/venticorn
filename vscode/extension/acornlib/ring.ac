@@ -1,10 +1,11 @@
 // Modified for Venticorn to integrate the bundled proofs.
 from nat import Nat
-from list import List, sum, map, range
-from monoid import pow
+from list import List, sum, map
 from add_comm_group import AddCommGroup
 from semiring import Semiring
 
+/// A ring is a structure with two operations (addition and multiplication) where addition forms an abelian group,
+/// multiplication forms a monoid, and multiplication distributes over addition.
 typeclass Ring extends Semiring, AddCommGroup
 
 theorem mul_zero_left<R: Ring>(a: R) {
@@ -61,59 +62,59 @@ theorem mul_neg_one_right<R: Ring>(a: R) {
 }
 
 theorem geometric_sum<R: Ring>(a: R, n: Nat) {
-    (a + -R.1) * sum(map(range(n), pow(a))) = pow(a, n) + -R.1
+    (a + -R.1) * sum(map(n.range, a.pow)) = a.pow(n) + -R.1
 } by {
     define f(x: Nat) -> Bool {
-        (a + -R.1) * sum(map(range(x), pow(a))) = pow(a, x) + -R.1
+        (a + -R.1) * sum(map(x.range, a.pow)) = a.pow(x) + -R.1
     }
 
     // Base case: n = 0
     // range(0) = []
-    // sum(map([], pow(a))) = 0
+    // sum(map([], a.pow)) = 0
     // (a + -R.1) * 0 = 0
     // pow(a, 0) + -R.1 = R.1 + -R.1 = 0
-    range(Nat.0) = List.nil<Nat>
-    map(List.nil<Nat>, pow(a)) = List.nil<R>
+    Nat.0.range = List.nil<Nat>
+    map(List.nil<Nat>, a.pow) = List.nil<R>
     sum(List.nil<R>) = R.0
     (a + -R.1) * R.0 = R.0
-    pow(a, Nat.0) = R.1
+    a.pow(Nat.0) = R.1
     R.1 + -R.1 = R.0
     f(Nat.0)
 
     // Inductive step
     forall(x: Nat) {
         if f(x) {
-            // Induction hypothesis: (a + -R.1) * sum(map(range(x), pow(a))) = pow(a, x) + -R.1
+            // Induction hypothesis: (a + -R.1) * sum(map(x.range, a.pow)) = a.pow(x) + -R.1
 
             // range(x.suc) = range(x).append(x)
-            range(x.suc) = range(x).append(x)
-            map(range(x.suc), pow(a)) = map(range(x).append(x), pow(a))
-            map(range(x).append(x), pow(a)) = map(range(x), pow(a)).append(pow(a, x))
+            x.suc.range = x.range.append(x)
+            map(x.suc.range, a.pow) = map(x.range.append(x), a.pow)
+            map(x.range.append(x), a.pow) = map(x.range, a.pow).append(a.pow(x))
 
             // sum of appended list
-            sum(map(range(x), pow(a)).append(pow(a, x))) = sum(map(range(x), pow(a))) + pow(a, x)
+            sum(map(x.range, a.pow).append(a.pow(x))) = sum(map(x.range, a.pow)) + a.pow(x)
 
-            // Left side: (a + -R.1) * sum(map(range(x.suc), pow(a)))
-            (a + -R.1) * sum(map(range(x.suc), pow(a))) = (a + -R.1) * (sum(map(range(x), pow(a))) + pow(a, x))
-            (a + -R.1) * (sum(map(range(x), pow(a))) + pow(a, x)) = (a + -R.1) * sum(map(range(x), pow(a))) + (a + -R.1) * pow(a, x)
+            // Left side: (a + -R.1) * sum(map(range(x.suc), a.pow))
+            (a + -R.1) * sum(map(x.suc.range, a.pow)) = (a + -R.1) * (sum(map(x.range, a.pow)) + a.pow(x))
+            (a + -R.1) * (sum(map(x.range, a.pow)) + a.pow(x)) = (a + -R.1) * sum(map(x.range, a.pow)) + (a + -R.1) * a.pow(x)
 
             // Use induction hypothesis
-            (a + -R.1) * sum(map(range(x), pow(a))) + (a + -R.1) * pow(a, x) = (pow(a, x) + -R.1) + (a + -R.1) * pow(a, x)
+            (a + -R.1) * sum(map(x.range, a.pow)) + (a + -R.1) * a.pow(x) = (a.pow(x) + -R.1) + (a + -R.1) * a.pow(x)
 
-            // Simplify (a + -R.1) * pow(a, x)
-            (a + -R.1) * pow(a, x) = a * pow(a, x) + -R.1 * pow(a, x)
-            a * pow(a, x) = pow(a, x.suc)
-            -R.1 * pow(a, x) = -pow(a, x)
-            (a + -R.1) * pow(a, x) = pow(a, x.suc) + -pow(a, x)
+            // Simplify (a + -R.1) * a.pow(x)
+            (a + -R.1) * a.pow(x) = a * a.pow(x) + -R.1 * a.pow(x)
+            a * a.pow(x) = a.pow(x.suc)
+            -R.1 * a.pow(x) = -a.pow(x)
+            (a + -R.1) * a.pow(x) = a.pow(x.suc) + -a.pow(x)
 
             // Combine terms
-            (pow(a, x) + -R.1) + (pow(a, x.suc) + -pow(a, x)) = pow(a, x) + -R.1 + pow(a, x.suc) + -pow(a, x)
-            pow(a, x) + -pow(a, x) = R.0
-            pow(a, x) + -R.1 + pow(a, x.suc) + -pow(a, x) = -R.1 + pow(a, x.suc)
-            -R.1 + pow(a, x.suc) = pow(a, x.suc) + -R.1
+            (a.pow(x) + -R.1) + (a.pow(x.suc) + -a.pow(x)) = a.pow(x) + -R.1 + a.pow(x.suc) + -a.pow(x)
+            a.pow(x) + -a.pow(x) = R.0
+            a.pow(x) + -R.1 + a.pow(x.suc) + -a.pow(x) = -R.1 + a.pow(x.suc)
+            -R.1 + a.pow(x.suc) = a.pow(x.suc) + -R.1
 
             // Therefore
-            (a + -R.1) * sum(map(range(x.suc), pow(a))) = pow(a, x.suc) + -R.1
+            (a + -R.1) * sum(map(x.suc.range, a.pow)) = a.pow(x.suc) + -R.1
             f(x.suc)
         }
     }

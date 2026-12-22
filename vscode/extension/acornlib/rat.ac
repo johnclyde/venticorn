@@ -639,6 +639,10 @@ theorem sub_self(a: Rat) {
     a - a = Rat.0
 }
 
+theorem reduce_one_one {
+    reduce(Int.1, Int.1) = Rat.1
+}
+
 theorem reduce_self(n: Int) {
     n != Int.0 implies reduce(n, n) = Rat.1
 } by {

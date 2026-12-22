@@ -392,6 +392,14 @@ class Complex {
     }
 }
 
+theorem mul_from_real(c: Complex, r: Real) {
+    c * Complex.from_real(r) = Complex.new(c.re * r, c.im * r)
+} by {
+    c * Complex.from_real(r) = c * Complex.new(r, Real.0)
+    c * Complex.new(r, Real.0) = Complex.new(c.re * r - c.im * Real.0, c.re * Real.0 + c.im * r)
+    c * Complex.from_real(r) = Complex.new(c.re * r, c.im * r)
+}
+
 theorem real_mul_lifts(a: Real, b: Real) {
     Complex.from_real(a * b) = Complex.from_real(a) * Complex.from_real(b)
 } by {
