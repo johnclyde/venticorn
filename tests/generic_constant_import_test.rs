@@ -8,7 +8,7 @@ const DECLARATIONS: &str = "structure Pair<T, U> {\n first: T\n second: U\n}\n\
     define double<T>(x: T) -> Pair<T, T> { Pair.new(x, x) }\n\
     define first<Z, A>(left: Z, right: A) -> Z { left }\n\
     define phantom<Z, A>(flag: Bool) -> Bool { flag }\n\
-    define witness<T> -> T { axiom }\n\
+    let witness<T>: T = axiom\n\
     define identity<T>(value: T) -> T { value }\n";
 
 fn project(source: &str) -> Project {

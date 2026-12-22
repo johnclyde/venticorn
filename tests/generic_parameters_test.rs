@@ -90,7 +90,7 @@ fn multiple_parameters_keep_invalid_declarations_and_arguments_rejected() {
 #[test]
 fn type_parameter_lists_are_separate_from_value_argument_lists() {
     for source in [
-        "define witness<T> -> T { axiom }",
+        "let witness<T>: T = axiom",
         "define lower<t>(value: t) -> t { value }",
         "theorem identity<T> { true }",
         "axiom<T> { true }",

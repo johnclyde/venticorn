@@ -34,7 +34,7 @@ fn definition_propositions_keep_ordered_phantom_formals_from_the_declaration() {
     use venticorn::acorn_type::AcornType;
     use venticorn::acorn_value::AcornValue;
     let mut env = Environment::new_test();
-    env.add("typeclass M: Marked {\n flag: Bool\n}\ndefine chosen<T: Marked, U> -> Bool { true }\ndefine fixed -> Bool { true }");
+    env.add("typeclass M: Marked {\n flag: Bool\n}\nlet chosen<T: Marked, U>: Bool = true\nlet fixed: Bool = true");
     let expected = env.bindings.get_params("chosen");
     assert_eq!(expected.len(), 2);
     assert_eq!(expected[0].name, "T");

@@ -104,7 +104,7 @@ fn bound_matching_checks_new_and_already_mapped_parameters() {
 fn phantom_explicit_inferred_and_partial_calls_preserve_formal_bounds() {
     let mut env = Environment::new_test();
     env.add(CLASSES);
-    env.add("define phantom<T: Magma> -> Bool { true }\ndefine partial<T: Magma>(a: T) -> (T -> T) { Magma.mul(a) }\ndefine use<T: Magma>(a: T) -> T { partial(a)(a) }\ndefine flags<T: Magma> -> Bool { phantom<T> and Magma.flag<T> }");
+    env.add("let phantom<T: Magma>: Bool = true\ndefine partial<T: Magma>(a: T) -> (T -> T) { Magma.mul(a) }\ndefine use<T: Magma>(a: T) -> T { partial(a)(a) }\nlet flags<T: Magma>: Bool = phantom<T> and Magma.flag<T>");
     for source in [
         "let bad: Bool = phantom<Bool>",
         "let bad: Bool = Magma.flag<Bool>",
@@ -113,7 +113,7 @@ fn phantom_explicit_inferred_and_partial_calls_preserve_formal_bounds() {
         "define bad<U>(a: U) -> U { Magma.mul(a)(a) }",
         "define bad<U: Other>(a: U) -> U { Magma.mul<U>(a, a) }",
         "define bad<U: Other>(a: U) -> U { Magma.mul(a, a) }",
-        "define bad<U: Other> -> Bool { phantom<U> }",
+        "let bad<U: Other>: Bool = phantom<U>",
     ] {
         let error = env
             .add_statement(
@@ -143,18 +143,18 @@ fn imports_and_aliases_keep_phantom_bounds_and_defining_module_identity() {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/left.ac",
-        &format!("{CLASSES}define phantom<T: Magma> -> Bool {{ true }}"),
+        &format!("{CLASSES}let phantom<T: Magma>: Bool = true"),
     );
     project.mock("/mock/right.ac", CLASSES);
     project.mock(
         "/mock/main.ac",
-        "from left import phantom\nimport right\ndefine good<T: left.Magma> -> Bool { phantom<T> }",
+        "from left import phantom\nimport right\nlet good<T: left.Magma>: Bool = phantom<T>",
     );
     let id = project.expect_ok("main");
     let mut env = project.get_env_by_id(id).unwrap().child(0, false);
     for source in [
         "let bad: Bool = phantom<Bool>",
-        "define bad<T: right.Magma> -> Bool { phantom<T> }",
+        "define bad<T: right.Magma>(value: T) -> Bool { phantom<T> }",
     ] {
         let error = env
             .add_statement(&mut project, &Statement::parse_str(source).unwrap())
@@ -234,7 +234,7 @@ fn erased_theorem_bounds_and_undemanded_phantom_axioms_cannot_prove_false() {
         assert!(!env.bindings.name_in_use("T"));
         assert!(!env.includes_explicit_false);
     }
-    let source = format!("{CLASSES}define phantom<T: Magma> -> Bool {{ false }}\naxiom hypothetical<T: Magma> {{ phantom<T> }}\ntheorem goal {{ false }}");
+    let source = format!("{CLASSES}let phantom<T: Magma>: Bool = false\naxiom hypothetical<T: Magma> {{ phantom<T> }}\ntheorem goal {{ false }}");
     assert_eq!(prove(&source), Outcome::Exhausted);
     env.add("theorem bad<T: Magma> { true } by { forall(x: T) { x = x } }");
     let prop = env.nodes.last().unwrap().proposition().unwrap();
