@@ -129,6 +129,28 @@ impl VariableMap {
         self.map.is_empty()
     }
 
+    /// Preserve unbound slots explicitly in a partial specialization.
+    /// Callers must still ground them before passing a clause to the checker.
+    pub fn keep_unmapped(&mut self, clause: &Clause) -> Result<(), &'static str> {
+        let mut missing = std::collections::BTreeMap::new();
+        for (ty, atom) in clause.literals.iter().flat_map(Literal::typed_atoms) {
+            let Atom::Variable(id) = atom else {
+                continue;
+            };
+            if let Some(term) = self.get_mapping(id) {
+                if term.get_term_type() != ty {
+                    return Err("mistyped proof substitution");
+                }
+            } else if missing.insert(id, ty).is_some_and(|prior| prior != ty) {
+                return Err("conflicting types for unmapped proof variable");
+            }
+        }
+        for (id, ty) in missing {
+            self.set(id, Term::atom(ty, Atom::Variable(id)));
+        }
+        Ok(())
+    }
+
     /// Collect outstanding variable slots in the output scope, including
     /// higher-order heads. A slot must have a single type throughout.
     pub fn unresolved_types(
@@ -272,4 +294,15 @@ fn unresolved_types_include_nested_arguments_and_heads() {
     assert!(map
         .unresolved_types(&mut std::collections::BTreeMap::new())
         .is_err());
+}
+
+#[test]
+fn preserving_unmapped_slots_does_not_make_a_clause_ground() {
+    let clause = Clause::parse("c0(x0, x1)");
+    let mut map = VariableMap::new();
+    map.set(0, Term::parse("c1"));
+    map.keep_unmapped(&clause).unwrap();
+    assert_eq!(map.get_mapping(0), Some(&Term::parse("c1")));
+    assert_eq!(map.get_mapping(1), Some(&Term::parse("x1")));
+    assert!(map.specialize_clause(&clause).is_none());
 }
