@@ -320,7 +320,14 @@ impl ActiveSet {
                     let id1 = self.graph.insert_term(&u_subterm);
                     for rewrite in &rewrites {
                         let id2 = self.graph.insert_term(&rewrite.term);
-                        self.add_to_term_graph(rewrite.pattern_id, Some(target_id), id1, id2, true);
+                        self.add_to_term_graph(
+                            rewrite.pattern_id,
+                            Some(target_id),
+                            id1,
+                            id2,
+                            rewrite.forwards,
+                            true,
+                        );
                     }
 
                     // Populate the subterm info.
@@ -446,6 +453,7 @@ impl ActiveSet {
                     Some(subterm_info.inspiration_id),
                     id1,
                     id2,
+                    forwards,
                     true,
                 );
 
@@ -759,8 +767,15 @@ impl ActiveSet {
         inspiration_id: Option<usize>,
         term1: TermId,
         term2: TermId,
+        forwards: bool,
         equal: bool,
     ) {
+        // Store graph edges in the direction of the original pattern.
+        let (term1, term2) = if forwards {
+            (term1, term2)
+        } else {
+            (term2, term1)
+        };
         if equal {
             self.graph.set_terms_equal_with_inspiration(
                 term1,
@@ -788,7 +803,7 @@ impl ActiveSet {
             let left = self.graph.insert_term(&literal.left);
             let right = self.graph.insert_term(&literal.right);
 
-            self.add_to_term_graph(activated_id, None, left, right, literal.positive);
+            self.add_to_term_graph(activated_id, None, left, right, true, literal.positive);
 
             // The activated step could be rewritten immediately.
             self.activate_rewrite_target(activated_id, &activated_step, output);
