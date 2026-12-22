@@ -1321,13 +1321,18 @@ fn test_concrete_proof_with_skolem() {
         "#,
     );
 
-    let (outcome, proof) = prove_with_concrete(&mut p, "main", "goal");
-    assert_eq!(outcome, Outcome::Success);
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert_eq!(
+        proof
+            .direct
+            .iter()
+            .filter(|line| line.starts_with("let "))
+            .count(),
+        1
+    );
     assert!(
-        matches!(
-            proof,
-            Err(venticorn::code_gen_error::CodeGenError::Skolem(ref name)) if name.contains("s0")
-        ),
+        proof.direct[0].starts_with("let s0: Foo -> Foo satisfy"),
         "{proof:?}"
     );
+    assert!(proof.indirect.is_empty());
 }
