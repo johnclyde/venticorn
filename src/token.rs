@@ -440,6 +440,21 @@ impl Token {
         &self.line[start..end]
     }
 
+    /// Names used by receivers and automatically generated declarations.
+    pub fn is_reserved_name(name: &str) -> bool {
+        matches!(name, "self" | "new" | "induction" | "constraint")
+    }
+
+    pub fn check_not_reserved(&self) -> Result<()> {
+        if Self::is_reserved_name(self.text()) {
+            return Err(self.error(&format!(
+                "'{}' is a reserved word. use a different name",
+                self.text()
+            )));
+        }
+        Ok(())
+    }
+
     pub fn start_pos(&self) -> Position {
         Position {
             line: self.line_number,
