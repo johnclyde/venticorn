@@ -669,3 +669,41 @@ fn imported_inheritance_requires_verified_goals_before_filtering() {
         }
     }
 }
+
+#[test]
+fn independent_replay_uses_local_and_imported_class_bounds() {
+    let fixture = Fixture::new("concrete_inherited");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("classes.ac"), BASE_CLASSES).unwrap();
+    for prefix in [BASE_CLASSES, "from classes import Baz"] {
+        fs::write(lib.join("main.ac"), format!("{prefix}\n{INHERITED_GOAL}")).unwrap();
+        let output = fixture.run(&["--concrete", "main"]);
+        assert!(
+            output.status.success() && text(&output).contains("1/1 OK"),
+            "{}",
+            text(&output)
+        );
+    }
+}
+
+#[test]
+fn replay_rejects_circular_and_ambiguous_imports_before_search() {
+    let fixture = Fixture::new("replay_imports");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("main.ac"), "import foo").unwrap();
+    fs::write(lib.join("foo.ac"), "import main").unwrap();
+    let cycle = fixture.run(&["--concrete", "main"]);
+    assert!(
+        !cycle.status.success() && text(&cycle).to_lowercase().contains("circular"),
+        "{}",
+        text(&cycle)
+    );
+    fs::create_dir(lib.join("foo")).unwrap();
+    fs::write(lib.join("foo/default.ac"), "type Item: axiom").unwrap();
+    let ambiguous = fixture.run(&["--concrete", "main"]);
+    assert!(
+        !ambiguous.status.success() && text(&ambiguous).contains("ambiguous"),
+        "{}",
+        text(&ambiguous)
+    );
+}
