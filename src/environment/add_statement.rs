@@ -456,7 +456,7 @@ impl Environment {
             // signature is independently checked against the interface.
             let class_name = match &constant_name {
                 LocalName::Attribute(owner, _) | LocalName::Instance(_, _, owner) => owner,
-                LocalName::Unqualified(_) => {
+                LocalName::Skolem(_) | LocalName::Unqualified(_) => {
                     return Err(ls
                         .name_token
                         .error("numeric literals must be datatype members"));

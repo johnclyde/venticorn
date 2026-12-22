@@ -252,10 +252,10 @@ impl<'a> DocGenerator<'a> {
         match &name {
             LocalName::Attribute(_, member) => writeln!(output, "\n## {member}")?,
             LocalName::Unqualified(owner) => writeln!(output, "# {owner}")?,
-            LocalName::Instance(..) => {
+            LocalName::Skolem(_) | LocalName::Instance(..) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    "instances have no standalone section",
+                    "this internal name has no standalone section",
                 ))
             }
         }
