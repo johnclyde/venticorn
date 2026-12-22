@@ -193,7 +193,7 @@ impl<'a> CodeGenerator<'a> {
         }
     }
 
-    pub(crate) fn define_witnesses(
+    fn define_witnesses(
         &mut self,
         ids: &[crate::atom::AtomId],
         normalizer: &crate::normalizer::Normalizer,
@@ -230,20 +230,21 @@ impl<'a> CodeGenerator<'a> {
         Ok(())
     }
 
-    /// Render the complete clause before the caller commits any statement.
+    /// Keep declarations separate so an implicit premise may introduce
+    /// its witnesses without asserting that premise as a new proof line.
     pub(crate) fn clause_to_code(
         &mut self,
         clause: &crate::clause::Clause,
         positive: bool,
         normalizer: &crate::normalizer::Normalizer,
-    ) -> Result<Vec<String>, Error> {
-        let ids = clause.find_skolems();
-        let mut output = vec![];
-        self.define_witnesses(&ids, normalizer, &mut output)?;
+    ) -> Result<(Vec<String>, Vec<String>), Error> {
+        let mut definitions = Vec::new();
+        self.define_witnesses(&clause.find_skolems(), normalizer, &mut definitions)?;
+        let mut claims = Vec::new();
         for term in Self::clause_values(clause, positive, normalizer) {
-            output.push(self.render_value(&term)?);
+            claims.push(self.render_value(&term)?);
         }
-        Ok(output)
+        Ok((definitions, claims))
     }
 
     /// Prepare each statement after applying the deduction sign. A negated
