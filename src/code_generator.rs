@@ -173,7 +173,7 @@ impl<'a> CodeGenerator<'a> {
     pub(crate) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
         let module = name.declaring_module();
         let spelling = name.to_string();
-        if module == crate::module::SKOLEM {
+        if matches!(name.local_name, LocalName::Skolem(_)) || module == crate::module::SKOLEM {
             return Err(Error::skolem(&spelling));
         }
         if module == self.bindings.module_id() && self.bindings.hidden_at_goal(&spelling) {

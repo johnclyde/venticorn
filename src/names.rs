@@ -9,6 +9,8 @@ use crate::module::ModuleId;
 /// is also used by a different imported class.
 #[derive(Hash, Debug, Eq, PartialEq, Clone, PartialOrd, Ord)]
 pub enum LocalName {
+    /// Private witness allocated during normalization. Its spelling is diagnostic.
+    Skolem(crate::atom::AtomId),
     Unqualified(String),
     /// An attribute of a local data type or typeclass.
     Attribute(String, String),
@@ -26,6 +28,7 @@ impl From<&LocalName> for LocalName {
 impl fmt::Display for LocalName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LocalName::Skolem(id) => write!(f, "s{id}"),
             LocalName::Unqualified(name) => write!(f, "{}", name),
             LocalName::Attribute(class, attr) => write!(f, "{}.{}", class, attr),
             LocalName::Instance(class, attr, target) => {
@@ -209,6 +212,17 @@ impl DefinedName {
         })
     }
 
+    fn is_witness(&self) -> bool {
+        matches!(
+            self,
+            Self::Local(LocalName::Skolem(_))
+                | Self::Constant(GlobalName {
+                    local_name: LocalName::Skolem(_),
+                    ..
+                })
+        )
+    }
+
     pub fn is_instance(&self) -> bool {
         matches!(
             self,
@@ -223,7 +237,7 @@ impl DefinedName {
 
     /// Borrow an ordinary declaration name without treating an instance as one.
     pub fn as_local(&self) -> Option<&LocalName> {
-        if self.is_instance() {
+        if self.is_instance() || self.is_witness() {
             return None;
         }
         match self {
@@ -237,7 +251,7 @@ impl DefinedName {
 
     /// Return an ordinary declaration name without treating an instance as one.
     pub fn to_local(self) -> Option<LocalName> {
-        if self.is_instance() {
+        if self.is_instance() || self.is_witness() {
             return None;
         }
         match self {
@@ -251,6 +265,9 @@ impl DefinedName {
 
     /// Consume a declaration only in its canonical target's defining module.
     pub fn into_identity_in(self, module: ModuleId) -> Result<LocalName, &'static str> {
+        if self.is_witness() {
+            return Err("a witness is not a declaration");
+        }
         if let Self::Constant(name) = &self {
             if name.declaring_module() != module {
                 return Err("constant declaration belongs to a different module");
@@ -282,6 +299,20 @@ impl DefinedName {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn witness_identity_cannot_be_recovered_from_user_spelling() {
+        let generated = LocalName::Skolem(0);
+        let user = LocalName::unqualified("s0");
+        assert_eq!(generated.to_string(), user.to_string());
+        assert_ne!(generated, user);
+        assert!(generated.name_chain().is_none());
+        let declaration = DefinedName::Local(generated);
+        assert!(declaration.as_local().is_none());
+        assert!(declaration
+            .into_identity_in(ModuleId::FIRST_NORMAL)
+            .is_err());
+    }
 
     #[test]
     fn member_constructors_preserve_the_declaration_module() {

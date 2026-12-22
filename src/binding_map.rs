@@ -322,6 +322,10 @@ impl BindingMap {
     }
 
     fn record_constant_name(&mut self, name: &LocalName, spelling: &str) {
+        assert!(
+            !matches!(name, LocalName::Skolem(_)),
+            "witnesses cannot be declared"
+        );
         assert!(!self.constant_spellings.contains_key(spelling));
         self.constant_spellings
             .insert(spelling.to_owned(), name.clone());
@@ -363,6 +367,7 @@ impl BindingMap {
             self.unqualified_names.insert(spelling.to_owned(), ());
         }
         let member = match name {
+            LocalName::Skolem(_) => None,
             LocalName::Attribute(owner, member) => Some((owner.clone(), member.clone())),
             LocalName::Instance(class, member, target) => {
                 Some((format!("{}.{}", target, class.name), member.clone()))
@@ -1129,6 +1134,7 @@ impl BindingMap {
 
     fn value_ref(&self, name: &LocalName) -> Option<&PotentialValue> {
         match name {
+            LocalName::Skolem(_) => return None,
             LocalName::Unqualified(name) if name.contains('.') => return None,
             LocalName::Attribute(owner, member) if owner.contains('.') || member.contains('.') => {
                 return None

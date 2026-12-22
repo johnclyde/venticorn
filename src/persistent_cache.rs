@@ -392,6 +392,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
     fn constant_name(&mut self, name: &GlobalName) -> Option<()> {
         self.module(name.module_id)?;
         match &name.local_name {
+            LocalName::Skolem(_) => return None,
             LocalName::Unqualified(name) => {
                 self.tag(0);
                 self.text(name);
