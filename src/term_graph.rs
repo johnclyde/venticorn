@@ -100,7 +100,7 @@ pub struct TermGraphContradiction {
     pub inequality_id: usize,
 
     /// The rewrites that turn one side of the inequality into the other.
-    pub rewrite_chain: Vec<(Term, Term, RewriteSource)>,
+    pub rewrite_chain: Vec<RewriteStep>,
 }
 
 // Each term has a Decomposition that describes how it is created.
@@ -906,12 +906,7 @@ impl TermGraph {
     // the rewrites for the subterms.
     // The compound rewrites have a step id of None.
     // The rewritten subterms have a step id with the rule that they are based on.
-    fn expand_steps(
-        &self,
-        term1: TermId,
-        term2: TermId,
-        output: &mut Vec<(Term, Term, RewriteSource)>,
-    ) {
+    fn expand_steps(&self, term1: TermId, term2: TermId, output: &mut Vec<RewriteStep>) {
         if term1 == term2 {
             return;
         }
@@ -931,7 +926,7 @@ impl TermGraph {
             if let Some(source) = step {
                 let usage = RewriteStep::from_edge(self, source, a_id, b_id)
                     .expect("edge must join its recorded endpoints");
-                output.push((usage.input_term, usage.output_term, usage.source));
+                output.push(usage);
             }
         }
     }

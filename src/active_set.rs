@@ -1053,9 +1053,9 @@ mod tests {
             assert_eq!(set.subterms[subterm].inspiration_id, target_id);
             let contradiction = set.graph.get_contradiction().unwrap();
             assert_eq!(contradiction.inequality_id, target_id);
-            assert!(contradiction.rewrite_chain.iter().any(|(_, _, step)| {
-                step.pattern_id == StepId(pattern_id)
-                    && step.inspiration_id == Some(StepId(target_id))
+            assert!(contradiction.rewrite_chain.iter().any(|step| {
+                step.source.pattern_id == StepId(pattern_id)
+                    && step.source.inspiration_id == Some(StepId(target_id))
             }));
         }
     }
