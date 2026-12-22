@@ -1856,10 +1856,6 @@ impl Environment {
             staged.push_node(Node::extension(project, &staged, relation));
         }
         for (token, ty) in &ts.constants {
-            staged.bindings.record_declaration(
-                LocalName::attribute(&class.name, token.text()),
-                format!("{}: {}", token.text(), ty),
-            );
             staged.bindings.definition_targets.insert(
                 LocalName::attribute(&class.name, token.text()),
                 token.range(),
@@ -1871,6 +1867,7 @@ impl Environment {
                 &info.instance_param,
                 info.attributes[name].clone(),
                 None,
+                format!("{}: {}", name, ty),
             );
         }
         for condition in &ts.conditions {
@@ -1917,16 +1914,13 @@ impl Environment {
             definition
                 .validate()
                 .map_err(|error| condition.claim.error(&error))?;
-            staged.bindings.record_declaration(
-                LocalName::attribute(&class.name, name),
-                condition.to_string(),
-            );
             staged.bindings.add_typeclass_attribute(
                 &class,
                 name,
                 &info.instance_param,
                 definition.get_type(),
                 Some(definition.clone()),
+                condition.to_string(),
             );
             let node = Node::structural(
                 project,
