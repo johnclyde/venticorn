@@ -329,3 +329,16 @@ fn rejected_statement_does_not_publish_partial_references() {
     assert!(env.get_token_info(2, 14).is_none());
     assert_eq!(env.get_token_info(1, 14).unwrap().text, "p");
 }
+
+#[test]
+fn witness_binders_record_each_annotation_and_only_the_selected_values() {
+    let mut env = Environment::test();
+    env.add("let (x: Bool, y: Bool) satisfy { x = y }");
+    for col in [8, 17] {
+        assert_eq!(env.get_token_info(0, col).unwrap().text, "Bool");
+    }
+    for (col, name) in [(33, "x"), (37, "y")] {
+        let v = env.get_token_info(0, col).unwrap().value().unwrap();
+        assert_eq!(v.constant_name().unwrap().to_string(), name);
+    }
+}
