@@ -2306,7 +2306,20 @@ mod reference_tests {
         let env = project.get_env_by_id(module).unwrap();
         assert!(env.get_token_info(0, 3).is_none());
         assert!(env.get_token_info(1, 2).is_none());
+        assert_eq!(env.get_token_info(1, 7).unwrap().to_string(), "module foo");
         assert!(env.get_token_info(1, 10).is_none());
         assert_eq!(env.get_token_info(2, 7).unwrap().text, "Foo");
+    }
+    #[test]
+    fn only_the_final_path_component_names_the_module() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/stuff/foo.ac", "type Foo: axiom");
+        project.mock("/mock/main.ac", "import stuff.foo");
+        let module = project.expect_ok("main");
+        let env = project.get_env_by_id(module).unwrap();
+        assert!(env.get_token_info(0, 7).is_none());
+        assert!(env.get_token_info(0, 12).is_none());
+        assert_eq!(env.get_token_info(0, 13).unwrap().to_string(), "module foo");
+        assert!(env.get_token_info(0, 16).is_none());
     }
 }

@@ -14,6 +14,7 @@ use crate::compilation::{self, Error, ErrorSource};
 use crate::evaluator::Evaluator;
 use crate::fact::{DefinitionFact, Fact};
 use crate::module::ModuleId;
+use crate::named_entity::NamedEntity;
 use crate::names::{DefinedName, GlobalName, LocalName};
 use crate::project::{ImportError, Project};
 use crate::proof_step::Truthiness;
@@ -2563,10 +2564,14 @@ impl Environment {
         self.add_other_lines(statement);
 
         // Give a local name to the imported module
-        let local_name = is.components.last().unwrap();
+        let component = is
+            .components
+            .last()
+            .ok_or_else(|| statement.error("missing module name"))?;
+        let local_name = component.text();
         self.bindings
             .check_unqualified_name_available(local_name, statement)?;
-        let full_name = is.components.join(".");
+        let full_name = is.module_path();
         let module_id = match project.load_module_by_name(&full_name) {
             Ok(module_id) => module_id,
             Err(ImportError::Unavailable(error)) => {
@@ -2587,6 +2592,10 @@ impl Environment {
                 &format!("error in '{}' module", full_name),
             ));
         };
+        self.token_map.record(
+            component,
+            TokenInfo::resolved(component, NamedEntity::Module(module_id)),
+        );
         self.bindings.import_module(local_name, module_id);
         self.bindings
             .import_extensions(owner, local_name, statement)?;
