@@ -40,3 +40,10 @@ fn unrelated_members_are_ambiguous_even_with_matching_signatures() {
     }
     env.add("let first = Alpha.test(x)\nlet second = Beta.test(x)");
 }
+
+#[test]
+fn inherited_constants_share_a_single_origin() {
+    let mut env = Environment::test();
+    env.add("typeclass F: Foo {\n value: F -> Bool\n}\nattributes F: Foo {\n let flag = true\n}\ntypeclass B: Bar extends Foo {\n other: B -> Bool\n}\ntype Item: axiom\ninstance Item: Foo {\n let value = function(x: Item) { true }\n}\ninstance Item: Bar {\n let other = function(x: Item) { false }\n}\ntheorem inherited { Bar.flag<Item> = Item.flag }");
+    env.bad("attributes B: Bar {\n let flag = false\n}");
+}
