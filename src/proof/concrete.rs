@@ -766,6 +766,35 @@ mod tests {
     }
 
     #[test]
+    fn replay_function_elimination_after_substitution() {
+        let mut set = crate::active_set::ActiveSet::new();
+        let original = ProofStep::mock("c3(c1, x0) != c3(c1, c2) or c4(x0)");
+        let (id, steps) = set.activate(original.clone());
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Active(id), &original);
+        let step = steps
+            .iter()
+            .find(|s| matches!(s.rule, Rule::FunctionElimination(_)))
+            .unwrap();
+        let mut map = VariableMap::new();
+        map.set(0, crate::term::Term::parse("c5"));
+        let inputs = proof.reconstruct_step(step, map.clone()).unwrap();
+        assert_eq!(
+            inputs[0].1.specialize_clause(&original.clause),
+            Some(Clause::parse("c3(c1, c5) != c3(c1, c2) or c4(c5)"))
+        );
+        let mut wrong = step.clone();
+        if let Rule::FunctionElimination(info) = &mut wrong.rule {
+            info.detail = Some(crate::proof_step::DirectDetail::Function {
+                literal: 0,
+                argument: 0,
+            });
+        }
+        assert!(proof.reconstruct_step(&wrong, map).is_err());
+    }
+
+    #[test]
     fn require_a_chain_to_connect_the_disequality() {
         let n = Normalizer::new();
         for (other, ok) in [("c1 = c2", true), ("c1 = c3", false), ("c1 != c2", false)] {
