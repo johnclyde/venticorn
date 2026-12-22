@@ -228,6 +228,39 @@ impl Checker {
         self.replay(proof, project, bindings, normalizer, negated)
     }
 
+    fn witness_declaration(
+        declaration: &crate::statement::VariableSatisfyStatement,
+        project: &Project,
+        bindings: &BindingMap,
+        premises: &crate::normalizer::Normalizer,
+    ) -> Result<Vec<(String, AcornType)>, CheckError> {
+        let mut stack = crate::stack::Stack::new();
+        let (names, types) =
+            bindings.bind_args(&mut stack, project, &declaration.declarations, None)?;
+        if names.is_empty() || names.iter().any(|name| bindings.hidden_at_goal(name)) {
+            return Err(CheckError::Unsupported(
+                "expected fresh witness names".into(),
+            ));
+        }
+        let condition = bindings.evaluate_value_with_stack(
+            &mut stack,
+            &declaration.condition,
+            Some(&AcornType::Bool),
+            project,
+        )?;
+        let exists = AcornValue::exists(types.clone(), condition);
+        if premises
+            .find_exact_skolem_info(&exists)
+            .map_err(CheckError::Normalization)?
+            .is_none()
+        {
+            return Err(CheckError::Unproved(
+                "no matching existential premise".into(),
+            ));
+        }
+        Ok(names.into_iter().zip(types).collect())
+    }
+
     fn check_code(
         &mut self,
         code: &str,
@@ -239,10 +272,11 @@ impl Checker {
         let statement = Statement::parse_str_with_options(code, true)?;
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
-            StatementInfo::VariableSatisfy(_) => {
+            StatementInfo::VariableSatisfy(decl) => {
+                Self::witness_declaration(&decl, project, bindings, symbols)?;
                 return Err(CheckError::Unsupported(
-                    "witness declaration needs a matching premise".into(),
-                ))
+                    "witness bindings are unavailable in this context".into(),
+                ));
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
@@ -393,6 +427,37 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn witness_conditions_use_their_declared_names_and_types() {
+        use crate::statement::{Statement, StatementInfo};
+        let project = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut n = crate::normalizer::Normalizer::new();
+        let b = AcornType::Bool;
+        n.normalize_value(
+            &AcornValue::exists(vec![b.clone()], AcornValue::Variable(0, b)),
+            true,
+        )
+        .unwrap();
+        let check = |code: &str| {
+            let StatementInfo::VariableSatisfy(decl) =
+                Statement::parse_str_with_options(code, true)
+                    .unwrap()
+                    .statement
+            else {
+                panic!()
+            };
+            Checker::witness_declaration(&decl, &project, &bindings, &n)
+        };
+        assert_eq!(
+            check("let chosen: Bool satisfy { chosen }").unwrap()[0].0,
+            "chosen"
+        );
+        assert!(check("let chosen: Bool satisfy { not chosen }").is_err());
+        assert!(check("let chosen: Bool satisfy { absent }").is_err());
+        assert!(check("let (x: Bool, x: Bool) satisfy { x }").is_err());
+        assert!(!bindings.name_in_use("chosen"));
+    }
     #[test]
     fn proof_statements_cannot_introduce_axioms() {
         let mut c = Checker::new();
