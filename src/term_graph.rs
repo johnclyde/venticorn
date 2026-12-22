@@ -1025,6 +1025,18 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn unit_consequences_propagate_without_recursive_dispatch() {
+        let mut g = TermGraph::new();
+        for i in 0..256 {
+            let c = Clause::parse(&format!("c0 != c{} or c0 = c{}", i + 1, i + 2));
+            g.insert_clause(&c, StepId(i));
+        }
+        g.insert_clause_str("c0 = c1", StepId(256));
+        g.assert_eq(g.get_str("c0"), g.get_str("c257"));
+        assert!(!g.has_contradiction());
+        assert!(g.clauses.iter().all(Option::is_none));
+    }
+    #[test]
     fn preexisting_facts_reduce_a_new_clause_immediately() {
         let mut g = TermGraph::new();
         g.insert_clause_str("c1 != c2", StepId(0));
@@ -1052,6 +1064,9 @@ mod tests {
         assert!(!g.has_contradiction());
         assert_eq!(g.clause_count(g.get_str("c5")), 0);
         assert!(g.clauses[0].is_none());
+        g.insert_clause_str("c5 = c6", StepId(3));
+        assert!(g.has_contradiction());
+        assert!(!g.has_contradiction_trace());
     }
     #[test]
     fn singletons_keep_direct_evidence_and_empty_clauses_have_none() {
