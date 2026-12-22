@@ -134,8 +134,10 @@ impl Checker {
         for clause in clauses {
             // Matching needs the original multiplicity. Once justified,
             // repeated alternatives are a single fact for propagation.
-            if clause.len() > 1 {
-                self.insert_clause(&Clause::new(clause.literals.clone()));
+            if clause.len() > 1 || clause.literals.first().is_some_and(|l| l.is_impossible()) {
+                let mut normalized = clause.clone();
+                normalized.normalize();
+                self.insert_clause(&normalized);
             } else {
                 self.insert_clause(clause);
             }
@@ -386,9 +388,10 @@ impl Checker {
                 // manufacture the existential that authorizes this step.
                 let value = Self::evaluate_claim(&decl.condition, project, bindings)?;
                 let clauses = symbols
-                    .normalize_value(&value, crate::normalizer::NewConstantType::Disallowed)
+                    .clauses_from_value(&value)
                     .map_err(CheckError::Normalization)?;
-                for clause in clauses {
+                for mut clause in clauses {
+                    clause.normalize();
                     self.insert_clause(&clause);
                 }
                 return Ok(());
@@ -397,7 +400,7 @@ impl Checker {
         };
         let value = Self::evaluate_claim(&claim, project, bindings)?;
         let clauses = symbols
-            .normalize_value(&value, crate::normalizer::NewConstantType::Disallowed)
+            .clauses_from_value(&value)
             .map_err(CheckError::Normalization)?;
         self.check_line(&clauses)
     }
@@ -592,6 +595,36 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_source_disjunction_must_match_before_simplification() {
+        let project = Project::new_mock();
+        let mut bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        bindings.add_unqualified_constant("flag", vec![], AcornType::Bool, None, String::new());
+        let mut symbols = crate::normalizer::Normalizer::new();
+        let value = Checker::evaluate_source("flag", &project, &bindings).unwrap();
+        symbols.term_from_value(&value, true).unwrap();
+        let premises = symbols.clone();
+        let mut scope = Cow::Borrowed(&bindings);
+        let mut checker = Checker::new();
+        let rule = AcornValue::forall(
+            vec![AcornType::Bool; 2],
+            AcornValue::or(
+                AcornValue::Variable(0, AcornType::Bool),
+                AcornValue::Variable(1, AcornType::Bool),
+            ),
+        );
+        checker.insert_clause(&symbols.clause_from_value(&rule).unwrap());
+        checker
+            .check_code(
+                "flag or flag",
+                &project,
+                &mut scope,
+                &premises,
+                &mut symbols,
+            )
+            .unwrap();
+        assert!(checker.check_clause(&symbols.clause_from_value(&value).unwrap()));
+    }
     #[test]
     fn checking_an_ordinary_claim_cannot_allocate_a_new_constant() {
         let project = Project::new_mock();
