@@ -167,7 +167,7 @@ impl<'a> CodeGenerator<'a> {
 
     /// Render the complete clause before the caller commits any statement.
     pub(crate) fn clause_to_code(
-        &self,
+        &mut self,
         clause: &crate::clause::Clause,
         positive: bool,
         normalizer: &crate::normalizer::Normalizer,
@@ -177,13 +177,13 @@ impl<'a> CodeGenerator<'a> {
         }
         Self::clause_values(clause, positive, normalizer)
             .into_iter()
-            .map(|term| self.bindings.value_to_code(&term))
+            .map(|term| self.render_value(&term))
             .collect()
     }
 
     /// Prepare each statement after applying the deduction sign. A negated
     /// disjunction can yield several independent lines.
-    pub(crate) fn clause_values(
+    fn clause_values(
         clause: &crate::clause::Clause,
         positive: bool,
         normalizer: &crate::normalizer::Normalizer,
@@ -199,9 +199,19 @@ impl<'a> CodeGenerator<'a> {
         terms
     }
 
-    /// Consume the generator so even a failed render cannot leak a binder.
+    /// Always leave a clean binder stack after success or failure. Bound
+    /// names belong to one expression, even when a proof reuses the generator.
+    fn render_value(&mut self, value: &AcornValue) -> Result<String, Error> {
+        self.next_x = 0;
+        self.next_k = 0;
+        let result = self.value_to_expr(value).map(|expr| expr.to_string());
+        self.var_names.clear();
+        result
+    }
+
+    /// Consume the generator when rendering a single expression.
     pub fn value_to_code(mut self, value: &AcornValue) -> Result<String, Error> {
-        Ok(self.value_to_expr(value)?.to_string())
+        self.render_value(value)
     }
 
     /// Render a canonical name without reconstructing its identity from display text.

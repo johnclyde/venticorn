@@ -669,7 +669,7 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                let generator = crate::code_generator::CodeGenerator::new(bindings);
+                let mut generator = crate::code_generator::CodeGenerator::new(bindings);
                 for code in generator.clause_to_code(clause, positive, self.normalizer)? {
                     if emitted.insert(code.clone()) {
                         lines.push(code);
