@@ -942,6 +942,16 @@ impl TermGraph {
             }
         }
 
+        for (index, slot) in self.clauses.iter().enumerate() {
+            let Some(info) = slot else { continue };
+            for term in info.terms() {
+                let group = self.validate_group_id(self.get_group_id(term));
+                assert!(
+                    group.clauses.contains(&ClauseId(index)),
+                    "missing watch for clause {index}"
+                );
+            }
+        }
         for (compound_id, compound) in self.compounds.iter().enumerate() {
             let compound = match compound {
                 Some(compound) => compound,
@@ -993,6 +1003,15 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn validate_after_reducing_a_disjunction() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c3 = c4 or c1 != c5", StepId(0));
+        g.set_terms_not_equal(g.get_str("c1"), g.get_str("c2"), StepId(1));
+        g.validate();
+        assert_eq!(g.clause_count(g.get_str("c2")), 0);
+        assert_eq!(g.clause_count(g.get_str("c1")), 1);
+    }
     #[test]
     fn record_an_unresolved_disjunction() {
         let mut g = TermGraph::new();
