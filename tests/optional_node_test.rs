@@ -196,3 +196,37 @@ fn todo_contents_are_checked_but_never_authorize_a_proof() {
         assert_eq!((report.goals_total, report.num_success), (1, 0));
     }
 }
+
+#[test]
+fn both_traversals_skip_nested_todos_and_keep_surrounding_goals() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "theorem before { true }
+todo {
+    problem { false }
+    todo { false }
+}
+theorem after { true } by {
+    todo { false }
+}",
+    );
+    let id = project.expect_ok("main");
+    let env = project.get_env_by_id(id).unwrap();
+    let goals: Vec<_> = env.iter_goals().collect();
+    assert_eq!(goals.len(), 2, "{goals:?}");
+    let mut fast = 0;
+    let mut slow = 0;
+    project.for_each_prover_fast(env, &mut |_, _| {
+        fast += 1;
+        true
+    });
+    project.for_each_prover_slow(env, &mut |_, _| {
+        slow += 1;
+        true
+    });
+    assert_eq!((fast, slow), (2, 2));
+    let report = project.sync_build_report();
+    assert_eq!(report.status, BuildStatus::Good);
+    assert_eq!((report.goals_total, report.num_success), (2, 2));
+}
