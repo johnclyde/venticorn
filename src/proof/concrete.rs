@@ -427,6 +427,7 @@ impl ConcreteStepId {
         let Rule::Assumption(info) = &step.rule else {
             return None;
         };
+        step.initial_assumption()?;
         Some(if info.original.is_some() {
             Self::Assumption(id)
         } else {
@@ -800,7 +801,9 @@ impl Proof<'_> {
                 continue;
             }
             let implicit = ConcreteStepId::assumption(id, step) == Some(instance.id)
-                && !self.generic_clause(instance.id)?.has_any_variable();
+                && step
+                    .initial_assumption()
+                    .is_some_and(|source| !source.has_any_variable());
             if implicit && instance.clause.find_skolems().is_empty() {
                 continue;
             }
@@ -970,6 +973,18 @@ impl Proof<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_reduced_output_without_a_source_is_never_implicit() {
+        let id = ProofStepId::Active(1);
+        let mut step = ProofStep::mock("g0");
+        assert_eq!(
+            ConcreteStepId::assumption(id, &step),
+            Some(ConcreteStepId::Output(id))
+        );
+        step.simplification_rules.push(0);
+        assert_eq!(ConcreteStepId::assumption(id, &step), None);
+    }
+
     #[test]
     fn proof_order_rejects_duplicate_and_missing_instance_keys() {
         let id = ProofStepId::Active(0);
