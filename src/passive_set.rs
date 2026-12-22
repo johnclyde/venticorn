@@ -53,16 +53,17 @@ pub struct PassiveSet {
 // Only tries this direction.
 // Terms do not have to have variables normalized.
 fn pair_specializes(left1: &Term, right1: &Term, left2: &Term, right2: &Term) -> bool {
+    if left1.term_type != left2.term_type || right1.term_type != right2.term_type {
+        return false;
+    }
     let mut s = VariableMap::new();
     s.match_terms(left1, left2) && s.match_terms(right1, right2)
 }
 
 // Match a second occurrence against the original orientation of the unit.
 // Each use can require its own substitution and direction.
+#[cfg(test)]
 fn match_direction(left: &Term, right: &Term, literal: &Literal) -> Option<bool> {
-    if left.term_type != literal.left.term_type {
-        return None;
-    }
     if pair_specializes(left, right, &literal.left, &literal.right) {
         return Some(false);
     }
@@ -88,7 +89,8 @@ fn make_simplified(
         if i == index {
             continue;
         }
-        if match_direction(left, right, &literal).is_some() {
+        // The reverse pass handles remaining occurrences in its own direction.
+        if pair_specializes(left, right, &literal.left, &literal.right) {
             if literal.positive == positive {
                 // The whole clause is implied by the literal we are simplifying with.
                 return None;
