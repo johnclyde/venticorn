@@ -604,6 +604,22 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn partial_predicate_instances_must_use_one_prefix_everywhere() {
+        let mut checker = Checker::new();
+        checker.insert_clause(&Clause::parse("x0(g1(x0, x1)) or g2(x0)"));
+        for bad in [
+            "g0(c0, g1(g0(c0), c2)) or g2(g0(c1))",
+            "g0(c0, g1(g0(c1), c2)) or g2(g0(c0))",
+            "not g0(c0, g1(g0(c0), c2)) or g2(g0(c0))",
+            "g0(c0, g1(g0(c0), c2))",
+        ] {
+            assert!(checker.check_line(&[Clause::parse(bad)]).is_err(), "{bad}");
+        }
+        checker
+            .check_line(&[Clause::parse("g2(g0(c0)) or g0(c0, g1(g0(c0), c2))")])
+            .unwrap();
+    }
+    #[test]
     fn a_closed_branch_entails_a_claim_but_cannot_supply_arbitrary_proof_lines() {
         let mut checker = Checker::new();
         let other = Clause::parse("c1");

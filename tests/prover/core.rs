@@ -2132,6 +2132,6 @@ fn list_constraint_project(separate: bool) -> Project {
 fn list_membership_as_a_predicate() {
     for separate in [true, false] {
         let mut p = list_constraint_project(separate);
-        p.expect_ok("main");
+        check_both_proofs(&mut p, "main", "goal");
     }
 }

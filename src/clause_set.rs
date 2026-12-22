@@ -9,6 +9,9 @@ use std::cmp::Ordering;
 #[derive(Clone)]
 pub struct ClauseSet {
     tree: PatternTree<usize>,
+    // A flattened trie expects a fixed application arity. Keep only
+    // patterns whose unary head could absorb a prefix, grouped by length.
+    partial: std::collections::HashMap<usize, Vec<(Clause, usize)>>,
 }
 impl Default for ClauseSet {
     fn default() -> Self {
@@ -19,13 +22,27 @@ impl ClauseSet {
     pub fn new() -> Self {
         Self {
             tree: PatternTree::new(),
+            partial: Default::default(),
         }
     }
     /// Index every orientation that a specialization could require.
     /// Stream admissible orders into the index without retaining a permutation list.
     pub fn insert(&mut self, mut clause: Clause, id: usize) {
+        fn flexible(t: &Term) -> bool {
+            (t.head.is_variable() && t.args.len() == 1) || t.args.iter().any(flexible)
+        }
+        let partial = clause
+            .literals
+            .iter()
+            .any(|l| flexible(&l.left) || flexible(&l.right));
         orientations(&mut clause, 0, &mut |form| {
             orders(form, 0, &mut |ordered| {
+                if partial {
+                    self.partial
+                        .entry(ordered.len())
+                        .or_default()
+                        .push((ordered.clone(), id));
+                }
                 self.tree.insert_clause(ordered.clone(), id)
             })
         });
@@ -44,7 +61,25 @@ impl ClauseSet {
         clause
             .literals
             .sort_by(|a, b| compare_literals(b, a).expect("ground literal"));
-        self.tree.find_clause(&clause).copied()
+        if let Some(&id) = self.tree.find_clause(&clause) {
+            return Some(id);
+        }
+        self.partial
+            .get(&clause.len())?
+            .iter()
+            .find_map(|(pattern, id)| {
+                let mut bindings = crate::variable_map::VariableMap::new();
+                pattern
+                    .literals
+                    .iter()
+                    .zip(&clause.literals)
+                    .all(|(p, q)| {
+                        p.positive == q.positive
+                            && bindings.match_ground_instance(&p.left, &q.left)
+                            && bindings.match_ground_instance(&p.right, &q.right)
+                    })
+                    .then_some(*id)
+            })
     }
 }
 
