@@ -108,6 +108,8 @@ struct GroupInfo {
     // For each inequality, we store the two terms that we know are not equal,
     // along with the step that we know it from.
     inequalities: HashMap<GroupId, (TermId, TermId, StepId)>,
+    // One membership per clause even when a term occurs more than once.
+    clauses: BTreeSet<ClauseId>,
 }
 
 impl GroupInfo {
@@ -191,6 +193,27 @@ impl fmt::Display for CompoundInfo {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialOrd, PartialEq)]
+struct ClauseId(usize);
+
+#[derive(Clone, Copy)]
+struct LiteralInfo {
+    positive: bool,
+    left: TermId,
+    right: TermId,
+}
+
+#[derive(Clone)]
+struct ClauseInfo {
+    literals: Vec<LiteralInfo>,
+    step: StepId,
+}
+impl ClauseInfo {
+    fn terms(&self) -> impl Iterator<Item = TermId> + '_ {
+        self.literals.iter().flat_map(|l| [l.left, l.right])
+    }
+}
+
 /// The TermGraph stores concrete terms, along with relationships between them that represent
 /// equality, inequality, and subterm relationships.
 #[derive(Clone)]
@@ -204,6 +227,9 @@ pub struct TermGraph {
     // compounds maps CompoundId to CompoundInfo.
     // When a compound is deleted, we replace it with None.
     compounds: Vec<Option<CompoundInfo>>,
+
+    // Clause IDs are stable even after a disjunction has been discharged.
+    clauses: Vec<Option<ClauseInfo>>,
 
     // Keying the compounds so that we can check if a composition belongs to an existing group.
     compound_map: HashMap<CompoundKey, TermId>,
@@ -226,6 +252,7 @@ impl TermGraph {
             terms: Vec::new(),
             groups: Vec::new(),
             compounds: Vec::new(),
+            clauses: Vec::new(),
             compound_map: HashMap::new(),
             decompositions: HashMap::new(),
             pending: Vec::new(),
@@ -314,6 +341,7 @@ impl TermGraph {
             terms: vec![term_id],
             compounds: vec![],
             inequalities: HashMap::new(),
+            clauses: BTreeSet::new(),
         });
         self.groups.push(group_info);
         self.decompositions.insert(key, term_id);
@@ -343,6 +371,7 @@ impl TermGraph {
             terms: vec![term_id],
             compounds: vec![],
             inequalities: HashMap::new(),
+            clauses: BTreeSet::new(),
         });
         self.groups.push(group_info);
         self.decompositions.insert(key, term_id);
@@ -710,6 +739,11 @@ impl TermGraph {
         }
     }
 
+    /// Count live disjunctions mentioning the equivalence class of this term.
+    pub fn clause_count(&self, term: TermId) -> usize {
+        self.get_group_info(self.get_group_id(term)).clauses.len()
+    }
+
     /// Panics if it finds a consistency problem.
     pub fn validate(&self) {
         for (term_id, term_info) in self.terms.iter().enumerate() {
@@ -783,6 +817,25 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clause_records_preserve_term_identity_and_sign() {
+        let mut g = TermGraph::new();
+        let a = g.insert_str("c0");
+        let b = g.insert_str("c1");
+        let item = ClauseInfo {
+            step: StepId(8),
+            literals: vec![LiteralInfo {
+                positive: false,
+                left: a,
+                right: b,
+            }],
+        };
+        assert_eq!(item.terms().collect::<Vec<_>>(), vec![a, b]);
+        assert!(!item.literals[0].positive);
+        assert_eq!(item.step, StepId(8));
+        assert_eq!(g.clause_count(a), 0);
+        assert!(g.clauses.is_empty());
+    }
     use super::*;
 
     #[test]
