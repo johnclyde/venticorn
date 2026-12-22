@@ -530,11 +530,33 @@ impl Normalizer {
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
-        // println!("negin'd: {}", value);
-        let value = self.skolemize(&vec![], value)?;
-        // println!("skolemized: {}", value);
-
-        self.normalize_cnf(value, local)
+        let (value, created) = self.skolemize_with_ids(&vec![], value)?;
+        if created.is_empty() {
+            return self.normalize_cnf(value, local);
+        }
+        let start = created.start;
+        let result = (|| {
+            let clauses = self.normalize_cnf(value, local)?;
+            let ids = created
+                .clone()
+                .map(AtomId::try_from)
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|_| "witness index overflow")?;
+            let key = SkolemKey::new(&clauses, &ids, &self.skolem_types[created])?;
+            let info = Arc::new(SkolemInfo {
+                ids,
+                clauses: clauses.clone(),
+            });
+            for id in info.ids() {
+                self.witnesses.by_id.insert(*id, Arc::clone(&info));
+            }
+            self.witnesses.by_shape.entry(key).or_insert(info);
+            Ok(clauses)
+        })();
+        if result.is_err() {
+            self.skolem_types.truncate(start);
+        }
+        result
     }
 
     // Compatibility facade for callers inspecting normalized values directly.
@@ -1137,6 +1159,13 @@ mod tests {
         );
         let mut norm = Normalizer::new();
         norm.check(&env, "goal", &["addx(s0, zero) = one"]);
+        assert_eq!(norm.witness_counts(), (1, 1));
+        norm.check(&env, "goal", &["addx(s1, zero) = one"]);
+        assert_eq!(norm.witness_counts(), (1, 2));
+        assert!(!Arc::ptr_eq(
+            &norm.witnesses.by_id[&0],
+            &norm.witnesses.by_id[&1]
+        ));
     }
 
     #[test]
