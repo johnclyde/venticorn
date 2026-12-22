@@ -9,6 +9,22 @@ use crate::names::{GlobalName, LocalName};
 
 use crate::token::TokenType;
 
+/// A refutation uses the clause as written. A direct proof can instead
+/// establish its negation when the other premises force a contradiction.
+#[derive(Clone, Copy)]
+pub(crate) enum Claim<'a> {
+    Assert(&'a crate::clause::Clause),
+    Deny(&'a crate::clause::Clause),
+}
+
+impl<'a> Claim<'a> {
+    fn clause(self) -> &'a crate::clause::Clause {
+        match self {
+            Self::Assert(c) | Self::Deny(c) => c,
+        }
+    }
+}
+
 /// Render proof terms with the aliases and visibility of one source position.
 pub struct CodeGenerator<'a> {
     bindings: &'a BindingMap,
@@ -242,14 +258,13 @@ impl<'a> CodeGenerator<'a> {
     /// its witnesses without asserting that premise as a new proof line.
     pub(crate) fn clause_to_code(
         &mut self,
-        clause: &crate::clause::Clause,
-        positive: bool,
+        claim: Claim<'_>,
         normalizer: &crate::normalizer::Normalizer,
     ) -> Result<(Vec<String>, Vec<String>), Error> {
         let mut definitions = Vec::new();
-        self.define_witnesses(&clause.find_skolems(), normalizer, &mut definitions)?;
+        self.define_witnesses(&claim.clause().find_skolems(), normalizer, &mut definitions)?;
         let mut claims = Vec::new();
-        for term in Self::clause_values(clause, positive, normalizer) {
+        for term in Self::clause_values(claim, normalizer) {
             claims.push(self.render_value(&term)?);
         }
         Ok((definitions, claims))
@@ -258,15 +273,13 @@ impl<'a> CodeGenerator<'a> {
     /// Prepare each statement after applying the deduction sign. A negated
     /// disjunction can yield several independent lines.
     fn clause_values(
-        clause: &crate::clause::Clause,
-        positive: bool,
+        claim: Claim<'_>,
         normalizer: &crate::normalizer::Normalizer,
     ) -> Vec<AcornValue> {
-        let value = normalizer.denormalize(clause);
-        let signed = if positive {
-            value
-        } else {
-            value.pretty_negate()
+        let value = normalizer.denormalize(claim.clause());
+        let signed = match claim {
+            Claim::Assert(_) => value,
+            Claim::Deny(_) => value.pretty_negate(),
         };
         let mut terms = vec![];
         signed.into_conjuncts(&mut terms);
