@@ -1055,6 +1055,23 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn raw_disjunctions_preserve_repeated_literals_in_source_order() {
+        let mut n = Normalizer::new();
+        let a = AcornValue::Variable(0, AcornType::Bool);
+        let b = AcornValue::Variable(1, AcornType::Bool);
+        let clause = n
+            .clause_from_value(&AcornValue::forall(
+                vec![AcornType::Bool; 2],
+                AcornValue::or(b.clone(), AcornValue::or(a, b)),
+            ))
+            .unwrap();
+        let heads: Vec<_> = clause.literals.iter().map(|l| l.left.head).collect();
+        assert_eq!(
+            heads,
+            [Atom::Variable(1), Atom::Variable(0), Atom::Variable(1)]
+        );
+    }
+    #[test]
     fn lookup_only_names_require_the_original_type() {
         let mut n = Normalizer::new();
         let flag = |ty| AcornValue::constant(ModuleId::FIRST_NORMAL, "flag".into(), vec![], ty);

@@ -703,8 +703,9 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
 
 impl Proof<'_> {
     fn goal_aliases(&self) -> HashSet<ProofStepId> {
-        // A theorem definition is available during search. It must never
-        // appear as a justification of that very theorem in generated code.
+        // Omit the bare name of a nullary goal. For a predicate used in
+        // induction, replay each needed instance of its defining equation
+        // before any deduction that depends on that instance.
         let goal_sources: Vec<_> = self
             .all_steps
             .iter()
@@ -719,7 +720,7 @@ impl Proof<'_> {
             .iter()
             .filter_map(|(id, step)| match &step.rule {
                 Rule::Assumption(info)
-                    if matches!(info.source.source_type, SourceType::ConstantDefinition(..))
+                    if matches!(&info.source.source_type, SourceType::ConstantDefinition(value, _) if !value.get_type().is_functional())
                         && goal_sources.contains(&(info.source.module, info.source.range)) =>
                 {
                     Some(*id)

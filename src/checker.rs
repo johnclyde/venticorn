@@ -236,12 +236,20 @@ impl Checker {
         let mut steps = Vec::new();
         for fact in node.usable_facts(project) {
             let source = fact.source();
-            if matches!(source.source_type, SourceType::NegatedGoal)
-                || (matches!(source.source_type, SourceType::ConstantDefinition(..))
-                    && source.module == prop.source.module
-                    && source.range == prop.source.range)
-            {
+            if matches!(source.source_type, SourceType::NegatedGoal) {
                 continue;
+            }
+            if let SourceType::ConstantDefinition(value, name) = &source.source_type {
+                if source.module == prop.source.module && source.range == prop.source.range {
+                    // Induction can use the local predicate's defining equation.
+                    // Its truth for any argument still needs independent evidence.
+                    if !matches!(&fact, crate::fact::Fact::Definition(_))
+                        || !value.get_type().is_functional()
+                        || !matches!(&prop.source.source_type, SourceType::Theorem(Some(goal)) if goal == name)
+                    {
+                        continue;
+                    }
+                }
             }
             symbols
                 .normalize_fact(fact, &mut steps)
@@ -1189,4 +1197,30 @@ fn check_each_direct_line_before_the_goal() {
         Checker::check_proof(&project, &node, &proof),
         Err(CheckError::Source(_))
     ));
+}
+
+#[test]
+fn an_induction_predicate_is_not_a_proof_of_its_own_application() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "type Item: axiom\nlet p: Item -> Bool = axiom\ntheorem goal(x: Item) { p(x) }",
+    );
+    let module = project.expect_ok("main");
+    let node = project
+        .get_env_by_id(module)
+        .unwrap()
+        .get_node_by_name("goal");
+    for claim in ["goal(x)", "p(x)"] {
+        let proof = crate::proof::ConcreteProof {
+            direct: vec![claim.into()],
+            indirect: vec![],
+        };
+        assert!(matches!(
+            Checker::check_proof(&project, &node, &proof),
+            Err(CheckError::Unproved(_))
+        ));
+        assert!(Checker::check_refutation(&project, &node, &[claim.into()]).is_err());
+    }
+    assert!(Checker::check_refutation(&project, &node, &[]).is_err());
 }
