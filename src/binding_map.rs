@@ -3783,7 +3783,7 @@ mod canonical_alias_inventory_tests {
     use crate::constant_name::{GlobalConstantName, LocalConstantName};
 
     #[test]
-    fn preferred_aliases_distinguish_class_owners_and_rebuild_at_the_selected_position() {
+    fn preferred_aliases_distinguish_datatype_owners_and_rebuild_at_the_selected_position() {
         let mut bindings = BindingMap::new(ModuleId(20));
         let name = |owner| {
             GlobalConstantName::new(
@@ -3863,7 +3863,7 @@ mod canonical_alias_inventory_tests {
     }
 
     #[test]
-    fn class_aliases_retain_the_first_visible_name_without_occupying_a_constant_key() {
+    fn datatype_aliases_retain_the_first_visible_name_without_occupying_a_constant_key() {
         let mut bindings = BindingMap::new(ModuleId(20));
         let ty = AcornType::Data(Datatype::new(ModuleId(10), "Shape".into()), vec![]);
         bindings.add_type_alias("First", ty.clone());

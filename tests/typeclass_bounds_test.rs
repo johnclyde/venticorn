@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use venticorn::acorn_type::Class;
+use venticorn::acorn_type::Datatype;
 use venticorn::acorn_type::{AcornType, TypeParam, Typeclass};
 use venticorn::environment::Environment;
 use venticorn::module::ModuleId;
@@ -67,7 +67,7 @@ fn bound_matching_checks_new_and_already_mapped_parameters() {
     let bounded = AcornType::Variable(formal.clone());
     for actual in [
         AcornType::Bool,
-        AcornType::Data(Class::new(ModuleId(10), "Item".into()), vec![]),
+        AcornType::Data(Datatype::new(ModuleId(10), "Item".into()), vec![]),
         AcornType::new_functional(vec![AcornType::Bool], AcornType::Bool),
         AcornType::Variable(TypeParam::unconstrained("U")),
         AcornType::Arbitrary(TypeParam::unconstrained("U")),

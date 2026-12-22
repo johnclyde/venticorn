@@ -1,4 +1,4 @@
-use venticorn::acorn_type::{AcornType, Class, Typeclass};
+use venticorn::acorn_type::{AcornType, Datatype, Typeclass};
 use venticorn::acorn_value::AcornValue;
 use venticorn::module::ModuleId;
 use venticorn::names::{GlobalName, LocalName};
@@ -9,7 +9,7 @@ fn explicit_instance_specialization_preserves_both_canonical_owners() {
         module_id: ModuleId(3),
         name: "Marked".into(),
     };
-    let target = Class::new(ModuleId(5), "State".into());
+    let target = Datatype::new(ModuleId(5), "State".into());
     let value = AcornValue::instance_constant(
         class.clone(),
         "flag".into(),
@@ -42,7 +42,7 @@ fn explicit_instance_specialization_preserves_both_canonical_owners() {
         AcornValue::instance_constant(
             class.clone(),
             "flag".into(),
-            Class::new(ModuleId(6), "State".into()),
+            Datatype::new(ModuleId(6), "State".into()),
             AcornType::Bool
         )
     );

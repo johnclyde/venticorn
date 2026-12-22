@@ -486,7 +486,7 @@ fn indirect_extensions_keep_each_operator_and_its_defining_module() {
 }
 
 #[test]
-fn numeric_qualification_uses_the_visible_class_alias() {
+fn numeric_qualification_uses_the_visible_datatype_alias() {
     let mut p = Project::new_mock();
     p.mock("/mock/nat.ac", "inductive Nat {\n 0\n suc(Nat)\n}");
     p.mock("/mock/main.ac", "import nat\ntype Count: nat.Nat");

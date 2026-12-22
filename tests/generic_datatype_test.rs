@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use venticorn::acorn_type::AcornType;
-use venticorn::acorn_type::Class;
+use venticorn::acorn_type::Datatype;
 use venticorn::module::ModuleId;
 
 fn data(name: &str, args: Vec<AcornType>) -> AcornType {
-    AcornType::Data(Class::new(ModuleId(10), name.into()), args)
+    AcornType::Data(Datatype::new(ModuleId(10), name.into()), args)
 }
 
 #[test]
@@ -28,7 +28,7 @@ fn datatype_arguments_preserve_identity_and_recursive_type_operations() {
     assert_eq!(mapping.get("T"), Some(&AcornType::Bool));
     assert!(!nested.match_instance(
         &AcornType::Data(
-            Class::new(ModuleId(11), "Outer".into()),
+            Datatype::new(ModuleId(11), "Outer".into()),
             vec![AcornType::Bool]
         ),
         &mut HashMap::new()
@@ -125,7 +125,7 @@ fn specialized_type_alias_members_never_discard_fixed_arguments() {
         vec![venticorn::acorn_type::TypeParam::unconstrained("T")],
         AcornType::new_functional(
             vec![generic.clone()],
-            AcornType::Data(Class::new(env.module_id, "Box".into()), vec![generic]),
+            AcornType::Data(Datatype::new(env.module_id, "Box".into()), vec![generic]),
         ),
         None,
         None,
@@ -133,7 +133,7 @@ fn specialized_type_alias_members_never_discard_fixed_arguments() {
     env.bindings.add_type_alias(
         "BoolBox",
         AcornType::Data(
-            Class::new(env.module_id, "Box".into()),
+            Datatype::new(env.module_id, "Box".into()),
             vec![AcornType::Bool],
         ),
     );
