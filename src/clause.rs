@@ -53,6 +53,19 @@ impl Clause {
         (clause, trace)
     }
 
+    /// Advance a trace through simplification if the inference supplied one.
+    pub fn new_composing_traces(
+        literals: Vec<Literal>,
+        mut trace: Option<ClauseTrace>,
+        updates: &[LiteralTrace],
+    ) -> (Self, Option<ClauseTrace>) {
+        let clause = match &mut trace {
+            Some(base) => base.normalize(literals, updates),
+            None => Self::new(literals),
+        };
+        (clause, trace)
+    }
+
     /// Forward the surviving positions through another normalization.
     pub fn update_trace(literals: Vec<Literal>, trace: &mut [LiteralTrace]) -> Clause {
         let (clause, normalized) = Self::with_trace(literals);
