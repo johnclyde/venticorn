@@ -131,7 +131,7 @@ impl<'a> CodeGenerator<'a> {
         }
         self.bindings
             .module_name(datatype.module_id)
-            .map(|module| Expression::generate_identifier_chain(&[module, &datatype.name]))
+            .map(|module| Expression::generate_identifier(module).add_dot_str(&datatype.name))
     }
 
     fn parametrize_type_expr(
@@ -295,7 +295,7 @@ impl<'a> CodeGenerator<'a> {
         if let LocalName::Attribute(receiver, member) = &name.local_name {
             if let Some(class) = self.bindings.get_typeclass_for_name(receiver) {
                 if self.bindings.typeclass_extension_owner(class, member) == Some(module) {
-                    return Ok(Expression::generate_identifier_chain(&[receiver, member]));
+                    return Ok(Expression::generate_identifier(receiver).add_dot_str(member));
                 }
             }
             if let Some(class) = self
@@ -306,7 +306,7 @@ impl<'a> CodeGenerator<'a> {
                 if class.name == *receiver
                     && self.bindings.extension_owner(class, member) == Some(module)
                 {
-                    return Ok(Expression::generate_identifier_chain(&[receiver, member]));
+                    return Ok(Expression::generate_identifier(receiver).add_dot_str(member));
                 }
             }
         }
@@ -402,28 +402,26 @@ impl<'a> CodeGenerator<'a> {
                     .unwrap_or_else(|| Datatype::new(module, target.clone()));
                 let data_type = AcornType::Data(data, vec![]);
                 if let Some(alias) = self.bindings.typename_for_type(&data_type) {
-                    return Ok(Expression::generate_identifier_chain(&[
-                        alias,
-                        &class.name,
-                        member,
-                    ]));
+                    return Ok(Expression::generate_identifier(alias)
+                        .add_dot_str(&class.name)
+                        .add_dot_str(member));
                 }
             }
             LocalName::Attribute(owner, member) => {
                 let datatype = Datatype::new(module, owner.clone());
                 if let Some((alias, _)) = self.bindings.datatype_alias(&datatype) {
-                    return Ok(Expression::generate_identifier_chain(&[alias, member]));
+                    return Ok(Expression::generate_identifier(alias).add_dot_str(member));
                 }
                 let interface = Typeclass {
                     module_id: module,
                     name: owner.clone(),
                 };
                 if let Some(alias) = self.bindings.get_name_for_typeclass(&interface) {
-                    return Ok(Expression::generate_identifier_chain(&[alias, member]));
+                    return Ok(Expression::generate_identifier(alias).add_dot_str(member));
                 }
                 let data_type = AcornType::Data(datatype, vec![]);
                 if let Some(alias) = self.bindings.typename_for_type(&data_type) {
-                    return Ok(Expression::generate_identifier_chain(&[alias, member]));
+                    return Ok(Expression::generate_identifier(alias).add_dot_str(member));
                 }
             }
             _ => {}
