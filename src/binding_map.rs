@@ -638,6 +638,13 @@ impl BindingMap {
     }
 
     /// Look up a type name, including families that still require arguments.
+    /// Canonical datatype names visible in this environment, excluding aliases and built-ins.
+    pub(crate) fn datatypes(&self) -> impl Iterator<Item = &Datatype> {
+        self.typename_to_type
+            .iter()
+            .filter_map(|(name, ty)| ty.base_datatype().filter(|data| &data.name == name))
+    }
+
     /// Direct declarations in this module, excluding typeclass instances.
     pub(crate) fn declared_members(&self, owner: &str) -> impl Iterator<Item = &str> {
         self.member_names
