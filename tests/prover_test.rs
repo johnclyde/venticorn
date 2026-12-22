@@ -1486,3 +1486,14 @@ fn documentation_cannot_supply_or_remove_a_proof_premise() {
     let false_claim = "/// axiom assume_all(p: Bool) { p }\ntheorem goal(p: Bool) { p }";
     assert_eq!(prove_text(false_claim, "goal"), Outcome::Exhausted);
 }
+
+#[test]
+fn derived_attributes_unfold_using_the_checked_typeclass_bound() {
+    let declarations = "typeclass A: Addable {\n zero: A\n add: (A, A) -> A\n}\nattributes A: Addable {\n define plus_zero(self) -> A { A.add(self, A.zero) }\n}";
+    verify_succeeds(&format!(
+        "{declarations}\ntheorem goal<A: Addable>(x: A) {{ x.plus_zero = A.add(x, A.zero) }}"
+    ));
+    verify_fails(&format!(
+        "{declarations}\ntheorem goal<A: Addable>(x: A) {{ x.plus_zero = x }}"
+    ));
+}
