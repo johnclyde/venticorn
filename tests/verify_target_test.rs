@@ -343,3 +343,21 @@ fn filtered_line_search_retains_the_current_hypothesis() {
         text(&result)
     );
 }
+
+#[test]
+fn verifier_reports_both_sources_of_an_ambiguous_import() {
+    let fixture = Fixture::new("ambiguous");
+    let lib = fixture.0.join("library");
+    fs::create_dir(lib.join("foo")).unwrap();
+    fs::write(lib.join("main.ac"), "import foo").unwrap();
+    fs::write(lib.join("foo/default.ac"), "type Item: axiom").unwrap();
+    let single = fixture.run(&["--no-cache", "main"]);
+    assert!(single.status.success(), "{}", text(&single));
+    fs::write(lib.join("foo.ac"), "type Item: axiom").unwrap();
+    let output = fixture.run(&["--no-cache", "main"]);
+    let message = text(&output);
+    assert!(!output.status.success());
+    for part in ["ambiguous", "foo.ac", "foo/default.ac"] {
+        assert!(message.contains(part), "{message}");
+    }
+}

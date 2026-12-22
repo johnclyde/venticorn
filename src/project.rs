@@ -1708,17 +1708,16 @@ impl Project {
         }
     }
 
-    pub fn path_from_module_ref(&self, module_ref: &ModuleRef) -> Option<PathBuf> {
-        let name = match module_ref {
-            ModuleRef::Name(name) => name,
-            ModuleRef::File(path) => return Some(path.clone()),
-            ModuleRef::Anonymous => return None,
-        };
-
-        match self.path_from_module_name(&name) {
-            Ok(path) => Some(path),
-            Err(_) => None,
+    fn resolve_module_path(&self, module_ref: &ModuleRef) -> Result<PathBuf, LoadError> {
+        match module_ref {
+            ModuleRef::Name(name) => self.path_from_module_name(name),
+            ModuleRef::File(path) => Ok(path.clone()),
+            ModuleRef::Anonymous => Err(LoadError("anonymous module has no source file".into())),
         }
+    }
+
+    pub fn path_from_module_ref(&self, module_ref: &ModuleRef) -> Option<PathBuf> {
+        self.resolve_module_path(module_ref).ok()
     }
 
     pub fn url_from_module_ref(&self, module_ref: &ModuleRef) -> Option<Url> {
@@ -1755,9 +1754,7 @@ impl Project {
             return Ok(*module_id);
         }
 
-        let path = self
-            .path_from_module_ref(module_ref)
-            .ok_or_else(|| LoadError(format!("unloadable module ref: {module_ref:?}")))?;
+        let path = self.resolve_module_path(module_ref)?;
         let text = self.read_file(&path)?;
 
         // Give this module an id before parsing it, so that we can catch circular imports.
