@@ -1022,12 +1022,8 @@ impl Project {
                     )
                 });
             context.goal_index += 1;
-            let theorem = if context.hints_enabled {
-                Some(node.top_block_name())
-            } else {
-                None
-            };
             if reused {
+                let theorem = context.hints_enabled.then(|| node.top_block_name());
                 self.retain_theorem_premises(context.target, theorem.as_deref(), builder);
                 builder.cached_goal_finished(&goal);
             } else {
@@ -1035,18 +1031,7 @@ impl Project {
                     prover = self.prover_at_scope(node, &goal.proof_scope, None, true, false);
                     guided = self.guided_at_scope(node, &goal.proof_scope, true, context, builder);
                 }
-                prover.set_goal(&goal);
-                if let Some(guided) = &mut guided {
-                    guided.set_goal(&goal);
-                }
-                if !self.prove(
-                    prover,
-                    guided,
-                    goal,
-                    context.target,
-                    theorem.as_deref(),
-                    builder,
-                ) {
+                if !self.prove(prover, guided, node, goal, context, builder) {
                     return false;
                 }
             }
@@ -1394,13 +1379,20 @@ impl Project {
     // Reports a goal exactly once, using the final attempt's accepted proof.
     fn prove(
         &self,
-        prover: Prover,
-        guided: Option<Prover>,
+        mut prover: Prover,
+        mut guided: Option<Prover>,
+        node: &NodeCursor,
         goal_context: GoalContext,
-        target: &ModuleRef,
-        theorem: Option<&str>,
+        context: &ModuleVerification,
         builder: &mut Builder,
     ) -> bool {
+        let target = context.target;
+        let theorem_name = context.hints_enabled.then(|| node.top_block_name());
+        let theorem = theorem_name.as_deref();
+        prover.set_goal(&goal_context);
+        if let Some(guided) = &mut guided {
+            guided.set_goal(&goal_context);
+        }
         let previous_fallbacks = builder.hint_fallbacks;
         let Some(search) = self.search_goal(prover, guided, builder) else {
             return false;
