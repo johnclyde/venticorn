@@ -1391,3 +1391,36 @@ fn arbitrary_proof_values_avoid_existing_source_names() {
     );
     assert!(proof.indirect.is_empty());
 }
+
+#[test]
+fn test_concrete_proof_term_graph_only() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+          foo
+          bar
+          baz
+        }
+
+        let f: Foo -> Foo = axiom
+
+        axiom rule1 {
+          f(Foo.foo) = f(Foo.bar)
+        }
+
+        axiom rule2 {
+          f(Foo.bar) = f(Foo.baz)
+        }
+
+        theorem goal {
+          f(Foo.foo) = f(Foo.baz)
+        }
+        "#,
+    );
+
+    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    assert_eq!(c.direct, Vec::<String>::new());
+    assert_eq!(c.indirect, Vec::<String>::new());
+}
