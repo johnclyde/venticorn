@@ -523,6 +523,12 @@ fn reexported_constructors_keep_adjacent_descriptions() {
     DocGenerator::new(&project)
         .document_type("main", "List", &mut out)
         .unwrap();
+    let text = std::str::from_utf8(&out).unwrap();
+    assert!(text.contains("List.nil: List<T>"), "{text}");
+    assert!(
+        text.contains("List.cons: (T, List<T>) -> List<T>"),
+        "{text}"
+    );
     assert_eq!(
         prose(out),
         "# List\n\n## cons\n\nFirst element.\nRemaining list.\n\n## nil\n\nNo elements.\n"
