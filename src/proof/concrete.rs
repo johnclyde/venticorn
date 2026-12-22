@@ -639,7 +639,12 @@ impl Proof<'_> {
     /// Generate candidate lines from the instantiated clauses. The verifier
     /// remains responsible for checking the generated statements.
     pub fn make_concrete(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
-        let steps = self.reconstruct_instances()?;
+        let mut choices = ProofChoices(Some(std::borrow::Cow::Borrowed(self.normalizer)));
+        let steps = self.reconstruct_with(&mut choices)?;
+        let rendering = choices
+            .0
+            .as_deref()
+            .ok_or_else(|| invalid("missing rendering scope"))?;
         let goals: HashSet<_> = self
             .all_steps
             .iter()
@@ -758,7 +763,7 @@ impl Proof<'_> {
                     return Ok(());
                 }
                 let clause = &steps[i].clause;
-                for code in generator.clause_to_code(clause, positive, self.normalizer)? {
+                for code in generator.clause_to_code(clause, positive, rendering)? {
                     if emitted.insert(code.clone()) {
                         lines.push(code);
                     }

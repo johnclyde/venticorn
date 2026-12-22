@@ -1361,11 +1361,13 @@ fn test_concrete_proof_with_free_variable() {
         "#,
     );
 
-    let (outcome, proof) = prove_with_concrete(&mut p, "main", "goal");
-    assert_eq!(outcome, Outcome::Success);
+    let proof = prove_concrete(&mut p, "main", "goal");
+    assert!(proof.indirect.is_empty(), "{proof:?}");
     assert!(
-        matches!(proof,Err(venticorn::code_gen_error::CodeGenError::InternalError(ref message)) if message=="passive units do not give a ground contradiction")
-            || matches!(proof,Err(venticorn::code_gen_error::CodeGenError::UnhandledValue(ref message)) if message=="base clause remains generic"),
+        proof
+            .direct
+            .iter()
+            .any(|line| line == "let s0: Foo satisfy { true }"),
         "{proof:?}"
     );
 }
