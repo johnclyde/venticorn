@@ -1855,7 +1855,11 @@ impl Environment {
                 Fact::Extends(class.clone(), info.ancestors().cloned().collect(), source);
             staged.push_node(Node::extension(project, &staged, relation));
         }
-        for (token, _) in &ts.constants {
+        for (token, ty) in &ts.constants {
+            staged.bindings.record_declaration(
+                LocalName::attribute(&class.name, token.text()),
+                format!("{}: {}", token.text(), ty),
+            );
             staged.bindings.definition_targets.insert(
                 LocalName::attribute(&class.name, token.text()),
                 token.range(),
