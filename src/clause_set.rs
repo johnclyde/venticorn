@@ -136,6 +136,38 @@ pub fn sub_invariant_term_cmp(
 #[cfg(test)]
 mod order_tests {
     #[test]
+    fn typed_identity_accepts_a_compound_variable_but_not_a_fixed_local() {
+        let general: Clause = serde_json::from_str(
+            r#"{
+  "literals": [{
+    "positive": true,
+    "left": {"term_type":2,"head_type":6,"head":{"GlobalConstant":12},"args":[{"term_type":2,"head_type":2,"head":{"GlobalConstant":1},"args":[]},{"term_type":2,"head_type":2,"head":{"Variable":0},"args":[]}]},
+    "right": {"term_type":2,"head_type":2,"head":{"Variable":0},"args":[]}
+  }]
+}"#,
+        )
+        .unwrap();
+        let special: Clause = serde_json::from_str(
+            r#"{
+  "literals": [{
+    "positive": true,
+    "left": {"term_type":2,"head_type":6,"head":{"GlobalConstant":12},"args":[{"term_type":2,"head_type":2,"head":{"GlobalConstant":1},"args":[]},{"term_type":2,"head_type":6,"head":{"GlobalConstant":12},"args":[{"term_type":2,"head_type":2,"head":{"LocalConstant":2},"args":[]},{"term_type":2,"head_type":2,"head":{"LocalConstant":3},"args":[]}]}]},
+    "right": {"term_type":2,"head_type":6,"head":{"GlobalConstant":12},"args":[{"term_type":2,"head_type":2,"head":{"LocalConstant":2},"args":[]},{"term_type":2,"head_type":2,"head":{"LocalConstant":3},"args":[]}]}
+  }]
+}"#,
+        )
+        .unwrap();
+        let mut fixed = general.clone();
+        let l = &mut fixed.literals[0];
+        l.left.args[1].head = crate::atom::Atom::LocalConstant(2);
+        l.right.head = crate::atom::Atom::LocalConstant(2);
+        let mut set = ClauseSet::new();
+        set.insert(fixed, 0);
+        assert_eq!(set.find_generalization(special.clone()), None);
+        set.insert(general, 1);
+        assert_eq!(set.find_generalization(special), Some(1));
+    }
+    #[test]
     fn compound_generalization_survives_neighboring_patterns() {
         let mut clause_set = ClauseSet::new();
         let clauses = vec![
