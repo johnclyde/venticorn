@@ -579,6 +579,35 @@ impl Normalizer {
         }
     }
 
+    /// Read a universally quantified disjunction without allocating new names.
+    /// Preserve source order, duplicate occurrences and bound variable slots.
+    pub fn clause_from_value(&mut self, value: &AcornValue) -> Result<Clause> {
+        value.validate()?;
+        if value.get_type() != AcornType::Bool {
+            return Err("a clause must be Boolean".into());
+        }
+        self.read_clause(value)
+    }
+
+    fn read_clause(&mut self, mut value: &AcornValue) -> Result<Clause> {
+        while let AcornValue::ForAll(_, body) = value {
+            value = body;
+        }
+        let mut literals = Vec::new();
+        self.read_disjunction(value, &mut literals)?;
+        Ok(Clause { literals })
+    }
+
+    fn read_disjunction(&mut self, value: &AcornValue, out: &mut Vec<Literal>) -> Result<()> {
+        if let AcornValue::Binary(BinaryOp::Or, left, right) = value {
+            self.read_disjunction(left, out)?;
+            self.read_disjunction(right, out)
+        } else {
+            out.push(self.literal_from_value(value, NewConstantType::Disallowed)?);
+            Ok(())
+        }
+    }
+
     /// Converts a value that is already in CNF into lists of literals.
     /// Each Vec<Literal> is a disjunction, an "or" node.
     /// The outer list is a conjunction requiring every disjunction to hold.
@@ -1024,6 +1053,28 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clause_conversion_keeps_binder_numbers_and_refuses_new_symbols() {
+        let mut n = Normalizer::new();
+        let value = AcornValue::forall(
+            vec![AcornType::Bool; 2],
+            AcornValue::Variable(1, AcornType::Bool),
+        );
+        let c = n.clause_from_value(&value).unwrap();
+        assert_eq!(c.literals[0].left.head, Atom::Variable(1));
+        let flag = AcornValue::constant(
+            ModuleId::FIRST_NORMAL,
+            "flag".into(),
+            vec![],
+            AcornType::Bool,
+        );
+        assert!(n.clause_from_value(&flag).is_err());
+        n.normalize_value(&flag, true).unwrap();
+        assert!(n.clause_from_value(&flag).is_ok());
+        assert!(n
+            .clause_from_value(&AcornValue::and(flag.clone(), flag))
+            .is_err());
+    }
     #[test]
     fn lookup_only_normalization_reuses_known_constants_and_instances() {
         let mut n = Normalizer::new();
