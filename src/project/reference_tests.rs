@@ -273,3 +273,18 @@ fn witness_annotations_resolve_the_declared_type_in_the_loaded_module() {
     assert_eq!(label(&p, env, 2, 1), "m: Nat");
     assert!(p.hover(env, 1, 10).is_none());
 }
+
+#[test]
+fn module_preamble_and_first_declaration_have_distinct_docs() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/data.ac",
+        "/// Module\n/// Second line\n\n/// Element\ntype Item: axiom",
+    );
+    p.mock("/mock/main.ac", "from data import Item");
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    assert_eq!(documented(&p, env, 0, 6).1, "Module\nSecond line");
+    assert_eq!(documented(&p, env, 0, 17).1, "Element");
+    assert!(env.child(1, false).module_docs().is_none());
+}

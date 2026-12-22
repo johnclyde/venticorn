@@ -558,8 +558,6 @@ impl Project {
         cache
     }
 
-    // Read all source bytes again before disk reuse/publication. An open editor
-    // snapshot or a dependency changed on disk must not become a saved success.
     fn module_ids(&self) -> impl Iterator<Item = ModuleId> {
         // Checked allocation keeps every occupied index representable, even
         // when the exclusive upper bound itself no longer fits in u16.
@@ -567,6 +565,8 @@ impl Project {
             .map(|i| ModuleId::from_index(i).expect("allocated module id"))
     }
 
+    // Read all source bytes again before disk reuse/publication. An open editor
+    // snapshot or a dependency changed on disk must not become a saved success.
     fn current_disk_hashes(&self) -> HashMap<ModuleId, ModuleHash> {
         fn visit(
             project: &Project,
@@ -1525,6 +1525,9 @@ impl Project {
     }
 
     fn hover_docs<'a>(&'a self, scope: &'a Environment, info: &TokenInfo) -> Option<&'a str> {
+        if let NamedEntity::Module(id) = &info.entity {
+            return self.get_env_by_id(*id)?.module_docs();
+        }
         let (module, name) = info.documentation_key()?;
         scope
             .bindings
