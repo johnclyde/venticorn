@@ -1796,6 +1796,21 @@ mod tests {
     }
 
     #[test]
+    fn match_in_definition_keeps_sibling_arms_aligned() {
+        ok(indoc! {"
+            define count(x: Nat) -> Nat {
+                match x {
+                    Nat.zero {
+                        0
+                    }
+                    Nat.suc(n) {
+                        n + 1
+                    }
+                }
+            }"});
+    }
+
+    #[test]
     fn test_single_line_forall() {
         should_parse("forall(x: Nat) { f(x) implies f(suc(x)) }");
     }
