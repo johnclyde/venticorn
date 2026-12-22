@@ -298,4 +298,103 @@ mod tests {
             Some(7)
         );
     }
+
+    #[test]
+    fn test_clause_set_negated_literals() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("c0 = x0 or x1 != c1");
+        clause_set.insert(clause, 1);
+
+        let special1 = Clause::parse("c0 = c2 or c3 != c1");
+        assert_eq!(clause_set.find_generalization(special1), Some(1));
+
+        let special2 = Clause::parse("c4 != c1 or c0 = c4");
+        assert_eq!(clause_set.find_generalization(special2), Some(1));
+
+        let special3 = Clause::parse("c0 = c5 or c1 != c5");
+        assert_eq!(clause_set.find_generalization(special3), Some(1));
+    }
+
+    #[test]
+    fn test_clause_set_no_positive_negative_confusion() {
+        let mut clause_set = ClauseSet::new();
+
+        let positive_clause = Clause::parse("x0 = c0");
+        clause_set.insert(positive_clause, 1);
+
+        let negative_clause = Clause::parse("x0 != c1");
+        clause_set.insert(negative_clause, 2);
+
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c2 = c0")),
+            Some(1)
+        );
+
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c3 != c1")),
+            Some(2)
+        );
+
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c2 != c0")),
+            None
+        );
+
+        assert_eq!(
+            clause_set.find_generalization(Clause::parse("c3 = c1")),
+            None
+        );
+    }
+
+    #[test]
+    fn test_clause_set_mixed_positive_negative() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("not c0(x0) or c1(x0, x1) or x1 != c2");
+        clause_set.insert(clause, 1);
+
+        let special1 = Clause::parse("not c0(c3) or c1(c3, c4) or c4 != c2");
+        assert_eq!(clause_set.find_generalization(special1), Some(1));
+
+        let special2 = Clause::parse("c1(c5, c6) or c6 != c2 or not c0(c5)");
+        assert_eq!(clause_set.find_generalization(special2), Some(1));
+
+        let wrong1 = Clause::parse("c0(c3) or c1(c3, c4) or c4 != c2");
+        assert_eq!(clause_set.find_generalization(wrong1), None);
+
+        let wrong2 = Clause::parse("not c0(c3) or not c1(c3, c4) or c4 != c2");
+        assert_eq!(clause_set.find_generalization(wrong2), None);
+    }
+
+    #[test]
+    fn test_clause_set_all_negative() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("x0 != c0 or x1 != c1 or x0 != x1");
+        clause_set.insert(clause, 1);
+
+        let special = Clause::parse("c2 != c0 or c3 != c1 or c2 != c3");
+        assert_eq!(clause_set.find_generalization(special), Some(1));
+
+        let special2 = Clause::parse("c4 != c5 or c4 != c0 or c5 != c1");
+        assert_eq!(clause_set.find_generalization(special2), Some(1));
+    }
+
+    #[test]
+    fn test_clause_set_boolean_negation() {
+        let mut clause_set = ClauseSet::new();
+
+        let clause = Clause::parse("not c0(x0) or c1(x0)");
+        clause_set.insert(clause, 1);
+
+        let special = Clause::parse("not c0(c2) or c1(c2)");
+        assert_eq!(clause_set.find_generalization(special), Some(1));
+
+        let special2 = Clause::parse("c1(c3) or not c0(c3)");
+        assert_eq!(clause_set.find_generalization(special2), Some(1));
+
+        let wrong = Clause::parse("c0(c2) or c1(c2)");
+        assert_eq!(clause_set.find_generalization(wrong), None);
+    }
 }
