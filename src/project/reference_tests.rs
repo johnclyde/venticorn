@@ -467,3 +467,27 @@ fn hover_follows_a_reexport_to_the_module_that_added_the_method() {
     let hover = project.hover(env, 2, 14).unwrap();
     assert!(format!("{:?}", hover.contents).contains("extra.ac"));
 }
+
+#[test]
+fn hover_distinguishes_a_declaration_from_its_inferred_signature() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "/// A flag.\nlet flag: Bool = axiom\nlet another = flag",
+    );
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    let HoverContents::Array(parts) = p.hover(env, 2, 15).unwrap().contents else {
+        panic!("expected declaration")
+    };
+    let [MarkedString::LanguageString(sig), MarkedString::LanguageString(docs), MarkedString::LanguageString(source), MarkedString::String(link)] =
+        parts.as_slice()
+    else {
+        panic!("{parts:?}")
+    };
+    assert_eq!(sig.value, "flag: Bool");
+    assert_eq!(docs.language, "plaintext");
+    assert_eq!(source.language, "acorn");
+    assert_eq!(source.value, "let flag: Bool = axiom");
+    assert!(link.contains("main.ac#2,5"));
+}
