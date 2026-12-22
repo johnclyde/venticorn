@@ -260,6 +260,30 @@ impl Normalizer {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
     }
 
+    /// Match an existential declaration against a previously recorded group.
+    /// Freshen the query on a scratch copy so lookup cannot add its own
+    /// evidence or alter the identities of existing constants.
+    pub fn find_exact_skolem_info(&self, value: &AcornValue) -> Result<Option<&SkolemInfo>> {
+        let AcornValue::Exists(types, _) = value else {
+            return Ok(None);
+        };
+        if types.is_empty() || types.iter().any(|t| matches!(t, AcornType::Empty)) {
+            return Ok(None);
+        }
+        let mut scratch = self.clone();
+        let start = scratch.skolem_types.len();
+        let clauses = scratch.normalize_value(value, true)?;
+        if &scratch.skolem_types[start..] != types.as_slice() {
+            return Ok(None);
+        }
+        let ids = (start..scratch.skolem_types.len())
+            .map(AtomId::try_from)
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|_| "witness index overflow")?;
+        let key = SkolemKey::new(&clauses, &ids, types)?;
+        Ok(self.witnesses.by_shape.get(&key).map(AsRef::as_ref))
+    }
+
     /// Cover the requested witnesses once each, in order of first use.
     pub fn find_covering_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
         let mut seen = std::collections::HashSet::new();
@@ -931,6 +955,26 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exact_witness_lookup_cannot_register_its_own_query() {
+        let mut n = Normalizer::new();
+        let ty = AcornType::Bool;
+        let value = AcornValue::exists(vec![ty.clone()], AcornValue::Variable(0, ty.clone()));
+        assert!(n.find_exact_skolem_info(&value).unwrap().is_none());
+        assert_eq!(n.witness_counts(), (0, 0));
+        n.normalize_value(&value, true).unwrap();
+        assert_eq!(
+            n.find_exact_skolem_info(&value).unwrap().unwrap().ids(),
+            [0]
+        );
+        let other = AcornValue::exists(vec![ty.clone()], AcornValue::Variable(0, ty).negate());
+        assert!(n.find_exact_skolem_info(&other).unwrap().is_none());
+        assert!(n
+            .find_exact_skolem_info(&AcornValue::Bool(true))
+            .unwrap()
+            .is_none());
+        assert_eq!(n.witness_counts(), (1, 1));
+    }
     use super::*;
 
     fn evaluate_boolean(value: &AcornValue, variable: bool) -> bool {
