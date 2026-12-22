@@ -1610,6 +1610,11 @@ mod skolemization_error_tests {
     fn only_allocated_canonical_witnesses_of_the_right_type_round_trip() {
         let mut n = Normalizer::new();
         let valid = n.new_skolem_value(AcornType::Bool).unwrap();
+        let token = crate::token_map::TokenInfo {
+            text: "s0".into(),
+            entity: crate::named_entity::NamedEntity::Value(valid.clone()),
+        };
+        assert!(token.documentation_key().is_none());
         let forged = AcornValue::constant_named(
             GlobalName::new(crate::module::ModuleId::FIRST_NORMAL, LocalName::Skolem(0)),
             vec![],
