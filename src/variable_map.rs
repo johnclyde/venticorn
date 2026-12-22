@@ -195,6 +195,14 @@ impl VariableMap {
     /// Specialize every literal with one consistent ground substitution.
     /// Incomplete and mistyped substitutions cannot produce concrete evidence.
     pub fn specialize_clause(&self, clause: &Clause) -> Option<Clause> {
+        let mut result = self.specialize_for_replay(clause)?;
+        result.normalize();
+        Some(result)
+    }
+
+    /// Preserve the literal positions of a premise until it has been checked.
+    /// Substitution can turn two different literals into the same one.
+    pub(crate) fn specialize_for_replay(&self, clause: &Clause) -> Option<Clause> {
         let mut output = Vec::with_capacity(clause.len());
         for l in &clause.literals {
             output.push(Literal::new(
@@ -203,7 +211,7 @@ impl VariableMap {
                 self.ground_term(&l.right)?,
             ));
         }
-        Some(Clause::new(output))
+        Some(Clause { literals: output })
     }
 
     /// Check bindings without constructing a temporary term.
@@ -338,4 +346,19 @@ fn preserving_unmapped_slots_does_not_make_a_clause_ground() {
         map.specialize_clause(&clause),
         Some(Clause::parse("c0(c1, c2)"))
     );
+}
+
+#[test]
+fn proof_instances_keep_original_alternatives_until_checked() {
+    let premise = Clause::parse("c1(x0) != c1(x1) or c2(x0) or c2(x1)");
+    let mut values = VariableMap::new();
+    values.set(0, Term::parse("c0"));
+    assert!(values.specialize_for_replay(&premise).is_none());
+    values.set(1, Term::parse("c0"));
+    let mut instance = values.specialize_for_replay(&premise).unwrap();
+    assert_eq!(instance.len(), 3);
+    assert!(instance.literals.iter().any(Literal::is_impossible));
+    instance.normalize();
+    assert_eq!(instance, Clause::parse("c2(c0)"));
+    assert_eq!(Some(instance), values.specialize_clause(&premise));
 }

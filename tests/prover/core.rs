@@ -1127,7 +1127,7 @@ fn reconstruct_reversed_equalities_in_a_disjunction() {
     );
 
     let proof = prove_and_check_concrete(&mut p, "main", "goal");
-    assert_eq!(proof.direct, ["h(y) = f(y) or (g(y) = f(y) or f(y) = z)"]);
+    assert_eq!(proof.direct, ["f(y) = z or (h(y) = f(y) or g(y) = f(y))"]);
     // Search can derive both sides of the contradiction passively or
     // activate the positive equality first.
     assert!(
@@ -1244,6 +1244,7 @@ fn test_concrete_proof_with_equality_resolution() {
         vec![
             "not f(x, x) or f(g(x), x)",
             "not f(g(x), x) or f(g(g(x)), x)",
+            "g(x) != g(x) or f(x, x)",
             "f(x, x)",
             "f(g(x), x)"
         ]
@@ -1882,4 +1883,34 @@ fn two_function_disequalities_force_the_remaining_alternative() {
     );
 
     check_both_proofs(&mut p, "main", "goal");
+}
+
+#[test]
+fn test_concrete_proof_with_duplicate_literals() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: (Foo, Foo) -> Bool = axiom
+
+        axiom rule1(x: Foo, y: Foo) {
+            not f(x, y) or not f(y, x)
+        }
+
+        theorem goal {
+            not f(Foo.foo, Foo.foo)
+        }
+        "#,
+    );
+
+    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    assert_eq!(
+        lines,
+        ["not f(Foo.foo, Foo.foo) or not f(Foo.foo, Foo.foo)"]
+    );
 }
