@@ -508,6 +508,18 @@ mod tests {
         );
     }
     #[test]
+    fn diagnostic_retains_empty_scopes_and_sparse_substitutions() {
+        let mut u = Unifier::with_scopes(1);
+        let scope = u.add_scope();
+        assert!(u.unify(scope, &Term::parse("x3"), Scope::OUTPUT, &Term::parse("c1")));
+        let text = u.to_string();
+        assert!(
+            text.contains("Scope(0)") && text.contains("Scope(1)") && text.contains("x3 -> c1"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn remapping_reaches_every_input_scope() {
         for count in [2, 6] {
             let mut u = Unifier::with_scopes(count);
@@ -645,5 +657,18 @@ mod tests {
         let second = Term::parse("g2(g2(g1(c0, x0), x0), g2(x1, x1))");
         let mut u = Unifier::new();
         assert!(!u.unify(Scope::LEFT, &first, Scope::RIGHT, &second));
+    }
+}
+
+impl std::fmt::Display for Unifier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        writeln!(f, "Unifier:")?;
+        for (scope, map) in self.maps.iter().enumerate() {
+            write!(f, "  {:?}: {}", Scope(scope), map)?;
+            if scope < self.maps.len() - 1 {
+                writeln!(f)?;
+            }
+        }
+        Ok(())
     }
 }
