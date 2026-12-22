@@ -257,3 +257,10 @@ impl LiteralTrace {
         }
     }
 }
+
+/// Each position in the original active clause has one recorded outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClauseTrace {
+    pub base_id: usize,
+    pub literals: Vec<LiteralTrace>,
+}

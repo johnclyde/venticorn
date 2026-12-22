@@ -5,7 +5,7 @@ use crate::literal::Literal;
 use crate::term::{Term, TypeId};
 use crate::variable_map::VariableMap;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct Scope(usize);
 
 impl Scope {
@@ -73,6 +73,12 @@ impl Unifier {
             .into_iter()
             .enumerate()
             .map(|(i, map)| (Scope(i), map))
+    }
+
+    pub fn add_scope(&mut self) -> Scope {
+        let id = Scope(self.maps.len());
+        self.maps.push(VariableMap::new());
+        id
     }
 
     fn mut_map(&mut self, scope: Scope) -> &mut VariableMap {
@@ -452,6 +458,24 @@ impl Unifier {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ground_specialization_requires_every_binding() {
+        let mut u = Unifier::with_output_map(VariableMap::new());
+        let scope = u.add_scope();
+        let clause = Clause::parse("c1(x0) = x1");
+        assert!(u.unify(scope, &Term::parse("x0"), Scope::OUTPUT, &Term::parse("c3")));
+        let mut m = u.into_maps().find(|(s, _)| *s == scope).unwrap().1;
+        assert!(m.specialize_clause(&clause).is_none());
+        m.set(1, Term::parse("x1"));
+        assert!(m.specialize_clause(&clause).is_none());
+        m.set(1, Term::new_true());
+        assert!(m.specialize_clause(&clause).is_none());
+        m.set(1, Term::parse("c4"));
+        assert_eq!(
+            m.specialize_clause(&clause),
+            Some(Clause::parse("c1(c3) = c4"))
+        );
+    }
     #[test]
     fn a_sparse_output_map_round_trips() {
         let value = Term::parse("c4");
