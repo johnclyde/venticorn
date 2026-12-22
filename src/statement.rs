@@ -16,6 +16,12 @@ pub struct Body {
 }
 
 impl Body {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.statements
+            .iter()
+            .all(|s| matches!(s.statement, StatementInfo::DocComment(_)))
+    }
+
     /// Return the range from the opening brace through the closing brace.
     pub fn range(&self) -> Range {
         Range {
@@ -241,14 +247,6 @@ pub struct Statement {
     pub first_token: Token,
     pub last_token: Token,
     pub statement: StatementInfo,
-}
-
-impl Body {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.statements
-            .iter()
-            .all(|s| matches!(s.statement, StatementInfo::DocComment(_)))
-    }
 }
 
 impl ErrorSource for Statement {
