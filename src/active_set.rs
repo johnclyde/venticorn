@@ -859,6 +859,16 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn normalizing_a_literal_records_its_own_direction() {
+        let a = Term::parse("c1");
+        let b = Term::parse("c2(c1)");
+        let (first, flip) = Literal::new_with_flip(false, a.clone(), b.clone());
+        let (second, other) = Literal::new_with_flip(false, b, a);
+        assert_eq!(first, second);
+        assert!(!first.positive);
+        assert_ne!(flip, other);
+    }
     use super::*;
 
     #[test]
