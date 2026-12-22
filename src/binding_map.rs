@@ -27,6 +27,12 @@ pub use crate::unresolved_constant::UnresolvedConstant;
 
 pub use crate::stack::Stack;
 
+/// The receiver determines whether a class parameter must be specialized.
+pub(crate) enum MemberResolution<'a> {
+    Direct(&'a PotentialValue),
+    Inherited(&'a PotentialValue),
+}
+
 /// The names, declarations and proof scope visible at one source position.
 /// Expression checking borrows this state through the evaluator.
 #[derive(Clone)]
@@ -1108,16 +1114,20 @@ impl BindingMap {
 
     /// Resolve a declaration in its own module. A visible alias may still
     /// carry a value whose canonical definition belongs to another module.
-    pub(crate) fn declared_value(&self, name: &GlobalName) -> Option<PotentialValue> {
+    pub(crate) fn declared_value(&self, name: &GlobalName) -> Option<&PotentialValue> {
         if name.declaring_module() != self.module_id {
             return None;
         }
-        self.get_constant_value_named(&name.local_name)
+        self.value_ref(&name.local_name)
     }
 
     /// Structured instance names are looked up through their canonical owner.
     /// A coincidentally identical display string cannot establish an instance.
     pub fn get_constant_value_named(&self, name: &LocalName) -> Option<PotentialValue> {
+        self.value_ref(name).cloned()
+    }
+
+    fn value_ref(&self, name: &LocalName) -> Option<&PotentialValue> {
         match name {
             LocalName::Unqualified(name) if name.contains('.') => return None,
             LocalName::Attribute(owner, member) if owner.contains('.') || member.contains('.') => {
@@ -1130,7 +1140,7 @@ impl BindingMap {
                 let expected = GlobalName::new(self.module_id, name.clone());
                 let declared = info.canonical && Self::value_name(value) == Some(&expected);
                 let checked_alias = info.checked_instance_alias;
-                return (declared || checked_alias).then(|| value.clone());
+                return (declared || checked_alias).then_some(value);
             }
             _ => {}
         }
@@ -1141,7 +1151,7 @@ impl BindingMap {
         {
             return None;
         }
-        Some(info.value.clone())
+        Some(&info.value)
     }
 
     /// Return metadata only when the stored value owns the requested declaration.
@@ -2107,6 +2117,77 @@ impl BindingMap {
             .extension_owner(datatype, member)
             .unwrap_or(datatype.module_id);
         (module == owner).then_some(member)
+    }
+
+    pub(crate) fn attribute_value<'a>(
+        &'a self,
+        project: &'a Project,
+        name: &GlobalName,
+    ) -> Option<&'a PotentialValue> {
+        self.bindings_for_module(name.module_id, project)?
+            .declared_value(name)
+    }
+
+    /// Look up each original declaration once, including attributes added after
+    /// the interface was declared. A shared ancestor contributes only one name.
+    pub(crate) fn resolve_typeclass_attribute<'a>(
+        &'a self,
+        project: &'a Project,
+        source: &dyn ErrorSource,
+        class: &Typeclass,
+        member: &str,
+    ) -> compilation::Result<Option<(GlobalName, &'a PotentialValue)>> {
+        let scope = self.proof_scope();
+        let bases = scope.ancestors.get(class).into_iter().flatten();
+        let mut result = None;
+        for owner in std::iter::once(class).chain(bases) {
+            let name = self.class_member_name(owner, member);
+            let Some(value) = self.attribute_value(project, &name) else {
+                continue;
+            };
+            if result.is_some() {
+                return Err(source.error(&format!("ambiguous inherited attribute '{}'", member)));
+            }
+            result = Some((name, value));
+        }
+        Ok(result)
+    }
+
+    /// Concrete members take precedence. A fallback may only use an implementation
+    /// already visible in the proof scope where the expression is checked.
+    pub(crate) fn resolve_datatype_attribute<'a>(
+        &'a self,
+        project: &'a Project,
+        source: &dyn ErrorSource,
+        datatype: &Datatype,
+        member: &str,
+    ) -> compilation::Result<Option<MemberResolution<'a>>> {
+        let direct = self.datatype_member_name(datatype, member);
+        if let Some(value) = self.attribute_value(project, &direct) {
+            return Ok(Some(MemberResolution::Direct(value)));
+        }
+        let scope = self.proof_scope();
+        let mut found = None;
+        for key in scope.implementations.keys() {
+            if &key.data != datatype || !scope.has_class_membership(datatype, &key.class) {
+                continue;
+            }
+            let Some((origin, value)) =
+                self.resolve_typeclass_attribute(project, source, &key.class, member)?
+            else {
+                continue;
+            };
+            if let Some((previous, _)) = &found {
+                if previous != &origin {
+                    return Err(
+                        source.error(&format!("ambiguous typeclass attribute '{}'", member))
+                    );
+                }
+            } else {
+                found = Some((origin, value));
+            }
+        }
+        Ok(found.map(|(_, value)| MemberResolution::Inherited(value)))
     }
 
     /// Preserve both the defining class and the module that supplied the method.
