@@ -798,7 +798,7 @@ impl Proof<'_> {
         // Instantiate universal counterexamples before the branch
         // deductions that depend on them. A reduced assumption contributes
         // its original instance, never an unsupported extra premise.
-        let generic_goals: HashSet<_> = self
+        let generic_goals: HashSet<ConcreteStepId> = self
             .all_steps
             .iter()
             .filter_map(|(id, step)| {
@@ -806,11 +806,18 @@ impl Proof<'_> {
                     return None;
                 };
                 let clause = info.original.as_ref().map_or(&step.clause, |c| &c.0);
-                (step.rule.is_negated_goal() && clause.has_any_variable()).then_some(*id)
+                if !step.rule.is_negated_goal() || !clause.has_any_variable() {
+                    return None;
+                }
+                Some(if info.original.is_some() {
+                    ConcreteStepId::Assumption(*id)
+                } else {
+                    ConcreteStepId::Output(*id)
+                })
             })
             .collect();
         for (i, step) in steps.iter().enumerate() {
-            if generic_goals.contains(&step.id.proof_step()) && step.premises.is_empty() {
+            if generic_goals.contains(&step.id) {
                 render(i, true, &mut proof.indirect)?;
             }
         }
