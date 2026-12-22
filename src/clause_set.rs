@@ -327,6 +327,24 @@ mod order_tests {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn partial_heads_share_one_prefix_across_literals() {
+        let mut set = ClauseSet::new();
+        set.insert(Clause::parse("x0(c1) or not x0(c2)"), 7);
+        for (query, expected) in [
+            ("not c3(c4, c2) or c3(c4, c1)", Some(7)),
+            ("not c3(c5, c2) or c3(c4, c1)", None),
+            ("not c3(c4, c2) or c6(c4, c1)", None),
+            ("c3(c4, c2) or c3(c4, c1)", None),
+            ("not c3(x0, c2) or c3(x0, c1)", None),
+        ] {
+            assert_eq!(
+                set.find_generalization(Clause::parse(query)),
+                expected,
+                "{query}"
+            );
+        }
+    }
+    #[test]
     fn index_fallbacks_by_sign_and_type() {
         let mut set = ClauseSet::new();
         set.insert(Clause::parse("c1(x0)"), 0);
