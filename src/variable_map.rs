@@ -189,3 +189,18 @@ impl From<Vec<Option<Term>>> for VariableMap {
         Self { map }
     }
 }
+
+impl std::fmt::Display for VariableMap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "(")?;
+        let mut first = true;
+        for (i, term) in self.iter() {
+            if !first {
+                write!(f, ", ")?;
+            }
+            write!(f, "x{} -> {}", i, term)?;
+            first = false;
+        }
+        write!(f, ")")
+    }
+}
