@@ -323,6 +323,21 @@ pub enum StatementInfo {
     Instance(InstanceStatement),
 }
 
+impl TypeclassCondition {
+    fn layout<'a>(&'a self, a: &'a Arena<'a>) -> Layout<'a> {
+        a.text(self.name.text())
+            .append(Declaration::arguments(a, &self.args))
+            .append(braced(a, [self.claim.layout(a)]))
+    }
+}
+
+impl fmt::Display for TypeclassCondition {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let a = Arena::new();
+        self.layout(&a).render_fmt(1, f)
+    }
+}
+
 impl fmt::Display for Statement {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let a = Arena::new();
@@ -1282,15 +1297,10 @@ impl Statement {
                         a.text(name.text()).append(": ").append(ty.layout(a)),
                     )
                 });
-                let conditions = s.conditions.iter().map(|c| {
-                    member(
-                        a,
-                        s.member_docs.get(c.name.text()),
-                        a.text(c.name.text())
-                            .append(args(&c.args))
-                            .append(value(&c.claim)),
-                    )
-                });
+                let conditions = s
+                    .conditions
+                    .iter()
+                    .map(|c| member(a, s.member_docs.get(c.name.text()), c.layout(a)));
                 head.append(braced(a, constants.chain(conditions)))
             }
             Instance(s) => {
