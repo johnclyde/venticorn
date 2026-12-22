@@ -44,6 +44,52 @@ impl Clause {
         clause
     }
 
+    /// Preserve input positions through sorting, duplicate removal, and
+    /// variable renumbering. The input literals already have their directions.
+    pub fn with_trace(literals: Vec<Literal>) -> (Clause, Vec<LiteralTrace>) {
+        let mut trace = vec![LiteralTrace::Impossible; literals.len()];
+
+        // Pair each literal with its initial index.
+        let mut indexed_literals: Vec<(Literal, usize)> = literals
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, lit)| {
+                if lit.is_impossible() {
+                    None
+                } else {
+                    Some((lit, i))
+                }
+            })
+            .collect();
+        indexed_literals.sort_unstable();
+
+        let mut output_literals = Vec::with_capacity(indexed_literals.len());
+        for (literal, input_index) in indexed_literals {
+            if !output_literals.is_empty() {
+                let last_index = output_literals.len() - 1;
+                if literal == output_literals[last_index] {
+                    // This literal is a duplicate, but it is in the output.
+                    trace[input_index] = LiteralTrace::Output {
+                        index: last_index,
+                        flipped: false,
+                    };
+                    continue;
+                }
+            }
+            let output_index = output_literals.len();
+            output_literals.push(literal);
+            trace[input_index] = LiteralTrace::Output {
+                index: output_index,
+                flipped: false,
+            };
+        }
+        let mut c = Clause {
+            literals: output_literals,
+        };
+        c.normalize_var_ids();
+        (c, trace)
+    }
+
     /// Number variables by first occurrence across both sides of every literal.
     /// Retain literal order and orientation after a caller has selected them.
     pub fn normalize_var_ids(&mut self) {
@@ -154,4 +200,25 @@ pub enum LiteralTrace {
     Output { index: usize, flipped: bool },
     Eliminated { step: usize, flipped: bool },
     Impossible,
+}
+
+#[cfg(test)]
+mod trace_tests {
+    use super::*;
+    #[test]
+    fn traced_normalization_agrees_with_the_plain_constructor() {
+        let inputs = vec![
+            Literal::parse("c3(x7)"),
+            Literal::parse("x1 != x1"),
+            Literal::parse("c2(x8)"),
+            Literal::parse("c3(x7)"),
+        ];
+        let plain = Clause::new(inputs.clone());
+        let (traced, map) = Clause::with_trace(inputs);
+        assert_eq!(plain, traced);
+        assert_eq!(map[1], LiteralTrace::Impossible);
+        assert_eq!(map[0], map[3]);
+        assert_ne!(map[0], map[2]);
+        assert_eq!(plain.len(), 2);
+    }
 }
