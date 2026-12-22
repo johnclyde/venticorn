@@ -702,6 +702,33 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
 }
 
 impl Proof<'_> {
+    fn goal_aliases(&self) -> HashSet<ProofStepId> {
+        // A theorem definition is available during search. It must never
+        // appear as a justification of that very theorem in generated code.
+        let goal_sources: Vec<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(_, step)| match &step.rule {
+                Rule::Assumption(info) if step.rule.is_negated_goal() => {
+                    Some((info.source.module, info.source.range))
+                }
+                _ => None,
+            })
+            .collect();
+        self.all_steps
+            .iter()
+            .filter_map(|(id, step)| match &step.rule {
+                Rule::Assumption(info)
+                    if matches!(info.source.source_type, SourceType::ConstantDefinition(..))
+                        && goal_sources.contains(&(info.source.module, info.source.range)) =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Generate candidate lines from the instantiated clauses. The verifier
     /// remains responsible for checking the generated statements.
     pub fn make_concrete(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
@@ -716,31 +743,7 @@ impl Proof<'_> {
             .iter()
             .filter_map(|(id, step)| step.rule.is_negated_goal().then_some(*id))
             .collect();
-        // A theorem definition is available during search. It must never
-        // appear as a justification of that very theorem in generated code.
-        let goal_sources: Vec<_> = self
-            .all_steps
-            .iter()
-            .filter_map(|(_, step)| match &step.rule {
-                Rule::Assumption(info) if step.rule.is_negated_goal() => {
-                    Some((info.source.module, info.source.range))
-                }
-                _ => None,
-            })
-            .collect();
-        let aliases: HashSet<_> = self
-            .all_steps
-            .iter()
-            .filter_map(|(id, step)| match &step.rule {
-                Rule::Assumption(info)
-                    if matches!(info.source.source_type, SourceType::ConstantDefinition(..))
-                        && goal_sources.contains(&(info.source.module, info.source.range)) =>
-                {
-                    Some(*id)
-                }
-                _ => None,
-            })
-            .collect();
+        let aliases = self.goal_aliases();
         let targets: HashSet<_> = self
             .all_steps
             .iter()
