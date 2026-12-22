@@ -202,19 +202,27 @@ impl Clause {
 
     /// Preserve the variable slots shared across a group of clauses.
     /// Only a stand-alone clause can safely renumber its own variables.
-    pub fn new_without_normalizing_ids(mut literals: Vec<Literal>) -> Self {
-        literals.retain(|l| !l.is_impossible());
-        literals.sort();
-        literals.dedup();
-        Self { literals }
+    pub fn new_without_normalizing_ids(literals: Vec<Literal>) -> Self {
+        let mut clause = Self { literals };
+        clause.clean_literals();
+        clause
     }
 
-    /// Sorts literals.
-    /// Removes any duplicate or impossible literals.
-    /// An empty clause indicates an impossible clause.
+    fn clean_literals(&mut self) {
+        self.literals.retain(|l| !l.is_impossible());
+        self.literals.sort();
+        self.literals.dedup();
+    }
+
+    /// Canonicalize a standalone clause after traces have consumed the raw positions.
+    pub fn normalize(&mut self) {
+        self.clean_literals();
+        self.normalize_var_ids();
+    }
+
     pub fn new(literals: Vec<Literal>) -> Clause {
-        let mut clause = Self::new_without_normalizing_ids(literals);
-        clause.normalize_var_ids();
+        let mut clause = Self { literals };
+        clause.normalize();
         clause
     }
 
@@ -584,4 +592,21 @@ fn typed_clauses_round_trip_through_json() {
     let json = serde_json::to_string(&clause).unwrap();
     assert_eq!(serde_json::from_str::<Clause>(&json).unwrap(), clause);
     assert!(serde_json::from_str::<Clause>(r#"{"literals":[{}]}"#).is_err());
+}
+
+#[test]
+fn in_place_normalization_matches_construction() {
+    let mut clause = Clause {
+        literals: vec![
+            Literal::parse("c0(x4)"),
+            Literal::parse("x4 != x4"),
+            Literal::parse("c0(x4)"),
+        ],
+    };
+    let expected = Clause::new(clause.literals.clone());
+    clause.normalize();
+    assert_eq!(clause, expected);
+    assert_eq!(clause, Clause::parse("c0(x0)"));
+    clause.normalize();
+    assert_eq!(clause, expected);
 }
