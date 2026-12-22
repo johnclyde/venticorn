@@ -197,10 +197,116 @@ impl Proof<'_> {
     }
 }
 
+/// Ground statements for independent checking in the current environment.
+/// Indirect statements additionally assume the negation of the goal.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ConcreteProof {
+    pub direct: Vec<String>,
+    pub indirect: Vec<String>,
+}
+
+// Process the ground graph in dependency order. After forward propagation,
+// a false conclusion with one unresolved input forces that input to be false.
+// New negative facts can only travel backwards, so two passes suffice.
+fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<usize>) {
+    let mut known = vec![None; steps.len()];
+    let mut direct = Vec::new();
+    for (i, step) in steps.iter().enumerate() {
+        if step.clause.is_impossible() {
+            known[i] = Some(false);
+        } else if !is_goal[i] && step.premises.iter().all(|&p| known[p] == Some(true)) {
+            known[i] = Some(true);
+            direct.push((i, true));
+        }
+    }
+    for (i, step) in steps.iter().enumerate().rev() {
+        if is_goal[i] || known[i] != Some(false) {
+            continue;
+        }
+        let mut missing = step
+            .premises
+            .iter()
+            .copied()
+            .filter(|&p| known[p] != Some(true));
+        if let Some(p) = missing.next() {
+            if missing.next().is_none() && known[p].is_none() && !is_goal[p] {
+                known[p] = Some(false);
+                direct.push((p, false));
+            }
+        }
+    }
+    let indirect = (0..steps.len())
+        .filter(|&i| known[i].is_none() && !is_goal[i])
+        .collect();
+    (direct, indirect)
+}
+
+impl Proof<'_> {
+    /// Generate candidate lines from the instantiated clauses. The verifier
+    /// remains responsible for checking the generated statements.
+    pub fn reconstruct_proof(&self, bindings: &BindingMap) -> Result<ConcreteProof, CodeGenError> {
+        let steps = self.reconstruct_instances()?;
+        let goals: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(id, step)| step.rule.is_negated_goal().then_some(*id))
+            .collect();
+        let is_goal: Vec<_> = steps.iter().map(|s| goals.contains(&s.id)).collect();
+        let (direct, indirect) = classify(&steps, &is_goal);
+        let render = |i: usize, positive: bool| {
+            let clause = &steps[i].clause;
+            if clause.has_skolem() {
+                return Err(CodeGenError::Skolem(
+                    "concrete clause contains a Skolem term".into(),
+                ));
+            }
+            let value = self.normalizer.denormalize(clause);
+            let value = if positive {
+                value
+            } else {
+                value.pretty_negate()
+            };
+            bindings.value_to_code(&value)
+        };
+        Ok(ConcreteProof {
+            direct: direct
+                .into_iter()
+                .map(|(i, positive)| render(i, positive))
+                .collect::<Result<_, _>>()?,
+            indirect: indirect
+                .into_iter()
+                .map(|i| render(i, true))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clause::ClauseTrace;
+    #[test]
+    fn only_invert_a_deduction_with_one_unresolved_premise() {
+        let mut steps: Vec<_> = [vec![], vec![], vec![0, 1], vec![0, 2], vec![0, 3]]
+            .into_iter()
+            .enumerate()
+            .map(|(i, premises)| GroundStep {
+                id: ProofStepId::Active(i),
+                clause: Clause::parse("c0"),
+                premises,
+            })
+            .collect();
+        steps[4].id = ProofStepId::Final;
+        steps[4].clause = Clause::impossible();
+        let goals = [false, true, false, false, false];
+        assert_eq!(
+            classify(&steps, &goals),
+            (vec![(0, true), (3, false), (2, false)], vec![])
+        );
+        steps[4].premises.push(2);
+        assert_eq!(classify(&steps, &goals), (vec![(0, true)], vec![2, 3]));
+    }
+
     #[test]
     fn keep_distinct_instantiations_of_one_universal_unit() {
         let n = Normalizer::new();
