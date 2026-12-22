@@ -10,9 +10,18 @@ use std::cmp::Ordering;
 pub struct ClauseSet {
     tree: PatternTree<usize>,
     // A flattened trie expects a fixed application arity. Keep only
-    // patterns whose unary head could absorb a prefix, grouped by length.
-    partial: std::collections::HashMap<usize, Vec<(Clause, usize)>>,
+    // patterns with applied variables. Each ordered form gets its own
+    // signature so that flipped and reordered literals are still found.
+    partial: std::collections::HashMap<Vec<(bool, crate::term::TypeId)>, Vec<(Clause, usize)>>,
 }
+fn signature(clause: &Clause) -> Vec<(bool, crate::term::TypeId)> {
+    clause
+        .literals
+        .iter()
+        .map(|l| (l.positive, l.left.term_type))
+        .collect()
+}
+
 impl Default for ClauseSet {
     fn default() -> Self {
         Self::new()
@@ -28,18 +37,12 @@ impl ClauseSet {
     /// Index every orientation that a specialization could require.
     /// Stream admissible orders into the index without retaining a permutation list.
     pub fn insert(&mut self, mut clause: Clause, id: usize) {
-        fn flexible(t: &Term) -> bool {
-            (t.head.is_variable() && t.args.len() == 1) || t.args.iter().any(flexible)
-        }
-        let partial = clause
-            .literals
-            .iter()
-            .any(|l| flexible(&l.left) || flexible(&l.right));
+        let partial = clause.has_any_applied_variable();
         orientations(&mut clause, 0, &mut |form| {
             orders(form, 0, &mut |ordered| {
                 if partial {
                     self.partial
-                        .entry(ordered.len())
+                        .entry(signature(ordered))
                         .or_default()
                         .push((ordered.clone(), id));
                 }
@@ -64,8 +67,11 @@ impl ClauseSet {
         if let Some(&id) = self.tree.find_clause(&clause) {
             return Some(id);
         }
+        if self.partial.is_empty() {
+            return None;
+        }
         self.partial
-            .get(&clause.len())?
+            .get(&signature(&clause))?
             .iter()
             .find_map(|(pattern, id)| {
                 let mut bindings = crate::variable_map::VariableMap::new();
@@ -320,6 +326,21 @@ mod order_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn index_fallbacks_by_sign_and_type() {
+        let mut set = ClauseSet::new();
+        set.insert(Clause::parse("c1(x0)"), 0);
+        assert!(set.partial.is_empty());
+        let mut positive = Clause::parse("x0(c1)");
+        let mut negative = positive.clone();
+        negative.literals[0].positive = false;
+        set.insert(negative, 1);
+        set.insert(positive.clone(), 2);
+        positive.literals[0].left.term_type += 1;
+        positive.literals[0].right.term_type += 1;
+        set.insert(positive, 3);
+        assert_eq!(set.partial.len(), 3);
+    }
     #[test]
     fn distinguish_applied_variables_from_variable_arguments() {
         assert!(!Clause::parse("c1(x0) or x1 = c2").has_any_applied_variable());
