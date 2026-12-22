@@ -370,3 +370,17 @@ fn theorem_link_selects_its_name_after_the_keyword() {
         Some("[Go to identity](file:///mock/main.ac#1,9)")
     );
 }
+
+const METHOD_CALL: &str="inductive Item {\n item\n}\nattributes Item {\n define check(self, flag: Bool) -> Bool { flag }\n}\nlet result = Item.item.check(true)";
+#[test]
+fn a_receiver_call_indexes_the_method_token_separately() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac", METHOD_CALL);
+    let id = p.expect_ok("main");
+    let env = p.get_env_by_id(id).unwrap();
+    let method = env.get_token_info(6, 24).unwrap();
+    assert_eq!(method.text, "check");
+    let range = p.hover(env, 6, 24).unwrap().range.unwrap();
+    assert_eq!((range.start.character, range.end.character), (23, 28));
+    assert_eq!(env.get_token_info(6, 19).unwrap().text, "item");
+}
