@@ -65,11 +65,9 @@ impl Proof<'_> {
             // Replay from the unnormalized variable numbers, even for t != t.
             let (literal, _) =
                 target.replace_at_path(info.target_left, &info.path, (*info.replacement).clone());
-            let base = Clause {
-                literals: vec![literal],
-            };
+
             let (substitution, mut inputs) =
-                self.reconstruct_trace(step, &output, &base, &trace.literals, None)?;
+                self.reconstruct_literals(step, &output, &[literal], &trace.literals, None)?;
             let destination = substitution
                 .ground_term(&info.replacement)
                 .ok_or_else(|| invalid("unbound rewrite replacement"))?;
@@ -126,6 +124,17 @@ impl Proof<'_> {
         positions: &[LiteralTrace],
         pivot_id: Option<usize>,
     ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
+        self.reconstruct_literals(step, output, &base.literals, positions, pivot_id)
+    }
+
+    fn reconstruct_literals(
+        &self,
+        step: &ProofStep,
+        output: &VariableMap,
+        base: &[crate::literal::Literal],
+        positions: &[LiteralTrace],
+        pivot_id: Option<usize>,
+    ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
         if base.len() != positions.len() {
             return Err(invalid("incomplete literal trace"));
         }
@@ -136,7 +145,7 @@ impl Proof<'_> {
         let scope = u.add_scope();
         let mut used = vec![false; step.clause.len()];
         let mut pivot = pivot_id.is_none();
-        for (original, entry) in base.literals.iter().zip(positions) {
+        for (original, entry) in base.iter().zip(positions) {
             let matched = match *entry {
                 LiteralTrace::Eliminated { step: id, flipped } => {
                     if Some(id) != pivot_id && !step.simplification_rules.contains(&id) {
@@ -189,7 +198,9 @@ impl Proof<'_> {
         let mut result = vec![];
         let mut maps = u.into_maps().skip(1);
         let (_, base_map) = maps.next().ok_or_else(|| invalid("missing base scope"))?;
-        if base_map.specialize_clause(base).is_none() {
+        if base.iter().any(|lit| {
+            base_map.ground_term(&lit.left).is_none() || base_map.ground_term(&lit.right).is_none()
+        }) {
             return Err(CodeGenError::UnhandledValue(
                 "base clause remains generic".into(),
             ));
