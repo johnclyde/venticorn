@@ -253,6 +253,10 @@ pub struct TermGraph {
     // The provided step sets these terms to be unequal. However, the term graph also
     // knows that they are equal. This is a contradiction.
     contradiction: Option<(TermId, TermId, StepId)>,
+    empty_clause: bool,
+    // A reduced disjunction needs all its falsified alternatives to justify
+    // a unit. A rewrite-only explanation cannot represent that dependency.
+    used_reduction: bool,
 }
 
 impl TermGraph {
@@ -266,6 +270,8 @@ impl TermGraph {
             decompositions: HashMap::new(),
             pending: Vec::new(),
             contradiction: None,
+            empty_clause: false,
+            used_reduction: false,
         }
     }
 
@@ -298,12 +304,15 @@ impl TermGraph {
     }
 
     pub fn has_contradiction(&self) -> bool {
-        self.contradiction.is_some()
+        self.empty_clause || self.contradiction.is_some()
     }
 
     /// Used to explain which steps lead to a contradiction.
     /// Returns None if there is no contradiction.
     pub fn get_contradiction(&self) -> Option<TermGraphContradiction> {
+        if self.used_reduction {
+            return None;
+        }
         let (term1, term2, inequality_id) = self.contradiction?;
         let mut rewrite_chain = vec![];
         self.expand_steps(term1, term2, &mut rewrite_chain);
@@ -607,16 +616,41 @@ impl TermGraph {
     }
 
     fn reduce_clause(&mut self, id: ClauseId) {
-        let Some(info) = &self.clauses[id.0] else {
+        let Some(mut info) = self.clauses[id.0].take() else {
             return;
         };
-        if info
-            .literals
-            .iter()
-            .any(|l| self.literal_truth(l) == Some(true))
-        {
-            let info = self.clauses[id.0].take().unwrap();
-            self.unwatch(id, &info);
+        self.unwatch(id, &info);
+        let mut satisfied = false;
+        info.literals.retain(|l| match self.literal_truth(l) {
+            None => true,
+            Some(value) => {
+                satisfied |= value;
+                false
+            }
+        });
+        if satisfied {
+            return;
+        }
+        match info.literals.as_slice() {
+            [] => self.empty_clause = true,
+            [unit] => {
+                self.used_reduction = true;
+                let op = if unit.positive {
+                    let reason = RewriteStep {
+                        pattern_id: info.step,
+                        inspiration_id: None,
+                        subterm_depth: None,
+                    };
+                    SemanticOperation::Identify(unit.left, unit.right, Some(reason))
+                } else {
+                    SemanticOperation::Inequality(unit.left, unit.right, info.step)
+                };
+                self.pending.push(op);
+            }
+            _ => {
+                self.watch(id, &info);
+                self.clauses[id.0] = Some(info);
+            }
         }
     }
 
@@ -823,6 +857,10 @@ impl TermGraph {
     /// Extract a list of steps ids that we used to prove that these two terms are equal.
     /// This does deduplicate.
     pub fn get_step_ids(&self, term1: TermId, term2: TermId) -> Vec<usize> {
+        assert!(
+            !self.used_reduction,
+            "a rewrite path cannot certify clause reduction"
+        );
         let mut answer = BTreeSet::new();
         self.get_step_ids_helper(term1, term2, &mut answer);
         answer.into_iter().map(|id| id.0).collect()
@@ -930,6 +968,18 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_derived_unit_cannot_certify_a_rewrite_chain() {
+        let mut g = TermGraph::new();
+        g.insert_clause(&Clause::parse("c0 = c2 or c1 != c3"), StepId(0));
+        g.set_eq(g.get_str("c1"), g.get_str("c3"), StepId(1));
+        let a = g.get_str("c0");
+        let b = g.get_str("c2");
+        g.assert_eq(a, b);
+        g.set_terms_not_equal(a, b, StepId(2));
+        assert!(g.has_contradiction());
+        assert!(g.get_contradiction().is_none());
+    }
     #[test]
     fn a_known_disequality_discharges_a_negative_literal() {
         let mut g = TermGraph::new();
