@@ -819,6 +819,9 @@ impl<'a> NodeCursor<'a> {
 
     /// A node needs traversal if it has a goal or contains child nodes.
     pub fn requires_verification(&self) -> bool {
+        if self.node().get_block().is_some_and(|block| block.is_todo) {
+            return false;
+        }
         self.node().has_goal() || self.num_children() > 0
     }
 
