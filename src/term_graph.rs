@@ -1025,6 +1025,18 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_single_disequality_refutes_two_merged_alternatives() {
+        let mut g = TermGraph::new();
+        g.insert_clause_str("c1 = c2 or c1 = c3", StepId(0));
+        g.insert_clause_str("c2 = c4", StepId(1));
+        g.insert_clause_str("c3 = c4", StepId(2));
+        assert!(!g.has_contradiction());
+        g.insert_clause_str("c1 != c4", StepId(3));
+        assert!(g.has_contradiction());
+        assert!(!g.has_contradiction_trace());
+        assert_eq!(g.clause_count(g.get_str("c1")), 0);
+    }
+    #[test]
     fn unit_consequences_propagate_without_recursive_dispatch() {
         let mut g = TermGraph::new();
         for i in 0..256 {
