@@ -56,6 +56,7 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
+    tables: crate::truth_table_set::TruthTableSet,
     generalizations: GeneralizationSet,
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
@@ -71,6 +72,7 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::new(),
+            tables: Default::default(),
             generalizations: GeneralizationSet::new(),
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
@@ -567,6 +569,9 @@ impl Checker {
                     if !self.disjunctions.insert(current.clone()) {
                         continue;
                     }
+                    // A single opposite sign removes one pivot. Queue the
+                    // consequences like any other shortening inference.
+                    pending.extend(self.tables.insert(&current));
                     pending.extend(current.equality_factorings());
                 }
                 pending.extend(current.function_eliminations());
@@ -609,6 +614,18 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ground_resolution_closes_only_the_supported_branches() {
+        let mut c = Checker::new();
+        c.insert_clause(&Clause::parse("c0 or c1"));
+        c.insert_clause(&Clause::parse("not c0 or not c1"));
+        assert!(c.check_line(&[Clause::parse("c1")]).is_err());
+        c.insert_clause(&Clause::parse("not c0 or c1"));
+        c.check_line(&[Clause::parse("c1")]).unwrap();
+        c.insert_clause(&Clause::parse("not c1"));
+        assert!(c.has_contradiction());
+        assert!(c.check_line(&[Clause::parse("c2")]).is_err());
+    }
     #[test]
     fn partial_predicate_instances_must_use_one_prefix_everywhere() {
         let mut checker = Checker::new();
