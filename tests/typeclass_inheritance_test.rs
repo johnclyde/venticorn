@@ -208,3 +208,33 @@ fn extension_nodes_preserve_provenance_without_adding_an_obligation() {
     assert_eq!(bases.len(), 1);
     assert!(bases.contains(env.bindings.get_typeclass_for_name("Base").unwrap()));
 }
+
+#[test]
+fn selective_import_keeps_the_inherited_operator_and_its_owner() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/semigroup.ac",
+        "typeclass S: Semigroup {\n mul: (S, S) -> S\n}",
+    );
+    project.mock(
+        "/mock/group.ac",
+        "from semigroup import Semigroup\ntypeclass G: Group extends Semigroup {\n item: G\n}",
+    );
+    project.mock(
+        "/mock/subgroup.ac",
+        r#"
+from group import Group
+define closed<G: Group>(contains: G -> Bool) -> Bool {
+    forall(a: G, b: G) { contains(a) and contains(b) implies contains(a * b) }
+}
+"#,
+    );
+    let id = project.expect_ok("subgroup");
+    let bindings = &project.get_env_by_id(id).unwrap().bindings;
+    let group = bindings.get_typeclass_for_name("Group").unwrap();
+    let owner = &project.get_env_by_id(group.module_id).unwrap().bindings;
+    let info = owner.get_typeclass_info(group).unwrap();
+    assert_eq!(info.member_origin("mul"), info.direct_bases().first());
+    assert_eq!(info.member_origin("mul").unwrap().name, "Semigroup");
+    assert!(bindings.get_typeclass_for_name("Semigroup").is_none());
+}
