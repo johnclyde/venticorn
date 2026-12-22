@@ -294,6 +294,25 @@ impl fmt::Display for ProofStep {
 }
 
 impl ProofStep {
+    /// Capture an assumption only on its first reduction. An unchanged
+    /// premise already has its original clause and an implicit identity map.
+    pub(crate) fn trace_assumption(&mut self) {
+        if self.trace.is_some() {
+            return;
+        }
+        if let Rule::Assumption(info) = &mut self.rule {
+            info.original.get_or_insert_with(|| {
+                let positions = (0..self.clause.len())
+                    .map(|index| LiteralTrace::Output {
+                        index,
+                        flipped: false,
+                    })
+                    .collect();
+                Box::new((self.clause.clone(), positions))
+            });
+        }
+    }
+
     /// Iterate the recorded positions without allocating on an untraced step.
     pub fn literal_trace(&self) -> &[LiteralTrace] {
         self.trace.as_deref().unwrap_or_default()

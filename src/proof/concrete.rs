@@ -419,6 +419,8 @@ impl Proof<'_> {
         self.reconstruct_with(&mut ProofChoices(None))
     }
 
+    /// Work backwards from each requested conclusion substitution to
+    /// the premise substitutions, then emit the instances in proof order.
     fn reconstruct_with(
         &self,
         choices: &mut ProofChoices,

@@ -78,27 +78,12 @@ fn make_simplified(
     index: usize,
     flipped: bool,
 ) -> Option<Clause> {
+    step.trace_assumption();
     let literals = std::mem::take(&mut step.clause.literals);
-    let mut original = None;
-    if step.trace.is_none() {
-        if let crate::proof_step::Rule::Assumption(info) = &mut step.rule {
-            let prior = info.original.get_or_insert_with(|| {
-                let trace = (0..literals.len())
-                    .map(|index| LiteralTrace::Output {
-                        index,
-                        flipped: false,
-                    })
-                    .collect();
-                Box::new((
-                    Clause {
-                        literals: literals.clone(),
-                    },
-                    trace,
-                ))
-            });
-            original = Some(&mut prior.1);
-        }
-    }
+    let original = match &mut step.rule {
+        crate::proof_step::Rule::Assumption(info) => info.original.as_mut().map(|p| &mut p.1),
+        _ => None,
+    };
     let mut updates =
         (original.is_some() || step.trace.is_some()).then(|| Vec::with_capacity(literals.len()));
     let mut output = Vec::with_capacity(literals.len() - 1);
