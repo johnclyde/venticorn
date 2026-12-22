@@ -304,6 +304,18 @@ impl Proof<'_> {
             .collect();
         let is_goal: Vec<_> = steps.iter().map(|s| goals.contains(&s.id)).collect();
         let (direct, indirect) = classify(&steps, &is_goal);
+        // Existing ground assumptions are already available to the checker.
+        // Still include specializations of universally quantified assumptions.
+        let implicit: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(id, s)| {
+                (s.rule.is_assumption()
+                    && !s.clause.has_any_variable()
+                    && s.simplification_rules.is_empty())
+                .then_some(*id)
+            })
+            .collect();
         let render = |i: usize, positive: bool| {
             let clause = &steps[i].clause;
             if clause.has_skolem() {
@@ -322,6 +334,7 @@ impl Proof<'_> {
         Ok(ConcreteProof {
             direct: direct
                 .into_iter()
+                .filter(|(i, positive)| !positive || !implicit.contains(&steps[*i].id))
                 .map(|(i, positive)| render(i, positive))
                 .collect::<Result<_, _>>()?,
             indirect: indirect
