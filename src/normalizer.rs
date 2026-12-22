@@ -26,6 +26,24 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 
+/// Control which constants may be introduced while converting a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewConstantType {
+    Global,
+    Local,
+    Disallowed,
+}
+
+impl From<bool> for NewConstantType {
+    fn from(local: bool) -> Self {
+        if local {
+            Self::Local
+        } else {
+            Self::Global
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum Normalization {
     /// A normalized value is a conjunction of clauses. Each clause is a
@@ -435,26 +453,30 @@ impl Normalizer {
     fn term_from_application(
         &mut self,
         application: &FunctionApplication,
-        local: bool,
+        policy: NewConstantType,
     ) -> Result<Term> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.add_type(&application_type);
-        let func_term = self.term_from_value(&application.function, local)?;
+        let func_term = self.term_from_value(&application.function, policy)?;
         let head = func_term.head;
         let head_type = func_term.head_type;
         let mut args = func_term.args;
         for arg in &application.args {
-            args.push(self.term_from_value(arg, local)?);
+            args.push(self.term_from_value(arg, policy)?);
         }
         Ok(Term::new(term_type, head_type, head, args))
     }
 
     /// Constructs a new term from an AcornValue
     /// Returns an error if it's inconvertible.
-    /// The "local" flag here and elsewhere controls whether any newly discovered variables
-    /// are represented as local atoms rather than global atoms.
-    pub fn term_from_value(&mut self, value: &AcornValue, local: bool) -> Result<Term> {
+    /// Existing callers may supply a Boolean locality flag.
+    pub fn term_from_value(
+        &mut self,
+        value: &AcornValue,
+        policy: impl Into<NewConstantType>,
+    ) -> Result<Term> {
+        let policy = policy.into();
         match value {
             AcornValue::Variable(i, var_type) => {
                 check_normalized_type(var_type)?;
@@ -462,7 +484,7 @@ impl Normalizer {
                 Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
             }
             AcornValue::Application(application) => {
-                Ok(self.term_from_application(application, local)?)
+                Ok(self.term_from_application(application, policy)?)
             }
             AcornValue::Constant(c) => {
                 check_normalized_type(&c.instance_type)?;
@@ -484,8 +506,20 @@ impl Normalizer {
                     let constant_atom = Atom::Skolem(index);
                     Ok(Term::new(type_id, type_id, constant_atom, vec![]))
                 } else if c.params.is_empty() {
-                    self.map.term_from_constant(c, local)
+                    if policy == NewConstantType::Disallowed
+                        && !self.map.has_constant_named(c.global_name())
+                    {
+                        return Err(format!("unrecognized constant: {}", c.global_name()));
+                    }
+                    self.map
+                        .term_from_constant(c, policy == NewConstantType::Local)
                 } else {
+                    if policy == NewConstantType::Disallowed {
+                        return self
+                            .map
+                            .known_monomorph(c)
+                            .ok_or_else(|| format!("unrecognized instance: {c}"));
+                    }
                     Ok(self.map.term_from_monomorph(c))
                 }
             }
@@ -496,7 +530,11 @@ impl Normalizer {
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
-    fn comparison_term(&mut self, mut value: &AcornValue, local: bool) -> Result<(Term, bool)> {
+    fn comparison_term(
+        &mut self,
+        mut value: &AcornValue,
+        policy: NewConstantType,
+    ) -> Result<(Term, bool)> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
@@ -504,7 +542,7 @@ impl Normalizer {
         }
         match value {
             AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
-            _ => Ok((self.term_from_value(value, local)?, negated)),
+            _ => Ok((self.term_from_value(value, policy)?, negated)),
         }
     }
 
@@ -512,17 +550,22 @@ impl Normalizer {
     /// Swaps left and right if needed, to sort.
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
     /// to do rewrite-type lookups, on the larger literal first.
-    fn literal_from_value(&mut self, value: &AcornValue, local: bool) -> Result<Literal> {
+    fn literal_from_value(
+        &mut self,
+        value: &AcornValue,
+        policy: impl Into<NewConstantType>,
+    ) -> Result<Literal> {
+        let policy = policy.into();
         match value {
             AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
-                Ok(Literal::positive(self.term_from_value(value, local)?))
+                Ok(Literal::positive(self.term_from_value(value, policy)?))
             }
             AcornValue::Application(app) => {
-                Ok(Literal::positive(self.term_from_application(app, local)?))
+                Ok(Literal::positive(self.term_from_application(app, policy)?))
             }
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let (a, neg_a) = self.comparison_term(left, local)?;
-                let (b, neg_b) = self.comparison_term(right, local)?;
+                let (a, neg_a) = self.comparison_term(left, policy)?;
+                let (b, neg_b) = self.comparison_term(right, policy)?;
                 Ok(Literal::new(
                     matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
                     a,
@@ -530,7 +573,7 @@ impl Normalizer {
                 ))
             }
             AcornValue::Not(subvalue) => {
-                Ok(Literal::negative(self.term_from_value(subvalue, local)?))
+                Ok(Literal::negative(self.term_from_value(subvalue, policy)?))
             }
             _ => Err(format!("Cannot convert {} to literal", value)),
         }
@@ -545,15 +588,15 @@ impl Normalizer {
     fn into_literal_lists(
         &mut self,
         value: &AcornValue,
-        local: bool,
+        policy: NewConstantType,
     ) -> Result<Option<Vec<Vec<Literal>>>> {
         match value {
             AcornValue::Binary(BinaryOp::And, left, right) => {
-                let mut left = match self.into_literal_lists(left, local)? {
+                let mut left = match self.into_literal_lists(left, policy)? {
                     Some(left) => left,
                     None => return Ok(None),
                 };
-                let right = match self.into_literal_lists(right, local)? {
+                let right = match self.into_literal_lists(right, policy)? {
                     Some(right) => right,
                     None => return Ok(None),
                 };
@@ -561,8 +604,8 @@ impl Normalizer {
                 Ok(Some(left))
             }
             AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let left = self.into_literal_lists(left, local)?;
-                let right = self.into_literal_lists(right, local)?;
+                let left = self.into_literal_lists(left, policy)?;
+                let right = self.into_literal_lists(right, policy)?;
                 match (left, right) {
                     (None, None) => Ok(None),
                     (Some(result), None) | (None, Some(result)) => Ok(Some(result)),
@@ -582,7 +625,7 @@ impl Normalizer {
             AcornValue::Bool(true) => Ok(Some(vec![])),
             AcornValue::Bool(false) => Ok(None),
             _ => {
-                let literal = self.literal_from_value(&value, local)?;
+                let literal = self.literal_from_value(&value, policy)?;
                 if literal.is_tautology() {
                     Ok(Some(vec![]))
                 } else {
@@ -593,10 +636,10 @@ impl Normalizer {
     }
 
     // Turns a value that is already in CNF into clauses.
-    fn normalize_cnf(&mut self, value: AcornValue, local: bool) -> Result<Vec<Clause>> {
+    fn normalize_cnf(&mut self, value: AcornValue, policy: NewConstantType) -> Result<Vec<Clause>> {
         let mut universal = vec![];
         let value = value.remove_forall(&mut universal);
-        match self.into_literal_lists(&value, local) {
+        match self.into_literal_lists(&value, policy) {
             Ok(Some(lists)) => Ok(self.normalize_literal_lists(lists)),
             Ok(None) => Ok(vec![Clause::impossible()]),
             Err(s) => {
@@ -635,7 +678,11 @@ impl Normalizer {
 
     /// Converts a value to CNF, then to clauses.
     /// Does not handle the "definition" sorts of values.
-    fn convert_then_normalize(&mut self, value: &AcornValue, local: bool) -> Result<Vec<Clause>> {
+    fn convert_then_normalize(
+        &mut self,
+        value: &AcornValue,
+        policy: NewConstantType,
+    ) -> Result<Vec<Clause>> {
         // println!("\nnormalizing: {}", value);
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
@@ -646,11 +693,11 @@ impl Normalizer {
         let value = value.move_negation_inwards(true, false);
         let (value, created) = self.skolemize_with_ids(&vec![], value)?;
         if created.is_empty() {
-            return self.normalize_cnf(value, local);
+            return self.normalize_cnf(value, policy);
         }
         let start = created.start;
         let result = (|| {
-            let clauses = self.normalize_cnf(value, local)?;
+            let clauses = self.normalize_cnf(value, policy)?;
             let ids = created
                 .clone()
                 .map(AtomId::try_from)
@@ -679,7 +726,12 @@ impl Normalizer {
     }
 
     /// Convert a checked Boolean value to CNF, preserving conversion errors.
-    pub fn normalize_value(&mut self, value: &AcornValue, local: bool) -> Result<Vec<Clause>> {
+    pub fn normalize_value(
+        &mut self,
+        value: &AcornValue,
+        policy: impl Into<NewConstantType>,
+    ) -> Result<Vec<Clause>> {
+        let policy = policy.into();
         // Validate every value before transformations inspect application or match types.
         if let Err(error) = value.validate() {
             return Err(format!(
@@ -700,13 +752,13 @@ impl Normalizer {
                 // One as an equality between functions, another as an equality between
                 // primitive types, after applying the functions.
                 // If we handled functional types better in unification we might not need this.
-                let functional = self.normalize_cnf(value.clone(), local);
-                let primitive = self.convert_then_normalize(value, local);
+                let functional = self.normalize_cnf(value.clone(), policy);
+                let primitive = self.convert_then_normalize(value, policy);
                 return combine_clauses(functional, primitive);
             }
         }
 
-        self.convert_then_normalize(value, local)
+        self.convert_then_normalize(value, policy)
     }
 
     // Monomorphization uses the immutable authority captured by this normalizer.
@@ -972,6 +1024,27 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lookup_only_normalization_reuses_known_constants_and_instances() {
+        let mut n = Normalizer::new();
+        for params in [vec![], vec![AcornType::Bool]] {
+            let value = AcornValue::constant(
+                ModuleId::FIRST_NORMAL,
+                "flag".into(),
+                params,
+                AcornType::Bool,
+            );
+            assert!(n
+                .normalize_value(&value, NewConstantType::Disallowed)
+                .is_err());
+            let clauses = n.normalize_value(&value, NewConstantType::Global).unwrap();
+            assert_eq!(
+                n.normalize_value(&value, NewConstantType::Disallowed)
+                    .unwrap(),
+                clauses
+            );
+        }
+    }
     #[test]
     fn boolean_comparisons_preserve_negation_parity() {
         let mut n = Normalizer::new();
