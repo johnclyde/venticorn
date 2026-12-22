@@ -6,6 +6,7 @@ use crate::term::Term;
 use std::cmp::Ordering;
 
 /// An index of whole clauses, with one substitution shared by all literals.
+#[derive(Clone)]
 pub struct ClauseSet {
     tree: PatternTree<usize>,
 }

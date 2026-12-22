@@ -3,6 +3,7 @@ use crate::acorn_type::AcornType;
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
 use crate::clause::Clause;
+use crate::clause_set::ClauseSet;
 use crate::project::Project;
 
 /// An unsuccessful check carries its stage and, when applicable, a source line.
@@ -33,11 +34,12 @@ impl std::fmt::Display for CheckError {
 impl std::error::Error for CheckError {}
 use crate::term_graph::{StepId, TermGraph};
 
-/// Ground facts for a single proof attempt. No search result or learned
+/// Premises for a single proof attempt. No search result or learned
 /// clause is admissible as an initial fact.
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
+    universal: ClauseSet,
     next: usize,
 }
 
@@ -45,6 +47,7 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::new(),
+            universal: ClauseSet::new(),
             next: 0,
         }
     }
@@ -228,12 +231,14 @@ impl Checker {
         checker
     }
 
-    /// Only known ground facts belong to the initial context.
+    /// Keep patterns out of the ground congruence graph. Both indexes use
+    /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
         if clause.has_any_variable() {
-            return false;
+            self.universal.insert(clause.clone(), self.next);
+        } else {
+            self.graph.insert_clause(clause, StepId(self.next));
         }
-        self.graph.insert_clause(clause, StepId(self.next));
         self.next += 1;
         true
     }
@@ -271,15 +276,20 @@ mod tests {
     }
 
     #[test]
-    fn a_universal_clause_cannot_supply_a_ground_fact() {
-        let mut checker = Checker::new();
-        for text in ["c0(x0)", "c1 = x0", "c0(c1) or c2(x0)"] {
-            let generic = Clause::parse(text);
-            assert!(!checker.insert_clause(&generic));
-            assert!(!checker.check_clause(&generic));
-        }
-        assert_eq!(checker.next, 0);
-        assert!(!checker.check_clause(&Clause::parse("c0(c1)")));
+    fn patterns_stay_out_of_the_ground_graph() {
+        let checker = Checker::new();
+        let mut branch = checker.clone();
+        let generic = Clause::parse("c0(x0)");
+        assert!(branch.insert_clause(&generic));
+        assert!(!branch.check_clause(&generic));
+        let instance = Clause::parse("c0(c1)");
+        assert_eq!(
+            branch.universal.find_generalization(instance.clone()),
+            Some(0)
+        );
+        assert_eq!(branch.graph.evaluate_clause(&instance), None);
+        assert_eq!(checker.universal.find_generalization(instance), None);
+        assert_eq!(branch.next, 1);
     }
 
     #[test]
