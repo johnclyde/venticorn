@@ -693,11 +693,15 @@ impl ActiveSet {
         let mut new_rules = vec![];
         let initial_num_literals = step.clause.literals.len();
         let mut output_literals = vec![];
-        let mut incremental = step
-            .trace
-            .as_ref()
-            .map(|_| Vec::with_capacity(initial_num_literals));
-        for literal in std::mem::take(&mut step.clause.literals) {
+        let track_assumption = step.trace.is_none() && step.rule.is_assumption();
+        let mut incremental = (track_assumption || step.trace.is_some())
+            .then(|| Vec::with_capacity(initial_num_literals));
+        let literals = if track_assumption {
+            step.clause.literals.clone()
+        } else {
+            std::mem::take(&mut step.clause.literals)
+        };
+        for literal in literals {
             match self.evaluate_literal(&literal) {
                 Some((true, _)) => {
                     // This literal is already known to be true.
@@ -733,11 +737,11 @@ impl ActiveSet {
             return Some(step);
         }
 
-        let (simplified_clause, trace) = Clause::new_composing_traces(
-            output_literals,
-            step.trace.take(),
-            incremental.as_deref().unwrap_or_default(),
-        );
+        if track_assumption {
+            step.trace_assumption();
+        }
+        let (simplified_clause, trace) =
+            step.reduce_literals(output_literals, incremental.as_deref().unwrap_or_default());
         if simplified_clause.is_tautology() {
             return None;
         }
@@ -930,6 +934,28 @@ impl ActiveSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn active_reductions_keep_the_first_assumption() {
+        let mut set = ActiveSet::new();
+        let first = set.activate(ProofStep::mock("c0 != c3")).0;
+        let premise = ProofStep::mock("c0 = c3 or c1 = c3 or c2 = c3");
+        let reduced = set.simplify(premise.clone()).unwrap();
+        let second = set.activate(ProofStep::mock("c1 != c3")).0;
+        let reduced = set.simplify(reduced).unwrap();
+        assert_eq!(reduced.clause, Clause::parse("c2 = c3"));
+        let Rule::Assumption(info) = reduced.rule else {
+            unreachable!()
+        };
+        let original = info.original.unwrap();
+        assert_eq!(original.0, premise.clause);
+        let mut used: Vec<_> = original
+            .1
+            .iter()
+            .filter_map(LiteralTrace::step_id)
+            .collect();
+        used.sort();
+        assert_eq!(used, [first, second]);
+    }
     #[test]
     fn eliminate_only_the_unique_differing_argument() {
         let mut set = ActiveSet::new();

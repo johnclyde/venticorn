@@ -313,6 +313,22 @@ impl ProofStep {
         }
     }
 
+    /// Compose reductions against the first statement, including
+    /// reductions split across the active and passive sets.
+    pub(crate) fn reduce_literals(
+        &mut self,
+        output: Vec<crate::literal::Literal>,
+        changes: &[LiteralTrace],
+    ) -> (Clause, Option<Vec<LiteralTrace>>) {
+        if let Rule::Assumption(info) = &mut self.rule {
+            if let Some(original) = &mut info.original {
+                LiteralTrace::compose(&mut original.1, changes);
+                return (Clause::update_trace(output, &mut original.1), None);
+            }
+        }
+        Clause::new_composing_traces(output, self.trace.take(), changes)
+    }
+
     /// Iterate the recorded positions without allocating on an untraced step.
     pub fn literal_trace(&self) -> &[LiteralTrace] {
         self.trace.as_deref().unwrap_or_default()

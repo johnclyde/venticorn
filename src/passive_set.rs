@@ -80,12 +80,8 @@ fn make_simplified(
 ) -> Option<Clause> {
     step.trace_assumption();
     let literals = std::mem::take(&mut step.clause.literals);
-    let original = match &mut step.rule {
-        crate::proof_step::Rule::Assumption(info) => info.original.as_mut().map(|p| &mut p.1),
-        _ => None,
-    };
-    let mut updates =
-        (original.is_some() || step.trace.is_some()).then(|| Vec::with_capacity(literals.len()));
+    let mut updates = (step.rule.is_assumption() || step.trace.is_some())
+        .then(|| Vec::with_capacity(literals.len()));
     let mut output = Vec::with_capacity(literals.len() - 1);
     for (i, literal) in literals.into_iter().enumerate() {
         let direction = if i == index {
@@ -113,15 +109,7 @@ fn make_simplified(
             output.push(literal);
         }
     }
-    if let Some(positions) = original {
-        LiteralTrace::compose(positions, updates.as_deref().expect("tracked assumption"));
-        return Some(Clause::update_trace(output, positions));
-    }
-    let (clause, trace) = Clause::new_composing_traces(
-        output,
-        step.trace.take(),
-        updates.as_deref().unwrap_or_default(),
-    );
+    let (clause, trace) = step.reduce_literals(output, updates.as_deref().unwrap_or_default());
     step.trace = trace;
     Some(clause)
 }
