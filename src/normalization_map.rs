@@ -176,7 +176,7 @@ impl NormalizationMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::acorn_type::Class;
+    use crate::acorn_type::Datatype;
     use crate::names::LocalName;
     use crate::term::{BOOL, EMPTY};
 
@@ -210,7 +210,7 @@ mod tests {
         };
         let second = ConstantInstance {
             params: vec![AcornType::Data(
-                Class::new(crate::module::ModuleId(43), "Item".into()),
+                Datatype::new(crate::module::ModuleId(43), "Item".into()),
                 vec![],
             )],
             ..first.clone()

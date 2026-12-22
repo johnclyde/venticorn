@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::acorn_type::{Class, Typeclass};
+use crate::acorn_type::{Datatype, Typeclass};
 use crate::module::ModuleId;
 
 /// How a constant is named in its defining module.
@@ -109,7 +109,7 @@ impl GlobalName {
     }
 
     /// The declaring module of a data member may differ from its receiver's module.
-    pub(crate) fn class_attribute(module: ModuleId, class: &Class, member: &str) -> Self {
+    pub(crate) fn class_attribute(module: ModuleId, class: &Datatype, member: &str) -> Self {
         Self::new(module, LocalName::attribute(&class.name, member))
     }
 
@@ -129,7 +129,7 @@ impl GlobalName {
     }
 
     /// A constructor can only take its arguments from the family that owns it.
-    pub fn is_attribute_of(&self, class: &Class) -> bool {
+    pub fn is_attribute_of(&self, class: &Datatype) -> bool {
         matches!(self.attribute_parts(), Some((module, owner, _))
             if module == class.module_id && owner == class.name)
     }
@@ -162,7 +162,7 @@ pub struct InstanceName {
     /// The implemented member, such as `add`.
     pub attribute: String,
     /// The canonical concrete type, such as `Int`.
-    pub class: Class,
+    pub class: Datatype,
 }
 
 impl fmt::Display for InstanceName {
@@ -201,7 +201,7 @@ impl DefinedName {
         Self::Local(LocalName::attribute(owner, member))
     }
 
-    pub fn instance(class: &Typeclass, member: &str, target: Class) -> Self {
+    pub fn instance(class: &Typeclass, member: &str, target: Datatype) -> Self {
         Self::Instance(InstanceName {
             typeclass: class.clone(),
             attribute: member.to_owned(),
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn member_constructors_preserve_the_declaration_module() {
-        let data = Class::new(ModuleId(12), "Thing".into());
+        let data = Datatype::new(ModuleId(12), "Thing".into());
         let bound = Typeclass {
             module_id: ModuleId(14),
             name: "Thing".into(),
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn conversion_preserves_extension_ownership_and_instance_boundaries() {
-        let receiver = Class::new(ModuleId(3), "State".into());
+        let receiver = Datatype::new(ModuleId(3), "State".into());
         let name = GlobalName::class_attribute(ModuleId(4), &receiver, "flag");
         let declaration = DefinedName::from(name.clone());
         assert_eq!(declaration.as_local(), Some(&name.local_name));
@@ -356,12 +356,12 @@ mod tests {
             name: "Marked".into(),
         };
         let implementation =
-            DefinedName::instance(&first, "flag", Class::new(ModuleId(5), "State".into()))
+            DefinedName::instance(&first, "flag", Datatype::new(ModuleId(5), "State".into()))
                 .into_identity();
         assert_eq!(implementation, LocalName::instance(&first, "flag", "State"));
         assert_ne!(
             implementation,
-            DefinedName::instance(&other, "flag", Class::new(ModuleId(5), "State".into()))
+            DefinedName::instance(&other, "flag", Datatype::new(ModuleId(5), "State".into()))
                 .into_identity()
         );
         assert_ne!(implementation, LocalName::attribute("Marked", "flag"));
@@ -383,7 +383,7 @@ mod tests {
             name: "Marked".into(),
         };
         assert_eq!(
-            DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into()))
+            DefinedName::instance(&class, "flag", Datatype::new(ModuleId(5), "State".into()))
                 .to_local(),
             None
         );
@@ -414,9 +414,10 @@ mod tests {
             module_id: ModuleId(3),
             name: "Marked".into(),
         };
-        let local = DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into()));
+        let local =
+            DefinedName::instance(&class, "flag", Datatype::new(ModuleId(5), "State".into()));
         let foreign =
-            DefinedName::instance(&class, "flag", Class::new(ModuleId(6), "State".into()));
+            DefinedName::instance(&class, "flag", Datatype::new(ModuleId(6), "State".into()));
         assert_ne!(local, foreign);
         assert_eq!(
             local.into_identity_in(ModuleId(5)),
@@ -456,7 +457,7 @@ mod borrowed_declaration_tests {
         let local = LocalName::instance(&class, "flag", "State");
         for declaration in [
             DefinedName::Local(local.clone()),
-            DefinedName::instance(&class, "flag", Class::new(ModuleId(5), "State".into())),
+            DefinedName::instance(&class, "flag", Datatype::new(ModuleId(5), "State".into())),
         ] {
             assert!(declaration.as_local().is_none());
             assert!(declaration.is_instance());

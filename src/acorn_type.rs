@@ -7,21 +7,24 @@ use crate::type_unifier::TypeclassRegistry;
 
 /// Canonical identity of a data type or generic family.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub struct Class {
+pub struct Datatype {
     pub module_id: ModuleId,
     pub name: String,
 }
 
-impl Class {
+impl Datatype {
     pub fn new(module_id: ModuleId, name: String) -> Self {
         Self { module_id, name }
     }
 }
 
+/// Compatibility spelling for callers using the original concrete type name.
+pub use Datatype as Class;
+
 /// A data family waiting for its ordered type arguments.
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
 pub struct UnresolvedType {
-    pub class: Class,
+    pub class: Datatype,
     pub params: Vec<TypeParam>,
 }
 
@@ -35,7 +38,7 @@ pub enum PotentialType {
 
 impl PotentialType {
     /// The defining module and family name survive specialization and aliases.
-    pub fn base_class(&self) -> Option<&Class> {
+    pub fn base_class(&self) -> Option<&Datatype> {
         match self {
             Self::Resolved(AcornType::Data(class, _)) => Some(class),
             Self::Unresolved(family) => Some(&family.class),
@@ -72,7 +75,7 @@ impl PotentialType {
                     }
                 }
                 Ok(AcornType::Data(
-                    Class::new(t.class.module_id, t.class.name),
+                    Datatype::new(t.class.module_id, t.class.name),
                     params,
                 ))
             }
@@ -248,7 +251,7 @@ pub enum AcornType {
     Bool,
 
     /// Data identity includes its defining module, name, and ordered type arguments.
-    Data(Class, Vec<AcornType>),
+    Data(Datatype, Vec<AcornType>),
 
     /// Function types are defined by their inputs and output.
     Function(FunctionType),
@@ -385,7 +388,7 @@ impl AcornType {
 
     pub fn equals_data_type(&self, data_type_module_id: ModuleId, data_type_name: &str) -> bool {
         match self {
-            AcornType::Data(Class { module_id, name }, _) => {
+            AcornType::Data(Datatype { module_id, name }, _) => {
                 *module_id == data_type_module_id && name == data_type_name
             }
             _ => false,
@@ -433,7 +436,7 @@ impl AcornType {
                 function_type.return_type.parametrize(module_id, type_names),
             ),
             AcornType::Data(
-                Class {
+                Datatype {
                     module_id: ns,
                     name,
                 },
@@ -446,7 +449,7 @@ impl AcornType {
                     })
                 } else {
                     AcornType::Data(
-                        Class::new(*ns, name.clone()),
+                        Datatype::new(*ns, name.clone()),
                         actuals
                             .iter()
                             .map(|t| t.parametrize(module_id, type_names))
@@ -462,13 +465,13 @@ impl AcornType {
     pub fn instantiate(&self, params: &[(String, AcornType)]) -> AcornType {
         match self {
             AcornType::Data(
-                Class {
+                Datatype {
                     module_id: module,
                     name,
                 },
                 actuals,
             ) => AcornType::Data(
-                Class::new(*module, name.clone()),
+                Datatype::new(*module, name.clone()),
                 actuals.iter().map(|t| t.instantiate(params)).collect(),
             ),
             AcornType::Variable(param) => {
@@ -544,13 +547,13 @@ impl AcornType {
     pub fn to_arbitrary(&self) -> AcornType {
         match self {
             AcornType::Data(
-                Class {
+                Datatype {
                     module_id: module,
                     name,
                 },
                 actuals,
             ) => AcornType::Data(
-                Class::new(*module, name.clone()),
+                Datatype::new(*module, name.clone()),
                 actuals.iter().map(AcornType::to_arbitrary).collect(),
             ),
             AcornType::Variable(param) => AcornType::Arbitrary(param.clone()),
@@ -670,7 +673,7 @@ impl fmt::Display for AcornType {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             AcornType::Bool => write!(f, "Bool"),
-            AcornType::Data(Class { module_id: _, name }, actuals) => {
+            AcornType::Data(Datatype { module_id: _, name }, actuals) => {
                 write!(f, "{}", name)?;
                 if !actuals.is_empty() {
                     write!(f, "<{}>", AcornType::types_to_str(actuals))?;

@@ -1,4 +1,4 @@
-use crate::acorn_type::{AcornType, Class, Typeclass};
+use crate::acorn_type::{AcornType, Datatype, Typeclass};
 use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::names::GlobalName;
 use crate::potential_value::PotentialValue;
@@ -19,7 +19,7 @@ pub struct DefinitionFact {
 
 #[derive(Clone, Debug)]
 struct InstanceAlias {
-    data: Class,
+    data: Datatype,
     class: Typeclass,
     source: Source,
 }
@@ -56,7 +56,7 @@ impl DefinitionFact {
         potential: PotentialValue,
         definition: AcornValue,
         source: Source,
-        data: Class,
+        data: Datatype,
         class: Typeclass,
         member: &str,
         scope: &ProofScope,
@@ -176,7 +176,7 @@ pub enum Fact {
     Proposition(Proposition),
     Definition(DefinitionFact),
     /// A declaration relation, never an independent grant of proof authority.
-    Instance(Class, Typeclass, Source),
+    Instance(Datatype, Typeclass, Source),
     /// The complete, deduplicated ancestry of a declared typeclass.
     Extends(Typeclass, std::collections::BTreeSet<Typeclass>, Source),
 }

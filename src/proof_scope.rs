@@ -2,12 +2,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::acorn_type::{Class, Typeclass};
+use crate::acorn_type::{Datatype, Typeclass};
 use crate::module::ModuleId;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MembershipKey {
-    pub(crate) data: Class,
+    pub(crate) data: Datatype,
     pub(crate) class: Typeclass,
 }
 
@@ -26,13 +26,13 @@ impl ProofScope {
     // These records describe visible declarations, not proof certificates.
     pub fn has_membership(&self, module: ModuleId, name: &str, class: &Typeclass) -> bool {
         let key = MembershipKey {
-            data: Class::new(module, name.to_string()),
+            data: Datatype::new(module, name.to_string()),
             class: class.clone(),
         };
         self.memberships.contains(&key) && !self.denied_memberships.contains(&key)
     }
 
-    pub fn has_class_membership(&self, data: &Class, class: &Typeclass) -> bool {
+    pub fn has_class_membership(&self, data: &Datatype, class: &Typeclass) -> bool {
         self.has_membership(data.module_id, &data.name, class)
     }
 
@@ -53,12 +53,12 @@ impl ProofScope {
 
     #[cfg(test)]
     pub(crate) fn record_instance(&mut self, module: ModuleId, name: &str, class: &Typeclass) {
-        self.record_implementation(Class::new(module, name.to_owned()), class, module);
+        self.record_implementation(Datatype::new(module, name.to_owned()), class, module);
     }
 
     pub(crate) fn record_implementation(
         &mut self,
-        data: Class,
+        data: Datatype,
         class: &Typeclass,
         owner: ModuleId,
     ) {
@@ -70,7 +70,7 @@ impl ProofScope {
         Arc::make_mut(&mut self.implementations).insert(key, owner);
     }
 
-    pub(crate) fn implementation(&self, data: &Class, class: &Typeclass) -> Option<ModuleId> {
+    pub(crate) fn implementation(&self, data: &Datatype, class: &Typeclass) -> Option<ModuleId> {
         let key = MembershipKey {
             data: data.clone(),
             class: class.clone(),
@@ -80,7 +80,7 @@ impl ProofScope {
 
     pub(crate) fn deny_instance(&mut self, module: ModuleId, name: &str, class: &Typeclass) {
         Arc::make_mut(&mut self.denied_memberships).insert(MembershipKey {
-            data: Class::new(module, name.to_string()),
+            data: Datatype::new(module, name.to_string()),
             class: class.clone(),
         });
     }

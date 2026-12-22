@@ -1,4 +1,4 @@
-use crate::acorn_type::Class;
+use crate::acorn_type::Datatype;
 // Modified for Venticorn.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -2198,13 +2198,13 @@ impl Environment {
         self.check_canonical_classname(&instance.type_name, &potential)?;
         let target = match potential {
             PotentialType::Resolved(AcornType::Data(
-                Class {
+                Datatype {
                     module_id: module,
                     name: canonical,
                 },
                 actuals,
             )) if actuals.is_empty() => AcornType::Data(
-                Class {
+                Datatype {
                     module_id: module,
                     name: canonical,
                 },
@@ -3446,7 +3446,7 @@ mod declaration_owner_tests {
             let descriptor = DefinedName::instance(
                 &class,
                 "flag",
-                Class::new(ModuleId(env.module_id.get() + 1), "State".into()),
+                Datatype::new(ModuleId(env.module_id.get() + 1), "State".into()),
             );
             let target = env.bindings.get_type_for_name("State").unwrap().clone();
             let error = match &statement.statement {
