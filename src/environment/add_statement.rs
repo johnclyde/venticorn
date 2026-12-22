@@ -1755,8 +1755,8 @@ impl Environment {
                 };
                 if let Some(token) = token {
                     if self
-                        .evaluator(project)
-                        .evaluate_typeclass_attribute(token, class, token.text())?
+                        .bindings
+                        .resolve_typeclass_attribute(project, token, class, token.text())?
                         .is_some()
                     {
                         return Err(token.error("typeclass attribute already defined or inherited"));
@@ -2334,9 +2334,9 @@ impl Environment {
         // Looking through other instances here would make the choice depend on
         // implementation order and could use an unrelated typeclass as evidence.
         for (member, expected) in required {
-            let Some(value) = self
-                .evaluator(project)
-                .direct_datatype_attribute(target_datatype, &member)
+            let Some(value) =
+                self.bindings
+                    .direct_datatype_attribute(project, target_datatype, &member)
             else {
                 return Err(instance
                     .typeclass
@@ -2355,7 +2355,7 @@ impl Environment {
             .clone();
             let local = LocalName::instance(&class, &member, name);
             self.bindings
-                .add_checked_instance_alias(&local, canonical, value);
+                .add_checked_instance_alias(&local, canonical, value.clone());
             let owner = self
                 .bindings
                 .bindings_for_module(class.module_id, project)

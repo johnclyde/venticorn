@@ -374,7 +374,7 @@ impl<'ctx> Evaluator<'ctx> {
         Ok(value)
     }
 
-    pub(crate) fn evaluate_typeclass_attribute(
+    fn evaluate_typeclass_attribute(
         &self,
         source: &dyn ErrorSource,
         class: &Typeclass,
@@ -388,13 +388,14 @@ impl<'ctx> Evaluator<'ctx> {
 
     /// Only native and extension declarations count for numeric syntax and
     /// for the evidence used to satisfy an instance requirement.
-    pub(crate) fn direct_datatype_attribute(
+    fn direct_datatype_attribute(
         &self,
         datatype: &Datatype,
         member: &str,
     ) -> Option<PotentialValue> {
-        let name = self.bindings.datatype_member_name(datatype, member);
-        self.bindings.attribute_value(self.project, &name).cloned()
+        self.bindings
+            .direct_datatype_attribute(self.project, datatype, member)
+            .cloned()
     }
 
     fn specialize_member(

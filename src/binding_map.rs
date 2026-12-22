@@ -2162,8 +2162,7 @@ impl BindingMap {
         datatype: &Datatype,
         member: &str,
     ) -> compilation::Result<Option<MemberResolution<'a>>> {
-        let direct = self.datatype_member_name(datatype, member);
-        if let Some(value) = self.attribute_value(project, &direct) {
+        if let Some(value) = self.direct_datatype_attribute(project, datatype, member) {
             return Ok(Some(MemberResolution::Direct(value)));
         }
         let scope = self.proof_scope();
@@ -2188,6 +2187,16 @@ impl BindingMap {
             }
         }
         Ok(found.map(|(_, value)| MemberResolution::Inherited(value)))
+    }
+
+    /// Resolve a native declaration or extension without consulting instances.
+    pub(crate) fn direct_datatype_attribute<'a>(
+        &'a self,
+        project: &'a Project,
+        data: &Datatype,
+        member: &str,
+    ) -> Option<&'a PotentialValue> {
+        self.attribute_value(project, &self.datatype_member_name(data, member))
     }
 
     /// Preserve both the defining class and the module that supplied the method.
@@ -2347,8 +2356,8 @@ impl BindingMap {
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         if datatype.module_id != self.module_id
-            && Evaluator::new(self, project)
-                .direct_datatype_attribute(datatype, name)
+            && self
+                .direct_datatype_attribute(project, datatype, name)
                 .is_some()
         {
             return Err(source.error(&format!(
