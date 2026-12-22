@@ -6,6 +6,8 @@ use crate::compilation::{Error, ErrorSource, Result};
 use crate::expression::{Declaration, Expression, Terminator, TypeParamExpr};
 use crate::token::{Token, TokenIter, TokenType};
 
+use crate::expression::Layout;
+use pretty::{Arena, DocAllocator};
 use std::fmt;
 
 #[derive(Default)]
@@ -321,27 +323,10 @@ pub enum StatementInfo {
     Instance(InstanceStatement),
 }
 
-const ONE_INDENT: &str = "    ";
-
-fn add_indent(indentation: &str) -> String {
-    format!("{}{}", indentation, ONE_INDENT)
-}
-
-/// Writes out a block, starting with the space before the open-brace, indenting the rest.
-/// Does not write a trailing newline.
-fn write_block(f: &mut fmt::Formatter, statements: &[Statement], indentation: &str) -> fmt::Result {
-    write!(f, " {{\n")?;
-    let new_indentation = add_indent(indentation);
-    for s in statements {
-        s.fmt_helper(f, &new_indentation)?;
-        write!(f, "\n")?;
-    }
-    write!(f, "{}}}", indentation)
-}
-
 impl fmt::Display for Statement {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        self.fmt_helper(f, "")
+        let a = Arena::new();
+        self.layout(&a).render_fmt(1, f)
     }
 }
 
@@ -1098,296 +1083,236 @@ fn parse_instance_statement(keyword: Token, tokens: &mut TokenIter) -> Result<St
     })
 }
 
-fn write_type_params<T: fmt::Display>(f: &mut fmt::Formatter, type_params: &[T]) -> fmt::Result {
-    if type_params.len() == 0 {
-        return Ok(());
+fn braced<'a>(a: &'a Arena<'a>, lines: impl IntoIterator<Item = Layout<'a>>) -> Layout<'a> {
+    let mut inside = a.nil();
+    for line in lines {
+        inside = inside.append(a.hardline()).append(line);
     }
-    write!(f, "<")?;
-    for (i, param) in type_params.iter().enumerate() {
-        if i > 0 {
-            write!(f, ", ")?;
-        }
-        write!(f, "{}", param)?;
-    }
-    write!(f, ">")?;
-    Ok(())
+    a.text(" {")
+        .append(inside.nest(4))
+        .append(a.hardline())
+        .append("}")
 }
 
-fn write_args(f: &mut fmt::Formatter, args: &[Declaration]) -> fmt::Result {
-    if args.len() == 0 {
-        return Ok(());
+fn params<'a, T: fmt::Display>(
+    a: &'a Arena<'a>,
+    items: &[T],
+    open: &'static str,
+    close: &'static str,
+) -> Layout<'a> {
+    if items.is_empty() {
+        return a.nil();
     }
-    write!(f, "(")?;
-    for (i, arg) in args.iter().enumerate() {
-        if i > 0 {
-            write!(f, ", ")?;
-        }
-        write!(f, "{}", arg)?;
-    }
-    write!(f, ")")?;
-    Ok(())
+    a.text(open)
+        .append(a.intersperse(items.iter().map(|item| a.as_string(item)), ", "))
+        .append(close)
 }
 
-/// Writes the parameters, arguments and claim after a theorem's name.
-fn write_theorem(
-    f: &mut fmt::Formatter,
-    indentation: &str,
-    type_params: &[TypeParamExpr],
-    args: &[Declaration],
-    claim: &Expression,
-) -> fmt::Result {
-    write_type_params(f, type_params)?;
-    write_args(f, args)?;
-    write!(
-        f,
-        " {{\n{}{}\n{}}}",
-        add_indent(indentation),
-        claim,
-        indentation
-    )
+fn comment<'a>(a: &'a Arena<'a>, text: &'a str) -> Layout<'a> {
+    a.text(if text.is_empty() { "///" } else { "/// " })
+        .append(text)
+}
+
+fn member<'a>(a: &'a Arena<'a>, docs: Option<&'a String>, signature: Layout<'a>) -> Layout<'a> {
+    let mut out = a.nil();
+    if let Some(text) = docs {
+        for line in text.split('\n') {
+            out = out.append(comment(a, line)).append(a.hardline());
+        }
+    }
+    out.append(signature)
 }
 
 impl Statement {
-    fn fmt_helper(&self, f: &mut fmt::Formatter, indentation: &str) -> fmt::Result {
-        write!(f, "{}", indentation)?;
+    fn layout<'a>(&'a self, a: &'a Arena<'a>) -> Layout<'a> {
+        use StatementInfo::*;
+        let args = |items: &[Declaration]| params(a, items, "(", ")");
+        let types = |items: &[TypeParamExpr]| params(a, items, "<", ">");
+        let value = |x: &'a Expression| braced(a, [x.layout(a)]);
+        let body = |b: &'a Body| braced(a, b.statements.iter().map(|s| s.layout(a)));
+        let proof = |b: &'a Option<Body>| match b {
+            Some(b) => a.text(" by").append(body(b)),
+            None => a.nil(),
+        };
         match &self.statement {
-            StatementInfo::Let(ls) => {
-                write!(f, "let {}", ls.name_token.text())?;
-                write_type_params(f, &ls.type_params)?;
-                if let Some(ty) = &ls.type_expr {
-                    write!(f, ": {}", ty)?;
+            Let(s) => {
+                let mut head = a
+                    .text("let ")
+                    .append(s.name_token.text())
+                    .append(types(&s.type_params));
+                if let Some(ty) = &s.type_expr {
+                    head = head.append(": ").append(ty.layout(a));
                 }
-                write!(f, " = ")?;
-                ls.value.write_indented(f, indentation)
+                head.append(" = ").append(s.value.layout(a))
             }
-
-            StatementInfo::Define(ds) => {
-                let new_indentation = add_indent(indentation);
-                write!(f, "define {}", ds.name_token.text())?;
-                write_type_params(f, &ds.type_params)?;
-                write_args(f, &ds.args)?;
-                write!(f, " -> {} {{\n{}", ds.return_type, new_indentation)?;
-                ds.return_value.write_indented(f, &new_indentation)?;
-                write!(f, "\n{}}}", indentation)
+            Define(s) => a
+                .text("define ")
+                .append(s.name_token.text())
+                .append(types(&s.type_params))
+                .append(args(&s.args))
+                .append(" -> ")
+                .append(s.return_type.layout(a))
+                .append(value(&s.return_value)),
+            Theorem(s) => {
+                let mut head = a.text(if s.axiomatic { "axiom" } else { "theorem" });
+                if let Some(name) = s.name() {
+                    head = head.append(" ").append(name);
+                }
+                head.append(types(&s.type_params))
+                    .append(args(&s.args))
+                    .append(value(&s.claim))
+                    .append(proof(&s.body))
             }
-
-            StatementInfo::Theorem(ts) => {
-                if ts.axiomatic {
-                    write!(f, "axiom")?;
+            Claim(s) => s.claim.layout(a),
+            Type(s) => a
+                .text("type ")
+                .append(s.name_token.text())
+                .append(": ")
+                .append(s.type_expr.layout(a)),
+            ForAll(s) => a
+                .text("forall")
+                .append(args(&s.quantifiers))
+                .append(body(&s.body)),
+            If(s) => {
+                let head = a
+                    .text("if ")
+                    .append(s.condition.layout(a))
+                    .append(body(&s.body));
+                if let Some(other) = &s.else_body {
+                    head.append(" else").append(body(other))
                 } else {
-                    write!(f, "theorem")?;
-                }
-                if let Some(name) = ts.name() {
-                    write!(f, " {}", name)?;
-                }
-                write_theorem(f, indentation, &ts.type_params, &ts.args, &ts.claim)?;
-                if let Some(body) = &ts.body {
-                    write!(f, " by")?;
-                    write_block(f, &body.statements, indentation)?;
-                }
-                Ok(())
-            }
-
-            StatementInfo::Claim(ps) => {
-                write!(f, "{}", ps.claim)?;
-                Ok(())
-            }
-
-            StatementInfo::Type(ts) => {
-                write!(f, "type {}: {}", ts.name_token.text(), ts.type_expr)
-            }
-
-            StatementInfo::ForAll(fas) => {
-                write!(f, "forall")?;
-                write_args(f, &fas.quantifiers)?;
-                write_block(f, &fas.body.statements, indentation)
-            }
-
-            StatementInfo::If(is) => {
-                write!(f, "if {}", is.condition)?;
-                write_block(f, &is.body.statements, indentation)?;
-                if let Some(else_body) = &is.else_body {
-                    write!(f, " else")?;
-                    write_block(f, &else_body.statements, indentation)?;
-                }
-                Ok(())
-            }
-
-            StatementInfo::VariableSatisfy(vss) => {
-                let new_indentation = add_indent(indentation);
-                write!(f, "let ")?;
-                if vss.declarations.len() == 1 {
-                    write!(f, "{}", vss.declarations[0])?;
-                } else {
-                    write_args(f, &vss.declarations)?;
-                }
-                write!(
-                    f,
-                    " satisfy {{\n{}{}\n{}}}",
-                    &new_indentation, vss.condition, indentation
-                )
-            }
-
-            StatementInfo::FunctionSatisfy(fss) => {
-                let new_indentation = add_indent(indentation);
-                write!(f, "let {}", fss.name_token.text())?;
-                let i = fss.declarations.len() - 1;
-                write_args(f, &fss.declarations[..i])?;
-                write!(f, " -> {} satisfy {{\n", fss.declarations[i],)?;
-                write!(f, "{}{}\n", new_indentation, fss.condition)?;
-                write!(f, "{}}}", indentation)?;
-                if let Some(body) = &fss.body {
-                    write!(f, " by")?;
-                    write_block(f, &body.statements, indentation)?;
-                }
-                Ok(())
-            }
-
-            StatementInfo::Structure(ss) => {
-                let new_indentation = add_indent(indentation);
-                write!(f, "structure {}", ss.name_token.text())?;
-                write_type_params(f, &ss.type_params)?;
-                write!(f, " {{\n")?;
-                for (name, type_expr) in &ss.fields {
-                    write!(f, "{}{}: {}\n", new_indentation, name, type_expr)?;
-                }
-                write!(f, "{}}}", indentation)?;
-                if let Some(constraint) = &ss.constraint {
-                    write!(
-                        f,
-                        " constraint {{\n{}{}\n{}}}",
-                        new_indentation, constraint, indentation
-                    )?;
-                }
-                if let Some(body) = &ss.body {
-                    write!(f, " by")?;
-                    write_block(f, &body.statements, indentation)?;
-                }
-                Ok(())
-            }
-
-            StatementInfo::Inductive(is) => {
-                let new_indentation = add_indent(indentation);
-                write!(f, "inductive {}", is.name_token.text())?;
-                write_type_params(f, &is.type_params)?;
-                writeln!(f, " {{")?;
-                for (name, type_expr) in &is.constructors {
-                    match type_expr {
-                        Some(te) => write!(f, "{}{}{}\n", new_indentation, name, te)?,
-                        None => write!(f, "{}{}\n", new_indentation, name)?,
-                    }
-                }
-                write!(f, "{}}}", indentation)
-            }
-
-            StatementInfo::DocComment(text) => {
-                if text.is_empty() {
-                    write!(f, "///")
-                } else {
-                    write!(f, "/// {text}")
+                    head
                 }
             }
-
-            StatementInfo::Import(is) => {
-                if is.names.is_empty() {
-                    write!(f, "import {}", is.module_path())
-                } else {
-                    let names = is
-                        .names
-                        .iter()
-                        .map(|t| t.text())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    write!(f, "from {} import {}", is.module_path(), names)
-                }
-            }
-
-            StatementInfo::Attributes(attributes) => {
-                write!(f, "{} ", self.first_token.text())?;
-                if let Some(representative) = &attributes.instance_name {
-                    write!(f, "{}: ", representative.text())?;
-                }
-                write!(f, "{}", attributes.name_token.text())?;
-                write_type_params(f, &attributes.type_params)?;
-                write_block(f, &attributes.body.statements, indentation)
-            }
-
-            StatementInfo::Numerals(ds) => {
-                write!(f, "default {}", ds.type_expr)
-            }
-
-            StatementInfo::Solve(ss) => {
-                write!(f, "solve {} by", ss.target)?;
-                write_block(f, &ss.body.statements, indentation)
-            }
-
-            StatementInfo::Todo(body) => {
-                write!(f, "todo")?;
-                write_block(f, &body.statements, indentation)
-            }
-            StatementInfo::Problem(body) => {
-                write!(f, "problem")?;
-                write_block(f, &body.statements, indentation)
-            }
-
-            StatementInfo::Typeclass(ts) => {
-                write!(f, "typeclass ")?;
-                if let Some(name) = &ts.instance_name {
-                    write!(f, "{}: ", name)?;
-                }
-                write!(f, "{}", ts.typeclass_name)?;
-                for (i, base) in ts.extends.iter().enumerate() {
-                    let separator = if i == 0 { " extends " } else { ", " };
-                    write!(f, "{}{}", separator, base)?;
-                }
-                if ts.instance_name.is_none() {
-                    return Ok(());
-                }
-                let member_indent = add_indent(indentation);
-                writeln!(f, " {{")?;
-                let write_docs = |f: &mut fmt::Formatter, name: &Token| -> fmt::Result {
-                    if let Some(text) = ts.member_docs.get(name.text()) {
-                        for line in text.split('\n') {
-                            let gap = if line.is_empty() { "" } else { " " };
-                            writeln!(f, "{member_indent}///{gap}{line}")?;
-                        }
-                    }
-                    Ok(())
+            VariableSatisfy(s) => {
+                let names = match s.declarations.as_slice() {
+                    [one] => a.as_string(one),
+                    many => args(many),
                 };
-                for (name, type_expr) in &ts.constants {
-                    write_docs(f, name)?;
-                    writeln!(f, "{}{}: {}", member_indent, name, type_expr)?;
-                }
-                for theorem in &ts.conditions {
-                    write_docs(f, &theorem.name)?;
-                    write!(f, "{}{}", member_indent, theorem.name)?;
-                    write_theorem(f, &member_indent, &[], &theorem.args, &theorem.claim)?;
-                    writeln!(f)?;
-                }
-                write!(f, "{}}}", indentation)
+                a.text("let ")
+                    .append(names)
+                    .append(" satisfy")
+                    .append(value(&s.condition))
             }
-
-            StatementInfo::Instance(instance) => {
-                write!(f, "instance {}: {}", instance.type_name, instance.typeclass)?;
-                if let Some(body) = &instance.body {
-                    write_block(f, &body.statements, indentation)?;
-                }
-                if let Some(proof) = &instance.proof {
-                    write!(f, " by")?;
-                    write_block(f, &proof.statements, indentation)?;
-                }
-                Ok(())
+            FunctionSatisfy(s) => {
+                let (result, inputs) = s.declarations.split_last().expect("function has an output");
+                a.text("let ")
+                    .append(s.name_token.text())
+                    .append(args(inputs))
+                    .append(" -> ")
+                    .append(a.as_string(result))
+                    .append(" satisfy")
+                    .append(value(&s.condition))
+                    .append(proof(&s.body))
             }
-
-            StatementInfo::Match(ms) => {
-                let case_indentation = add_indent(indentation);
-                write!(f, "match {} {{", ms.scrutinee)?;
-                for (pattern, body) in &ms.cases {
-                    write!(f, "\n{}{}", case_indentation, pattern)?;
-                    write_block(f, &body.statements, &case_indentation)?;
+            Structure(s) => {
+                let fields = s
+                    .fields
+                    .iter()
+                    .map(|(name, ty)| a.text(name.text()).append(": ").append(ty.layout(a)));
+                let mut head = a
+                    .text("structure ")
+                    .append(s.name_token.text())
+                    .append(types(&s.type_params))
+                    .append(braced(a, fields));
+                if let Some(constraint) = &s.constraint {
+                    head = head.append(" constraint").append(value(constraint));
                 }
-                write!(f, "\n{}}}", indentation)
+                head.append(proof(&s.body))
             }
+            Inductive(s) => {
+                let constructors = s.constructors.iter().map(|(name, ty)| {
+                    let name = a.text(name.text());
+                    if let Some(ty) = ty {
+                        name.append(ty.layout(a))
+                    } else {
+                        name
+                    }
+                });
+                a.text("inductive ")
+                    .append(s.name_token.text())
+                    .append(types(&s.type_params))
+                    .append(braced(a, constructors))
+            }
+            DocComment(text) => comment(a, text),
+            Import(s) if s.names.is_empty() => a.text("import ").append(s.module_path()),
+            Import(s) => a
+                .text("from ")
+                .append(s.module_path())
+                .append(" import ")
+                .append(a.intersperse(s.names.iter().map(|t| t.text()), ", ")),
+            Attributes(s) => {
+                let mut head = a.text(self.first_token.text()).append(" ");
+                if let Some(name) = &s.instance_name {
+                    head = head.append(name.text()).append(": ");
+                }
+                head.append(s.name_token.text())
+                    .append(types(&s.type_params))
+                    .append(body(&s.body))
+            }
+            Numerals(s) => a
+                .text(self.first_token.text())
+                .append(" ")
+                .append(s.type_expr.layout(a)),
+            Solve(s) => a
+                .text("solve ")
+                .append(s.target.layout(a))
+                .append(" by")
+                .append(body(&s.body)),
+            Todo(b) => a.text("todo").append(body(b)),
+            Problem(b) => a.text("problem").append(body(b)),
+            Typeclass(s) => {
+                let mut head = a.text("typeclass ");
+                if let Some(name) = &s.instance_name {
+                    head = head.append(name.text()).append(": ");
+                }
+                head = head.append(s.typeclass_name.text());
+                if !s.extends.is_empty() {
+                    head = head
+                        .append(" extends ")
+                        .append(a.intersperse(s.extends.iter().map(|x| x.layout(a)), ", "));
+                }
+                if s.instance_name.is_none() {
+                    return head;
+                }
+                let constants = s.constants.iter().map(|(name, ty)| {
+                    member(
+                        a,
+                        s.member_docs.get(name.text()),
+                        a.text(name.text()).append(": ").append(ty.layout(a)),
+                    )
+                });
+                let conditions = s.conditions.iter().map(|c| {
+                    member(
+                        a,
+                        s.member_docs.get(c.name.text()),
+                        a.text(c.name.text())
+                            .append(args(&c.args))
+                            .append(value(&c.claim)),
+                    )
+                });
+                head.append(braced(a, constants.chain(conditions)))
+            }
+            Instance(s) => {
+                let mut head = a
+                    .text("instance ")
+                    .append(s.type_name.text())
+                    .append(": ")
+                    .append(s.typeclass.layout(a));
+                if let Some(b) = &s.body {
+                    head = head.append(body(b));
+                }
+                head.append(proof(&s.proof))
+            }
+            Match(s) => a
+                .text("match ")
+                .append(s.scrutinee.layout(a))
+                .append(braced(
+                    a,
+                    s.cases
+                        .iter()
+                        .map(|(pattern, b)| pattern.layout(a).append(body(b))),
+                )),
         }
     }
 
@@ -1731,7 +1656,9 @@ mod tests {
         }"});
         ok(indoc! {"
             axiom induction(f: Nat -> bool, n: Nat) {
-                f(0) and forall(k: Nat) { f(k) implies f(suc(k)) } implies f(n)
+                f(0) and forall(k: Nat) {
+                    f(k) implies f(suc(k))
+                } implies f(n)
             }"});
         ok(indoc! {"
         define recursion(f: Nat -> Nat, a: Nat, n: Nat) -> Nat {
