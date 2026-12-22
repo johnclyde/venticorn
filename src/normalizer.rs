@@ -226,7 +226,7 @@ impl Normalizer {
 
     /// Only use on a private rendering copy. A fresh local choice has a
     /// vacuous defining conjunction and must never enter the search state.
-    pub fn arbitrary_for_proof(&mut self, ty: TypeId) -> Result<Term> {
+    pub(crate) fn arbitrary_for_proof(&mut self, ty: TypeId) -> Result<Term> {
         let signature = self.denormalize_type(ty)?.clone();
         if matches!(signature, AcornType::Empty) {
             return Err("cannot introduce an arbitrary value of the empty type".into());

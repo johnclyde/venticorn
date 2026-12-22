@@ -4,6 +4,37 @@ use crate::clause::LiteralTrace;
 use crate::unifier::{Scope, Unifier};
 use crate::variable_map::VariableMap;
 
+/// Ground inference-local output slots without modifying the search
+/// normalizer. Strict reconstruction never invents additional symbols.
+struct ProofChoices<'a>(Option<std::borrow::Cow<'a, Normalizer>>);
+
+impl ProofChoices<'_> {
+    fn ground(&mut self, maps: &mut [VariableMap]) -> Result<(), CodeGenError> {
+        let Some(normalizer) = self.0.as_mut() else {
+            return Ok(());
+        };
+        let mut slots = std::collections::BTreeMap::new();
+        for map in maps.iter() {
+            map.unresolved_types(&mut slots).map_err(invalid)?;
+        }
+        if slots.is_empty() {
+            return Ok(());
+        }
+        let mut choices = std::collections::BTreeMap::new();
+        for (id, ty) in slots {
+            let term = normalizer
+                .to_mut()
+                .arbitrary_for_proof(ty)
+                .map_err(CodeGenError::UnhandledValue)?;
+            choices.insert(id, term);
+        }
+        for map in maps {
+            map.fill_unresolved(&choices).map_err(invalid)?;
+        }
+        Ok(())
+    }
+}
+
 fn invalid(message: &str) -> CodeGenError {
     CodeGenError::InternalError(message.into())
 }
@@ -27,13 +58,14 @@ impl Proof<'_> {
         step: &ProofStep,
         output: VariableMap,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
-        self.reconstruct_step_ref(step, &output)
+        self.reconstruct_step_ref(step, &output, &mut ProofChoices(None))
     }
 
     fn reconstruct_step_ref(
         &self,
         step: &ProofStep,
         output: &VariableMap,
+        choices: &mut ProofChoices,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         if output.output_has_any_variable() {
             return Err(invalid("inference output contains an unresolved variable"));
@@ -75,8 +107,14 @@ impl Proof<'_> {
                 left: left.args[argument].clone(),
                 right: right.args[argument].clone(),
             };
-            let (map, mut inputs) =
-                self.reconstruct_literals(step, output, &intermediate, &trace.literals, None)?;
+            let (map, mut inputs) = self.reconstruct_literals(
+                step,
+                output,
+                &intermediate,
+                &trace.literals,
+                None,
+                choices,
+            )?;
             if !source
                 .literals
                 .iter()
@@ -105,6 +143,7 @@ impl Proof<'_> {
                 self.input_clause(id)?,
                 &trace.literals,
                 None,
+                choices,
             )?;
             inputs.push((id, map));
             return Ok(inputs);
@@ -158,7 +197,7 @@ impl Proof<'_> {
             let mut positions = vec![LiteralTrace::Impossible];
             positions.extend_from_slice(&trace.literals);
             let (map, mut inputs) =
-                self.reconstruct_literals(step, output, &base_literals, &positions, None)?;
+                self.reconstruct_literals(step, output, &base_literals, &positions, None, choices)?;
             inputs.push((id, map));
             return Ok(inputs);
         }
@@ -173,6 +212,7 @@ impl Proof<'_> {
                 self.input_clause(pattern)?,
                 &trace.literals,
                 None,
+                choices,
             )?;
             inputs.push((pattern, map));
             return Ok(inputs);
@@ -197,8 +237,14 @@ impl Proof<'_> {
             let (literal, _) =
                 target.replace_at_path(info.target_left, &info.path, (*info.replacement).clone());
 
-            let (substitution, mut inputs) =
-                self.reconstruct_literals(step, output, &[literal], &trace.literals, None)?;
+            let (substitution, mut inputs) = self.reconstruct_literals(
+                step,
+                output,
+                &[literal],
+                &trace.literals,
+                None,
+                choices,
+            )?;
             let destination = substitution
                 .ground_term(&info.replacement)
                 .ok_or_else(|| invalid("unbound rewrite replacement"))?;
@@ -219,7 +265,7 @@ impl Proof<'_> {
             inputs.push((target_id, VariableMap::new()));
             return Ok(inputs);
         }
-        self.reconstruct_resolution(step, output, trace)
+        self.reconstruct_resolution(step, output, trace, choices)
     }
 
     fn reconstruct_resolution(
@@ -227,6 +273,7 @@ impl Proof<'_> {
         step: &ProofStep,
         output: &VariableMap,
         trace: &crate::clause::ClauseTrace,
+        choices: &mut ProofChoices,
     ) -> Result<Vec<(ProofStepId, VariableMap)>, CodeGenError> {
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
@@ -236,8 +283,14 @@ impl Proof<'_> {
         }
         let base_id = ProofStepId::Active(trace.base_id);
         let base = self.input_clause(base_id)?;
-        let (map, mut inputs) =
-            self.reconstruct_trace(step, output, base, &trace.literals, Some(rule.short_id))?;
+        let (map, mut inputs) = self.reconstruct_trace(
+            step,
+            output,
+            base,
+            &trace.literals,
+            Some(rule.short_id),
+            choices,
+        )?;
         inputs.insert(0, (base_id, map));
         Ok(inputs)
     }
@@ -250,8 +303,9 @@ impl Proof<'_> {
         base: &Clause,
         positions: &[LiteralTrace],
         pivot_id: Option<usize>,
+        choices: &mut ProofChoices,
     ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
-        self.reconstruct_literals(step, output, &base.literals, positions, pivot_id)
+        self.reconstruct_literals(step, output, &base.literals, positions, pivot_id, choices)
     }
 
     fn reconstruct_literals(
@@ -261,6 +315,7 @@ impl Proof<'_> {
         base: &[crate::literal::Literal],
         positions: &[LiteralTrace],
         pivot_id: Option<usize>,
+        choices: &mut ProofChoices,
     ) -> Result<(VariableMap, Vec<(ProofStepId, VariableMap)>), CodeGenError> {
         if base.len() != positions.len() {
             return Err(invalid("incomplete literal trace"));
@@ -317,8 +372,10 @@ impl Proof<'_> {
             return Err(invalid("trace omits a pivot or output"));
         }
         let mut result = vec![];
-        let mut maps = u.into_maps().skip(1);
-        let (_, base_map) = maps.next().ok_or_else(|| invalid("missing base scope"))?;
+        let mut maps: Vec<_> = u.into_maps().skip(1).map(|(_, map)| map).collect();
+        choices.ground(&mut maps)?;
+        let mut maps = maps.into_iter();
+        let base_map = maps.next().ok_or_else(|| invalid("missing base scope"))?;
         if base
             .iter()
             .any(|lit| !base_map.grounds(&lit.left) || !base_map.grounds(&lit.right))
@@ -327,7 +384,7 @@ impl Proof<'_> {
                 "base clause remains generic".into(),
             ));
         }
-        for (id, (_, map)) in inputs.into_iter().zip(maps) {
+        for (id, map) in inputs.into_iter().zip(maps) {
             if !self
                 .input_clause(id)?
                 .literals
@@ -356,6 +413,13 @@ impl Proof<'_> {
     /// Follow only the substitutions required by the final contradiction.
     /// Keep this separate from the presentation graph, which can be condensed.
     pub fn reconstruct_instances(&self) -> Result<Vec<GroundStep>, CodeGenError> {
+        self.reconstruct_with(&mut ProofChoices(None))
+    }
+
+    fn reconstruct_with(
+        &self,
+        choices: &mut ProofChoices,
+    ) -> Result<Vec<GroundStep>, CodeGenError> {
         if !matches!(self.all_steps.last(), Some((ProofStepId::Final, s)) if s.finishes_proof()) {
             return Err(CodeGenError::NoProof);
         }
@@ -374,7 +438,7 @@ impl Proof<'_> {
                 };
                 let inputs = if let Some((base, positions)) = original {
                     let (base_map, inputs) =
-                        self.reconstruct_trace(step, &map, base, positions, None)?;
+                        self.reconstruct_trace(step, &map, base, positions, None, choices)?;
                     if base.has_any_variable() && !step.rule.is_negated_goal() {
                         assumption = Some(
                             base_map
@@ -425,7 +489,7 @@ impl Proof<'_> {
                         .map(|p| (p, VariableMap::new()))
                         .collect()
                 } else if step.trace.is_some() {
-                    self.reconstruct_step_ref(step, &map)?
+                    self.reconstruct_step_ref(step, &map, choices)?
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
                         return Err(CodeGenError::UnhandledValue(format!(
@@ -726,6 +790,25 @@ mod tests {
         let result =
             crate::code_generator::CodeGenerator::new(&env.bindings).clause_to_code(&c, true, &n);
         assert!(matches!(result, Err(CodeGenError::Skolem(_))));
+    }
+
+    #[test]
+    fn inference_choices_share_an_output_slot_across_premises() {
+        use crate::{
+            atom::Atom,
+            term::{Term, BOOL},
+        };
+        let n = Normalizer::new();
+        let mut choices = ProofChoices(Some(std::borrow::Cow::Borrowed(&n)));
+        let mut a = VariableMap::new();
+        a.set(1, Term::atom(BOOL, Atom::Variable(2)));
+        let mut b = VariableMap::new();
+        b.set(4, Term::atom(BOOL, Atom::Variable(2)));
+        let mut maps = [a, b];
+        choices.ground(&mut maps).unwrap();
+        assert_eq!(maps[0].get_mapping(1), maps[1].get_mapping(4));
+        assert_eq!(maps[0].get_mapping(1).unwrap().get_head(), &Atom::Skolem(0));
+        assert!(n.get_skolem_type(0).is_none());
     }
 
     #[test]
