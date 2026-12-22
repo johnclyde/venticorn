@@ -48,9 +48,18 @@ struct Replacement<'a> {
 
 impl Unifier {
     pub fn new() -> Unifier {
-        Unifier {
-            maps: vec![vec![], vec![], vec![]],
+        Self::with_scopes(3)
+    }
+
+    /// The first scope always holds output variables.
+    pub fn with_scopes(count: usize) -> Self {
+        assert!(count > 0, "unification requires an output scope");
+        Self {
+            maps: vec![vec![]; count],
         }
+    }
+    pub fn scope(&self, index: usize) -> Option<Scope> {
+        (index < self.maps.len()).then_some(Scope(index))
     }
 
     fn mut_map(&mut self, scope: Scope) -> &mut Vec<Option<Term>> {
@@ -98,10 +107,9 @@ impl Unifier {
     }
 
     pub fn print(&self) {
-        let mut count = 0;
-        count += self.print_scope(Scope::LEFT);
-        count += self.print_scope(Scope::RIGHT);
-        count += self.print_scope(Scope::OUTPUT);
+        let count: i32 = (0..self.maps.len())
+            .map(|i| self.print_scope(Scope(i)))
+            .sum();
         if count == 0 {
             println!("empty unifier");
         }
@@ -222,15 +230,12 @@ impl Unifier {
             return false;
         }
 
-        for i in 0..3 {
-            let mapping = &mut self.maps[i];
-            for i in 0..mapping.len() {
-                if let Some(t) = &mapping[i] {
-                    mapping[i] = Some(t.replace_variable(id, &term));
-                }
+        for mapping in &mut self.maps {
+            for t in mapping.iter_mut().flatten() {
+                *t = t.replace_variable(id, &term);
             }
         }
-        self.maps[Scope::OUTPUT.get()][id as usize] = Some(term);
+        self.set_mapping(Scope::OUTPUT, id, term);
         true
     }
 
@@ -447,6 +452,19 @@ impl Unifier {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn remapping_reaches_every_input_scope() {
+        for count in [2, 6] {
+            let mut u = Unifier::with_scopes(count);
+            let last = u.scope(count - 1).unwrap();
+            assert!(u.scope(count).is_none());
+            let x = Term::parse("x0");
+            let a = Term::parse("c2");
+            let output = u.apply(last, &x);
+            assert!(u.unify(Scope::OUTPUT, &output, Scope::OUTPUT, &a));
+            assert_eq!(u.apply(last, &x), a);
+        }
+    }
     use crate::term::BOOL;
 
     use super::*;
