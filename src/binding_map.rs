@@ -1344,6 +1344,12 @@ impl BindingMap {
         );
     }
 
+    /// Block parameters have no standalone statement to use as a declaration.
+    pub(crate) fn bind_parameter(&mut self, name: &str, ty: AcornType) -> &PotentialValue {
+        self.record_declaration(LocalName::unqualified(name), format!("{name}: {ty}"));
+        self.add_unqualified_constant(name, vec![], ty, None)
+    }
+
     /// Bind a bare declaration without interpreting punctuation as a member path.
     pub(crate) fn add_unqualified_constant(
         &mut self,

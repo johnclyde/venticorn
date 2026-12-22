@@ -2024,8 +2024,7 @@ impl Environment {
         }
         // Define the quantifiers as constants
         for (quant_name, quant_type) in quant_names.iter().zip(quant_types.iter()) {
-            self.bindings
-                .add_unqualified_constant(quant_name, vec![], quant_type.clone(), None);
+            self.bindings.bind_parameter(quant_name, quant_type.clone());
             self.bindings
                 .definition_ranges
                 .insert(LocalName::unqualified(quant_name), statement.range());
