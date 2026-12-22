@@ -212,7 +212,12 @@ impl Environment {
 
             StatementInfo::Solve(ss) => self.add_solve_statement(project, statement, ss),
 
-            StatementInfo::Problem(body) => self.add_problem_statement(project, statement, body),
+            StatementInfo::Problem(body) => {
+                self.add_scoped_block(project, statement, body, BlockParams::Problem)
+            }
+            StatementInfo::Todo(body) => {
+                self.add_scoped_block(project, statement, body, BlockParams::Todo)
+            }
 
             StatementInfo::Typeclass(ts) => self.add_typeclass_statement(project, statement, ts),
 
@@ -2755,18 +2760,19 @@ impl Environment {
         Ok(())
     }
 
-    fn add_problem_statement(
+    fn add_scoped_block(
         &mut self,
         project: &mut Project,
         statement: &Statement,
-        body: &crate::statement::Body,
+        body: &Body,
+        params: BlockParams,
     ) -> compilation::Result<()> {
         let block = Block::new(
             project,
             &self,
             vec![],
             vec![],
-            BlockParams::Problem,
+            params,
             statement.first_line(),
             statement.last_line(),
             Some(body),

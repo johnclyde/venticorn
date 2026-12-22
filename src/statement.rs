@@ -281,6 +281,8 @@ pub enum StatementInfo {
     Solve(SolveStatement),
     /// A collection of statements under the `problem` keyword.
     Problem(Body),
+    /// Check the contents in an isolated scope without admitting any theorem.
+    Todo(Body),
     Match(MatchStatement),
     Typeclass(TypeclassStatement),
     Instance(InstanceStatement),
@@ -1271,6 +1273,10 @@ impl Statement {
                 write_block(f, &ss.body.statements, indentation)
             }
 
+            StatementInfo::Todo(body) => {
+                write!(f, "todo")?;
+                write_block(f, &body.statements, indentation)
+            }
             StatementInfo::Problem(body) => {
                 write!(f, "problem")?;
                 write_block(f, &body.statements, indentation)
@@ -1435,7 +1441,7 @@ impl Statement {
                         let s = parse_solve_statement(keyword, tokens)?;
                         return Ok((Some(s), None));
                     }
-                    TokenType::Problem => {
+                    TokenType::Problem | TokenType::Todo => {
                         let keyword = tokens.next().unwrap();
                         let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
                         let (statements, right_brace) = parse_block(tokens)?;
@@ -1444,10 +1450,15 @@ impl Statement {
                             statements,
                             right_brace: right_brace.clone(),
                         };
+                        let statement = if keyword.token_type == TokenType::Todo {
+                            StatementInfo::Todo(body)
+                        } else {
+                            StatementInfo::Problem(body)
+                        };
                         let s = Statement {
                             first_token: keyword,
                             last_token: right_brace,
-                            statement: StatementInfo::Problem(body),
+                            statement,
                         };
                         return Ok((Some(s), None));
                     }
@@ -1698,6 +1709,13 @@ mod tests {
             theorem add_assoc(a: Nat, b: Nat, c: Nat) {
                 add(a, add(b, c)) = add(add(a, b), c)
             }"});
+    }
+
+    #[test]
+    fn todo_requires_a_braced_statement_body() {
+        ok("todo {\n    theorem later {\n        false\n    }\n}");
+        fail("todo");
+        fail("todo {");
     }
 
     #[test]

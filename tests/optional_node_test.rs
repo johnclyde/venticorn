@@ -173,3 +173,26 @@ fn a_trailing_claimless_block_cannot_export_an_earlier_claim() {
         .unwrap_err();
     assert_eq!(error.message(), "expected a claim in this block");
 }
+
+#[test]
+fn todo_contents_are_checked_but_never_authorize_a_proof() {
+    let mut env = Environment::test();
+    env.bad("todo {\n theorem bad { missing }\n}");
+    env.bad("todo {\n let wrong: Bool = Bool\n}");
+    env.add("todo {\n theorem later { false }\n}");
+    env.bad("let assumed = later");
+    assert!(env.nodes[0].get_fact().is_none());
+    assert_eq!(env.iter_goals().count(), 0);
+    assert!(env.path_for_line(1).is_err());
+    for source in [
+        "todo {\n axiom hidden { false }\n}\ntheorem goal { false }",
+        "theorem goal { false } by {\n todo {\n false\n }\n}",
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", source);
+        project.expect_ok("main");
+        let report = project.sync_build_report();
+        assert_eq!(report.status, BuildStatus::Warning);
+        assert_eq!((report.goals_total, report.num_success), (1, 0));
+    }
+}
