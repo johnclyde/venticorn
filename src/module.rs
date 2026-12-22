@@ -172,7 +172,10 @@ pub struct ModuleId(pub u16);
 
 impl ModuleId {
     pub const MAX: Self = Self(u16::MAX);
-    pub const SKOLEM: Self = Self(0);
+    /// Reserved slot for identities with no declaring module.
+    pub const UNUSED: Self = Self(0);
+    /// Compatibility spelling. The local name determines witness identity.
+    pub const SKOLEM: Self = Self::UNUSED;
     pub const FIRST_NORMAL: Self = Self(1);
 
     pub const fn get(self) -> u16 {
@@ -321,7 +324,9 @@ mod fingerprint_tests {
     }
     #[test]
     fn module_ids_do_not_wrap_into_generated_terms() {
-        assert_eq!(ModuleId::SKOLEM.index(), 0);
+        assert_eq!(ModuleId::UNUSED.index(), 0);
+        assert_eq!(ModuleId::SKOLEM, ModuleId::UNUSED);
+        assert!(ModuleId::UNUSED < ModuleId::FIRST_NORMAL);
         assert_eq!(ModuleId::FIRST_NORMAL.index(), 1);
         let max = usize::from(u16::MAX);
         assert_eq!(ModuleId::from_index(max), Some(ModuleId::MAX));
