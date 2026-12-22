@@ -648,7 +648,7 @@ fn test_class_variables() {
         "#,
     );
 
-    // Class variables shouldn't get bound at module scope
+    // Datatype variables shouldn't get bound at module scope
     env.bad("let alsozero: Nat = zero");
 }
 

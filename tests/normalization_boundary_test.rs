@@ -1,5 +1,5 @@
 use venticorn::acorn_type::AcornType;
-use venticorn::acorn_type::Class;
+use venticorn::acorn_type::Datatype;
 use venticorn::acorn_value::{AcornValue, FunctionApplication};
 use venticorn::module::ModuleId;
 use venticorn::normalizer::{Normalization, Normalizer};
@@ -27,7 +27,7 @@ fn direct_normalization_reports_non_boolean_values_without_panicking() {
         ModuleId(2),
         "item".into(),
         vec![],
-        AcornType::Data(Class::new(ModuleId(2), "Item".into()), vec![]),
+        AcornType::Data(Datatype::new(ModuleId(2), "Item".into()), vec![]),
     );
     value.validate().unwrap();
     match Normalizer::new().normalize(&value, false) {

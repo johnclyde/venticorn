@@ -1,4 +1,4 @@
-use venticorn::acorn_type::Class;
+use venticorn::acorn_type::Datatype;
 use venticorn::module::ModuleId;
 // Modified for Venticorn: check concrete types across generic instantiation boundaries.
 use venticorn::acorn_type::AcornType;
@@ -24,7 +24,7 @@ fn first(params: Vec<(String, AcornType)>) -> AcornValue {
 
 #[test]
 fn nested_instantiation_distinguishes_definition_and_outer_type_names() {
-    let nat = AcornType::Data(Class::new(ModuleId(10), "Nat".into()), vec![]);
+    let nat = AcornType::Data(Datatype::new(ModuleId(10), "Nat".into()), vec![]);
     // The declaration's T/U are bound to the surrounding U/T respectively.
     let swapped = first(vec![
         ("T".into(), variable("U")),
@@ -84,7 +84,7 @@ fn scoped_plain_constants_follow_the_surrounding_type_substitution() {
 
 #[test]
 fn opaque_scope_types_transform_in_effective_types_and_arguments_together() {
-    let scoped = AcornType::Data(Class::new(ModuleId(20), "T".into()), vec![]);
+    let scoped = AcornType::Data(Datatype::new(ModuleId(20), "T".into()), vec![]);
     let instance = first(vec![
         ("T".into(), scoped.clone()),
         ("U".into(), AcornType::Bool),

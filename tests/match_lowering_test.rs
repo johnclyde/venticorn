@@ -1,4 +1,4 @@
-use venticorn::acorn_type::Class;
+use venticorn::acorn_type::Datatype;
 use venticorn::module::ModuleId;
 // Modified for Venticorn: independent finite-model checks for match lowering.
 use venticorn::acorn_type::AcornType;
@@ -14,7 +14,7 @@ enum Value {
 }
 
 fn item_type() -> AcornType {
-    AcornType::Data(Class::new(ModuleId(0), "Item".to_string()), vec![])
+    AcornType::Data(Datatype::new(ModuleId(0), "Item".to_string()), vec![])
 }
 
 fn domain(t: &AcornType) -> Vec<Value> {

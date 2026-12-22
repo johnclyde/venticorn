@@ -248,7 +248,7 @@ fn law_bearing_instances_create_a_real_obligation_before_membership_is_usable() 
     };
     assert_eq!(
         target,
-        venticorn::acorn_type::Class::new(env.module_id, "State".into())
+        venticorn::acorn_type::Datatype::new(env.module_id, "State".into())
     );
     assert_eq!(&relation_class, class);
     assert_eq!(source.module, env.module_id);

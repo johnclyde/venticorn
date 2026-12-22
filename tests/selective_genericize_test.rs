@@ -1,4 +1,4 @@
-use venticorn::acorn_type::{AcornType, Class, TypeParam, Typeclass};
+use venticorn::acorn_type::{AcornType, Datatype, TypeParam, Typeclass};
 use venticorn::acorn_value::{AcornValue, ConstantInstance};
 use venticorn::module::ModuleId;
 use venticorn::names::{GlobalName, LocalName};
@@ -19,7 +19,7 @@ fn selective_types_preserve_foreign_homonyms_and_outer_fixed_descriptors() {
     let foreign = bounded(8, "T");
     let outer = TypeParam::unconstrained("Outer");
     let unbounded_homonym = TypeParam::unconstrained("T");
-    let owner = Class::new(ModuleId(11), "Family".into());
+    let owner = Datatype::new(ModuleId(11), "Family".into());
     let nested = AcornType::Data(
         owner.clone(),
         vec![
