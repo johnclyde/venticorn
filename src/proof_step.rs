@@ -538,7 +538,7 @@ impl ProofStep {
         let new_u = u.replace_at_path(path, new_subterm.clone());
         let new_literal = Literal::new(target_literal.positive, new_u, v.clone());
         let simplifying = new_literal.extended_kbo_cmp(&target_literal) == Ordering::Less;
-        let clause = Clause::new(vec![new_literal]);
+        let (clause, literals) = Clause::with_trace(vec![new_literal]);
 
         let truthiness = pattern_step.truthiness.combine(target_step.truthiness);
 
@@ -569,7 +569,10 @@ impl ProofStep {
             proof_size,
             depth,
             printable,
-            trace: None,
+            trace: Some(ClauseTrace {
+                base_id: target_id,
+                literals,
+            }),
         }
     }
 

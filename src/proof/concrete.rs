@@ -31,6 +31,11 @@ impl Proof<'_> {
             .trace
             .as_ref()
             .ok_or_else(|| invalid(&format!("missing resolution trace for {}", step.clause)))?;
+        if step.rule.is_rewrite() {
+            return Err(CodeGenError::UnhandledValue(
+                "rewrite needs a pattern substitution".into(),
+            ));
+        }
         let Rule::Resolution(rule) = &step.rule else {
             return Err(invalid("unexpected trace on a non-resolution step"));
         };
