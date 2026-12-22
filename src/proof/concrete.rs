@@ -314,7 +314,7 @@ impl Proof<'_> {
             for map in maps {
                 let clause = map.specialize_clause(&step.clause).ok_or_else(|| {
                     CodeGenError::UnhandledValue(format!(
-                        "missing ground substitution for {id:?} ({}: {})",
+                        "incomplete or mistyped ground substitution for {id:?} ({}: {})",
                         step.rule.name(),
                         step.clause
                     ))
