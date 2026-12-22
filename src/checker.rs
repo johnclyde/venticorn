@@ -177,6 +177,32 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         proof: &crate::proof::ConcreteProof,
     ) -> Result<(), CheckError> {
+        Self::check_at_goal(project, node, proof, true)
+    }
+
+    /// Replay only under the negated goal, even for an empty sequence.
+    pub fn check_refutation(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        lines: &[String],
+    ) -> Result<(), CheckError> {
+        Self::check_at_goal(
+            project,
+            node,
+            &crate::proof::ConcreteProof {
+                direct: vec![],
+                indirect: lines.to_vec(),
+            },
+            false,
+        )
+    }
+
+    fn check_at_goal(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        proof: &crate::proof::ConcreteProof,
+        allow_direct: bool,
+    ) -> Result<(), CheckError> {
         use crate::{goal::Goal, normalizer::Normalizer, source::SourceType};
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
         if context.goal.has_generic() {
@@ -217,7 +243,7 @@ impl Checker {
                 checker.insert_clause(&clause);
             }
         }
-        checker.replay(proof, project, &bindings, &symbols, &negated)
+        checker.replay(proof, project, &bindings, &symbols, &negated, allow_direct)
     }
 
     /// Replay a direct proof in a private context. Only known premises
@@ -235,7 +261,7 @@ impl Checker {
                 "indirect proof steps require a separate branch".into(),
             ));
         }
-        self.replay(proof, project, bindings, normalizer, negated)
+        self.replay(proof, project, bindings, normalizer, negated, true)
     }
 
     fn witness_declaration(
@@ -349,6 +375,7 @@ impl Checker {
         bindings: &BindingMap,
         normalizer: &crate::normalizer::Normalizer,
         negated: &AcornValue,
+        allow_direct: bool,
     ) -> Result<(), CheckError> {
         if self.has_contradiction() {
             return Err(CheckError::Unsupported(
@@ -376,7 +403,7 @@ impl Checker {
             Ok(())
         };
         replay_lines(&mut graph, &mut symbols, &proof.direct, "direct")?;
-        if proof.indirect.is_empty() {
+        if allow_direct && proof.indirect.is_empty() {
             let goal = negated.clone().pretty_negate();
             // Normalizing the goal allocates fresh witnesses. Reuse an
             // existing group only when all its clauses were premises.
