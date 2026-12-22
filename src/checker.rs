@@ -531,6 +531,11 @@ impl Checker {
                     }
                     pending.extend(current.equality_factorings());
                 }
+                // A nested rewrite can close a goal through several ground
+                // argument disequalities. Each removes a function layer.
+                if current.len() == 1 {
+                    pending.extend(current.function_eliminations());
+                }
                 self.graph.insert_clause(&current, StepId(self.next));
             }
             self.next += 1;

@@ -1818,3 +1818,31 @@ fn test_concrete_proof_with_type_param() {
 
     check_both_proofs(&mut p, "main", "goal");
 }
+
+#[test]
+fn test_concrete_proof_rewrite_into_obvious_falsehood() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        inductive Foo {
+            foo
+            bar
+        }
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+
+        axiom rule1(x: Foo, y: Foo) {
+            f(f(g(Foo.foo))) != f(f(g(Foo.bar)))
+        }
+
+        theorem goal {
+            g(Foo.foo) != g(Foo.bar)
+        }
+        "#,
+    );
+
+    let (_, c) = check_both_proofs(&mut p, "main", "goal");
+    assert_eq!(c, Vec::<String>::new());
+}
