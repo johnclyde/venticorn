@@ -124,6 +124,43 @@ impl Checker {
         ))
     }
 
+    /// Replay a direct proof in a private context. Only known premises
+    /// can justify the first statement. Failed attempts are never reused.
+    pub fn check_direct(
+        &self,
+        proof: &crate::proof::ConcreteProof,
+        project: &Project,
+        bindings: &BindingMap,
+        normalizer: &crate::normalizer::Normalizer,
+        negated: &AcornValue,
+    ) -> Result<(), CheckError> {
+        if !proof.indirect.is_empty() {
+            return Err(CheckError::Unsupported(
+                "indirect proof steps require a separate branch".into(),
+            ));
+        }
+        if self.has_contradiction() {
+            return Err(CheckError::Unsupported(
+                "inconsistent starting premises".into(),
+            ));
+        }
+        let mut graph = self.clone();
+        let mut symbols = normalizer.clone();
+        for (i, code) in proof.direct.iter().enumerate() {
+            let clauses = Self::normalize_line(code, project, bindings, &mut symbols)?;
+            graph.check_line(&clauses).map_err(|err| match err {
+                CheckError::Unproved(msg) => {
+                    CheckError::Unproved(format!("direct line {}: {msg}", i + 1))
+                }
+                other => other,
+            })?;
+        }
+        let clauses = symbols
+            .normalize_value(negated, true)
+            .map_err(CheckError::Normalization)?;
+        graph.check_negated_goal(&clauses)
+    }
+
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
@@ -289,6 +326,28 @@ mod tests {
         checker
             .check_negated_goal(&[unknown, Clause::parse("c0 != c1")])
             .unwrap();
+    }
+
+    #[test]
+    fn failed_attempts_and_indirect_lines_cannot_supply_premises() {
+        let project = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let n = crate::normalizer::Normalizer::new();
+        let checker = Checker::new();
+        let mut proof = crate::proof::ConcreteProof {
+            direct: vec!["false".into()],
+            indirect: vec![],
+        };
+        let attempt = |proof: &crate::proof::ConcreteProof| {
+            checker.check_direct(proof, &project, &bindings, &n, &AcornValue::Bool(false))
+        };
+        assert!(matches!(attempt(&proof), Err(CheckError::Unproved(_))));
+        proof.direct = vec!["true".into()];
+        proof.indirect = vec!["false".into()];
+        assert!(matches!(attempt(&proof), Err(CheckError::Unsupported(_))));
+        proof.indirect.clear();
+        attempt(&proof).unwrap();
+        assert!(!checker.has_contradiction());
     }
 
     #[test]
