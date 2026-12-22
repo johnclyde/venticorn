@@ -422,45 +422,36 @@ impl<'a> Builder<'a> {
         outcome: Outcome,
         elapsed: Duration,
     ) -> bool {
-        let mut accepted = false;
-        // Time conversion
-        let secs = elapsed.as_secs() as f64;
-        let subsec_nanos = elapsed.subsec_nanos() as f64;
-        let elapsed_f64 = secs + subsec_nanos * 1e-9;
-        let elapsed_str = format!("{:.3}s", elapsed_f64);
-
-        // Tracking statistics
         self.metrics.goals_done += 1;
         self.search_attempt_finished(prover, elapsed);
-
         match outcome {
-            Outcome::Success => match prover.get_proof() {
-                None => self.log_proving_warning(&goal_context, "had a missing proof"),
-                Some(proof) => {
-                    if proof.needs_simplification() {
-                        self.log_proving_warning(&goal_context, "needs simplification");
-                    } else {
-                        // Both of these count as a success.
-                        accepted = true;
-                        self.metrics.num_success += 1;
-                        self.record_verified_goal(goal_context);
-                        if self.log_when_slow && elapsed_f64 > 0.1 {
-                            self.log_proving_info(&goal_context, &format!("took {}", elapsed_str));
-                        } else {
-                            self.log_verified(goal_context.first_line, goal_context.last_line);
-                        }
-                    }
-
-                    // As long as we have a proof, we can collect data for our dataset.
-                    if let Some(ref mut dataset) = self.dataset {
-                        for (id, step) in prover.iter_active_steps() {
-                            let features = Features::new(step);
-                            let label = proof.has_active_id(id);
-                            dataset.add(features, label);
-                        }
+            Outcome::Success => {
+                let Some(proof) = prover.get_condensed_proof() else {
+                    self.log_proving_warning(goal_context, "had a missing proof");
+                    return false;
+                };
+                // Retain training examples even when the proof is too complex to present.
+                if let Some(ref mut dataset) = self.dataset {
+                    for (id, step) in prover.iter_active_steps() {
+                        dataset.add(Features::new(step), proof.has_active_id(id));
                     }
                 }
-            },
+                if proof.needs_simplification() {
+                    self.log_proving_warning(goal_context, "needs simplification");
+                    return false;
+                }
+                self.metrics.num_success += 1;
+                self.record_verified_goal(goal_context);
+                if self.log_when_slow && elapsed.as_secs_f64() > 0.1 {
+                    self.log_proving_info(
+                        goal_context,
+                        &format!("took {:.3}s", elapsed.as_secs_f64()),
+                    );
+                } else {
+                    self.log_verified(goal_context.first_line, goal_context.last_line);
+                }
+                return true;
+            }
             Outcome::Exhausted => {
                 self.log_proving_warning(&goal_context, "could not be verified (exhaustion)")
             }
@@ -469,7 +460,10 @@ impl<'a> Builder<'a> {
             }
             Outcome::Timeout => self.log_proving_warning(
                 &goal_context,
-                &format!("could not be verified (timeout after {})", elapsed_str),
+                &format!(
+                    "could not be verified (timeout after {:.3}s)",
+                    elapsed.as_secs_f64()
+                ),
             ),
             Outcome::Interrupted => {
                 self.log_proving_error(&goal_context, "was interrupted");
@@ -481,7 +475,7 @@ impl<'a> Builder<'a> {
                 self.log_proving_warning(&goal_context, "could not be verified (constraints)")
             }
         }
-        accepted
+        false
     }
 
     // A range event never changes the goal counters or the proof cache.
