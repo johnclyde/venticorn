@@ -51,6 +51,11 @@ impl Checker {
         true
     }
 
+    /// An explicit empty clause and contradictory ground relations both close a branch.
+    pub fn has_contradiction(&self) -> bool {
+        self.graph.has_contradiction()
+    }
+
     pub fn check_clause(&self, clause: &Clause) -> bool {
         !clause.has_any_variable() && self.graph.evaluate_clause(clause) == Some(true)
     }
@@ -88,6 +93,18 @@ mod tests {
         step.truthiness = crate::proof_step::Truthiness::Counterfactual;
         let checker = Checker::from_assumptions(std::slice::from_ref(&step));
         assert!(!checker.check_clause(&step.clause));
+    }
+
+    #[test]
+    fn contradictory_assumptions_and_empty_clauses_close_the_branch() {
+        let mut original = Checker::new();
+        original.insert_clause(&Clause::parse("c0 = c1"));
+        for last in [Clause::impossible(), Clause::parse("c0 != c1")] {
+            let mut branch = original.clone();
+            branch.insert_clause(&last);
+            assert!(branch.has_contradiction());
+        }
+        assert!(!original.has_contradiction());
     }
 
     #[test]
