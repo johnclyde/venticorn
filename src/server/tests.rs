@@ -181,3 +181,63 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
         .get(&ModuleRef::Name("main".into()))
         .is_some());
 }
+
+impl Fixture {
+    async fn open(&self, name: &str, text: &str, version: i32) {
+        self.workspace
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem::new(
+                    self.url(name),
+                    "acorn".into(),
+                    version,
+                    text.into(),
+                ),
+            })
+            .await;
+    }
+    async fn change(&self, name: &str, text: &str, version: i32) {
+        self.workspace
+            .did_change(DidChangeTextDocumentParams {
+                text_document: VersionedTextDocumentIdentifier::new(self.url(name), version),
+                content_changes: vec![TextDocumentContentChangeEvent {
+                    range: None,
+                    range_length: None,
+                    text: text.into(),
+                }],
+            })
+            .await;
+    }
+    async fn save(&self, name: &str, text: &str) {
+        self.workspace
+            .did_save(DidSaveTextDocumentParams {
+                text_document: TextDocumentIdentifier::new(self.url(name)),
+                text: Some(text.into()),
+            })
+            .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_matching_save_publishes_the_edited_version() {
+    let fx = Fixture::new("save");
+    let file = "main.ac";
+    let old = "theorem first { true }";
+    let edited = "\ntheorem second { true }";
+    fx.open(file, old, 3).await;
+    let first = fx.finished().await;
+    fx.change(file, edited, 4).await;
+    fx.save(file, old).await;
+    assert!(fx
+        .workspace
+        .build
+        .read()
+        .await
+        .progress()
+        .build_id
+        .is_none());
+    fx.save(file, edited).await;
+    let second = fx.finished().await;
+    assert_ne!(first.build_id, second.build_id);
+    assert_eq!(second.docs[&fx.url(file)].version, 4);
+    assert_eq!(second.docs[&fx.url(file)].verified, vec![(1, 1)]);
+}
