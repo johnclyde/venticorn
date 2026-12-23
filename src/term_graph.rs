@@ -24,7 +24,7 @@ impl StepId {
 
 impl fmt::Display for StepId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{}", self.get())
     }
 }
 
@@ -175,10 +175,15 @@ impl GroupInfo {
 // we combine groups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct CompoundId(u32);
+impl CompoundId {
+    fn get(self) -> u32 {
+        self.0
+    }
+}
 
 impl fmt::Display for CompoundId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{}", self.get())
     }
 }
 
@@ -247,6 +252,11 @@ impl fmt::Display for CompoundInfo {
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialOrd, PartialEq)]
 struct ClauseId(usize);
+impl ClauseId {
+    fn get(self) -> usize {
+        self.0
+    }
+}
 
 #[derive(Clone, Copy)]
 struct LiteralInfo {
@@ -351,7 +361,7 @@ impl TermGraph {
         ids.dedup();
         ids.into_iter()
             .filter_map(|id| {
-                let info = self.clauses[id.0].as_ref()?;
+                let info = self.clauses[id.get()].as_ref()?;
                 let literals = info
                     .literals
                     .iter()
@@ -394,11 +404,11 @@ impl TermGraph {
     }
 
     pub fn get_term(&self, term_id: TermId) -> &Term {
-        &self.terms[term_id.0 as usize].term
+        &self.terms[term_id.get() as usize].term
     }
 
     pub fn get_group_id(&self, term_id: TermId) -> GroupId {
-        self.terms[term_id.0 as usize].group
+        self.terms[term_id.get() as usize].group
     }
 
     pub fn has_contradiction(&self) -> bool {
@@ -429,7 +439,7 @@ impl TermGraph {
     }
 
     fn get_group_info(&self, group_id: GroupId) -> &GroupInfo {
-        self.groups[group_id.0 as usize].live()
+        self.groups[group_id.get() as usize].live()
     }
 
     // Inserts the head of the provided term as an atom.
@@ -522,7 +532,7 @@ impl TermGraph {
             result_term,
         };
         for group in key.groups() {
-            self.groups[group.0 as usize]
+            self.groups[group.get() as usize]
                 .live_mut()
                 .compounds
                 .push(CompoundId(
@@ -558,7 +568,10 @@ impl TermGraph {
     fn watch(&mut self, id: ClauseId, info: &ClauseInfo) {
         for term in info.terms() {
             let group = self.get_group_id(term);
-            self.groups[group.0 as usize].live_mut().clauses.insert(id);
+            self.groups[group.get() as usize]
+                .live_mut()
+                .clauses
+                .insert(id);
         }
     }
 
@@ -613,19 +626,19 @@ impl TermGraph {
         step: Option<RewriteSource>,
     ) {
         let GroupSlot::Live(old_info) = std::mem::replace(
-            &mut self.groups[old_group.0 as usize],
+            &mut self.groups[old_group.get() as usize],
             GroupSlot::Remapped(new_group),
         ) else {
             unreachable!("group already merged")
         };
         for &term_id in &old_info.terms {
-            self.terms[term_id.0 as usize].group = new_group;
+            self.terms[term_id.get() as usize].group = new_group;
         }
 
         let mut keep_compounds = vec![];
         for compound_id in old_info.compounds {
             {
-                let compound = match &mut self.compounds[compound_id.0 as usize] {
+                let compound = match &mut self.compounds[compound_id.get() as usize] {
                     Some(compound) => compound,
                     None => {
                         // This compound has already been deleted.
@@ -636,7 +649,7 @@ impl TermGraph {
                 self.compound_map.remove(&compound.key);
                 compound.key.remap_group(old_group, new_group);
             }
-            let compound = self.compounds[compound_id.0 as usize]
+            let compound = self.compounds[compound_id.get() as usize]
                 .as_ref()
                 .expect("how does this happen?");
 
@@ -649,7 +662,7 @@ impl TermGraph {
                     existing_result_term,
                     None,
                 ));
-                self.compounds[compound_id.0 as usize] = None;
+                self.compounds[compound_id.get() as usize] = None;
             } else {
                 self.compound_map
                     .insert(compound.key.clone(), compound.result_term);
@@ -659,7 +672,7 @@ impl TermGraph {
 
         // Rekey the inequalities that refer to this group from elsewhere
         for &unequal_group in old_info.inequalities.keys() {
-            let unequal_info = self.groups[unequal_group.0 as usize].live_mut();
+            let unequal_info = self.groups[unequal_group.get() as usize].live_mut();
             let value = unequal_info
                 .inequalities
                 .remove(&old_group)
@@ -674,7 +687,7 @@ impl TermGraph {
         }
 
         // Merge the old info into the new info
-        let new_info = self.groups[new_group.0 as usize].live_mut();
+        let new_info = self.groups[new_group.get() as usize].live_mut();
         // A merge can identify two watched terms or transfer a disequality.
         // Revisit both groups only after the reverse links are consistent.
         new_info.clauses.extend(old_info.clauses);
@@ -693,10 +706,10 @@ impl TermGraph {
             }
         }
 
-        self.terms[old_term.0 as usize]
+        self.terms[old_term.get() as usize]
             .adjacent
             .push((new_term, step));
-        self.terms[new_term.0 as usize]
+        self.terms[new_term.get() as usize]
             .adjacent
             .push((old_term, step));
     }
@@ -704,7 +717,10 @@ impl TermGraph {
     fn unwatch(&mut self, id: ClauseId, info: &ClauseInfo) {
         for term in info.terms() {
             let group = self.get_group_id(term);
-            self.groups[group.0 as usize].live_mut().clauses.remove(&id);
+            self.groups[group.get() as usize]
+                .live_mut()
+                .clauses
+                .remove(&id);
         }
     }
 
@@ -779,7 +795,7 @@ impl TermGraph {
         query.sort_unstable();
         let mut stored = Vec::with_capacity(query.len());
         candidates.iter().any(|id| {
-            let Some(info) = &self.clauses[id.0] else {
+            let Some(info) = &self.clauses[id.get()] else {
                 return false;
             };
             if info.literals.len() != query.len() {
@@ -833,7 +849,7 @@ impl TermGraph {
     fn reduce_clause(&mut self, id: ClauseId) {
         // Duplicate notifications can outlive a clause. Keep the watches in
         // place when a merge has no effect on any of its literals.
-        let Some(current) = &self.clauses[id.0] else {
+        let Some(current) = &self.clauses[id.get()] else {
             return;
         };
         if current
@@ -843,7 +859,7 @@ impl TermGraph {
         {
             return;
         }
-        let Some(mut info) = self.clauses[id.0].take() else {
+        let Some(mut info) = self.clauses[id.get()].take() else {
             return;
         };
         self.unwatch(id, &info);
@@ -878,7 +894,7 @@ impl TermGraph {
             }
             _ => {
                 self.watch(id, &info);
-                self.clauses[id.0] = Some(info);
+                self.clauses[id.get()] = Some(info);
                 if let Some(ids) = &mut self.shortened {
                     ids.push(id);
                 }
@@ -961,24 +977,24 @@ impl TermGraph {
             return;
         }
 
-        let info1 = &mut self.groups[group1.0 as usize].live_mut();
+        let info1 = &mut self.groups[group1.get() as usize].live_mut();
         if info1.inequalities.contains_key(&group2) {
             return;
         }
         info1.inequalities.insert(group2, (term1, term2, step));
-        let info2 = &mut self.groups[group2.0 as usize].live_mut();
+        let info2 = &mut self.groups[group2.get() as usize].live_mut();
         let prev = info2.inequalities.insert(group1, (term1, term2, step));
         if prev.is_some() {
             panic!("asymmetry in group inequalities");
         }
-        let a = &self.groups[group1.0 as usize].live().clauses;
-        let b = &self.groups[group2.0 as usize].live().clauses;
+        let a = &self.groups[group1.get() as usize].live().clauses;
+        let b = &self.groups[group2.get() as usize].live().clauses;
         self.pending
             .extend(a.intersection(b).copied().map(SemanticOperation::Recheck));
     }
 
     fn as_compound(&self, term: TermId) -> (TermId, &Vec<TermId>) {
-        match &self.terms[term.0 as usize].decomp {
+        match &self.terms[term.get() as usize].decomp {
             Decomposition::Compound(head, args) => (*head, args),
             _ => panic!("not a compound"),
         }
@@ -1005,7 +1021,7 @@ impl TermGraph {
         let mut queue = vec![term2];
         'outer: loop {
             let term_b = queue.pop().expect("no path between terms");
-            for (term_a, step) in &self.terms[term_b.0 as usize].adjacent {
+            for (term_a, step) in &self.terms[term_b.get() as usize].adjacent {
                 if next_edge.contains_key(term_a) {
                     // We already have a way to get from term_a to term2
                     continue;
@@ -1091,7 +1107,7 @@ impl TermGraph {
         );
         let mut answer = BTreeSet::new();
         self.get_step_ids_helper(term1, term2, &mut answer);
-        answer.into_iter().map(|id| id.0).collect()
+        answer.into_iter().map(|id| id.get()).collect()
     }
 
     pub fn show_graph(&self) {
@@ -1130,13 +1146,13 @@ impl TermGraph {
             let group_info = match group_info {
                 GroupSlot::Live(info) => info,
                 GroupSlot::Remapped(to) => {
-                    assert_ne!(to.0 as usize, group_id);
-                    assert!((to.0 as usize) < self.groups.len());
+                    assert_ne!(to.get() as usize, group_id);
+                    assert!((to.get() as usize) < self.groups.len());
                     continue;
                 }
             };
             for &id in &group_info.clauses {
-                let clause = self.clauses[id.0]
+                let clause = self.clauses[id.get()]
                     .as_ref()
                     .expect("watch on retired clause");
                 assert!(
@@ -1147,11 +1163,11 @@ impl TermGraph {
                 );
             }
             for term_id in &group_info.terms {
-                let term_group = self.terms[term_id.0 as usize].group;
+                let term_group = self.terms[term_id.get() as usize].group;
                 assert_eq!(term_group, GroupId(group_id as u32));
             }
             for compound_id in &group_info.compounds {
-                let compound = &self.compounds[compound_id.0 as usize];
+                let compound = &self.compounds[compound_id.get() as usize];
                 let compound = match compound {
                     Some(compound) => compound,
                     None => continue,
@@ -1240,7 +1256,7 @@ mod tests {
         graph.set_eq(a, b, StepId(0));
         let live = graph.get_group_id(a);
         let old = before.into_iter().find(|g| *g != live).unwrap();
-        assert!(matches!(graph.groups[old.0 as usize],GroupSlot::Remapped(id) if id==live));
+        assert!(matches!(graph.groups[old.get() as usize],GroupSlot::Remapped(id) if id==live));
         assert_eq!(graph.get_group_id(b), live);
     }
     #[test]
@@ -1621,7 +1637,7 @@ mod tests {
         g.insert_clause_str("c1 = c2 or c3 = c4", StepId(0));
         let term = g.clauses[0].as_ref().unwrap().literals[0].right;
         let group = g.get_group_id(term);
-        g.groups[group.0 as usize].live_mut().clauses.clear();
+        g.groups[group.get() as usize].live_mut().clauses.clear();
         g.validate();
     }
     #[test]
