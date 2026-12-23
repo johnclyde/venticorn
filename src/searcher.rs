@@ -43,7 +43,7 @@ impl Searcher {
     }
 
     pub fn run(&self) -> Result<(), String> {
-        let line = self.line.checked_sub(1).ok_or("line numbers start at 1")?;
+        let line = crate::builder::Builder::editor_line(self.line)?;
         let mut config = crate::project::ProjectConfig::fresh();
         if self.filtered {
             config.cache_policy = crate::persistent_cache::CachePolicy::ReadOnly;

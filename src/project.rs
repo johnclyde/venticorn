@@ -974,7 +974,8 @@ impl Project {
             format!("no proposition for line {} in {target}: {error}", line + 1)
         })?;
         let node = NodeCursor::from_path(env, &path);
-        let goal = self.cache_goal_context(&node);
+        let mut goal = node.goal()?;
+        goal.cache_modules = Some(self.cache_modules.clone());
         builder.goals_total = 1;
         builder.loading_phase_complete();
         if builder.stop_if_requested(&self.build_stopped) {
