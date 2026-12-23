@@ -136,7 +136,7 @@ impl Project {
         }
     }
 
-    pub(super) fn collect_theorem_premises(&self, prover: &Prover) -> Option<PremiseSet> {
+    pub(super) fn collect_theorem_premises(&self, prover: &Processor) -> Option<PremiseSet> {
         let mut premises = PremiseSet::new();
         for (module_id, name) in prover.get_useful_source_names()? {
             let module = self.modules.get(module_id.index())?.descriptor.clone();

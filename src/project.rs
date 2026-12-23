@@ -56,7 +56,7 @@ struct ModuleVerification<'a> {
 
 // One final attempt; recoverable hint misses are accounted before returning this.
 struct GoalSearch {
-    prover: Prover,
+    processor: Processor,
     outcome: Outcome,
     elapsed: std::time::Duration,
     hinted: bool,
