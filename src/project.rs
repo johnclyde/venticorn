@@ -647,6 +647,38 @@ impl Project {
         hashes
     }
 
+    fn persist_certificates(&self, builder: &mut Builder) {
+        if self.cache_policy != CachePolicy::ReadWrite || builder.dataset.is_some() {
+            return;
+        }
+        let Some(cache) = builder.certificates() else {
+            return;
+        };
+        let Some(storage) = &self.persistent_cache else {
+            return;
+        };
+        let current = self.current_disk_hashes();
+        let selected = |module: &ModuleRef| {
+            self.module_map
+                .get(module)
+                .is_some_and(|id| current.contains_key(id))
+        };
+        if !self
+            .targets
+            .iter()
+            .any(|m| matches!(m, ModuleRef::Name(_)) && selected(m))
+        {
+            return;
+        }
+        let Some(root) = storage.certificate_root(true) else {
+            builder.log_info("could not open certificate cache directory".into());
+            return;
+        };
+        if let Err(error) = cache.save_selected(&root, selected) {
+            builder.log_info(format!("could not save certificates: {error}"));
+        }
+    }
+
     fn persist_completed(&self, completed: &ModuleCacheSet) {
         let Some(storage) = &self.persistent_cache else {
             return;
@@ -790,7 +822,9 @@ impl Project {
                 .load(std::sync::atomic::Ordering::Relaxed)
                 && builder.goals_done == builder.goals_total,
         );
-        if !self.use_certs && self.cache_policy != CachePolicy::Disabled {
+        if self.use_certs {
+            self.persist_certificates(builder);
+        } else if self.cache_policy != CachePolicy::Disabled {
             if let Some(completed) = builder.cache() {
                 self.module_caches
                     .lock()
