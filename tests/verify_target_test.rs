@@ -777,3 +777,21 @@ fn concrete_replay_sees_local_arguments_in_recursive_definitions() {
         text(&output)
     );
 }
+
+#[test]
+fn nohash_reproves_even_after_a_result_hit() {
+    let fixture = Fixture::new("nohash");
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        "theorem trivial { true }",
+    )
+    .unwrap();
+    assert!(fixture.run(&["--cache", "main"]).status.success());
+    assert!(text(&fixture.run(&["--cache", "main"])).contains("0 searches performed"));
+    let output = fixture.run(&["--nohash", "main"]);
+    assert!(
+        output.status.success() && text(&output).contains("1 searches performed"),
+        "{}",
+        text(&output)
+    );
+}
