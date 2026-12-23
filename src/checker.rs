@@ -66,6 +66,22 @@ pub(crate) struct ReplayContext {
 }
 
 impl ReplayContext {
+    pub(crate) fn check_saved(
+        &self,
+        project: &Project,
+        lines: &[String],
+    ) -> Result<(), CheckError> {
+        self.check(
+            project,
+            Replay {
+                direct: None,
+                indirect: lines,
+                generated: false,
+            },
+        )
+        .map(|_| ())
+    }
+
     fn check(&self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
         self.checker
             .replay(proof, project, &self.bindings, &self.symbols, &self.negated)
@@ -247,25 +263,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         certificate: &crate::certificate::Certificate,
     ) -> Result<(), CheckError> {
-        let context = node.goal().map_err(CheckError::Unsupported)?;
-        if context.name != certificate.goal {
-            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
-        }
-        let lines = certificate
-            .proof
-            .as_deref()
-            .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
-        Self::check_in_context(
-            project,
-            node,
-            context,
-            Replay {
-                direct: None,
-                indirect: lines,
-                generated: false,
-            },
-        )
-        .map(|_| ())
+        crate::processor::CertificateReplay::new(project, node).check(certificate)
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -327,7 +325,7 @@ impl Checker {
         Self::prepare_replay(project, node, context)?.check(project, proof)
     }
 
-    fn prepare_replay(
+    pub(crate) fn prepare_replay(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
         context: crate::goal::Goal,
