@@ -171,6 +171,7 @@ fn search_and_profiling_report_invalid_library_without_panicking() {
     for (binary, args) in [
         (env!("CARGO_BIN_EXE_search"), vec!["main", "1"]),
         (env!("CARGO_BIN_EXE_profile_prover"), vec![]),
+        (env!("CARGO_BIN_EXE_profile_verifier"), vec![]),
     ] {
         let output = Command::new(binary)
             .env("VENTICORN_LIBRARY", "")
@@ -623,7 +624,7 @@ fn profiling_replay_requires_certificates_and_performs_no_search() {
     let replay = || {
         Command::new(env!("CARGO_BIN_EXE_profile_verifier"))
             .env("VENTICORN_LIBRARY", &library)
-            .args(["--reverify", "main"])
+            .arg("--reverify")
             .output()
             .unwrap()
     };

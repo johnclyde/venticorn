@@ -9,7 +9,8 @@ use venticorn::verifier::{Verifier, VerifierMode};
 
 #[derive(Parser)]
 struct Args {
-    target: String,
+    /// Omit the target to profile the entire library.
+    target: Option<String>,
     /// Check saved proofs without searching or updating the store.
     #[arg(long)]
     reverify: bool,
@@ -27,5 +28,5 @@ fn main() -> ExitCode {
     } else {
         VerifierMode::Full.config()
     };
-    Verifier::with_config(config, Some(args.target), false).run()
+    Verifier::with_config(config, args.target, false).run()
 }
