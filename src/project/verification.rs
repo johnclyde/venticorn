@@ -188,7 +188,9 @@ impl Builder<'_> {
         if self.verbose {
             self.log_global(format!("proving {} ...", goal.name));
         }
-        self.prove(prover, None, &node, goal, &mut context, project);
+        if let Err(error) = self.prove(prover, None, &node, goal, &mut context, project) {
+            self.log_build_error(error);
+        }
         self.module_proving_complete(target);
         Ok(())
     }
@@ -314,16 +316,11 @@ impl Builder<'_> {
         goal_context: Goal,
         context: &mut ModuleVerification,
         project: &Project,
-    ) -> bool {
+    ) -> Result<bool, BuildError> {
         let target = context.target;
         if let Some(proofs) = context.certificates.as_mut() {
-            match self.replay_certificate(node, &goal_context, proofs, project) {
-                Ok(true) => return !self.status.is_error(),
-                Ok(false) => (),
-                Err(error) => {
-                    self.log_build_error(error);
-                    return false;
-                }
+            if self.replay_certificate(node, &goal_context, proofs, project)? {
+                return Ok(!self.status.is_error());
             }
         }
         debug_assert!(!project.verify);
@@ -333,7 +330,7 @@ impl Builder<'_> {
         }
         let previous_fallbacks = self.hint_fallbacks;
         let Some(search) = self.search_goal(prover, guided, project) else {
-            return false;
+            return Ok(false);
         };
         if self.hint_fallbacks != previous_fallbacks {
             // A retry is not evidence that either attempt proved the goal.
@@ -376,11 +373,10 @@ impl Builder<'_> {
                         self.log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n")))
                     }
                     Err(error) => {
-                        self.log_build_error(BuildError::goal(
+                        return Err(BuildError::goal(
                             &goal_context,
                             format!("error generating code: {error}"),
-                        ));
-                        return false;
+                        ))
                     }
                 }
                 match search.prover.check_concrete(project, node) {
@@ -423,7 +419,7 @@ impl Builder<'_> {
             }
             self.record_theorem_premises(theorem, premises);
         }
-        !self.status.is_error()
+        Ok(!self.status.is_error())
     }
     // Skip prover construction only if every current obligation in the block
     // matches completed typed evidence, including its complete enclosing scope.
@@ -536,7 +532,7 @@ impl Builder<'_> {
                     prover = project.prover_at_scope(node, &goal.proof_scope, None, true, false);
                     guided = project.guided_at_scope(node, &goal.proof_scope, true, context, self);
                 }
-                if !self.prove(prover, guided, node, goal, context, project) {
+                if !self.prove(prover, guided, node, goal, context, project)? {
                     return Ok(false);
                 }
             }
