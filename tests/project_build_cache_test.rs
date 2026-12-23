@@ -229,3 +229,15 @@ fn a_builder_can_reprove_cached_goals_without_disabling_reuse_for_the_project() 
     assert_eq!((builder.num_success, builder.num_cached), (1, 0));
     assert_eq!(project.sync_build_report().num_cached, 1);
 }
+
+#[test]
+fn restarting_builds_does_not_revive_cancelled_processors() {
+    let mut project = Project::new_mock();
+    let old = project.build_stopped.clone();
+    project.stop_builds();
+    project.allow_builds();
+    assert!(old.is_cancelled());
+    assert!(!project.build_stopped.is_cancelled());
+    project.stop_builds();
+    assert!(project.build_stopped.is_cancelled());
+}

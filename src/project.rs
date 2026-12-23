@@ -447,23 +447,23 @@ impl Project {
         self.module_map = HashMap::new();
     }
 
-    // You only need read access to an RwLock<Project> to stop the build.
-    // When the build is stopped, threads that didn't stop the build themselves should
-    // finish any long-running process with an "interrupted" behavior, and give up their
-    // locks on the project.
-    pub fn stop_build(&self) {
+    /// Signal every build in this generation while holding only a read lock.
+    pub fn stop_builds(&self) {
         self.build_stopped.cancel();
     }
 
-    // You need to have write access to a RwLock<Project> to re-allow the build.
-    //
-    // To change the project, acquire a read lock, stop the build, acquire a write lock, mess
-    // around with the project state however you wanted, then re-allow the build.
-    //
-    // This asymmetry ensures that when we quickly stop and re-allow the build, any build in
-    // progress will in fact stop.
-    pub fn allow_build(&mut self) {
+    /// Start a new generation under the project write lock. Processors that
+    /// captured the old token continue to see cancellation after the restart.
+    pub fn allow_builds(&mut self) {
         self.build_stopped = Arc::new(CancellationToken::new());
+    }
+
+    pub fn stop_build(&self) {
+        self.stop_builds();
+    }
+
+    pub fn allow_build(&mut self) {
+        self.allow_builds();
     }
 
     fn try_add_target(&mut self, module: &ModuleRef) -> Result<(), ImportError> {
