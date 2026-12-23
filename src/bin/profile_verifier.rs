@@ -3,14 +3,29 @@
 // Pass a module name or a file to measure one verification run.
 use clap::Parser;
 use std::process::ExitCode;
+use venticorn::persistent_cache::CachePolicy;
+use venticorn::project::ProjectConfig;
 use venticorn::verifier::{Verifier, VerifierMode};
 
 #[derive(Parser)]
 struct Args {
     target: String,
+    /// Check saved proofs without searching or updating the store.
+    #[arg(long)]
+    reverify: bool,
 }
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    Verifier::new(VerifierMode::Full, Some(args.target), false).run()
+    let config = if args.reverify {
+        ProjectConfig {
+            use_certs: true,
+            verify: true,
+            cache_policy: CachePolicy::ReadOnly,
+            check_hashes: false,
+        }
+    } else {
+        VerifierMode::Full.config()
+    };
+    Verifier::with_config(config, Some(args.target), false).run()
 }
