@@ -3,7 +3,6 @@
 use super::*;
 use crate::builder::BuildError;
 use crate::prover::ProverParams;
-use std::borrow::Cow;
 use std::rc::Rc;
 
 /// Bind one build to its project without extending the lifetime of the handler.
@@ -222,7 +221,7 @@ impl ProjectBuild<'_, '_, '_> {
             self.builder
                 .log_global(format!("proving {} ...", goal.name));
         }
-        if let Err(error) = self.prove(Cow::Owned(prover), None, &node, goal, &mut context) {
+        if let Err(error) = self.prove(Rc::new(prover), None, &node, goal, &mut context) {
             self.builder.log_build_error(error);
         }
         self.builder.module_proving_complete(target);
@@ -347,7 +346,7 @@ impl ProjectBuild<'_, '_, '_> {
 
     fn prove(
         &mut self,
-        prover: Cow<'_, Processor>,
+        prover: Rc<Processor>,
         guided: Option<Rc<Processor>>,
         node: &NodeCursor,
         goal_context: Goal,
@@ -369,7 +368,7 @@ impl ProjectBuild<'_, '_, '_> {
                 self.guided_at_scope(node, &goal_context.proof_scope, true, context)?,
             )
         } else {
-            (prover.into_owned(), guided.map(Rc::unwrap_or_clone))
+            (Rc::unwrap_or_clone(prover), guided.map(Rc::unwrap_or_clone))
         };
         let prover = prover.with_goal(&goal_context)?;
         let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
@@ -533,7 +532,7 @@ impl ProjectBuild<'_, '_, '_> {
     // are in scope at the point a child is visited.
     fn verify_build_node(
         &mut self,
-        prover: &Processor,
+        prover: Rc<Processor>,
         guided: Option<Rc<Processor>>,
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
@@ -545,13 +544,13 @@ impl ProjectBuild<'_, '_, '_> {
         if !node.requires_verification() {
             return Ok(true);
         }
-        // Descendants borrow a stable prefix. Only extending that prefix
+        // Descendants share a stable prefix. Only extending that prefix
         // with a sibling fact or starting a search requires a private copy.
         let changed = prover.proof_scope() != node.entry_scope();
         let mut prover = if changed {
-            Cow::Owned(project.try_prover_at_scope(node, node.entry_scope(), None, false)?)
+            Rc::new(project.try_prover_at_scope(node, node.entry_scope(), None, false)?)
         } else {
-            Cow::Borrowed(prover)
+            prover
         };
         let mut guided = if changed {
             self.guided_at_scope(node, node.entry_scope(), false, context)?
@@ -562,14 +561,14 @@ impl ProjectBuild<'_, '_, '_> {
         if node.num_children() > 0 {
             node.descend(0);
             loop {
-                if !self.verify_build_node(&prover, guided.clone(), node, context)? {
+                if !self.verify_build_node(Rc::clone(&prover), guided.clone(), node, context)? {
                     return Ok(false);
                 }
                 if let Some(fact) = node.get_fact() {
                     if let Some(guided) = &mut guided {
                         Rc::make_mut(guided).ingest_fact(fact.clone())?;
                     }
-                    prover.to_mut().ingest_fact(fact)?;
+                    Rc::make_mut(&mut prover).ingest_fact(fact)?;
                 }
                 if !node.has_next() {
                     break;
@@ -710,10 +709,16 @@ impl ProjectBuild<'_, '_, '_> {
                 certificates: certificates.as_mut(),
             };
             let mut node = NodeCursor::new(env, 0);
-            let mut prover = project.try_prover_at_scope(&node, node.entry_scope(), None, false)?;
+            let mut prover =
+                Rc::new(project.try_prover_at_scope(&node, node.entry_scope(), None, false)?);
             loop {
                 if prover.proof_scope() != node.entry_scope() {
-                    prover = project.try_prover_at_scope(&node, node.entry_scope(), None, false)?;
+                    prover = Rc::new(project.try_prover_at_scope(
+                        &node,
+                        node.entry_scope(),
+                        None,
+                        false,
+                    )?);
                 }
                 let keep_going = match self.reuse_verified_block(&node, &mut context) {
                     Some(keep_going) => keep_going,
@@ -724,7 +729,7 @@ impl ProjectBuild<'_, '_, '_> {
                             None
                         };
                         self.verify_build_node(
-                            &prover,
+                            Rc::clone(&prover),
                             guided.map(Rc::new),
                             &mut node,
                             &mut context,
@@ -738,7 +743,7 @@ impl ProjectBuild<'_, '_, '_> {
                     break;
                 }
                 if let Some(fact) = node.get_fact() {
-                    prover.ingest_fact(fact)?;
+                    Rc::make_mut(&mut prover).ingest_fact(fact)?;
                 }
                 node.next();
             }
