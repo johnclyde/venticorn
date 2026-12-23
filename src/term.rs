@@ -216,6 +216,18 @@ impl Term {
             || self.args.iter().any(Self::has_any_applied_variable)
     }
 
+    /// Largest variable in this term, including applied heads and nested arguments.
+    pub fn max_variable(&self) -> Option<AtomId> {
+        let head = match self.head {
+            Atom::Variable(i) => Some(i),
+            _ => None,
+        };
+        self.args
+            .iter()
+            .filter_map(Term::max_variable)
+            .fold(head, |largest, i| largest.max(Some(i)))
+    }
+
     pub fn has_any_variable(&self) -> bool {
         if self.head.is_variable() {
             return true;

@@ -16,6 +16,10 @@ impl VariableMap {
         VariableMap { map: Vec::new() }
     }
 
+    pub fn max_output_variable(&self) -> Option<AtomId> {
+        self.iter().filter_map(|(_, t)| t.max_variable()).max()
+    }
+
     pub fn get_mapping(&self, i: AtomId) -> Option<&Term> {
         let i = i as usize;
         if i >= self.map.len() {
