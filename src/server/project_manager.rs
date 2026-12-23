@@ -57,3 +57,18 @@ mod tests {
         );
     }
 }
+
+#[tokio::test]
+async fn successive_mutations_retire_only_their_own_project_generation() {
+    let manager = ProjectManager::new(Project::new_mock());
+    let first = manager.read().await.build_stopped.clone();
+    manager.mutate(|_| ()).await;
+    let second = manager.read().await.build_stopped.clone();
+    assert!(first.is_cancelled());
+    assert!(!second.is_cancelled());
+    manager.mutate(|_| ()).await;
+    let third = manager.read().await.build_stopped.clone();
+    assert!(first.is_cancelled() && second.is_cancelled());
+    assert!(!third.is_cancelled());
+    assert!(!Arc::ptr_eq(&first, &third));
+}
