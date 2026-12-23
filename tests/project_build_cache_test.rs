@@ -207,3 +207,13 @@ fn a_selected_goal_never_publishes_a_partial_cache() {
     assert!(builder.cache().is_none());
     assert!(builder.certificates().is_none());
 }
+
+#[test]
+fn implicit_line_selection_rejects_ambiguous_projects() {
+    let mut project = Project::new_mock();
+    let mut builder = project.builder(|_| {});
+    assert!(builder.select_target_line(&project, 1).is_err());
+    project.mock("/mock/a.ac", "theorem a1 { true }");
+    project.mock("/mock/b.ac", "theorem b1 { true }");
+    assert!(builder.select_target_line(&project, 1).is_err());
+}
