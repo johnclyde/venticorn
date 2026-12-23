@@ -272,7 +272,7 @@ pub struct VerificationArgs {
     cache: bool,
 
     /// Reprove every goal using saved premise hints. Warn if full search was needed.
-    #[clap(long, conflicts_with_all = ["cache", "no_cache"])]
+    #[clap(long, visible_alias="nohash", conflicts_with_all = ["cache", "no_cache"])]
     filtered: bool,
 
     /// Verify without cached results (the default; retained for compatibility).
