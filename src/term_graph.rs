@@ -1150,11 +1150,18 @@ impl TermGraph {
                     continue;
                 }
             };
-            for other in group_info.inequalities.keys() {
-                assert!(self
-                    .validate_group_id(*other)
-                    .inequalities
-                    .contains_key(&GroupId(group_id as u32)));
+            for (other, evidence) in &group_info.inequalities {
+                let id = GroupId(group_id as u32);
+                assert_ne!(id, *other);
+                assert_eq!(
+                    self.validate_group_id(*other).inequalities.get(&id),
+                    Some(evidence)
+                );
+                let (a, b, _) = *evidence;
+                assert_eq!(
+                    LiteralId::new(self.get_group_id(a), self.get_group_id(b), false),
+                    LiteralId::new(id, *other, false)
+                );
             }
             for term_id in &group_info.terms {
                 let term_group = self.terms[term_id.get() as usize].group;
@@ -1241,6 +1248,24 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn transferred_inequality_reduces_both_signs_at_the_destination() {
+        for equality in ["c0 = c1", "c1 = c0"] {
+            let mut g = TermGraph::with_clauses(&[
+                "c0 = c4",
+                "c0 = c2 or c5",
+                "c0 != c2 or c6",
+                "c1 != c2",
+            ]);
+            assert_eq!(g.clause_count(g.get_str("c0")), 2);
+            g.insert_clause_str(equality, StepId(4));
+            assert_eq!(g.evaluate_clause(&Clause::parse("c5")), Some(true));
+            assert_eq!(g.evaluate_clause(&Clause::parse("c6")), None);
+            assert_eq!(g.clause_count(g.get_str("c2")), 0);
+            assert!(!g.has_contradiction());
+            g.validate();
+        }
+    }
     #[test]
     fn five_ground_facts_isolate_transferred_disequality() {
         let facts = [
