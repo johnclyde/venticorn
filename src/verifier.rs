@@ -51,7 +51,6 @@ pub struct Verifier {
     target: Option<String>,
     named_module: bool,
     append_to: Option<std::path::PathBuf>,
-    certs: bool,
     dataset: bool,
 }
 
@@ -61,13 +60,12 @@ impl Verifier {
         Self::with_config(mode.config(), target, dataset)
     }
 
-    fn with_config(config: ProjectConfig, target: Option<String>, dataset: bool) -> Self {
+    pub fn with_config(config: ProjectConfig, target: Option<String>, dataset: bool) -> Self {
         Self {
             config,
             target,
             named_module: false,
             append_to: None,
-            certs: false,
             dataset,
         }
     }
@@ -145,26 +143,16 @@ impl Verifier {
         if self.append_to.is_some() && !from_stdin {
             return Err("--append-to requires '-' as the target".into());
         }
-        // Streams and independent replay must never accept a prior cached proof.
-        let config = if from_stdin || self.certs {
-            ProjectConfig::fresh()
-        } else {
-            self.config
-        };
-        let filtered = !config.check_hashes && config.cache_policy != CachePolicy::Disabled;
-        let mut project = if self.certs {
-            Project::local_for_certificates(
-                start,
-                if from_stdin {
-                    CachePolicy::Disabled
-                } else {
-                    CachePolicy::ReadWrite
-                },
-            )
-        } else {
-            Project::local_with_config(start, config)
+        let mut config = self.config;
+        if from_stdin {
+            config.cache_policy = CachePolicy::Disabled;
+            config.check_hashes = false;
         }
-        .map_err(|error| format!("error loading library: {}", error))?;
+        let filtered = !config.use_certs
+            && !config.check_hashes
+            && config.cache_policy != CachePolicy::Disabled;
+        let mut project = Project::local_with_config(start, config)
+            .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
@@ -316,7 +304,8 @@ impl VerificationArgs {
 
     pub fn verifier(self) -> Verifier {
         let mut config = ProjectConfig::fresh();
-        if self.filtered || self.cache {
+        config.use_certs = self.certs;
+        if self.filtered || self.cache || (self.certs && !self.no_cache) {
             config.cache_policy = CachePolicy::ReadWrite;
             config.check_hashes = self.cache;
         }
@@ -324,7 +313,6 @@ impl VerificationArgs {
         let mut verifier = Verifier::with_config(config, self.module.or(self.target), self.dataset);
         verifier.named_module = named_module;
         verifier.append_to = self.append_to;
-        verifier.certs = self.certs;
         verifier
     }
 }
