@@ -127,9 +127,7 @@ impl ProjectBuild<'_, '_, '_> {
             }
         }
         self.builder.finish_build(
-            !project
-                .build_stopped
-                .load(std::sync::atomic::Ordering::Relaxed)
+            !project.build_stopped.is_cancelled()
                 && self.builder.goals_done == self.builder.goals_total,
         );
         if project.use_certs {
@@ -330,10 +328,7 @@ impl ProjectBuild<'_, '_, '_> {
                 })?
         } else {
             candidates.take_matching(&goal.name, |cert| {
-                !project
-                    .build_stopped
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    && replay.check(cert).is_ok()
+                !project.build_stopped.is_cancelled() && replay.check(cert).is_ok()
             })
         };
         if self.builder.stop_if_requested(&project.build_stopped) {

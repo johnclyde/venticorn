@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::{fmt, io};
+use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::{
     CompletionItem, Hover, HoverContents, LanguageString, MarkedString, Position, Url,
@@ -160,8 +160,8 @@ pub struct Project {
     cache_policy: CachePolicy,
     persistent_cache: Option<PersistentCache>,
 
-    // Used as a flag to stop a build in progress.
-    pub build_stopped: Arc<AtomicBool>,
+    /// All searches in the current build generation observe this token.
+    pub build_stopped: Arc<CancellationToken>,
 
     /// Reuse verified goals whose complete cache identity matches. When false,
     /// every goal is searched again; cached premise advice remains available.
@@ -316,7 +316,7 @@ impl Project {
             module_caches: Arc::new(Mutex::new(ModuleCacheSet::default())),
             cache_policy: CachePolicy::MemoryOnly,
             persistent_cache: None,
-            build_stopped: Arc::new(AtomicBool::new(false)),
+            build_stopped: Arc::new(CancellationToken::new()),
             check_hashes: true,
             use_certs: false,
             verify: false,
@@ -452,8 +452,7 @@ impl Project {
     // finish any long-running process with an "interrupted" behavior, and give up their
     // locks on the project.
     pub fn stop_build(&self) {
-        self.build_stopped
-            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.build_stopped.cancel();
     }
 
     // You need to have write access to a RwLock<Project> to re-allow the build.
@@ -464,7 +463,7 @@ impl Project {
     // This asymmetry ensures that when we quickly stop and re-allow the build, any build in
     // progress will in fact stop.
     pub fn allow_build(&mut self) {
-        self.build_stopped = Arc::new(AtomicBool::new(false));
+        self.build_stopped = Arc::new(CancellationToken::new());
     }
 
     fn try_add_target(&mut self, module: &ModuleRef) -> Result<(), ImportError> {
