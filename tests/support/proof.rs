@@ -186,9 +186,10 @@ pub(super) fn check_both_proofs(
     let derivation = prover.get_uncondensed_proof(false).unwrap();
     let bindings = node.bindings_for_codegen();
     let proof = derivation.make_concrete(&bindings).unwrap();
-    let lines = prover
-        .check_concrete(project, &node)
+    let certificate = prover
+        .check_cert(project, &node)
         .expect("independent refutation check failed");
+    let lines = certificate.proof;
     venticorn::checker::Checker::check_refutation(project, &node, &lines)
         .expect("returned lines must pass strict replay");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
