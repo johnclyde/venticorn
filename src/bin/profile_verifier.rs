@@ -1,6 +1,9 @@
 // Modified for Venticorn.
 // Build with cargo build --profile fastdev --bin profile_verifier.
 // Pass a module name or a file to measure one verification run.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use clap::Parser;
 use std::process::ExitCode;
 use venticorn::persistent_cache::CachePolicy;

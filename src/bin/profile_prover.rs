@@ -5,6 +5,9 @@
 //   cargo build --bin=profile_prover --profile=fastdev
 //   samply record target/fastdev/profile_prover
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::process::ExitCode;
 
 use venticorn::project::Project;

@@ -5,6 +5,9 @@
 //   cargo build --bin=profile_scorer --profile=fastdev
 //   samply record target/fastdev/profile_scorer
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use venticorn::features::Features;
 use venticorn::ort_model::OrtModel;
 use venticorn::proof_step::ProofStep;
