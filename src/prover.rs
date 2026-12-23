@@ -395,7 +395,15 @@ impl Prover {
 
     /// Return the proof before presentation changes. Set include_inspiration to
     /// retain clauses that guided specialization when collecting search advice.
-    pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof> {
+    pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof<'_>> {
+        self.extract_proof(self.normalizer(), include_inspiration)
+    }
+
+    fn extract_proof<'a>(
+        &'a self,
+        normalizer: &'a Normalizer,
+        include_inspiration: bool,
+    ) -> Option<Proof<'a>> {
         let final_step = match &self.final_step {
             Some(step) => step,
             None => return None,
@@ -428,12 +436,12 @@ impl Prover {
             Difficulty::Simple
         };
 
-        let mut proof = Proof::new(&self.normalizer, negated_goal, difficulty);
-        let mut active_ids: Vec<_> = useful_active.iter().collect();
-        active_ids.sort();
+        let mut proof = Proof::new(normalizer, negated_goal, difficulty);
+        let mut active_ids: Vec<_> = useful_active.into_iter().collect();
+        active_ids.sort_unstable();
         for i in active_ids {
-            let step = self.active_set.get_step(*i);
-            proof.add_step(ProofStepId::Active(*i), step);
+            let step = self.active_set.get_step(i);
+            proof.add_step(ProofStepId::Active(i), step);
         }
         for (i, step) in self.useful_passive.iter().enumerate() {
             proof.add_step(ProofStepId::Passive(i as u32), step);
@@ -458,7 +466,7 @@ impl Prover {
     // None means no proof is available; Some(empty) means it uses no named facts.
     // Callers still decide whether the proof meets their acceptance policy.
     pub fn get_useful_source_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
-        let proof = self.get_uncondensed_proof(true)?;
+        let proof = self.extract_proof(self.normalizer(), true)?;
         Some(
             proof
                 .all_steps
