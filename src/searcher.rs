@@ -11,7 +11,7 @@ pub struct Searcher {
     target: String,
     line: u32,
     named_module: bool,
-    mode: VerifierMode,
+    filtered: bool,
 }
 
 impl Searcher {
@@ -22,7 +22,7 @@ impl Searcher {
             target,
             line,
             named_module: false,
-            mode: VerifierMode::Full,
+            filtered: false,
         }
     }
 
@@ -33,14 +33,22 @@ impl Searcher {
     }
 
     /// Select the project's cache policy. Single-goal searches always run the prover.
-    pub fn with_mode(mut self, mode: VerifierMode) -> Self {
-        self.mode = mode;
+    pub fn with_mode(self, mode: VerifierMode) -> Self {
+        self.with_premise_hints(mode == VerifierMode::Filtered)
+    }
+
+    pub fn with_premise_hints(mut self, enabled: bool) -> Self {
+        self.filtered = enabled;
         self
     }
 
     pub fn run(&self) -> Result<(), String> {
         let line = self.line.checked_sub(1).ok_or("line numbers start at 1")?;
-        let mut project = Project::local_with_config(&self.start, self.mode.config())
+        let mut config = crate::project::ProjectConfig::fresh();
+        if self.filtered {
+            config.cache_policy = crate::persistent_cache::CachePolicy::ReadOnly;
+        }
+        let mut project = Project::local_with_config(&self.start, config)
             .map_err(|error| format!("error loading library: {error}"))?;
         let target = &self.target;
         let module = if !self.named_module && target.ends_with(".ac") {
@@ -72,7 +80,7 @@ impl Searcher {
         let node = NodeCursor::from_path(env, &path);
         let goal = node.goal_context()?;
         println!("proving {} ...", goal.name);
-        let mut prover = if self.mode == VerifierMode::Filtered {
+        let mut prover = if self.filtered {
             project.filtered_prover_for_node(&module, &node).ok_or_else(|| format!(
                 "no usable cached premises for {target} at line {}. Run verification with --cache first.", self.line
             ))?
