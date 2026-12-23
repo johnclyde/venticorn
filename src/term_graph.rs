@@ -8,7 +8,7 @@ use crate::clause::Clause;
 use crate::literal::Literal;
 use crate::term::Term;
 
-use crate::clause_set::{ClauseId, LiteralId, Normalization};
+use crate::clause_set::{ClauseId, GroundClauseSet, LiteralId, Normalization};
 pub use crate::clause_set::{GroupId, TermId};
 
 /// Every time we set two terms equal or not equal, that action is tagged with a StepId.
@@ -160,8 +160,6 @@ struct GroupInfo {
     // For each inequality, we store the two terms that we know are not equal,
     // along with the step that we know it from.
     inequalities: HashMap<GroupId, (TermId, TermId, StepId)>,
-    // One membership per clause even when a term occurs more than once.
-    clauses: BTreeSet<ClauseSlot>,
 }
 
 impl GroupInfo {
@@ -250,14 +248,6 @@ impl fmt::Display for CompoundInfo {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialOrd, PartialEq)]
-struct ClauseSlot(usize);
-impl ClauseSlot {
-    fn get(self) -> usize {
-        self.0
-    }
-}
-
 #[derive(Clone, Copy)]
 struct LiteralInfo {
     positive: bool,
@@ -265,21 +255,10 @@ struct LiteralInfo {
     right: TermId,
 }
 
+// Finish index repairs before processing any new logical consequences.
 #[derive(Clone)]
-struct ClauseInfo {
-    literals: Vec<LiteralInfo>,
-    step: StepId,
-}
-impl ClauseInfo {
-    fn terms(&self) -> impl Iterator<Item = TermId> + '_ {
-        self.literals.iter().flat_map(|l| [l.left, l.right])
-    }
-}
-
-#[derive(Clone, Copy)]
-// Complete index repairs before processing any new logical consequences.
 enum SemanticOperation {
-    Recheck(ClauseSlot),
+    Recheck(ClauseId, StepId),
     Inequality(TermId, TermId, StepId),
     Identify(TermId, TermId, Option<RewriteSource>),
 }
@@ -298,8 +277,10 @@ pub struct TermGraph {
     // When a compound is deleted, we replace it with None.
     compounds: Vec<Option<CompoundInfo>>,
 
-    // Slot indices are stable even after a disjunction has been discharged.
-    clauses: Vec<Option<ClauseInfo>>,
+    clauses: GroundClauseSet,
+    // Keep the originating premise when moving a clause. This alone
+    // is not a complete rewrite justification for a derived unit.
+    origins: HashMap<ClauseId, StepId>,
 
     // Keying the compounds so that we can check if a composition belongs to an existing group.
     compound_map: HashMap<CompoundKey, TermId>,
@@ -311,7 +292,7 @@ pub struct TermGraph {
     pending: Vec<SemanticOperation>,
     // Only the independent checker needs to resolve shortened clauses
     // against other premises. Search does not retain these notifications.
-    shortened: Option<Vec<ClauseSlot>>,
+    shortened: Option<Vec<ClauseId>>,
 
     // Set when we discover a contradiction.
     // The provided step sets these terms to be unequal. However, the term graph also
@@ -329,7 +310,8 @@ impl TermGraph {
             terms: Vec::new(),
             groups: Vec::new(),
             compounds: Vec::new(),
-            clauses: Vec::new(),
+            clauses: GroundClauseSet::new(),
+            origins: HashMap::new(),
             compound_map: HashMap::new(),
             decompositions: HashMap::new(),
             pending: Vec::new(),
@@ -361,15 +343,18 @@ impl TermGraph {
         ids.dedup();
         ids.into_iter()
             .filter_map(|id| {
-                let info = self.clauses[id.get()].as_ref()?;
-                let literals = info
-                    .literals
+                if !self.clauses.contains(&id) {
+                    return None;
+                }
+                let literals = id
+                    .literals()
                     .iter()
                     .map(|l| {
+                        let [a, b] = l.groups();
                         Literal::new(
-                            l.positive,
-                            self.get_term(l.left).clone(),
-                            self.get_term(l.right).clone(),
+                            l.positive(),
+                            self.get_term(self.representative(a)).clone(),
+                            self.get_term(self.representative(b)).clone(),
                         )
                     })
                     .collect();
@@ -507,7 +492,6 @@ impl TermGraph {
             terms: vec![term_id],
             compounds: vec![],
             inequalities: HashMap::new(),
-            clauses: BTreeSet::new(),
         });
         self.groups.push(group_info);
         self.decompositions.insert(key, term_id);
@@ -537,7 +521,6 @@ impl TermGraph {
             terms: vec![term_id],
             compounds: vec![],
             inequalities: HashMap::new(),
-            clauses: BTreeSet::new(),
         });
         self.groups.push(group_info);
         self.decompositions.insert(key, term_id);
@@ -600,16 +583,28 @@ impl TermGraph {
         result_term_id
     }
 
-    fn watch(&mut self, id: ClauseSlot, info: &ClauseInfo) {
-        for term in info.terms() {
-            let group = self.get_group_id(term);
-            self.groups[group.get() as usize]
-                .live_mut()
-                .clauses
-                .insert(id);
+    fn representative(&self, group: GroupId) -> TermId {
+        // Keep Boolean literals in predicate form when another member
+        // of this class happened to be interned before true.
+        if let Some(&truth) = self.decompositions.get(&Decomposition::Atomic(Atom::True)) {
+            if self.get_group_id(truth) == group {
+                return truth;
+            }
+        }
+        self.get_group_info(group).terms[0]
+    }
+    fn requeue(&mut self, detached: BTreeSet<ClauseId>) {
+        for c in detached {
+            let step = self.origins.remove(&c).expect("missing clause origin");
+            self.pending.push(SemanticOperation::Recheck(c, step));
         }
     }
-
+    fn revisit_inequality(&mut self, a: GroupId, b: GroupId) {
+        for sign in [true, false] {
+            let affected = self.clauses.remove_literal(&LiteralId::new(a, b, sign));
+            self.requeue(affected);
+        }
+    }
     /// Record a ground disjunction. Intern every term before indexing its
     /// current group because interning can trigger a congruence merge.
     pub fn insert_clause(&mut self, clause: &Clause, step: StepId) {
@@ -634,20 +629,27 @@ impl TermGraph {
             }
             _ => (),
         }
-        let literals = clause
+        let terms: Vec<_> = clause
             .literals
             .iter()
-            .map(|l| LiteralInfo {
-                positive: l.positive,
-                left: self.insert_term(&l.left),
-                right: self.insert_term(&l.right),
+            .map(|l| {
+                (
+                    self.insert_term(&l.left),
+                    self.insert_term(&l.right),
+                    l.positive,
+                )
             })
             .collect();
-        let info = ClauseInfo { literals, step };
-        let id = ClauseSlot(self.clauses.len());
-        self.watch(id, &info);
-        self.clauses.push(Some(info));
-        self.pending.push(SemanticOperation::Recheck(id));
+        let literals = terms
+            .into_iter()
+            .map(|(a, b, sign)| LiteralId::new(self.get_group_id(a), self.get_group_id(b), sign))
+            .collect();
+        let normalized = ClauseId::new(literals);
+        // A reflexive disequality can vanish in the first normalization,
+        // before the lookup of known disequalities below.
+        let shortened =
+            matches!(&normalized, Normalization::Clause(id) if id.literals().len()<clause.len());
+        self.accept_clause(normalized, step, shortened);
         self.process_pending();
     }
 
@@ -705,41 +707,31 @@ impl TermGraph {
             }
         }
 
-        // Rekey the inequalities that refer to this group from elsewhere
-        for &unequal_group in old_info.inequalities.keys() {
-            let unequal_info = self.groups[unequal_group.get() as usize].live_mut();
-            let value = unequal_info
-                .inequalities
+        // A transferred disequality can also shorten a clause mentioning
+        // only the destination group. Revisit the two signed buckets.
+        let affected = self.clauses.remove_group(old_group);
+        self.requeue(affected);
+        for (other, evidence) in old_info.inequalities {
+            let reverse = &mut self.groups[other.get() as usize].live_mut().inequalities;
+            reverse
                 .remove(&old_group)
-                .expect("inequality not there");
-            if unequal_group == new_group {
-                // We found a contradiction.
-                self.contradiction = Some(value);
+                .expect("missing reverse inequality");
+            if other == new_group {
+                self.contradiction = Some(evidence);
+                continue;
             }
-            if !unequal_info.inequalities.contains_key(&new_group) {
-                unequal_info.inequalities.insert(new_group, value);
+            if let std::collections::hash_map::Entry::Vacant(entry) = reverse.entry(new_group) {
+                entry.insert(evidence);
+                self.groups[new_group.get() as usize]
+                    .live_mut()
+                    .inequalities
+                    .insert(other, evidence);
+                self.revisit_inequality(new_group, other);
             }
         }
-
-        // Merge the old info into the new info
         let new_info = self.groups[new_group.get() as usize].live_mut();
-        // A merge can identify two watched terms or transfer a disequality.
-        // Revisit both groups only after the reverse links are consistent.
-        new_info.clauses.extend(old_info.clauses);
-        self.pending.extend(
-            new_info
-                .clauses
-                .iter()
-                .copied()
-                .map(SemanticOperation::Recheck),
-        );
         new_info.terms.extend(old_info.terms);
         new_info.compounds.extend(keep_compounds);
-        for (group, value) in old_info.inequalities {
-            if !new_info.inequalities.contains_key(&group) {
-                new_info.inequalities.insert(group, value);
-            }
-        }
 
         self.terms[old_term.get() as usize]
             .adjacent
@@ -747,16 +739,6 @@ impl TermGraph {
         self.terms[new_term.get() as usize]
             .adjacent
             .push((old_term, step));
-    }
-
-    fn unwatch(&mut self, id: ClauseSlot, info: &ClauseInfo) {
-        for term in info.terms() {
-            let group = self.get_group_id(term);
-            self.groups[group.get() as usize]
-                .live_mut()
-                .clauses
-                .remove(&id);
-        }
     }
 
     /// A queried spelling can be new even when its arguments already
@@ -793,8 +775,7 @@ impl TermGraph {
         })
     }
 
-    // Match every signed alternative modulo congruence, including multiplicity.
-    // Probe the smallest watch set instead of walking the entire clause store.
+    // Require the entire canonical disjunction, modulo known false literals.
     pub(crate) fn contains_disjunction(&self, clause: &Clause) -> bool {
         if clause.len() < 2 || clause.has_any_variable() {
             return false;
@@ -815,36 +796,7 @@ impl TermGraph {
                 query.push(key(relation.positive, relation.left, relation.right));
             }
         }
-        if query.len() < 2 {
-            return false;
-        }
-        let candidates = query
-            .iter()
-            .flat_map(|l| l.groups())
-            .map(|id| &self.get_group_info(id).clauses)
-            .min_by_key(|set| set.len())
-            .unwrap();
-        if candidates.is_empty() {
-            return false;
-        }
-        query.sort_unstable();
-        let mut stored = Vec::with_capacity(query.len());
-        candidates.iter().any(|id| {
-            let Some(info) = &self.clauses[id.get()] else {
-                return false;
-            };
-            if info.literals.len() != query.len() {
-                return false;
-            }
-            stored.clear();
-            stored.extend(
-                info.literals
-                    .iter()
-                    .map(|l| key(l.positive, l.left, l.right)),
-            );
-            stored.sort_unstable();
-            stored == query
-        })
+        matches!(ClauseId::new(query),Normalization::Clause(key) if self.clauses.contains(&key))
     }
 
     /// Entailment includes explosion. Evaluation keeps the actual truth
@@ -881,62 +833,69 @@ impl TermGraph {
         }
     }
 
-    fn reduce_clause(&mut self, id: ClauseSlot) {
-        // Duplicate notifications can outlive a clause. Keep the watches in
-        // place when a merge has no effect on any of its literals.
-        let Some(current) = &self.clauses[id.get()] else {
-            return;
-        };
-        if current
-            .literals
-            .iter()
-            .all(|l| self.literal_truth(l).is_none())
-        {
-            return;
-        }
-        let Some(mut info) = self.clauses[id.get()].take() else {
-            return;
-        };
-        self.unwatch(id, &info);
-        let mut satisfied = false;
-        info.literals.retain(|l| match self.literal_truth(l) {
-            None => true,
-            Some(value) => {
-                satisfied |= value;
-                false
+    fn accept_clause(&mut self, normalized: Normalization, step: StepId, changed: bool) {
+        let clause = match normalized {
+            Normalization::True => return,
+            Normalization::False => {
+                self.empty_clause = true;
+                return;
             }
-        });
-        if satisfied {
-            return;
+            Normalization::Clause(id) => id,
+        };
+        let mut remaining = Vec::new();
+        for &l in clause.literals() {
+            let [a, b] = l.groups();
+            if self.get_group_info(a).inequalities.contains_key(&b) {
+                if !l.positive() {
+                    return;
+                }
+            } else {
+                remaining.push(l);
+            }
         }
-        match info.literals.as_slice() {
+        match remaining.as_slice() {
             [] => self.empty_clause = true,
             [unit] => {
+                let [a, b] = unit.groups().map(|id| self.representative(id));
                 self.used_reduction = true;
-                let op = if unit.positive {
-                    let reason = RewriteSource {
-                        pattern_id: info.step,
-                        inspiration_id: None,
-                        subterm_depth: None,
-                        left: unit.left,
-                        right: unit.right,
-                    };
-                    SemanticOperation::Identify(unit.left, unit.right, Some(reason))
+                let op = if unit.positive() {
+                    SemanticOperation::Identify(
+                        a,
+                        b,
+                        Some(RewriteSource {
+                            pattern_id: step,
+                            inspiration_id: None,
+                            subterm_depth: None,
+                            left: a,
+                            right: b,
+                        }),
+                    )
                 } else {
-                    SemanticOperation::Inequality(unit.left, unit.right, info.step)
+                    SemanticOperation::Inequality(a, b, step)
                 };
                 self.pending.push(op);
             }
             _ => {
-                self.watch(id, &info);
-                self.clauses[id.get()] = Some(info);
-                if let Some(ids) = &mut self.shortened {
-                    ids.push(id);
+                let reduced = remaining.len() != clause.literals().len();
+                let key = if reduced {
+                    let Normalization::Clause(id) = ClauseId::new(remaining) else {
+                        unreachable!()
+                    };
+                    id
+                } else {
+                    clause
+                };
+                if self.clauses.insert(key.clone()) {
+                    self.origins.insert(key.clone(), step);
+                    if changed || reduced {
+                        if let Some(ids) = &mut self.shortened {
+                            ids.push(key);
+                        }
+                    }
                 }
             }
         }
     }
-
     fn process_pending(&mut self) {
         while let Some(op) = self.pending.pop() {
             if self.has_contradiction() {
@@ -947,7 +906,10 @@ impl TermGraph {
                 SemanticOperation::Inequality(a, b, step) => {
                     self.set_terms_not_equal_once(a, b, step)
                 }
-                SemanticOperation::Recheck(id) => self.reduce_clause(id),
+                SemanticOperation::Recheck(id, step) => {
+                    let current = self.normalize(id);
+                    self.accept_clause(current, step, true);
+                }
                 SemanticOperation::Identify(a, b, step) => self.set_terms_equal_once(a, b, step),
             }
         }
@@ -1022,10 +984,7 @@ impl TermGraph {
         if prev.is_some() {
             panic!("asymmetry in group inequalities");
         }
-        let a = &self.groups[group1.get() as usize].live().clauses;
-        let b = &self.groups[group2.get() as usize].live().clauses;
-        self.pending
-            .extend(a.intersection(b).copied().map(SemanticOperation::Recheck));
+        self.revisit_inequality(group1, group2);
     }
 
     fn as_compound(&self, term: TermId) -> (TermId, &Vec<TermId>) {
@@ -1166,7 +1125,7 @@ impl TermGraph {
 
     /// Count live disjunctions mentioning the equivalence class of this term.
     pub fn clause_count(&self, term: TermId) -> usize {
-        self.get_group_info(self.get_group_id(term)).clauses.len()
+        self.clauses.group_count(self.get_group_id(term))
     }
 
     /// Panics if it finds a consistency problem.
@@ -1186,16 +1145,11 @@ impl TermGraph {
                     continue;
                 }
             };
-            for &id in &group_info.clauses {
-                let clause = self.clauses[id.get()]
-                    .as_ref()
-                    .expect("watch on retired clause");
-                assert!(
-                    clause
-                        .terms()
-                        .any(|t| self.get_group_id(t) == GroupId(group_id as u32)),
-                    "unrelated watch {id:?} in group {group_id}"
-                );
+            for other in group_info.inequalities.keys() {
+                assert!(self
+                    .validate_group_id(*other)
+                    .inequalities
+                    .contains_key(&GroupId(group_id as u32)));
             }
             for term_id in &group_info.terms {
                 let term_group = self.terms[term_id.get() as usize].group;
@@ -1211,15 +1165,15 @@ impl TermGraph {
             }
         }
 
-        for (index, slot) in self.clauses.iter().enumerate() {
-            let Some(info) = slot else { continue };
-            assert!(info.literals.len() >= 2);
-            for term in info.terms() {
-                let group = self.validate_group_id(self.get_group_id(term));
-                assert!(
-                    group.clauses.contains(&ClauseSlot(index)),
-                    "missing watch for clause {index}"
-                );
+        self.clauses.validate();
+        assert_eq!(self.origins.len(), self.clauses.len());
+        for clause in self.origins.keys() {
+            assert!(self.clauses.contains(clause));
+            assert!(clause.literals().len() >= 2);
+            for lit in clause.literals() {
+                let [a, b] = lit.groups();
+                self.validate_group_id(b);
+                assert!(!self.validate_group_id(a).inequalities.contains_key(&b));
             }
         }
         for (compound_id, compound) in self.compounds.iter().enumerate() {
@@ -1282,6 +1236,22 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn prefer_truth_for_the_boolean_group() {
+        let mut g = TermGraph::with_clauses(&["c1"]);
+        let a = g.get_str("c1");
+        let group = g.get_group_id(a);
+        assert!(g.get_term(g.representative(group)).is_true());
+        g.insert_clause_str("not c3 or c4", StepId(2));
+        assert!(!g.has_contradiction());
+    }
+    #[test]
+    fn equivalent_clauses_share_the_first_origin() {
+        let g = TermGraph::with_clauses(&["c0 = c1 or c2 != c3", "c2 != c3 or c4 = c1", "c0 = c4"]);
+        assert_eq!(g.clauses.len(), 1);
+        assert!(g.contains_disjunction(&Clause::parse("c1 = c4 or c3 != c2")));
+        assert_eq!(g.origins.values().next(), Some(&StepId(0)));
+    }
     #[test]
     fn normalize_revisits_both_endpoints_after_group_merges() {
         let mut graph = TermGraph::new();
@@ -1381,8 +1351,13 @@ mod tests {
         assert_eq!(g.clause_count(g.get_str("c1")), 0);
         assert_eq!(g.clause_count(g.get_str("c2")), 2);
         g.insert_clause_str("c1 = c5", StepId(4));
+        // c0 != c5 now forces c2 = c4. The remaining alternatives
+        // coincide, so the other disjunction also becomes a unit.
         assert!(g.check_clause(&Clause::parse("c2 = c3 or c3 = c4")));
-        assert_eq!(g.clause_count(g.get_str("c2")), 1);
+        g.assert_eq(g.get_str("c2"), g.get_str("c4"));
+        g.assert_eq(g.get_str("c2"), g.get_str("c3"));
+        assert_eq!(g.clause_count(g.get_str("c2")), 0);
+        assert!(!g.has_contradiction());
         g.validate();
     }
     #[test]
@@ -1442,7 +1417,7 @@ mod tests {
         for term in ["g1(c2,c3)", "c2", "c3"] {
             assert_eq!(g.clause_count(g.get_str(term)), 1, "{term}");
         }
-        assert_eq!(g.clauses[0].as_ref().unwrap().literals.len(), 2);
+        assert_eq!(g.origins.keys().next().unwrap().literals().len(), 2);
     }
     #[test]
     fn recheck_both_directions_when_an_inequality_moves() {
@@ -1467,7 +1442,7 @@ mod tests {
                 }
                 assert!(g.check_clause(&Clause::parse("c4")));
                 assert!(!g.has_contradiction());
-                assert!(g.clauses.iter().all(Option::is_none));
+                assert!(g.clauses.len() == 0);
             }
         }
     }
@@ -1678,7 +1653,7 @@ mod tests {
         g.insert_clause_str("c0 = c1", StepId(256));
         g.assert_eq(g.get_str("c0"), g.get_str("c257"));
         assert!(!g.has_contradiction());
-        assert!(g.clauses.iter().all(Option::is_none));
+        assert!(g.clauses.len() == 0);
     }
     #[test]
     fn preexisting_facts_reduce_a_new_clause_immediately() {
@@ -1705,7 +1680,7 @@ mod tests {
         g.insert_clause_str("c3 = c4", StepId(2));
         assert!(!g.has_contradiction());
         assert_eq!(g.clause_count(g.get_str("c5")), 0);
-        assert!(g.clauses[0].is_none());
+        assert!(g.clauses.len() == 0);
         g.insert_clause_str("c5 = c6", StepId(3));
         assert!(g.has_contradiction());
         assert!(!g.has_contradiction_trace());
@@ -1716,21 +1691,18 @@ mod tests {
         g.insert_clause_str("c1 = c2", StepId(1));
         g.insert_clause_str("c1 != c2", StepId(2));
         assert_eq!(g.get_contradiction_trace().unwrap().inequality_id, 2);
-        assert!(g.clauses.is_empty());
+        assert!(g.clauses.len() == 0);
         let mut empty = TermGraph::new();
         empty.insert_clause(&Clause::impossible(), StepId(0));
         assert!(empty.has_contradiction());
         assert!(!empty.has_contradiction_trace());
     }
     #[test]
-    #[should_panic(expected = "missing watch for clause 0")]
-    fn a_missing_right_hand_watch_is_detected() {
-        let mut g = TermGraph::new();
-        g.insert_clause_str("c1 = c2 or c3 = c4", StepId(0));
-        let term = g.clauses[0].as_ref().unwrap().literals[0].right;
-        let group = g.get_group_id(term);
-        g.groups[group.get() as usize].live_mut().clauses.clear();
-        g.validate();
+    #[should_panic(expected = "missing clause origin")]
+    fn a_missing_origin_is_detected() {
+        let mut g = TermGraph::with_clauses(&["c1 = c2 or c3 = c4"]);
+        g.origins.clear();
+        g.insert_clause_str("c1 != c2", StepId(1));
     }
     #[test]
     fn validate_after_reducing_a_disjunction() {
@@ -1786,26 +1758,18 @@ mod tests {
         g.set_eq(a, b, StepId(1));
         assert_eq!(g.clause_count(a), 1);
         assert_eq!(g.clause_count(b), 1);
-        assert_eq!(g.clauses[0].as_ref().unwrap().step, StepId(0));
+        assert_eq!(*g.origins.values().next().unwrap(), StepId(0));
     }
     #[test]
     fn clause_records_preserve_term_identity_and_sign() {
         let mut g = TermGraph::new();
         let a = g.insert_str("c0");
         let b = g.insert_str("c1");
-        let item = ClauseInfo {
-            step: StepId(8),
-            literals: vec![LiteralInfo {
-                positive: false,
-                left: a,
-                right: b,
-            }],
-        };
-        assert_eq!(item.terms().collect::<Vec<_>>(), vec![a, b]);
-        assert!(!item.literals[0].positive);
-        assert_eq!(item.step, StepId(8));
+        let l = LiteralId::new(g.get_group_id(a), g.get_group_id(b), false);
+        assert_eq!(l.groups().map(|id| g.representative(id)), [a, b]);
+        assert!(!l.positive());
         assert_eq!(g.clause_count(a), 0);
-        assert!(g.clauses.is_empty());
+        assert!(g.clauses.len() == 0);
     }
     use super::*;
 
