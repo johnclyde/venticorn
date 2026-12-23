@@ -298,6 +298,43 @@ impl fmt::Display for ClauseId {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn every_single_pivot_preserves_the_other_three_signs() {
+        let row = |mask: usize| {
+            let Normalization::Clause(c) = ClauseId::new(
+                (0..4)
+                    .map(|i| LiteralId::new(GroupId(0), GroupId(i + 1), mask & (1 << i) != 0))
+                    .collect(),
+            ) else {
+                panic!()
+            };
+            c
+        };
+        for i in 0..16 {
+            let mut all = GroundClauseSet::new();
+            for j in 0..16 {
+                let mut set = GroundClauseSet::new();
+                assert!(set.insert(row(j)));
+                let mut results = vec![];
+                set.resolve(&row(i), |c| results.push(c));
+                let diff = i ^ j;
+                if diff.count_ones() == 1 {
+                    let mut expected = row(i).literals().to_vec();
+                    expected.remove(diff.trailing_zeros() as usize);
+                    assert_eq!(results, vec![ClauseId::from_subset(expected)]);
+                } else {
+                    assert!(results.is_empty());
+                }
+                all.insert(row(j));
+            }
+            let mut derived = BTreeSet::new();
+            all.resolve(&row(i), |c| {
+                assert!(derived.insert(c));
+            });
+            assert_eq!(derived.len(), 4);
+        }
+    }
+
+    #[test]
     #[should_panic]
     fn missing_right_hand_membership_is_detected() {
         let mut set = GroundClauseSet::new();
