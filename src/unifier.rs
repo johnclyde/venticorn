@@ -63,6 +63,22 @@ impl Unifier {
         (index < self.maps.len()).then_some(Scope(index))
     }
 
+    /// Seed one input scope with terms already expressed in output variables.
+    pub fn with_map(map: VariableMap) -> (Self, Scope) {
+        let count = map
+            .iter()
+            .map(|(_, t)| t.least_unused_variable())
+            .max()
+            .unwrap_or(0);
+        let output = VariableMap::from(vec![None; usize::from(count)]);
+        (
+            Self {
+                maps: vec![output, map],
+            },
+            Scope::LEFT,
+        )
+    }
+
     pub fn with_output_map(output: impl Into<VariableMap>) -> Self {
         Self {
             maps: vec![output.into()],
@@ -518,6 +534,19 @@ impl Unifier {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn initialize_with_output_variables_in_a_premise() {
+        let mut map = VariableMap::new();
+        let term = Term::parse("s0(x0, x1, s4)");
+        map.set(0, term.clone());
+        let (mut u, a) = Unifier::with_map(map);
+        let b = u.add_scope();
+        let c = u.add_scope();
+        assert!(u.unify(b, &Term::parse("g6(x0,x1)"), c, &Term::parse("g6(c1,x0)")));
+        assert!(u.unify(b, &Term::parse("g0(x2,x1)"), a, &Term::parse("g0(s4,x0)")));
+        assert_eq!(u.apply(c, &Term::parse("x0")), term);
+        assert_eq!(u.apply(b, &Term::parse("x2")), Term::parse("s4"));
+    }
     #[test]
     fn external_output_scopes_cannot_mutate_any_binding() {
         let mut u = Unifier::new();
