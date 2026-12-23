@@ -129,6 +129,7 @@ pub struct Builder<'a> {
     old_cache: BuildCache,
     new_cache: Option<BuildCache>,
     cache_ready: bool,
+    pub(crate) certificates: Option<crate::build_cache::CertificateCache>,
 
     // If dataset is not None, we are gathering data for training.
     pub dataset: Option<Dataset>,
@@ -159,6 +160,7 @@ impl<'a> Builder<'a> {
             old_cache: cache,
             new_cache: Some(BuildCache::default()),
             cache_ready: false,
+            certificates: None,
             dataset: None,
         }
     }
@@ -363,9 +365,19 @@ impl<'a> Builder<'a> {
     // fatal event's display progress is not evidence that proof searches completed.
     pub(crate) fn finish_build(&mut self, completed: bool) {
         self.cache_ready = completed && !self.status.is_error() && self.current_module.is_none();
+        if !self.cache_ready || !self.status.is_good() {
+            self.certificates = None;
+        }
         if !self.cache_ready {
             self.new_cache = None;
         }
+    }
+
+    /// Checked certificates are available only after a complete successful build.
+    pub fn certificates(&self) -> Option<&crate::build_cache::CertificateCache> {
+        self.certificates
+            .as_ref()
+            .filter(|_| self.cache_ready && self.status.is_good())
     }
 
     pub fn cache(&self) -> Option<&BuildCache> {
