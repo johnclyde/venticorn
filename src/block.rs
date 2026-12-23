@@ -329,7 +329,11 @@ impl Block {
         // Unexportable constants that are not arguments export as "exists" variables.
         let mut exists_names = vec![];
         let mut exists_types = vec![];
-        for (name, t) in unexportable {
+        // Witness positions are part of the exported proposition and certificate.
+        // A fresh project has a different hash seed, so assign slots by name.
+        let mut locals: Vec<_> = unexportable.into_iter().collect();
+        locals.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        for (name, t) in locals {
             if forall_names.contains(&name) {
                 continue;
             }
