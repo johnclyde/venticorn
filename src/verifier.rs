@@ -133,12 +133,20 @@ impl Verifier {
         } else {
             self.mode
         };
-        let mut project = Project::local_with_mode(start, mode)
-            .map_err(|error| format!("error loading library: {}", error))?;
-        project.use_certs = self.certs;
-        if self.certs && !from_stdin {
-            project.set_cache_policy(crate::persistent_cache::CachePolicy::ReadWrite);
+        let mut project = if self.certs {
+            use crate::persistent_cache::CachePolicy;
+            Project::local_for_certificates(
+                start,
+                if from_stdin {
+                    CachePolicy::Disabled
+                } else {
+                    CachePolicy::ReadWrite
+                },
+            )
+        } else {
+            Project::local_with_mode(start, mode)
         }
+        .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
