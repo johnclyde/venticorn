@@ -1,5 +1,6 @@
 //! Verification entry point shared by the command-line tools.
 use crate::builder::{BuildEvent, BuildMetrics, BuildStatus};
+use crate::maybe_owned::MaybeOwned;
 use crate::persistent_cache::CachePolicy;
 use crate::project::{Project, ProjectConfig};
 use std::path::Path;
@@ -59,8 +60,14 @@ pub struct Verifier {
 
 /// Targets are registered before the builder borrows the project. Retain
 /// load failures so full builds can still emit localized compilation diagnostics.
-struct PreparedVerification {
-    project: Project,
+/// Execution consumes the run. The event handler borrows the project only
+/// until the builder returns, so owned projects are released on every exit.
+struct PreparedVerification<'p> {
+    project: MaybeOwned<'p, Project>,
+    line: Option<u32>,
+    verbose: bool,
+    targeted: bool,
+    dataset: bool,
     filtered: bool,
     load_failure: Option<String>,
 }
@@ -133,8 +140,7 @@ impl Verifier {
 
     /// Run a verification from an explicit directory without terminating the process.
     pub fn verify_from(&self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
-        self.verify_with(
-            start,
+        self.prepare(start)?.execute(
             |project, event| {
                 if let Some(message) = event.log_message {
                     let message = message.trim_end_matches('\n');
@@ -156,17 +162,26 @@ impl Verifier {
 
     /// Capture events instead of printing progress or aggregate statistics.
     pub fn verify_with_events(&self, start: &Path) -> Result<VerifierOutput, String> {
-        let mut events = Vec::new();
-        let (status, metrics) = self.verify_with(start, |_, event| events.push(event), false)?;
-        Ok(VerifierOutput {
-            status,
-            metrics,
-            events,
-        })
+        self.prepare(start)?.capture()
+    }
+
+    /// Verify all registered targets of a loaded project using its existing policy.
+    /// This does not discover a library, register new targets or take ownership.
+    pub fn verify_loaded(project: &Project) -> Result<VerifierOutput, String> {
+        PreparedVerification {
+            project: MaybeOwned::Borrowed(project),
+            line: None,
+            verbose: false,
+            targeted: false,
+            dataset: false,
+            filtered: project.uses_hints_only(),
+            load_failure: None,
+        }
+        .capture()
     }
 
     /// Validate input policy before discovery or any reads from standard input.
-    fn prepare(&self, start: &Path) -> Result<PreparedVerification, String> {
+    fn prepare(&self, start: &Path) -> Result<PreparedVerification<'static>, String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
         if let Some(line) = self.line {
             crate::builder::Builder::editor_line(line)?;
@@ -222,7 +237,11 @@ impl Verifier {
         }
 
         Ok(PreparedVerification {
-            project,
+            project: MaybeOwned::Owned(Box::new(project)),
+            line: self.line,
+            verbose: self.verbose,
+            targeted,
+            dataset: self.dataset,
             filtered,
             load_failure,
         })
@@ -251,46 +270,54 @@ impl Verifier {
             .map_err(|e| format!("error reading standard input: {e}"))?;
         Ok(text)
     }
+}
 
-    fn verify_with(
-        &self,
-        start: &Path,
+impl PreparedVerification<'_> {
+    fn capture(self) -> Result<VerifierOutput, String> {
+        let mut events = Vec::new();
+        let (status, metrics) = self.execute(|_, event| events.push(event), false)?;
+        Ok(VerifierOutput {
+            status,
+            metrics,
+            events,
+        })
+    }
+
+    fn execute(
+        mut self,
         mut handler: impl FnMut(&Project, BuildEvent),
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
-        let PreparedVerification {
-            project,
-            filtered,
-            mut load_failure,
-        } = self.prepare(start)?;
-        let targeted = self.target.is_some();
+        let project = self.project.as_ref();
         let mut builder =
-            crate::builder::Builder::for_project(&project, |event| handler(&project, event));
+            crate::builder::Builder::for_project(project, |event| handler(project, event));
         builder.include_declarations = !print_stats;
-        builder.log_when_slow = filtered;
+        builder.log_when_slow = self.filtered;
         builder.verbose = self.verbose;
-        builder.log_secondary_errors = targeted;
+        builder.log_secondary_errors = self.targeted;
         if let Some(line) = self.line {
-            if let Some(error) = load_failure.take() {
+            if let Some(error) = self.load_failure.take() {
                 return Err(error);
             }
-            builder.select_target_line(line, &project)?;
+            builder.select_target_line(line, project)?;
         }
         if self.dataset {
             builder.create_dataset();
         }
 
-        builder.bind(&project).run();
+        builder.bind(project).run();
         if print_stats {
             builder.metrics.print_stats(builder.status);
         }
         let succeeded = builder.status.is_good();
-        let fell_back = filtered && builder.metrics.hint_fallbacks > 0;
+        let fell_back = self.filtered && builder.metrics.hint_fallbacks > 0;
         if let Some(dataset) = builder.dataset {
             dataset.save();
         }
         if !succeeded {
-            return Err(load_failure.unwrap_or_else(|| "verification failed".into()));
+            return Err(self
+                .load_failure
+                .unwrap_or_else(|| "verification failed".into()));
         }
         if print_stats && fell_back {
             eprintln!(

@@ -603,6 +603,10 @@ impl Project {
         Ok(())
     }
 
+    pub(crate) fn uses_hints_only(&self) -> bool {
+        !self.use_certs && !self.check_hashes && self.cache_policy != CachePolicy::Disabled
+    }
+
     pub(crate) fn configure(&mut self, config: ProjectConfig) {
         self.verify = config.verify;
         self.use_certs = config.use_certs;
