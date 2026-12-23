@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
-use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity};
+use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Range};
 
 use crate::compilation::Error;
 use crate::dataset::Dataset;
@@ -610,14 +610,13 @@ impl<'a> Builder<'a> {
 
     // Create a build event for a proof that was other than successful.
     fn make_event(
-        &mut self,
-        goal_context: &Goal,
-        message: &str,
+        &self,
+        range: Range,
+        full_message: String,
         sev: DiagnosticSeverity,
     ) -> BuildEvent {
-        let full_message = format!("{} {}", goal_context.name, message);
         let diagnostic = Diagnostic {
-            range: goal_context.range(),
+            range,
             severity: Some(sev),
             message: full_message.clone(),
             ..Diagnostic::default()
@@ -633,14 +632,22 @@ impl<'a> Builder<'a> {
     /// Report an informational message and mark the goal range as verified.
     /// Call only after the prover has established the goal.
     pub fn log_goal_info(&mut self, goal_context: &Goal, message: &str) {
-        let mut event = self.make_event(goal_context, message, DiagnosticSeverity::INFORMATION);
+        let mut event = self.make_event(
+            goal_context.range(),
+            format!("{} {}", goal_context.name, message),
+            DiagnosticSeverity::INFORMATION,
+        );
         event.verified = Some((goal_context.first_line, goal_context.last_line));
         (self.event_handler)(event);
     }
 
     // Logs a warning. Warnings can only happen during the proving phase.
     fn log_goal_warning(&mut self, goal_context: &Goal, message: &str) {
-        let event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
+        let event = self.make_event(
+            goal_context.range(),
+            format!("{} {}", goal_context.name, message),
+            DiagnosticSeverity::WARNING,
+        );
         (self.event_handler)(event);
         if let Some(module) = &mut self.current_module {
             module.good = false;
@@ -650,16 +657,7 @@ impl<'a> Builder<'a> {
 
     /// A terminal goal error stops the build, including failed certificate replay.
     pub(crate) fn log_goal_error(&mut self, error: crate::goal::GoalError) {
-        let mut event = BuildEvent {
-            log_message: Some(error.message.clone()),
-            diagnostic: Some(Diagnostic {
-                range: error.range,
-                severity: Some(DiagnosticSeverity::ERROR),
-                message: error.message,
-                ..Diagnostic::default()
-            }),
-            ..self.default_event()
-        };
+        let mut event = self.make_event(error.range, error.message, DiagnosticSeverity::ERROR);
 
         // Set progress as complete, because an error will halt the build
         event.progress = Some((self.metrics.goals_total, self.metrics.goals_total));
