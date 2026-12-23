@@ -168,6 +168,18 @@ struct ModuleInfo {
 pub use crate::module_cache_set::{CachedModule, ModuleCacheSet as BuildCache};
 
 impl<'a> Builder<'a> {
+    /// Seed a single verification from the project's completed evidence.
+    pub fn for_project(
+        project: &crate::project::Project,
+        event_handler: impl FnMut(BuildEvent) + 'a,
+    ) -> Self {
+        if project.use_certs {
+            Self::new(event_handler)
+        } else {
+            Self::with_cache(project.cached_build(), event_handler)
+        }
+    }
+
     pub fn new(event_handler: impl FnMut(BuildEvent) + 'a) -> Self {
         Self::with_cache(BuildCache::default(), event_handler)
     }

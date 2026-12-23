@@ -236,7 +236,8 @@ impl Verifier {
             }
         }
 
-        let mut builder = project.builder(|event| handler(&project, event));
+        let mut builder =
+            crate::builder::Builder::for_project(&project, |event| handler(&project, event));
         builder.include_declarations = !print_stats;
         builder.log_when_slow = filtered;
         builder.verbose = self.verbose;
