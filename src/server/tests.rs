@@ -3,6 +3,7 @@ use std::fs;
 
 #[derive(Default)]
 struct ClientLog {
+    published: tokio::sync::Notify,
     events: Mutex<Vec<(Url, Vec<Diagnostic>, Option<i32>)>>,
 }
 
@@ -15,6 +16,7 @@ impl LspClient for ClientLog {
         version: Option<i32>,
     ) {
         self.events.lock().await.push((url, diagnostics, version));
+        self.published.notify_one();
     }
 }
 
@@ -79,4 +81,43 @@ async fn opening_a_document_installs_the_saved_version_once() {
     assert_eq!(doc.text(), text);
     assert_eq!(doc.saved_version(), 3);
     assert_eq!(doc.live_version(), 3);
+}
+
+impl ClientLog {
+    async fn diagnostics(&self, url: &Url, version: i32) -> Vec<Diagnostic> {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                let notified = self.published.notified();
+                if let Some((_, diagnostics, _)) = self
+                    .events
+                    .lock()
+                    .await
+                    .iter()
+                    .rev()
+                    .find(|(u, _, v)| u == url && *v == Some(version))
+                {
+                    return diagnostics.clone();
+                }
+                notified.await;
+            }
+        })
+        .await
+        .expect("no diagnostics for the requested document version")
+    }
+}
+#[tokio::test]
+async fn diagnostics_are_selected_by_both_uri_and_version() {
+    let fx = Fixture::new("versions");
+    let url = fx.url("main.ac");
+    fx.client
+        .publish_diagnostics(url.clone(), vec![Diagnostic::default()], Some(2))
+        .await;
+    fx.client
+        .publish_diagnostics(fx.url("other.ac"), vec![], Some(2))
+        .await;
+    fx.client
+        .publish_diagnostics(url.clone(), vec![], Some(3))
+        .await;
+    assert_eq!(fx.client.diagnostics(&url, 2).await.len(), 1);
+    assert!(fx.client.diagnostics(&url, 3).await.is_empty());
 }
