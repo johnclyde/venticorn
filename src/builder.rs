@@ -553,20 +553,20 @@ impl<'a> Builder<'a> {
             Outcome::Success => {
                 if let Some(check) = replay {
                     if let Err(error) = check(prover) {
-                        self.log_proving_error(
+                        self.log_goal_error(
                             goal_context,
                             &format!("proof certificate check failed: {error}"),
                         );
                         return false;
                     }
                 } else if let Err(message) = self.check_presentation(prover) {
-                    self.log_proving_warning(goal_context, message);
+                    self.log_goal_warning(goal_context, message);
                     return false;
                 }
                 self.metrics.num_success += 1;
                 self.record_verified_goal(goal_context);
                 if self.log_when_slow && elapsed.as_secs_f64() > 0.1 {
-                    self.log_proving_info(
+                    self.log_goal_info(
                         goal_context,
                         &format!("took {:.3}s", elapsed.as_secs_f64()),
                     );
@@ -576,12 +576,12 @@ impl<'a> Builder<'a> {
                 return true;
             }
             Outcome::Exhausted => {
-                self.log_proving_warning(&goal_context, "could not be verified (exhaustion)")
+                self.log_goal_warning(&goal_context, "could not be verified (exhaustion)")
             }
             Outcome::Inconsistent => {
-                self.log_proving_warning(&goal_context, "- prover found an inconsistency")
+                self.log_goal_warning(&goal_context, "- prover found an inconsistency")
             }
-            Outcome::Timeout => self.log_proving_warning(
+            Outcome::Timeout => self.log_goal_warning(
                 &goal_context,
                 &format!(
                     "could not be verified (timeout after {:.3}s)",
@@ -589,13 +589,13 @@ impl<'a> Builder<'a> {
                 ),
             ),
             Outcome::Interrupted => {
-                self.log_proving_error(&goal_context, "was interrupted");
+                self.log_goal_error(&goal_context, "was interrupted");
             }
             Outcome::Error(error) => {
-                self.log_proving_error(&goal_context, &format!("had an error: {}", error));
+                self.log_goal_error(&goal_context, &format!("had an error: {}", error));
             }
             Outcome::Constrained => {
-                self.log_proving_warning(&goal_context, "could not be verified (constraints)")
+                self.log_goal_warning(&goal_context, "could not be verified (constraints)")
             }
         }
         false
@@ -635,14 +635,14 @@ impl<'a> Builder<'a> {
 
     /// Report an informational message and mark the goal range as verified.
     /// Call only after the prover has established the goal.
-    pub fn log_proving_info(&mut self, goal_context: &Goal, message: &str) {
+    pub fn log_goal_info(&mut self, goal_context: &Goal, message: &str) {
         let mut event = self.make_event(goal_context, message, DiagnosticSeverity::INFORMATION);
         event.verified = Some((goal_context.first_line, goal_context.last_line));
         (self.event_handler)(event);
     }
 
     // Logs a warning. Warnings can only happen during the proving phase.
-    fn log_proving_warning(&mut self, goal_context: &Goal, message: &str) {
+    fn log_goal_warning(&mut self, goal_context: &Goal, message: &str) {
         let event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
         (self.event_handler)(event);
         if let Some(module) = &mut self.current_module {
@@ -651,9 +651,9 @@ impl<'a> Builder<'a> {
         self.status.warn();
     }
 
-    // Logs an error during the proving phase.
-    pub(crate) fn log_proving_error(&mut self, goal_context: &Goal, message: &str) {
-        let mut event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
+    /// A terminal goal error stops the build, including failed certificate replay.
+    pub(crate) fn log_goal_error(&mut self, goal_context: &Goal, message: &str) {
+        let mut event = self.make_event(goal_context, message, DiagnosticSeverity::ERROR);
 
         // Set progress as complete, because an error will halt the build
         event.progress = Some((self.metrics.goals_total, self.metrics.goals_total));
@@ -1045,6 +1045,7 @@ mod error_payload_tests {
             .filter_map(|event| event.diagnostic.as_ref())
             .collect::<Vec<_>>();
         assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Some(DiagnosticSeverity::ERROR));
         assert_eq!(
             diagnostics[0].message,
             "goal had an error: specific diagnostic"
