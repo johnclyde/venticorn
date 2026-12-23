@@ -5,7 +5,7 @@ use tower_lsp::lsp_types::{Position, Range};
 use venticorn::acorn_type::AcornType;
 use venticorn::acorn_value::AcornValue;
 use venticorn::environment::Environment;
-use venticorn::goal::GoalContext;
+use venticorn::goal::Goal;
 
 #[test]
 fn anonymous_goal_falls_back_to_its_source_location_for_an_unavailable_type() {
@@ -20,11 +20,11 @@ fn anonymous_goal_falls_back_to_its_source_location_for_an_unavailable_type() {
     );
     let range = Range::new(Position::new(6, 4), Position::new(6, 19));
     let claim = |value| venticorn::proposition::Proposition::anonymous(value, env.module_id, range);
-    let context = GoalContext::new(&env, claim(value.clone()), 7, 6, 6);
+    let context = Goal::new(&env, claim(value.clone()), 7, 6, 6);
     assert_eq!(context.name, "claim at line 7");
     assert_eq!(context.value(), &value);
     assert_eq!(context.range(), range);
-    let printable = GoalContext::new(&env, claim(AcornValue::Bool(true)), 7, 6, 6);
+    let printable = Goal::new(&env, claim(AcornValue::Bool(true)), 7, 6, 6);
     assert_eq!(printable.name, "true");
 }
 

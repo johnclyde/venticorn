@@ -6,7 +6,7 @@ fn named(name: &str) -> ModuleRef {
 fn premise(module: &str, names: &[&str]) -> PremiseSet {
     PremiseSet::from([(named(module), names.iter().map(|s| s.to_string()).collect())])
 }
-fn pair(project: &Project, premises: &PremiseSet) -> (Prover, Option<Prover>, GoalContext) {
+fn pair(project: &Project, premises: &PremiseSet) -> (Prover, Option<Prover>, Goal) {
     let env = project.get_env_by_ref(&named("main")).unwrap();
     let node = env.get_node_by_name("goal");
     let goal = node.goal_context().unwrap();

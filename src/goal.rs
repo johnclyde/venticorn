@@ -8,7 +8,7 @@ use crate::proposition::Proposition;
 
 /// A proposition and its lexical scope, display name and source bounds.
 #[derive(Clone)]
-pub struct GoalContext {
+pub struct Goal {
     // Immutable interpretation of process-local IDs, never a memoized goal digest.
     pub(crate) cache_modules: Option<std::sync::Arc<Vec<crate::module::ModuleRef>>>,
     pub proof_scope: crate::proof_scope::ProofScope,
@@ -40,7 +40,7 @@ pub struct GoalContext {
     pub(crate) cache_last_line: u32,
 }
 
-impl GoalContext {
+impl Goal {
     pub fn value(&self) -> &AcornValue {
         &self.proposition.value
     }
@@ -95,7 +95,7 @@ impl GoalContext {
         proof_insertion_line: u32,
         first_line: u32,
         last_line: u32,
-    ) -> GoalContext {
+    ) -> Goal {
         let name = match proposition.theorem_name() {
             Some(name) => name.to_string(),
             None => env
@@ -105,7 +105,7 @@ impl GoalContext {
                     format!("claim at line {}", proposition.source.range.start.line + 1)
                 }),
         };
-        GoalContext {
+        Goal {
             cache_modules: None,
             proof_scope: env.bindings.proof_scope().clone(),
             module_id: env.module_id,
@@ -120,3 +120,6 @@ impl GoalContext {
         }
     }
 }
+
+/// Compatibility name for callers accepting the complete proof context.
+pub type GoalContext = Goal;

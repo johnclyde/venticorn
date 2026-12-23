@@ -14,7 +14,7 @@ use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
 use crate::literal::Literal;
 use crate::module::ModuleId;
@@ -215,7 +215,7 @@ impl Prover {
         self.passive_set.push_batch(steps);
     }
 
-    pub fn set_goal(&mut self, goal_context: &GoalContext) {
+    pub fn set_goal(&mut self, goal_context: &Goal) {
         assert!(self.goal.is_none());
         if self.explicit_scope && self.scope != goal_context.proof_scope {
             self.error = Some("proof scope changed after fact ingestion".into());
