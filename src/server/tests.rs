@@ -35,9 +35,7 @@ impl Fixture {
         let mut project = Project::from_library_root(root.clone()).unwrap();
         project.configure(crate::project::ProjectConfig {
             cache_policy: CachePolicy::ReadWrite,
-            use_certs: true,
-            check_hashes: false,
-            verify: false,
+            ..Default::default()
         });
         let client = Arc::new(ClientLog::default());
         let workspace = Workspace::new(client.clone(), project);
@@ -354,4 +352,24 @@ async fn a_manifest_workspace_keeps_closed_sources_as_targets() {
     let closed = fx.finished().await;
     assert_eq!((closed.done, closed.total), (2, 2));
     assert!(closed.docs.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn editor_rechecks_the_proof_even_when_the_source_digest_matches() {
+    let fx = Fixture::new("proof_repair");
+    let text = "theorem kept { true }";
+    fs::write(fx.root.join("main.ac"), text).unwrap();
+    fx.open("main.ac", text, 1).await;
+    assert_eq!(fx.finished().await.done, 1);
+    let path = fx.root.join(".venticorn-cache/certificates/main.jsonl");
+    let saved = fs::read(&path).unwrap();
+    let p = fx.workspace.project.read().await;
+    let mut warm = p.builder(|_| {});
+    p.build(&mut warm);
+    assert_eq!((warm.modules_cached, warm.searches_total), (1, 0));
+    fs::write(&path, r#"{"goal":"kept","proof":["false"]}"#).unwrap();
+    let mut repair = p.builder(|_| {});
+    p.build(&mut repair);
+    assert_eq!((repair.modules_cached, repair.searches_total), (0, 1));
+    assert_eq!(fs::read(path).unwrap(), saved);
 }
