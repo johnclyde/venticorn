@@ -45,14 +45,25 @@ impl TruthTableSet {
             return vec![];
         }
         let (key, signs) = clause.extract_polarity();
-        let rows = self.tables.entry(key.clone()).or_default();
-        if !rows.insert(signs.clone()) {
+        use std::collections::hash_map::Entry;
+        let mut entry = match self.tables.entry(key) {
+            Entry::Vacant(slot) => {
+                slot.insert(BTreeSet::from([signs]));
+                return vec![];
+            }
+            Entry::Occupied(entry) => entry,
+        };
+        if entry.get().contains(&signs) {
             return vec![];
         }
-        rows.iter()
+        let derived = entry
+            .get()
+            .iter()
             .filter_map(|row| different_bit(row, &signs))
-            .map(|pivot| eliminate(&key, &signs, pivot))
-            .collect()
+            .map(|pivot| eliminate(entry.key(), &signs, pivot))
+            .collect();
+        entry.get_mut().insert(signs);
+        derived
     }
 
     pub fn contains(&self, clause: &Clause) -> bool {

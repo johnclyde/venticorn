@@ -2188,5 +2188,5 @@ fn test_concrete_proof_boolean_equality() {
         "#,
     );
 
-    assert_eq!(prove(&mut p, "main", "goal").0, Outcome::Success);
+    check_both_proofs(&mut p, "main", "goal");
 }
