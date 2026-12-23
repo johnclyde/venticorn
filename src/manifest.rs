@@ -2,7 +2,8 @@
 //! A matching entry is never evidence that a proof is valid.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::io;
+use std::io::{self, Write};
+use std::path::Path;
 
 const VERSION: u32 = 1;
 
@@ -41,6 +42,11 @@ impl Manifest {
         self.modules
             .get(name)
             .is_some_and(|stored| blake3::Hash::from_hex(stored).ok() == Some(hash))
+    }
+
+    pub fn save_file(&self, path: &Path) -> io::Result<()> {
+        let bytes = self.to_bytes()?;
+        crate::certificate::write_atomic(path, |w| w.write_all(&bytes))
     }
 
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
