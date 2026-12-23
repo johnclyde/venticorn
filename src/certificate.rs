@@ -1,5 +1,10 @@
 // Modified for Venticorn.
 //! Portable proof lines for independent replay under the negated goal.
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Certificate {
     /// Display name only. Replay must always use the selected source context.
@@ -12,9 +17,106 @@ impl Certificate {
     }
 }
 
+/// Certificates in file order. Repeated goal names are preserved.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CertificateSet {
+    pub certs: Vec<Certificate>,
+}
+
+impl CertificateSet {
+    /// Read one certificate per nonblank line. Parsing does not verify a proof.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        let mut certs = Vec::new();
+        for (i, line) in BufReader::new(File::open(path)?).lines().enumerate() {
+            let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
+            let cert = serde_json::from_str(&line).map_err(|e| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{}:{}: {e}", path.display(), i + 1),
+                )
+            })?;
+            certs.push(cert);
+        }
+        Ok(Self { certs })
+    }
+
+    /// Flush a complete JSONL file beside the destination before replacing it.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let parent = path.parent().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a certificate filename",
+            )
+        })?;
+        let (temp, file) = loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let temp = parent.join(format!(".venticorn-cert-{}-{id}.tmp", std::process::id()));
+            if temp == path {
+                continue;
+            }
+            match File::options().create_new(true).write(true).open(&temp) {
+                Ok(file) => break (temp, file),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        };
+        let result = (|| {
+            let mut writer = BufWriter::new(file);
+            for cert in &self.certs {
+                serde_json::to_writer(&mut writer, cert)?;
+                writer.write_all(b"\n")?;
+            }
+            writer.flush()?;
+            drop(writer);
+            fs::rename(&temp, path)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(temp);
+        }
+        result
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ordered_json_lines_round_trip_and_reject_partial_records() {
+        let root = std::env::temp_dir().join(format!(
+            "venticorn_certs_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("proofs.jsonl");
+        let set = CertificateSet {
+            certs: vec![
+                Certificate::new("same".into(), vec!["first\nsecond".into()]),
+                Certificate::new("same".into(), vec![]),
+            ],
+        };
+        set.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        fs::write(&path, format!("\n {text} \r\n")).unwrap();
+        assert_eq!(CertificateSet::load(&path).unwrap(), set);
+        fs::write(&path, format!("{text}{{")).unwrap();
+        let err = CertificateSet::load(&path).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("proofs.jsonl:3:"));
+        CertificateSet::default().save(&path).unwrap();
+        assert!(CertificateSet::load(&path).unwrap().certs.is_empty());
+        assert!(set.save(&root).is_err());
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
     #[test]
     fn serialize_named_proof_lines_without_reinterpreting_them() {
         let cert = Certificate::new("∀ n".into(), vec!["x = y".into(), "quote \\".into()]);
