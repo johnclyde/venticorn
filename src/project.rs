@@ -813,7 +813,12 @@ impl Project {
             builder.log_global("could not open certificate cache directory".into());
             return;
         };
-        if let Err(error) = cache.save_selected(&root, selected) {
+        if let Err(error) = cache.save_with_sources(&root, |module| {
+            if !selected(module) {
+                return None;
+            }
+            self.get_module_content_hash(*self.module_map.get(module)?)
+        }) {
             builder.log_global(format!("could not save certificates: {error}"));
         }
     }
