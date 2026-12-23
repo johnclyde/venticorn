@@ -4,7 +4,7 @@ use super::*;
 /// One editor proof search. Polls of the same saved goal reuse its original
 /// request ID, even if the cursor moves within that goal.
 pub(super) struct SearchJob {
-    project: Arc<RwLock<Project>>,
+    project: ProjectManager,
     url: Url,
     version: i32,
 
