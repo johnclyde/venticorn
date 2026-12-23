@@ -657,6 +657,31 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn resolve_reversed_membership_with_the_original_universal_premises() {
+        let mut c = evidence(&[
+            "m1(x0, x1) != m1(x1, x0) or m1(x1, x0)",
+            "m1(x0, x0)",
+            "not m1(x0, x1) or m4(x1, x0) = x1",
+            "m4(x0, x1) = x1 or m1(x1, x0)",
+            "m4(c0, c1) = c1",
+            "not m3(m4(c0, c1), c0)",
+            "m1(c0, c0)",
+            "m1(c1, c0) or m1(c0, c1)",
+            "m1(c1, c0) != m1(c0, c1) or m1(c0, c1)",
+            "m3(m4(c0, c1), c0) = m1(c0, m4(c0, c1))",
+            "not m1(c0, m4(c0, c1))",
+            "not m1(c0, c1)",
+        ]);
+        assert!(!c.has_contradiction());
+        c.check_line(&[Clause::parse("m1(c1, c0)")]).unwrap();
+        assert!(c.check_line(&[Clause::parse("m1(c0, c1)")]).is_err());
+        // The remaining premise forces c0 = c1. This identifies a
+        // positive reflexive instance with the denied membership.
+        c.insert_clause(&Clause::parse("not m1(c1, c0) or m4(c0, c1) = c0"));
+        assert!(c.has_contradiction());
+        assert!(c.check_line(&[Clause::parse("c99")]).is_err());
+    }
+    #[test]
     fn verbose_failures_keep_the_original_premises_in_order() {
         let mut c = Checker::new_verbose();
         for text in ["c1", "not c2", "c1"] {
