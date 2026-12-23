@@ -701,12 +701,15 @@ impl BuildMetrics {
             100.0 * verified as f64 / self.goals_total as f64
         };
         writeln!(writer, "{:.2}% success rate", success_percent)?;
-        if self.num_cached > 0 {
-            writeln!(
-                writer,
-                "{} goals reused from completed builds",
-                self.num_cached
-            )?;
+        if self.cached_certs > 0 {
+            writeln!(writer, "{} cached certificates", self.cached_certs)?;
+        }
+        if self.unused_certs > 0 {
+            writeln!(writer, "{} unused certificates", self.unused_certs)?;
+        }
+        let module_hits = self.num_cached - self.cached_certs;
+        if module_hits > 0 {
+            writeln!(writer, "{} goals reused from completed builds", module_hits)?;
         }
         writeln!(writer, "{} searches performed", self.searches_total)?;
         writeln!(
@@ -856,6 +859,26 @@ mod tests {
         assert_eq!(builder.search_time, 1.25);
         assert_eq!(builder.status, BuildStatus::Good);
         assert!(statistics(&builder).contains("2 searches performed"));
+    }
+
+    #[test]
+    fn proof_replay_counts_are_distinct_from_module_hits() {
+        let mut builder = Builder::new(|_| {});
+        builder.goals_total = 1;
+        builder.goals_done = 1;
+        builder.num_cached = 1;
+        builder.cached_certs = 1;
+        builder.unused_certs = 2;
+        let report = statistics(&builder);
+        for expected in [
+            "1 cached certificates",
+            "2 unused certificates",
+            "0 searches performed",
+            "1/1 OK",
+        ] {
+            assert!(report.contains(expected), "{report}");
+        }
+        assert!(!report.contains("goals reused from completed builds"));
     }
 
     #[test]
