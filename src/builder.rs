@@ -17,6 +17,13 @@ use crate::prover::{Outcome, Prover};
 
 static NEXT_BUILD_ID: AtomicU32 = AtomicU32::new(1);
 
+/// A terminal diagnostic keeps only the location and text needed by the editor.
+#[derive(Debug)]
+pub(crate) struct BuildError {
+    pub range: Range,
+    pub message: String,
+}
+
 /// Mutable state for one verification run. Concurrent builds can read the same
 /// project while keeping their events, evidence and metrics separate.
 pub struct Builder<'a> {
@@ -551,7 +558,7 @@ impl<'a> Builder<'a> {
             Outcome::Success => {
                 if let Some(check) = replay {
                     if let Err(error) = check(prover) {
-                        self.log_goal_error(
+                        self.log_build_error(
                             goal_context.error(format!("proof certificate check failed: {error}")),
                         );
                         return false;
@@ -586,10 +593,10 @@ impl<'a> Builder<'a> {
                 ),
             ),
             Outcome::Interrupted => {
-                self.log_goal_error(goal_context.error("was interrupted"));
+                self.log_build_error(goal_context.error("was interrupted"));
             }
             Outcome::Error(error) => {
-                self.log_goal_error(goal_context.error(format!("had an error: {}", error)));
+                self.log_build_error(goal_context.error(format!("had an error: {}", error)));
             }
             Outcome::Constrained => {
                 self.log_goal_warning(&goal_context, "could not be verified (constraints)")
@@ -656,7 +663,7 @@ impl<'a> Builder<'a> {
     }
 
     /// A terminal goal error stops the build, including failed certificate replay.
-    pub(crate) fn log_goal_error(&mut self, error: crate::goal::GoalError) {
+    pub(crate) fn log_build_error(&mut self, error: BuildError) {
         let mut event = self.make_event(error.range, error.message, DiagnosticSeverity::ERROR);
 
         // Set progress as complete, because an error will halt the build

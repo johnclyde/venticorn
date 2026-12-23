@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 // Builder methods live beside the project so the module graph and cache stay private.
 use super::*;
-use crate::goal::GoalError;
+use crate::builder::BuildError;
 
 impl Builder<'_> {
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
@@ -82,7 +82,7 @@ impl Builder<'_> {
         // The second pass is the "proving phase".
         for (target, env) in envs {
             if let Err(error) = self.verify_target(target, env, project) {
-                self.log_goal_error(error);
+                self.log_build_error(error);
                 self.module_proving_complete(target);
             }
             if self.status.is_error() {
@@ -162,7 +162,7 @@ impl Builder<'_> {
                     .expect("certificate mode checked at build start"),
                 project,
             ) {
-                self.log_goal_error(error);
+                self.log_build_error(error);
             }
             self.module_proving_complete(target);
             return Ok(());
@@ -259,7 +259,7 @@ impl Builder<'_> {
         goal: &Goal,
         proofs: &mut ModuleCertificates,
         project: &Project,
-    ) -> Result<(), GoalError> {
+    ) -> Result<(), BuildError> {
         if !self.replay_certificate(node, goal, proofs, project)? {
             return Err(goal.error("no valid saved certificate"));
         }
@@ -274,7 +274,7 @@ impl Builder<'_> {
         goal: &Goal,
         proofs: &mut ModuleCertificates,
         project: &Project,
-    ) -> Result<bool, GoalError> {
+    ) -> Result<bool, BuildError> {
         let Some(candidates) = &mut proofs.candidates else {
             return Ok(false);
         };
@@ -321,7 +321,7 @@ impl Builder<'_> {
                 Ok(true) => return !self.status.is_error(),
                 Ok(false) => (),
                 Err(error) => {
-                    self.log_goal_error(error);
+                    self.log_build_error(error);
                     return false;
                 }
             }
@@ -376,7 +376,7 @@ impl Builder<'_> {
                         self.log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n")))
                     }
                     Err(error) => {
-                        self.log_goal_error(
+                        self.log_build_error(
                             goal_context.error(format!("error generating code: {error}")),
                         );
                         return false;
@@ -549,7 +549,7 @@ impl Builder<'_> {
         target: &ModuleRef,
         env: &Environment,
         project: &Project,
-    ) -> Result<(), GoalError> {
+    ) -> Result<(), BuildError> {
         let dependencies = env
             .proof_dependencies()
             .into_iter()
