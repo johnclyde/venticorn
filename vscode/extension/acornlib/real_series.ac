@@ -675,6 +675,10 @@ theorem tail_imp_converges_to(a: Nat -> Real, n: Nat) {
                         n + n1 + d = i
                     }
                     tail(a, n)(n1 + d) = a(i)
+                    n1 <= n1 + d
+                    let s = tail(a, n)
+                    tail_bound(s, limit(s), n1, eps)
+                    s(n1 + d).is_close(limit(s), eps)
                     tail(a, n)(n1 + d).is_close(limit(tail(a, n)), eps)
                     a(i).is_close(limit(tail(a, n)), eps)
                 }
@@ -948,6 +952,8 @@ theorem pow_nonneg(r: Real, n: Nat) {
             0 <= r.pow(k)
             not r.pow(k).is_negative
             not r.is_negative
+            r.pow(k.suc) = r * r.pow(k)
+            not (r * r.pow(k)).is_negative
             not r.pow(k.suc).is_negative
             0 <= r.pow(k.suc)
             p(k.suc)

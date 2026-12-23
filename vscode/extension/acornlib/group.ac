@@ -1,5 +1,6 @@
 // Modified for Venticorn to integrate the bundled proofs.
 from monoid import Monoid
+from nat import Nat
 
 /// A group is a monoid that also has inverses.
 typeclass G: Group extends Monoid {
@@ -48,7 +49,32 @@ theorem inverse_mul<G: Group>(a: G, b: G) {
     (a * b).inverse * a = b.inverse
 }
 
-from nat import Nat
+theorem pow_inverse<G: Group>(a: G, n: Nat) {
+    a.pow(n).inverse = a.inverse.pow(n)
+} by {
+    define p(m: Nat) -> Bool {
+        a.pow(m).inverse = a.inverse.pow(m)
+    }
+
+    p(Nat.0)
+
+    forall(k: Nat) {
+        if p(k) {
+            a.pow(k) * a.inverse.pow(k) = G.1
+            a.pow(k.suc) = a.pow(k)*a
+            a.inverse.pow(k.suc) = a.inverse*a.inverse.pow(k)
+            a.pow(k.suc) * a.inverse.pow(k.suc) = (a.pow(k) * a) * (a.inverse * a.inverse.pow(k))
+            a.pow(k.suc) * a.inverse.pow(k.suc) = G.1
+            a.pow(k.suc).inverse = a.inverse.pow(k.suc)
+        }
+    }
+}
+
+theorem pow_cancel<G: Group>(a: G, m: Nat, n: Nat) {
+    n > m and a.pow(n) = a.pow(m) implies a.pow(n - m) = G.1
+} by {
+    a.pow(n) = a.pow(n - m)*a.pow(m)
+}
 
 /// True if an element has finite order (some positive power equals the identity).
 define has_finite_order<G: Group>(g: G) -> Bool {

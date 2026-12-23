@@ -45,6 +45,9 @@ theorem uniform_imp_seq(f: Rat -> Real, q: Nat -> Rat) {
 
             forall(i: Nat, j: Nat) {
                 if n <= i and n <= j {
+                    let s = lift_seq(q)
+                    cauchy_bound(s, n, Real.from_rat(delta))
+                    s(i).is_close(s(j), Real.from_rat(delta))
                     lift_seq(q)(i).is_close(lift_seq(q)(j), Real.from_rat(delta))
                     Real.from_rat(q(i)).is_close(Real.from_rat(q(j)), Real.from_rat(delta))
                     q(i).is_close(q(j), delta)
