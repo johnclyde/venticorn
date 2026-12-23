@@ -8,7 +8,7 @@ use crate::clause::Clause;
 use crate::literal::Literal;
 use crate::term::Term;
 
-use crate::clause_set::LiteralId;
+use crate::clause_set::{ClauseId, LiteralId, Normalization};
 pub use crate::clause_set::{GroupId, TermId};
 
 /// Every time we set two terms equal or not equal, that action is tagged with a StepId.
@@ -427,6 +427,23 @@ impl TermGraph {
             current = next;
         }
         root
+    }
+
+    /// Resolve retired groups before canonicalizing a saved clause again.
+    pub fn normalize(&mut self, clause: ClauseId) -> Normalization {
+        let updated = clause
+            .literals()
+            .iter()
+            .map(|l| {
+                let [a, b] = l.groups();
+                LiteralId::new(
+                    self.update_group_id(a),
+                    self.update_group_id(b),
+                    l.positive(),
+                )
+            })
+            .collect();
+        ClauseId::new(updated)
     }
 
     pub fn has_contradiction(&self) -> bool {
@@ -1265,6 +1282,36 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn normalize_revisits_both_endpoints_after_group_merges() {
+        let mut graph = TermGraph::new();
+        let [a, b, c] = ["c0", "c1", "c2"].map(|s| graph.insert_str(s));
+        let [x, y, z] = [a, b, c].map(|t| graph.get_group_id(t));
+        let resolve = |l| match ClauseId::new(l) {
+            Normalization::Clause(c) => c,
+            _ => panic!(),
+        };
+        let eq = LiteralId::new(x, y, true);
+        let neq = LiteralId::new(y, x, false);
+        let ac = LiteralId::new(x, z, true);
+        let bc = LiteralId::new(z, y, true);
+        let pair = resolve(vec![ac, bc]);
+        assert_eq!(
+            graph.normalize(pair.clone()),
+            Normalization::Clause(pair.clone())
+        );
+        graph.set_eq(a, b, StepId(1));
+        assert_eq!(graph.normalize(resolve(vec![eq])), Normalization::True);
+        assert_eq!(graph.normalize(resolve(vec![neq])), Normalization::False);
+        assert_eq!(
+            graph.normalize(pair),
+            ClauseId::new(vec![LiteralId::new(graph.get_group_id(a), z, true)])
+        );
+        assert_eq!(
+            graph.normalize(resolve(vec![ac, LiteralId::new(z, y, false)])),
+            Normalization::True
+        );
+    }
     #[test]
     fn resolve_saved_groups_and_compress_paths_without_changing_other_branches() {
         let mut g = TermGraph::new();
