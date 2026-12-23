@@ -808,3 +808,25 @@ fn fresh_certificate_check_writes_no_cache() {
     assert!(output.status.success(), "{}", text(&output));
     assert!(!fixture.0.join("library/.venticorn-cache").exists());
 }
+
+#[test]
+fn a_stale_certificate_cannot_verify_a_false_claim_or_replace_the_good_store() {
+    let fixture = Fixture::new("stale_replay");
+    let lib = fixture.0.join("library");
+    let path = lib.join("main.ac");
+    let verify = || fixture.run(&["--certs", "main"]);
+    fs::write(&path, "theorem unchanged_name { true }").unwrap();
+    let first = verify();
+    assert!(first.status.success(), "{}", text(&first));
+    let saved = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let before = fs::read(&saved).unwrap();
+    fs::write(&path, "theorem unchanged_name { false }").unwrap();
+    let failed = verify();
+    let report = text(&failed);
+    assert_eq!(failed.status.code(), Some(1), "{report}");
+    assert!(
+        report.contains("1 searches performed") && report.contains("0/1 OK"),
+        "{report}"
+    );
+    assert_eq!(fs::read(saved).unwrap(), before);
+}
