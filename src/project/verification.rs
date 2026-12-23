@@ -6,6 +6,7 @@ use crate::builder::BuildError;
 /// Bind one build to its project without extending the lifetime of the handler.
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
     project: &'p Project,
+    reverify: bool,
     builder: &'b mut Builder<'a>,
 }
 
@@ -13,6 +14,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn bind<'p, 'b>(&'b mut self, project: &'p Project) -> ProjectBuild<'p, 'b, 'a> {
         ProjectBuild {
             project,
+            reverify: project.verify || self.reverify,
             builder: self,
         }
     }
@@ -27,9 +29,14 @@ impl ProjectBuild<'_, '_, '_> {
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
     pub(crate) fn run(&mut self) {
         let project = self.project;
-        if (project.verify && !project.use_certs)
-            || (project.use_certs && self.builder.dataset.is_some())
-        {
+        if self.reverify && !project.use_certs {
+            self.builder
+                .log_global("reverification requires certificate mode".into());
+            self.builder.status = BuildStatus::Error;
+            self.builder.finish_build(false);
+            return;
+        }
+        if project.use_certs && self.builder.dataset.is_some() {
             self.builder
                 .log_global("certificate verification cannot collect training data".into());
             self.builder.status = BuildStatus::Error;
@@ -123,7 +130,9 @@ impl ProjectBuild<'_, '_, '_> {
                 && self.builder.goals_done == self.builder.goals_total,
         );
         if project.use_certs {
-            project.persist_certificates(self.builder);
+            if !self.reverify {
+                project.persist_certificates(self.builder);
+            }
         } else if project.cache_policy != CachePolicy::Disabled {
             if let Some(completed) = self.builder.cache() {
                 project
@@ -160,7 +169,7 @@ impl ProjectBuild<'_, '_, '_> {
             candidates: project.certificate_worklist(target),
             output: CertificateStore::default(),
         });
-        if project.verify {
+        if self.reverify {
             if let Some(pending) = certificates.as_mut().and_then(|c| c.candidates.as_mut()) {
                 // Repeated display names are ordered by the same postorder traversal
                 // as a full build. Skip earlier entries without checking unrelated goals.
@@ -309,7 +318,7 @@ impl ProjectBuild<'_, '_, '_> {
         let Some(candidates) = &mut proofs.candidates else {
             return Ok(false);
         };
-        let checked = if project.verify {
+        let checked = if self.reverify {
             candidates
                 .check_next(&goal.name, |cert| {
                     crate::checker::Checker::check_cert(project, node, cert)
@@ -352,7 +361,7 @@ impl ProjectBuild<'_, '_, '_> {
                 return Ok(!self.builder.status.is_error());
             }
         }
-        debug_assert!(!project.verify);
+        debug_assert!(!self.reverify);
         prover.install_goal(&goal_context)?;
         if let Some(guided) = &mut guided {
             guided.install_goal(&goal_context)?;
@@ -644,7 +653,7 @@ impl ProjectBuild<'_, '_, '_> {
                 }
             }
         }
-        if project.verify {
+        if self.reverify {
             // In read-only mode the checker reconstructs all facts from the
             // selected cursor. Never prepare a search graph or a hint fallback.
             let proofs = certificates

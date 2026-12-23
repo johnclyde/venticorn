@@ -1086,3 +1086,31 @@ fn selected_replay_checks_the_saved_proof_without_writing_or_searching() {
     );
     assert_eq!(fs::read(path).unwrap(), saved);
 }
+
+#[test]
+fn reverify_on_a_writable_project_never_repairs_a_missing_certificate() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let fixture = Fixture::new("builder_reverify");
+    let lib = fixture.0.join("library");
+    let mut project = Project::from_library_root(lib.clone()).unwrap();
+    project.use_certs = true;
+    project.set_cache_policy(CachePolicy::ReadWrite);
+    assert!(project.add_target_by_name("main"));
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let mut strict = project.builder(|_| {});
+    strict.reverify = true;
+    strict.build(&project);
+    assert!(!strict.status.is_good());
+    assert_eq!(strict.searches_total, 0);
+    assert!(!file.exists());
+    assert!(project.sync_build_report().status.is_good());
+    let mut doubled = fs::read_to_string(&file).unwrap();
+    doubled = doubled.repeat(2);
+    fs::write(&file, &doubled).unwrap();
+    let mut strict = project.builder(|_| {});
+    strict.reverify = true;
+    strict.build(&project);
+    assert!(strict.status.is_good());
+    assert_eq!((strict.cached_certs, strict.searches_total), (1, 0));
+    assert_eq!(fs::read_to_string(file).unwrap(), doubled);
+}

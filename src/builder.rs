@@ -64,6 +64,9 @@ pub struct Builder<'a> {
     /// Emit checked proof lines as build events when requested by the caller.
     pub verbose: bool,
 
+    /// Require saved certificates for this run, even on a writable project.
+    pub reverify: bool,
+
     /// A selected module and zero-based editor line. Partial builds publish no cache.
     pub(crate) single_goal: Option<(ModuleRef, u32)>,
 
@@ -199,6 +202,7 @@ impl<'a> Builder<'a> {
             metrics: BuildMetrics::default(),
             log_when_slow: false,
             verbose: false,
+            reverify: false,
             single_goal: None,
             include_declarations: false,
             log_secondary_errors: true,
