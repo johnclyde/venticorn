@@ -1,6 +1,7 @@
 //! Verification entry point shared by the command-line tools.
 use crate::builder::{BuildEvent, BuildMetrics, BuildStatus};
-use crate::project::Project;
+use crate::persistent_cache::CachePolicy;
+use crate::project::{Project, ProjectConfig};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -12,6 +13,19 @@ pub enum VerifierMode {
     Standard,
     /// Reprove every goal with any available premise hints.
     Filtered,
+}
+
+impl VerifierMode {
+    pub fn config(self) -> ProjectConfig {
+        match self {
+            Self::Full => ProjectConfig::fresh(),
+            Self::Standard | Self::Filtered => ProjectConfig {
+                cache_policy: CachePolicy::ReadWrite,
+                check_hashes: self == Self::Standard,
+                use_certs: false,
+            },
+        }
+    }
 }
 
 /// A successful verification with source ranges in delivery order.
@@ -134,7 +148,6 @@ impl Verifier {
             self.mode
         };
         let mut project = if self.certs {
-            use crate::persistent_cache::CachePolicy;
             Project::local_for_certificates(
                 start,
                 if from_stdin {
