@@ -57,6 +57,14 @@ pub struct Verifier {
     dataset: bool,
 }
 
+/// Targets are registered before the builder borrows the project. Retain
+/// load failures so full builds can still emit localized compilation diagnostics.
+struct PreparedVerification {
+    project: Project,
+    filtered: bool,
+    load_failure: Option<String>,
+}
+
 impl Verifier {
     /// A target may be a module or file. An absent target selects the entire library.
     pub fn new(mode: VerifierMode, target: Option<String>, dataset: bool) -> Self {
@@ -158,7 +166,7 @@ impl Verifier {
     }
 
     /// Validate input policy before discovery or any reads from standard input.
-    fn open_project(&self, start: &Path) -> Result<(Project, bool, bool), String> {
+    fn prepare(&self, start: &Path) -> Result<PreparedVerification, String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
         if let Some(line) = self.line {
             crate::builder::Builder::editor_line(line)?;
@@ -180,9 +188,44 @@ impl Verifier {
             self.config
         };
         let filtered = config.uses_hints_only();
-        let project = Project::local_with_config(start, config)
+        let mut project = Project::local_with_config(start, config)
             .map_err(|error| format!("error loading library: {}", error))?;
-        Ok((project, from_stdin, filtered))
+        let targeted = self.target.is_some();
+        let mut load_failure = None;
+        if let Some(target) = &self.target {
+            if from_stdin {
+                let text = self.read_stdin(start)?;
+                if let Err(error) = project.add_stdin_target(text) {
+                    load_failure = Some(format!("error loading standard input: {error}"));
+                }
+            } else if !self.named_module && target.ends_with(".ac") {
+                project
+                    .add_target_by_path(&start.join(target))
+                    .map_err(|error| format!("error loading file: {}", error))?;
+            } else if let Err(error) = project.try_add_target_by_name(target) {
+                load_failure = Some(format!("error loading module {target}: {error}"));
+            }
+        } else {
+            project
+                .add_all_targets()
+                .map_err(|error| format!("error loading project: {}", error))?;
+        }
+
+        if targeted {
+            if let Some((module, error)) = project.circular_import() {
+                return Err(format!(
+                    "{}, line {}: {error}Compilation failed.",
+                    project.display_path(module),
+                    error.range().start.line + 1
+                ));
+            }
+        }
+
+        Ok(PreparedVerification {
+            project,
+            filtered,
+            load_failure,
+        })
     }
 
     fn read_stdin(&self, start: &Path) -> Result<String, String> {
@@ -215,38 +258,12 @@ impl Verifier {
         mut handler: impl FnMut(&Project, BuildEvent),
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
-        let (mut project, from_stdin, filtered) = self.open_project(start)?;
+        let PreparedVerification {
+            project,
+            filtered,
+            mut load_failure,
+        } = self.prepare(start)?;
         let targeted = self.target.is_some();
-        let mut load_failure = None;
-        if let Some(target) = &self.target {
-            if from_stdin {
-                let text = self.read_stdin(start)?;
-                if let Err(error) = project.add_stdin_target(text) {
-                    load_failure = Some(format!("error loading standard input: {error}"));
-                }
-            } else if !self.named_module && target.ends_with(".ac") {
-                project
-                    .add_target_by_path(&start.join(target))
-                    .map_err(|error| format!("error loading file: {}", error))?;
-            } else if let Err(error) = project.try_add_target_by_name(target) {
-                load_failure = Some(format!("error loading module {target}: {error}"));
-            }
-        } else {
-            project
-                .add_all_targets()
-                .map_err(|error| format!("error loading project: {}", error))?;
-        }
-
-        if targeted {
-            if let Some((module, error)) = project.circular_import() {
-                return Err(format!(
-                    "{}, line {}: {error}Compilation failed.",
-                    project.display_path(module),
-                    error.range().start.line + 1
-                ));
-            }
-        }
-
         let mut builder =
             crate::builder::Builder::for_project(&project, |event| handler(&project, event));
         builder.include_declarations = !print_stats;
