@@ -383,10 +383,17 @@ impl Processor {
         _verbose: bool,
         scope: crate::proof_scope::ProofScope,
     ) -> Self {
+        Self::from_scope_and_token(scope, project.build_stopped.as_ref().clone())
+    }
+
+    pub(crate) fn from_scope_and_token(
+        scope: crate::proof_scope::ProofScope,
+        token: CancellationToken,
+    ) -> Self {
         Self {
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
-            cancellation_tokens: vec![project.build_stopped.as_ref().clone()],
+            cancellation_tokens: vec![token],
             search: SearchState::new(),
         }
     }

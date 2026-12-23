@@ -10,7 +10,7 @@ use crate::{builder::BuildError, goal::Goal, project::Project, proof_scope::Proo
 impl Processor {
     /// Bind the symbol table before ingesting the first visible fact.
     pub(crate) fn in_scope(project: &Project, scope: &ProofScope) -> Self {
-        Self::with_scope(project, false, scope.clone())
+        Self::from_scope_and_token(scope.clone(), project.build_stopped.as_ref().clone())
     }
 
     /// Finish setup before handing a processor to a search. A failed
