@@ -8,6 +8,16 @@ pub struct TruthTableSet {
     tables: HashMap<Clause, BTreeSet<Vec<bool>>>,
 }
 
+/// Return the unique pivot of two rows over the same relations.
+fn different_bit(a: &[bool], b: &[bool]) -> Option<usize> {
+    if a.len() != b.len() {
+        return None;
+    }
+    let mut differences = a.iter().zip(b).enumerate().filter(|(_, (x, y))| x != y);
+    let (index, _) = differences.next()?;
+    differences.next().is_none().then_some(index)
+}
+
 impl TruthTableSet {
     pub fn new() -> Self {
         Self::default()
@@ -21,6 +31,17 @@ impl TruthTableSet {
         let (key, signs) = clause.extract_polarity();
         self.tables.entry(key).or_default().insert(signs)
     }
+    /// Positions where an existing row would allow elimination.
+    pub fn pivots(&self, clause: &Clause) -> Vec<usize> {
+        let (key, signs) = clause.extract_polarity();
+        self.tables
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .filter_map(|row| different_bit(row, &signs))
+            .collect()
+    }
+
     pub fn contains(&self, clause: &Clause) -> bool {
         if clause.has_any_variable() {
             return false;
@@ -34,6 +55,19 @@ impl TruthTableSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_single_changed_sign_is_a_pivot() {
+        assert_eq!(different_bit(&[], &[]), None);
+        assert_eq!(different_bit(&[true], &[false, true]), None);
+        for a in 0u8..16 {
+            for b in 0u8..16 {
+                let row = |n: u8| (0..4).map(|i| n & (1 << i) != 0).collect::<Vec<_>>();
+                let expected =
+                    ((a ^ b).count_ones() == 1).then_some((a ^ b).trailing_zeros() as usize);
+                assert_eq!(different_bit(&row(a), &row(b)), expected);
+            }
+        }
+    }
     #[test]
     fn duplicate_rows_are_idempotent_and_distinct_signs_share_the_key() {
         let mut table = TruthTableSet::new();
