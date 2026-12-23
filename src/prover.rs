@@ -64,6 +64,40 @@ struct SearchState {
     setup: Result<Option<NormalizedGoal>, String>,
 }
 
+/// Bounds for one search attempt. Activation counts exclude factual steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProverParams {
+    pub activation_limit: i32,
+    pub seconds: f32,
+    pub shallow_only: bool,
+}
+
+impl ProverParams {
+    pub const VERIFICATION: Self = Self {
+        activation_limit: 2000,
+        seconds: 5.0,
+        shallow_only: false,
+    };
+    pub const PARTIAL: Self = Self {
+        activation_limit: 5000,
+        seconds: 0.1,
+        shallow_only: false,
+    };
+    pub const QUICK: Self = Self {
+        activation_limit: 500,
+        seconds: 0.3,
+        shallow_only: false,
+    };
+    pub const SHALLOW: Self = Self {
+        shallow_only: true,
+        ..Self::QUICK
+    };
+    pub const GUIDED: Self = Self {
+        seconds: 0.1,
+        ..Self::QUICK
+    };
+}
+
 /// Result of one search. Only success establishes the requested goal.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Outcome {
@@ -277,9 +311,7 @@ impl SearchState {
 
     fn search_for_contradiction(
         &mut self,
-        activation_limit: i32,
-        seconds: f32,
-        shallow_only: bool,
+        params: ProverParams,
         stop_flags: &[Arc<AtomicBool>],
     ) -> Outcome {
         if let Err(error) = &self.setup {
@@ -287,7 +319,7 @@ impl SearchState {
         }
         let start_time = std::time::Instant::now();
         loop {
-            if shallow_only && !self.passive_set.all_shallow {
+            if params.shallow_only && !self.passive_set.all_shallow {
                 return Outcome::Exhausted;
             }
             if self.activate_next() {
@@ -317,11 +349,11 @@ impl SearchState {
                     return Outcome::Interrupted;
                 }
             }
-            if self.nonfactual_activations >= activation_limit {
+            if self.nonfactual_activations >= params.activation_limit {
                 return Outcome::Constrained;
             }
             let elapsed = start_time.elapsed().as_secs_f32();
-            if elapsed >= seconds {
+            if elapsed >= params.seconds {
                 return Outcome::Timeout;
             }
         }
@@ -679,15 +711,16 @@ impl Processor {
             _ => return None,
         };
 
-        let difficulty = if self.search.nonfactual_activations > Self::VERIFICATION_LIMIT {
-            // Verification mode won't find this proof, so we definitely need a shorter one
-            Difficulty::Complicated
-        } else if self.search.nonfactual_activations > 500 {
-            // Arbitrary heuristic
-            Difficulty::Intermediate
-        } else {
-            Difficulty::Simple
-        };
+        let difficulty =
+            if self.search.nonfactual_activations > ProverParams::VERIFICATION.activation_limit {
+                // Verification mode won't find this proof, so we definitely need a shorter one
+                Difficulty::Complicated
+            } else if self.search.nonfactual_activations > 500 {
+                // Arbitrary heuristic
+                Difficulty::Intermediate
+            } else {
+                Difficulty::Simple
+            };
 
         let mut proof = Proof::new(self.normalizer(), negated_goal, difficulty);
         let mut active_ids: Vec<_> = useful_active.into_iter().collect();
@@ -753,26 +786,29 @@ impl Processor {
             || self.search.passive_set.has_contradiction()
     }
 
-    // The activation_limit to use for verification mode.
-    const VERIFICATION_LIMIT: i32 = 2000;
+    /// Run or resume proof search using the specified bounds.
+    pub fn search(&mut self, params: ProverParams) -> Outcome {
+        self.search
+            .search_for_contradiction(params, &self.stop_flags)
+    }
 
     // Searches with a short duration.
     // Designed to be called multiple times in succession.
     // The time-based limit is set low, so that it feels interactive.
     pub fn partial_search(&mut self) -> Outcome {
-        self.search_for_contradiction(5000, 0.1, false)
+        self.search(ProverParams::PARTIAL)
     }
 
     // Search in verification mode to see if this goal can be easily proven.
     // The time-based limit is set high enough so that hopefully it will not apply,
     // because we don't want the result of verification to be machine-dependent.
     pub fn verification_search(&mut self) -> Outcome {
-        self.search_for_contradiction(Self::VERIFICATION_LIMIT, 5.0, false)
+        self.search(ProverParams::VERIFICATION)
     }
 
     // A fast search, for testing.
     pub fn quick_search(&mut self) -> Outcome {
-        self.search_for_contradiction(500, 0.3, false)
+        self.search(ProverParams::QUICK)
     }
 
     // Compatibility helper: this intentionally remains shallow-only, unlike production verification.
@@ -782,7 +818,7 @@ impl Processor {
 
     // A fast search that only uses shallow steps, for testing.
     pub fn quick_shallow_search(&mut self) -> Outcome {
-        self.search_for_contradiction(500, 0.3, true)
+        self.search(ProverParams::SHALLOW)
     }
 
     // Stop at the nonfactual activation budget (Constrained), time limit (Timeout),
@@ -793,12 +829,11 @@ impl Processor {
         seconds: f32,
         shallow_only: bool,
     ) -> Outcome {
-        self.search.search_for_contradiction(
+        self.search(ProverParams {
             activation_limit,
             seconds,
             shallow_only,
-            &self.stop_flags,
-        )
+        })
     }
 
     fn get_clause(&self, id: ProofStepId) -> &Clause {
