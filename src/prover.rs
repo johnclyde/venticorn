@@ -282,26 +282,16 @@ impl Prover {
             return;
         }
 
-        // Block goals already use concrete types from their local environment.
-        // Use that same value for fact demand and for the counterfactual assumption.
-        if goal.has_generic() {
-            self.error = Some("cannot prove a goal with unresolved generic metadata".into());
+        if self.error.is_some() {
             return;
         }
-        let prop = &goal.proposition;
-        // Negate the goal and add it as a counterfactual assumption.
-        let (hypo, counter) = prop.value.clone().negate_goal();
-        if let Some(hypo) = hypo {
-            self.add_fact(Fact::new(prop.with_value(hypo), Truthiness::Hypothetical));
+        match self.normalizer.normalize_goal(goal) {
+            Ok((goal, steps)) => {
+                self.add_steps(steps);
+                self.goal = Some(goal);
+            }
+            Err(error) => self.error = Some(error),
         }
-        let mut counter_proposition = prop.with_value(counter.clone());
-        counter_proposition.source = prop.source.as_negated_goal();
-        self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
-        self.goal = Some(NormalizedGoal {
-            name: goal.name.clone(),
-            counterfactual: counter,
-            inconsistency_okay: goal.inconsistency_okay,
-        });
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {

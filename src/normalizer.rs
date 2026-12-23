@@ -839,6 +839,37 @@ impl Normalizer {
         self.convert_then_normalize(value, policy)
     }
 
+    /// Lower hypotheses before the negated conclusion so both participate
+    /// in the same stream of generic specialization requests.
+    pub(crate) fn normalize_goal(
+        &mut self,
+        goal: &crate::goal::Goal,
+    ) -> Result<(NormalizedGoal, Vec<ProofStep>)> {
+        if goal.has_generic() {
+            return Err("cannot prove a goal with unresolved generic metadata".into());
+        }
+        let prop = &goal.proposition;
+        let (hypothesis, counterfactual) = prop.value.clone().negate_goal();
+        let mut steps = Vec::new();
+        if let Some(value) = hypothesis {
+            self.append_fact(
+                Fact::new(prop.with_value(value), Truthiness::Hypothetical),
+                &mut steps,
+            )?;
+        }
+        let mut negated = prop.with_value(counterfactual.clone());
+        negated.source = prop.source.as_negated_goal();
+        self.append_fact(Fact::new(negated, Truthiness::Counterfactual), &mut steps)?;
+        Ok((
+            NormalizedGoal {
+                name: goal.name.clone(),
+                counterfactual,
+                inconsistency_okay: goal.inconsistency_okay,
+            },
+            steps,
+        ))
+    }
+
     /// Return a complete batch for this fact, including specializations it triggers.
     pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>> {
         let mut steps = Vec::new();
