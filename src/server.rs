@@ -251,9 +251,8 @@ impl SearchTask {
     }
 }
 
-// One backend per selected library.
-// Handles one initialized project; connection initialization belongs to LazyBackend.
-struct Backend {
+/// One initialized workspace for a selected library and its open documents.
+struct Workspace {
     client: Client,
 
     // The project we're working on
@@ -272,9 +271,9 @@ struct Backend {
     search_task: Arc<RwLock<Option<SearchTask>>>,
 }
 
-impl Backend {
-    fn new(client: Client, project: Project) -> Backend {
-        Backend {
+impl Workspace {
+    fn new(client: Client, project: Project) -> Workspace {
+        Workspace {
             project: Arc::new(RwLock::new(project)),
             client,
             build: Arc::new(RwLock::new(BuildInfo::default())),
@@ -853,14 +852,14 @@ impl Backend {
     }
 }
 
-// Connection state can be prepared before the client selects its workspace.
-struct LazyBackend {
+/// Protocol connection. Workspace selection waits for the initialize request.
+struct VenticornLanguageServer {
     client: Client,
     args: ServerArgs,
-    backend: tokio::sync::OnceCell<Backend>,
+    backend: tokio::sync::OnceCell<Workspace>,
 }
 
-impl LazyBackend {
+impl VenticornLanguageServer {
     fn new(client: Client, args: ServerArgs) -> Self {
         Self {
             client,
@@ -869,7 +868,7 @@ impl LazyBackend {
         }
     }
 
-    fn initialized_backend(&self) -> jsonrpc::Result<&Backend> {
+    fn initialized_backend(&self) -> jsonrpc::Result<&Workspace> {
         self.backend.get().ok_or_else(|| jsonrpc::Error {
             code: jsonrpc::ErrorCode::ServerError(-32002),
             message: "Server not initialized".into(),
@@ -900,7 +899,7 @@ impl LazyBackend {
 }
 
 #[tower_lsp::async_trait]
-impl LanguageServer for LazyBackend {
+impl LanguageServer for VenticornLanguageServer {
     async fn initialize(&self, params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
         let root_uri = params
             .workspace_folders
@@ -917,7 +916,7 @@ impl LanguageServer for LazyBackend {
                     cache_policy,
                     ..Default::default()
                 });
-                Ok::<_, jsonrpc::Error>(Backend::new(self.client.clone(), project))
+                Ok::<_, jsonrpc::Error>(Workspace::new(self.client.clone(), project))
             })
             .await?;
         if let Some(path) = &self.args.workspace_root {
@@ -1018,11 +1017,18 @@ pub async fn run_server(args: ServerArgs) -> std::process::ExitCode {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
 
-    let (service, socket) = LspService::build(move |client| LazyBackend::new(client, args.clone()))
-        .custom_method("acorn/info", LazyBackend::handle_info_request)
-        .custom_method("acorn/progress", LazyBackend::handle_progress_request)
-        .custom_method("acorn/search", LazyBackend::handle_search_request)
-        .finish();
+    let (service, socket) =
+        LspService::build(move |client| VenticornLanguageServer::new(client, args.clone()))
+            .custom_method("acorn/info", VenticornLanguageServer::handle_info_request)
+            .custom_method(
+                "acorn/progress",
+                VenticornLanguageServer::handle_progress_request,
+            )
+            .custom_method(
+                "acorn/search",
+                VenticornLanguageServer::handle_search_request,
+            )
+            .finish();
 
     Server::new(stdin, stdout, socket).serve(service).await;
     std::process::ExitCode::SUCCESS
