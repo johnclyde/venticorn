@@ -1242,6 +1242,26 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn five_ground_facts_isolate_transferred_disequality() {
+        let facts = [
+            "m4(c0,c1) = c1",
+            "not m3(m4(c0,c1),c0)",
+            "m1(c1,c0) or m1(c0,c1)",
+            "m3(m4(c0,c1),c0) = m1(c0,m4(c0,c1))",
+            "not m1(c0,c1)",
+        ];
+        let q = Clause::parse("m1(c1,c0)");
+        for order in [[0, 1, 2, 3], [2, 1, 3, 0], [2, 3, 1, 0], [0, 2, 3, 1]] {
+            let mut g = TermGraph::with_clauses(&order.map(|i| facts[i]));
+            assert!(!g.has_contradiction());
+            assert_eq!(g.evaluate_clause(&q), Some(true));
+            g.insert_clause_str(facts[4], StepId(4));
+            assert_eq!(g.evaluate_clause(&q), Some(true));
+        }
+        let g = TermGraph::with_clauses(&facts[..3]);
+        assert_eq!(g.evaluate_clause(&q), None);
+    }
+    #[test]
     fn resolve_only_one_opposite_relation_after_a_merge() {
         let mut g = TermGraph::with_clauses(&["c0 = c1 or c2 != c3", "c4 != c1 or c2 != c3"]);
         let query = Clause::parse("c2 != c3");
