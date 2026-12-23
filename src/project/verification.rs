@@ -232,7 +232,7 @@ impl Builder<'_> {
     }
     // Skip prover construction only if every current obligation in the block
     // matches completed typed evidence, including its complete enclosing scope.
-    pub(super) fn reuse_verified_block(
+    fn reuse_verified_block(
         &mut self,
         node: &NodeCursor,
         context: &mut ModuleVerification,
@@ -272,7 +272,7 @@ impl Builder<'_> {
 
     // Children are checked before their containing goal. Only earlier siblings
     // enter the prover, so neither future declarations nor the goal itself leak in.
-    pub(super) fn verify_build_node(
+    fn verify_build_node(
         &mut self,
         prover: &Prover,
         guided: Option<&Prover>,
@@ -347,5 +347,160 @@ impl Builder<'_> {
             }
         }
         true
+    }
+    // Verifies all goals within this target.
+    pub(super) fn verify_target(
+        &mut self,
+        target: &ModuleRef,
+        env: &Environment,
+        project: &Project,
+    ) {
+        let dependencies = env
+            .proof_dependencies()
+            .into_iter()
+            .map(|id| project.modules[id.index()].descriptor.clone())
+            .collect();
+        let goals = env
+            .iter_goals()
+            .map(|node| project.cache_goal_context(&node))
+            .collect::<Vec<_>>();
+        let ranges = goals
+            .iter()
+            .map(|goal| (goal.first_line, goal.last_line))
+            .collect::<Vec<_>>();
+        let hash = project.get_module_hash(env.module_id);
+        self.module_proving_started_with_metadata(
+            target,
+            dependencies,
+            hash.cloned(),
+            Some(ranges.len()),
+        );
+        let mut certificates = project.use_certs.then(|| ModuleCertificates {
+            candidates: project.certificate_worklist(target),
+            output: CertificateStore::default(),
+        });
+        let reuse_requested = !project.use_certs
+            && project.check_hashes
+            && project.cache_policy != CachePolicy::Disabled
+            && self.dataset.is_none();
+        let dependencies_verified = reuse_requested
+            && project
+                .all_proof_dependencies(env.module_id)
+                .into_iter()
+                .all(|id| {
+                    let Some(dependency) = project.get_env_by_id(id) else {
+                        return false;
+                    };
+                    self.previous_cache().matches(
+                        &project.modules[id.index()].descriptor,
+                        project.get_module_hash(id),
+                        &dependency
+                            .iter_goals()
+                            .map(|node| project.cache_goal_context(&node))
+                            .collect::<Vec<_>>(),
+                    )
+                });
+        let reuse_enabled = dependencies_verified;
+        if self.stop_if_requested(&project.build_stopped) {
+            self.module_proving_complete(target);
+            return;
+        }
+        // Declaration ranges come from this parse, independently of proof reuse.
+        if self.include_declarations {
+            for node in &env.nodes {
+                if node.is_structural() {
+                    self.log_verified(node.first_line(), node.last_line());
+                    if self.stop_if_requested(&project.build_stopped) {
+                        self.module_proving_complete(target);
+                        return;
+                    }
+                }
+            }
+        }
+        if project.verify {
+            // In read-only mode the checker reconstructs all facts from the
+            // selected cursor. Never prepare a search graph or a hint fallback.
+            let proofs = certificates
+                .as_mut()
+                .expect("certificate mode checked at build start");
+            for (node, goal) in env.iter_goals().zip(&goals) {
+                if self.stop_if_requested(&project.build_stopped) {
+                    break;
+                }
+                self.require_certificate(&node, goal, proofs, project);
+                if self.status.is_error() {
+                    break;
+                }
+            }
+        } else if reuse_enabled && self.previous_cache().matches(target, hash, &goals) {
+            // Retain one complete hint per theorem, not one clone per nested goal.
+            for node in &env.nodes {
+                if node.num_goals() > 0 {
+                    project.retain_theorem_premises(target, Some(&node.block_name()), self);
+                }
+            }
+            for goal in &goals {
+                if self.stop_if_requested(&project.build_stopped) {
+                    break;
+                }
+                self.cached_goal_finished(goal);
+            }
+        } else if !env.nodes.is_empty() {
+            let mut context = ModuleVerification {
+                target,
+                hash,
+                reuse_enabled,
+                hints_enabled: !project.use_certs
+                    && project.cache_policy != CachePolicy::Disabled
+                    && self.dataset.is_none(),
+                goal_index: 0,
+                goals: &goals,
+                certificates: &mut certificates,
+            };
+            let mut node = NodeCursor::new(env, 0);
+            let mut prover = project.prover_at_scope(&node, node.entry_scope(), None, false, false);
+            loop {
+                if prover.proof_scope() != node.entry_scope() {
+                    prover = project.prover_at_scope(&node, node.entry_scope(), None, false, false);
+                }
+                let keep_going = match self.reuse_verified_block(&node, &mut context, project) {
+                    Some(keep_going) => keep_going,
+                    None => {
+                        let guided = if context.hints_enabled && node.node().num_goals() > 0 {
+                            Project::cached_premises(self, target, &node).and_then(|premises| {
+                                project.make_guided_prover(env, &node, premises)
+                            })
+                        } else {
+                            None
+                        };
+                        self.verify_build_node(
+                            &prover,
+                            guided.as_ref(),
+                            &mut node,
+                            &mut context,
+                            project,
+                        )
+                    }
+                };
+                if !keep_going {
+                    break;
+                }
+                if !node.has_next() {
+                    break;
+                }
+                if let Some(fact) = node.get_fact() {
+                    prover.add_fact(fact);
+                }
+                node.next();
+            }
+        }
+
+        self.module_proving_complete(target);
+        if let Some(entries) = certificates {
+            if let Some(pending) = entries.candidates {
+                self.unused_certs += pending.unused();
+            }
+            self.finish_certificates(target, entries.output);
+        }
     }
 }
