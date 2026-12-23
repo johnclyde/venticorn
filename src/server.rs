@@ -280,7 +280,7 @@ struct Workspace {
     lifecycle: Mutex<()>,
 
     // The current search job, if any
-    search_job: Arc<RwLock<Option<SearchJob>>>,
+    search_job: RwLock<Option<SearchJob>>,
 }
 
 impl Workspace {
@@ -291,7 +291,7 @@ impl Workspace {
             build: Arc::new(RwLock::new(BuildInfo::default())),
             documents: DashMap::new(),
             lifecycle: Mutex::new(()),
-            search_job: Arc::new(RwLock::new(None)),
+            search_job: RwLock::new(None),
         }
     }
 
