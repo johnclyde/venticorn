@@ -75,6 +75,10 @@ pub enum Normalization {
 
 impl ClauseId {
     pub fn new(mut literals: Vec<LiteralId>) -> Normalization {
+        if literals.iter().any(|l| l.left == l.right && l.positive) {
+            return Normalization::True;
+        }
+        literals.retain(|l| l.left != l.right);
         literals.sort_unstable();
         literals.dedup();
         if literals.is_empty() {
@@ -163,6 +167,20 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reflexive_relations_are_decided_before_indexing() {
+        for (text, expected) in [
+            ("id0 = id0 or id1 != id2", Normalization::True),
+            ("id1 != id1 or id2 != id2", Normalization::False),
+            (
+                "id0 != id0 or id1 != id2",
+                Normalization::Clause(key("id1 != id2")),
+            ),
+            ("id3 != id3 or id4 = id4", Normalization::True),
+        ] {
+            assert_eq!(text.parse::<Normalization>().unwrap(), expected);
+        }
+    }
     fn key(s: &str) -> ClauseId {
         let Normalization::Clause(key) = s.parse().unwrap() else {
             panic!("expected clause for {s}")
