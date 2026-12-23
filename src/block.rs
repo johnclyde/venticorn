@@ -45,7 +45,7 @@ pub struct Block {
     // The goal for a block is relative to its internal environment.
     // Everything in the block can be used to achieve this goal.
     // Without an explicit goal, the block still exports the conclusion determined by its code.
-    pub goal: Option<Goal>,
+    pub goal: Option<GoalContext>,
 
     // The environment created inside the block.
     pub env: Environment,
@@ -293,6 +293,8 @@ impl Block {
                 subenv.add_line_types(LineType::Opening, first_line, last_line);
             }
         };
+        // Capture the scope and inconsistency policy only after processing the body.
+        let goal = goal.map(|g| GoalContext::block(&subenv, g));
         Ok(Block {
             is_todo,
             advisory_name: None,
@@ -952,11 +954,10 @@ impl<'a> NodeCursor<'a> {
         }
 
         let mut context = if let Some(block) = node.get_block() {
-            let goal = match &block.goal {
-                Some(goal) => goal,
-                None => return Err(format!("block at {} has no goal", self)),
-            };
-            GoalContext::block(&block.env, goal)
+            block
+                .goal
+                .clone()
+                .ok_or_else(|| format!("block at {} has no goal", self))?
         } else {
             let proposition = node
                 .proposition()

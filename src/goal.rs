@@ -29,6 +29,7 @@ impl Goal {
 }
 
 // A goal along with some information related to it.
+#[derive(Clone)]
 pub struct GoalContext {
     // Immutable interpretation of process-local IDs, never a memoized goal digest.
     pub(crate) cache_modules: Option<std::sync::Arc<Vec<crate::module::ModuleRef>>>,
@@ -62,6 +63,15 @@ pub struct GoalContext {
 }
 
 impl GoalContext {
+    pub fn value(&self) -> &AcornValue {
+        self.goal.value()
+    }
+    pub fn range(&self) -> Range {
+        self.goal.range()
+    }
+    pub fn has_generic(&self) -> bool {
+        self.goal.has_generic()
+    }
     /// Claims without their own block receive proofs at the start of the claim.
     pub fn interior(
         env: &Environment,
@@ -80,10 +90,10 @@ impl GoalContext {
         context
     }
     /// A block proof is inserted immediately before its closing line.
-    pub fn block(env: &Environment, goal: &Goal) -> Self {
+    pub fn block(env: &Environment, goal: Goal) -> Self {
         Self::new(
             env,
-            goal.clone(),
+            goal,
             env.last_line(),
             env.first_line(),
             env.last_line(),
