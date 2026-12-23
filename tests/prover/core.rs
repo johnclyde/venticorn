@@ -327,7 +327,10 @@ fn test_explicit_false_mandatory() {
                 c
             }
         "#;
-    assert_eq!(verify(text), Outcome::Inconsistent);
+    assert_eq!(
+        verify(text).expect("normalization failed"),
+        Outcome::Inconsistent
+    );
 }
 
 #[test]
@@ -409,15 +412,19 @@ fn test_rewrite_consistency() {
 }
 
 #[test]
-fn test_normalization_failure_doesnt_crash() {
-    // We can't normalize lambdas inside function calls, but we shouldn't crash on them.
-    verify(
+fn test_lambda_argument_reports_normalization_failure() {
+    let result = verify(
         r#"
             type Nat: axiom
             let zero: Nat = axiom
             define apply(f: Nat -> Nat, a: Nat) -> Nat { f(a) }
             theorem goal { apply(function(x: Nat) { x }, zero) = zero }
         "#,
+    );
+    let message = result.expect_err("unsupported lambda reached search");
+    assert!(
+        message.contains("Cannot convert function") && message.contains("to term"),
+        "{message}"
     );
 }
 
