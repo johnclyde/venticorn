@@ -24,9 +24,19 @@ impl fmt::Display for TermId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GroupId(pub(crate) u32);
 
+impl std::str::FromStr for GroupId {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let digits = s.strip_prefix("id").ok_or("missing group prefix")?;
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("invalid group number");
+        }
+        digits.parse().map(Self).map_err(|_| "invalid group number")
+    }
+}
 impl fmt::Display for GroupId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "id{}", self.0)
     }
 }
 
@@ -107,8 +117,68 @@ impl GroundClauseSet {
     }
 }
 
+impl std::str::FromStr for LiteralId {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut words = s.split_whitespace();
+        match (words.next(), words.next(), words.next(), words.next()) {
+            (Some(a), Some(op @ ("=" | "!=")), Some(b), None) => {
+                Ok(Self::new(a.parse()?, b.parse()?, op == "="))
+            }
+            _ => Err("invalid relation"),
+        }
+    }
+}
+impl fmt::Display for LiteralId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let op = if self.positive { "=" } else { "!=" };
+        write!(f, "{} {op} {}", self.left, self.right)
+    }
+}
+impl std::str::FromStr for Normalization {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let literals = s
+            .split(" or ")
+            .map(str::parse)
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ClauseId::new(literals))
+    }
+}
+impl fmt::Display for ClauseId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, l) in self.literals().iter().enumerate() {
+            if i > 0 {
+                write!(f, " or ")?;
+            }
+            write!(f, "{l}")?;
+        }
+        Ok(())
+    }
+}
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn round_trip_canonical_group_clauses() {
+        let Normalization::Clause(key) = "id3 != id1 or id4 = id2".parse().unwrap() else {
+            panic!()
+        };
+        assert_eq!(key.to_string(), "id1 != id3 or id2 = id4");
+        assert_eq!(
+            key.to_string().parse::<Normalization>().unwrap(),
+            Normalization::Clause(key)
+        );
+        for text in [
+            "",
+            "id = id1",
+            "id+1 = id2",
+            "id4294967296 = id1",
+            "id1 != id2 or ",
+            "id1 = id2 = id3",
+        ] {
+            assert!(text.parse::<Normalization>().is_err(), "{text}");
+        }
+    }
     #[test]
     fn reject_empty_and_collapse_repeated_alternatives() {
         let x = LiteralId::new(GroupId(0), GroupId(1), true);
