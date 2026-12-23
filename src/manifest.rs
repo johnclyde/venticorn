@@ -44,9 +44,34 @@ impl Manifest {
             .is_some_and(|stored| blake3::Hash::from_hex(stored).ok() == Some(hash))
     }
 
-    pub fn save_file(&self, path: &Path) -> io::Result<()> {
+    /// Read an advisory inventory, treating a missing file as an empty one.
+    pub fn load(directory: &Path) -> io::Result<Self> {
+        let path = directory.join("manifest.json");
+        let metadata = match path.symlink_metadata() {
+            Ok(m) => m,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::new()),
+            Err(e) => return Err(e),
+        };
+        if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid manifest file",
+            ));
+        }
+        Self::from_bytes(&std::fs::read(path)?)
+    }
+
+    /// Publish the inventory beside this directory's certificates.
+    pub fn save(&self, directory: &Path) -> io::Result<()> {
+        let path = directory.join("manifest.json");
+        if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a manifest file",
+            ));
+        }
         let bytes = self.to_bytes()?;
-        crate::certificate::write_atomic(path, |w| w.write_all(&bytes))
+        crate::certificate::write_atomic(&path, |w| w.write_all(&bytes))
     }
 
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
@@ -112,4 +137,19 @@ fn replacing_a_module_invalidates_only_its_old_digest() {
     m.insert("a.b", b).unwrap();
     assert!(!m.matches_entry("a.b", a));
     assert!(m.matches_entry("a.b", b));
+}
+
+#[cfg(test)]
+#[test]
+fn loading_an_absent_inventory_does_not_create_build_products() {
+    let dir = std::env::temp_dir().join(format!("venticorn_inventory_{}", std::process::id()));
+    assert_eq!(Manifest::load(&dir).unwrap(), Manifest::new());
+    assert!(!dir.exists());
+    std::fs::create_dir(&dir).unwrap();
+    let mut m = Manifest::new();
+    m.insert("parent.child", blake3::hash(b"contents")).unwrap();
+    m.save(&dir).unwrap();
+    assert_eq!(Manifest::load(&dir).unwrap(), m);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
