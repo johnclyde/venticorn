@@ -6,6 +6,7 @@ use crate::proof_scope::ProofScope;
 use crate::proof_step::Truthiness;
 use crate::proposition::Proposition;
 use crate::source::Source;
+use std::sync::Arc;
 
 /// A defining equation with one authoritative proposition metadata record.
 /// This public constructor conveys equality only, never permission to alias atoms.
@@ -165,7 +166,7 @@ impl DefinitionFact {
                 ..self
             })
         } else {
-            Fact::Proposition(proposition)
+            Fact::from(proposition)
         }
     }
 }
@@ -173,7 +174,7 @@ impl DefinitionFact {
 /// A statement available under a particular proof context.
 #[derive(Clone, Debug)]
 pub enum Fact {
-    Proposition(Proposition),
+    Proposition(Arc<Proposition>),
     Definition(DefinitionFact),
     /// A declaration relation, never an independent grant of proof authority.
     Instance(Datatype, Typeclass, Source),
@@ -199,11 +200,17 @@ impl std::fmt::Display for Fact {
     }
 }
 
+impl From<Proposition> for Fact {
+    fn from(proposition: Proposition) -> Self {
+        Fact::Proposition(Arc::new(proposition))
+    }
+}
+
 impl Fact {
     /// Construct a fresh proposition with the source's default lexical role.
     /// Existing propositions should retain their metadata through Fact::new.
     pub fn proposition(value: AcornValue, source: Source) -> Self {
-        Fact::Proposition(Proposition::new(value, source))
+        Fact::from(Proposition::new(value, source))
     }
 
     /// The only defining equations that can identify atoms during normalization
@@ -232,7 +239,7 @@ impl Fact {
 
     // Compatibility constructor records the explicit role on the proposition.
     pub fn new(proposition: Proposition, truthiness: Truthiness) -> Fact {
-        Fact::Proposition(proposition.with_truthiness(truthiness))
+        Fact::from(proposition.with_truthiness(truthiness))
     }
 
     pub fn as_proposition(&self) -> Option<&Proposition> {
@@ -252,7 +259,7 @@ impl Fact {
         match self {
             Fact::Proposition(proposition) => {
                 let truthiness = proposition.truthiness();
-                Some((proposition, truthiness))
+                Some((Arc::unwrap_or_clone(proposition), truthiness))
             }
             Fact::Definition(definition) => {
                 let proposition = definition.into_proposition();
@@ -270,11 +277,9 @@ impl Fact {
     // Substitutes known type variables, preserving those not provided and the role.
     pub fn instantiate(&self, params: &[(String, AcornType)]) -> Fact {
         match self {
-            Fact::Proposition(proposition) => Fact::Proposition(proposition.instantiate(params)),
+            Fact::Proposition(proposition) => Fact::from(proposition.instantiate(params)),
             // Substitution consumes the defining relationship; no alias capability survives.
-            Fact::Definition(definition) => {
-                Fact::Proposition(definition.proposition.instantiate(params))
-            }
+            Fact::Definition(definition) => Fact::from(definition.proposition.instantiate(params)),
             Fact::Extends(..) => self.clone(),
             Fact::Instance(data, class, source) => {
                 Fact::Instance(data.clone(), class.clone(), source.clone())
@@ -389,7 +394,7 @@ mod definition_tests {
             .iter()
             .all(|step| step.truthiness == Truthiness::Factual));
         let direct = Normalizer::new()
-            .normalize_monomorphic_fact(Fact::Proposition(expected))
+            .normalize_monomorphic_fact(Fact::from(expected))
             .unwrap();
         assert_eq!(steps.len(), direct.len());
         for (actual, expected) in steps.iter().zip(&direct) {
@@ -451,4 +456,24 @@ mod display_tests {
             "Child extends Alpha, Zed"
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn cloned_fact_shares_its_proposition_but_preserves_local_roles() {
+    let original = Fact::proposition(AcornValue::Bool(true), Source::mock());
+    let copy = original.clone();
+    assert!(std::ptr::eq(
+        original.as_proposition().unwrap(),
+        copy.as_proposition().unwrap()
+    ));
+    let role = original.truthiness().unwrap();
+    let (value, _) = copy.into_proposition().unwrap();
+    let other = if role == Truthiness::Counterfactual {
+        Truthiness::Factual
+    } else {
+        Truthiness::Counterfactual
+    };
+    assert_eq!(Fact::new(value, other).truthiness(), Some(other));
+    assert_eq!(original.truthiness(), Some(role));
 }

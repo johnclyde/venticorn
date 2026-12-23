@@ -8,6 +8,7 @@ use crate::names::GlobalName;
 use crate::proof_step::Truthiness;
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::type_unifier::{TypeUnifier, UnificationError};
+use std::sync::Arc;
 
 /// A sorted substitution of type variables belonging to one fact.
 #[derive(PartialEq, Eq, Clone)]
@@ -83,7 +84,7 @@ impl ConstantParams {
 /// A generic proposition, its proof role and the complete substitutions already emitted.
 #[derive(Clone)]
 struct GenericPropInfo {
-    proposition: Proposition,
+    proposition: Arc<Proposition>,
     /// Partial substitutions from several constants are not combined.
     instantiations: Vec<PropParams>,
 }
@@ -136,7 +137,9 @@ impl Monomorphizer {
             Fact::Proposition(proposition) => {
                 self.add_proposition(proposition);
             }
-            Fact::Definition(definition) => self.add_proposition(definition.into_proposition()),
+            Fact::Definition(definition) => {
+                self.add_proposition(Arc::new(definition.into_proposition()))
+            }
             // Only the immutable scope establishes bounds. An imported or
             // replayed relation cannot enlarge it or produce a proposition.
             Fact::Extends(..) => {}
@@ -152,7 +155,7 @@ impl Monomorphizer {
         }
     }
 
-    fn add_proposition(&mut self, proposition: Proposition) {
+    fn add_proposition(&mut self, proposition: Arc<Proposition>) {
         if proposition.validate_params().is_err() {
             return;
         }
@@ -166,7 +169,7 @@ impl Monomorphizer {
             .find_constants(&|c| !c.params.is_empty() && c.is_generic(), &mut instances);
         if instances.is_empty() {
             // A generic fact without a constant demand cannot yet be specialized safely.
-            let Ok(proposition) = proposition.into_monomorphic() else {
+            let Ok(proposition) = Arc::unwrap_or_clone(proposition).into_monomorphic() else {
                 return;
             };
 
@@ -230,7 +233,7 @@ impl Monomorphizer {
     pub fn take_facts(&mut self) -> Vec<Fact> {
         self.take_propositions()
             .into_iter()
-            .map(Fact::Proposition)
+            .map(Fact::from)
             .collect()
     }
 
