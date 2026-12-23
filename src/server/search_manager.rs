@@ -176,6 +176,7 @@ impl SearchManager {
             });
         }
         let version = doc.saved_version();
+        let live_hash = blake3::hash(doc.text().as_bytes());
         drop(doc);
 
         // Check if this request matches our current task, based on the selected line.
@@ -213,7 +214,18 @@ impl SearchManager {
                 }
             }
             None => {
-                return Err(format!("the project has not opened {}", path.display()));
+                // A manifest workspace can already contain the exact source
+                // before the editor's first save. Never search a different snapshot.
+                let module = project
+                    .module_ref_from_path(&path)
+                    .map_err(|e| e.to_string())?;
+                let matches = project
+                    .get_env_by_ref(&module)
+                    .and_then(|env| project.get_module_content_hash(env.module_id))
+                    == Some(live_hash);
+                if !matches {
+                    return Err("save the document before searching this version".into());
+                }
             }
         }
         let module_ref = project

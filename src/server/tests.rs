@@ -365,6 +365,17 @@ async fn a_manifest_workspace_keeps_closed_sources_as_targets() {
         .progress()
         .build_id
         .is_none());
+    let response = fx
+        .workspace
+        .handle_search_request(SearchParams {
+            uri: fx.url("first.ac"),
+            version: 1,
+            selected_line: 0,
+            id: 100,
+        })
+        .await
+        .unwrap();
+    assert!(response.failure.is_none(), "{:?}", response.failure);
     fx.save("first.ac", source).await;
     let initial = fx.finished().await;
     assert_eq!((initial.done, initial.total), (2, 2));
@@ -399,4 +410,31 @@ async fn editor_rechecks_the_proof_even_when_the_source_digest_matches() {
     p.build(&mut repair);
     assert_eq!((repair.modules_cached, repair.searches_total), (0, 1));
     assert_eq!(fs::read(path).unwrap(), saved);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn preloaded_modules_cannot_answer_for_different_editor_text() {
+    let mut fx = Fixture::new("stale_preload");
+    fs::write(fx.root.join("acorn.toml"), "").unwrap();
+    fs::write(fx.root.join("main.ac"), "theorem stale { true }").unwrap();
+    let mut project = Project::from_library_root(fx.root.clone()).unwrap();
+    project.configure(crate::project::ProjectConfig::default());
+    fx.workspace = Workspace::new(fx.client.clone(), project);
+    let live = "theorem new { false }";
+    fx.open("main.ac", live, 1).await;
+    let response = fx
+        .workspace
+        .handle_search_request(SearchParams {
+            uri: fx.url("main.ac"),
+            version: 1,
+            selected_line: 0,
+            id: 101,
+        })
+        .await
+        .unwrap();
+    assert!(response
+        .failure
+        .as_deref()
+        .unwrap()
+        .contains("save the document"));
 }
