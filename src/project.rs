@@ -863,6 +863,14 @@ impl Project {
             builder.finish_build(false);
             return;
         }
+        if let Some((module, line)) = builder.single_goal.clone() {
+            if let Err(error) = self.build_selected_goal(&module, line, builder) {
+                builder.log_info(error);
+                builder.status = BuildStatus::Error;
+            }
+            builder.finish_build(true);
+            return;
+        }
         // Build in alphabetical order by module name for consistency.
         let mut targets = self.targets.iter().collect::<Vec<_>>();
         targets.sort();
@@ -949,6 +957,47 @@ impl Project {
                 }
             }
         }
+    }
+
+    /// Resolve the selected source line on this build. Earlier and later goals
+    /// are not visited, so the result cannot stand in for a completed module.
+    fn build_selected_goal(
+        &self,
+        target: &ModuleRef,
+        line: u32,
+        builder: &mut Builder,
+    ) -> Result<(), String> {
+        let env = self
+            .get_env_by_ref(target)
+            .ok_or_else(|| format!("cannot load {target}"))?;
+        let path = env.path_for_line(line).map_err(|error| {
+            format!("no proposition for line {} in {target}: {error}", line + 1)
+        })?;
+        let node = NodeCursor::from_path(env, &path);
+        let goal = self.cache_goal_context(&node);
+        builder.goals_total = 1;
+        builder.loading_phase_complete();
+        if builder.stop_if_requested(&self.build_stopped) {
+            return Ok(());
+        }
+        let mut certificates = self.use_certs.then(|| ModuleCertificates {
+            candidates: self.certificate_worklist(target),
+            output: CertificateStore::default(),
+        });
+        let mut context = ModuleVerification {
+            target,
+            hash: None,
+            reuse_enabled: false,
+            hints_enabled: false,
+            goal_index: 0,
+            goals: &[],
+            certificates: &mut certificates,
+        };
+        builder.module_proving_started(target);
+        let prover = self.prover_for_node(&node, false);
+        self.prove(prover, None, &node, goal, &mut context, builder);
+        builder.module_proving_complete(target);
+        Ok(())
     }
 
     pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> Goal {
