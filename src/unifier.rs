@@ -272,7 +272,7 @@ impl Unifier {
             // We already have a mapping for this variable.
             // Unify the existing mapping with the term.
             let existing = self.get_mapping(var_scope, var_id).unwrap().clone();
-            return self.unify(Scope::OUTPUT, &existing, Scope::OUTPUT, term);
+            return self.unify_internal(Scope::OUTPUT, &existing, Scope::OUTPUT, term);
         }
 
         if var_scope == Scope::OUTPUT {
@@ -337,10 +337,18 @@ impl Unifier {
         }
         let function = Term::new(short.head_type, long.head_type, long.head, prefix.to_vec());
         self.unify_variable(short_scope, id, long_scope, &function)
-            && self.unify(short_scope, arg, long_scope, last)
+            && self.unify_internal(short_scope, arg, long_scope, last)
     }
 
+    /// Only input scopes may introduce variables into a unification.
+    /// Reject an invalid request before allocating or binding any variable.
     pub fn unify(&mut self, scope1: Scope, term1: &Term, scope2: Scope, term2: &Term) -> bool {
+        scope1 != Scope::OUTPUT
+            && scope2 != Scope::OUTPUT
+            && self.unify_internal(scope1, term1, scope2, term2)
+    }
+
+    fn unify_internal(&mut self, scope1: Scope, term1: &Term, scope2: Scope, term2: &Term) -> bool {
         if term1.term_type != term2.term_type {
             return false;
         }
@@ -365,7 +373,7 @@ impl Unifier {
         }
 
         for (a1, a2) in term1.args.iter().zip(term2.args.iter()) {
-            if !self.unify(scope1, a1, scope2, a2) {
+            if !self.unify_internal(scope1, a1, scope2, a2) {
                 return false;
             }
         }
@@ -511,11 +519,27 @@ impl Unifier {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn external_output_scopes_cannot_mutate_any_binding() {
+        let mut u = Unifier::new();
+        let x = Term::parse("x0");
+        let c = Term::parse("c1");
+        for (a, b) in [
+            (Scope::OUTPUT, Scope::LEFT),
+            (Scope::LEFT, Scope::OUTPUT),
+            (Scope::OUTPUT, Scope::OUTPUT),
+        ] {
+            assert!(!u.unify(a, &x, b, &c));
+            let l = Clause::parse("x0 = c1");
+            assert!(!u.unify_literals(a, &l.literals[0], b, &l.literals[0], false));
+        }
+        assert!(u.into_maps().all(|(_, m)| m.is_empty()));
+    }
+    #[test]
     fn ground_specialization_requires_every_binding() {
         let mut u = Unifier::with_output_map(VariableMap::new());
         let scope = u.add_scope();
         let clause = Clause::parse("c1(x0) = x1");
-        assert!(u.unify(scope, &Term::parse("x0"), Scope::OUTPUT, &Term::parse("c3")));
+        assert!(u.unify(scope, &Term::parse("x0"), scope, &Term::parse("c3")));
         let mut m = u.into_maps().find(|(s, _)| *s == scope).unwrap().1;
         assert!(m.specialize_clause(&clause).is_none());
         m.set(1, Term::parse("x1"));
@@ -543,7 +567,7 @@ mod tests {
     fn diagnostic_retains_empty_scopes_and_sparse_substitutions() {
         let mut u = Unifier::with_scopes(1);
         let scope = u.add_scope();
-        assert!(u.unify(scope, &Term::parse("x3"), Scope::OUTPUT, &Term::parse("c1")));
+        assert!(u.unify(scope, &Term::parse("x3"), scope, &Term::parse("c1")));
         let text = u.to_string();
         assert!(
             text.contains("Scope(0)") && text.contains("Scope(1)") && text.contains("x3 -> c1"),
@@ -560,7 +584,7 @@ mod tests {
             let x = Term::parse("x0");
             let a = Term::parse("c2");
             let output = u.apply(last, &x);
-            assert!(u.unify(Scope::OUTPUT, &output, Scope::OUTPUT, &a));
+            assert!(u.unify_internal(Scope::OUTPUT, &output, Scope::OUTPUT, &a));
             assert_eq!(u.apply(last, &x), a);
         }
     }

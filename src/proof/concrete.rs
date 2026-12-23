@@ -2,7 +2,7 @@
 use super::*;
 use crate::clause::LiteralTrace;
 use crate::code_generator::ProofRenderer;
-use crate::unifier::{Scope, Unifier};
+use crate::unifier::Unifier;
 use crate::variable_map::VariableMap;
 
 /// Ground inference-local output slots without modifying the search
@@ -387,9 +387,11 @@ impl Proof<'_> {
                     let lit = output
                         .ground_literal(lit)
                         .ok_or_else(|| CodeGenError::internal("unbound or mistyped conclusion"))?;
+                    // The output is fully grounded. It introduces no
+                    // variables and needs no extra input scope.
                     used[index] = true;
                     lit.positive == original.positive
-                        && u.unify_literals(scope, original, Scope::OUTPUT, &lit, flipped)
+                        && u.unify_literals(scope, original, scope, &lit, flipped)
                 }
                 LiteralTrace::Impossible => {
                     !original.positive && u.unify(scope, &original.left, scope, &original.right)
