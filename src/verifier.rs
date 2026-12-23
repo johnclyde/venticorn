@@ -50,6 +50,7 @@ pub struct Verifier {
     target: Option<String>,
     named_module: bool,
     line: Option<u32>,
+    verbose: bool,
     append_to: Option<std::path::PathBuf>,
     dataset: bool,
 }
@@ -66,9 +67,16 @@ impl Verifier {
             target,
             named_module: false,
             line: None,
+            verbose: false,
             append_to: None,
             dataset,
         }
+    }
+
+    /// Deliver proof output through the same handler as other build messages.
+    pub fn with_verbose(mut self, enabled: bool) -> Self {
+        self.verbose = enabled;
+        self
     }
 
     /// Check only the goal at a one-based source line in the selected target.
@@ -231,6 +239,7 @@ impl Verifier {
         let mut builder = project.builder(|event| handler(&project, event));
         builder.include_declarations = !print_stats;
         builder.log_when_slow = filtered;
+        builder.verbose = self.verbose;
         builder.log_secondary_errors = targeted;
         if let Some(line) = self.line {
             if let Some(error) = load_failure.take() {

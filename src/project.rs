@@ -1021,8 +1021,18 @@ impl Project {
             goals: &[],
             certificates: &mut certificates,
         };
+        let prover = if !self.use_certs
+            && !self.check_hashes
+            && self.cache_policy != CachePolicy::Disabled
+        {
+            self.filtered_prover_for_node(target,&node).ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
+        } else {
+            self.prover_for_node(&node, false)
+        };
         builder.module_proving_started(target);
-        let prover = self.prover_for_node(&node, false);
+        if builder.verbose {
+            builder.log_info(format!("proving {} ...", goal.name));
+        }
         self.prove(prover, None, &node, goal, &mut context, builder);
         builder.module_proving_complete(target);
         Ok(())
@@ -1706,6 +1716,9 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
+        if builder.verbose && matches!(search.outcome, Outcome::Exhausted) {
+            builder.log_info("search exhausted".into());
+        }
         let accepted = if let Some(proofs) = context.certificates.as_mut() {
             let output = &mut proofs.output;
             builder.finish_search_with(
@@ -1726,6 +1739,27 @@ impl Project {
                 search.elapsed,
             )
         };
+        if accepted && builder.verbose && !self.use_certs {
+            if let Some(proof) = search.prover.get_proof() {
+                match proof.to_code(&node.bindings_for_codegen()) {
+                    Ok(code) => builder
+                        .log_info(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
+                    Err(error) => {
+                        builder.log_proving_error(
+                            &goal_context,
+                            &format!("error generating code: {error}"),
+                        );
+                        return false;
+                    }
+                }
+                match search.prover.check_concrete(self, node) {
+                    Ok(lines) => {
+                        builder.log_info(format!("checked refutation:\n{}", lines.join("\n")))
+                    }
+                    Err(error) => builder.log_info(format!("independent replay failed: {error}")),
+                }
+            }
+        }
         if accepted && builder.verbose {
             if let Some(cert) = context
                 .certificates
