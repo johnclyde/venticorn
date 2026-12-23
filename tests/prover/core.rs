@@ -2239,3 +2239,21 @@ fn certificate_generation_rejects_a_different_named_goal() {
     assert_eq!(prover.make_cert(&p, &first).unwrap().goal, "first");
     assert!(prover.make_cert(&p, &second).is_err());
 }
+
+#[test]
+fn refutation_does_not_admit_the_negated_goal_as_an_ordinary_premise() {
+    use venticorn::checker::Checker;
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "let b: Bool = axiom\ntheorem unknown { b }\ntheorem later { true }",
+    );
+    let id = p.load_module_by_name("main").unwrap();
+    let env = p.get_env_by_id(id).unwrap();
+    let unknown = env.get_node_by_goal_name("unknown");
+    let later = env.get_node_by_goal_name("later");
+    assert!(Checker::check_refutation(&p, &unknown, &[]).is_err());
+    Checker::check_refutation(&p, &later, &[]).unwrap();
+    assert!(Checker::check_refutation(&p, &unknown, &["b".into()]).is_err());
+    assert!(Checker::check_refutation(&p, &unknown, &[]).is_err());
+}
