@@ -51,17 +51,12 @@ pub struct Prover {
     // Setting any of these flags to true externally will stop the prover.
     pub stop_flags: Vec<Arc<AtomicBool>>,
 
-    // When this error message is set, it indicates a problem that needs to be reported upstream
-    // to the user.
-    // It's better to catch errors before proving, but sometimes we don't.
-    error: Option<String>,
-
     // Number of proof steps activated, not counting Factual ones.
     nonfactual_activations: i32,
 
-    // The goal of the prover.
-    // If this is None, the goal hasn't been set yet.
-    goal: Option<NormalizedGoal>,
+    // A failed setup invalidates any previous goal, even if a prefix already
+    // produced a contradiction. Compatibility callers can still inspect the error.
+    setup: Result<Option<NormalizedGoal>, String>,
 }
 
 /// Result of one search. Only success establishes the requested goal.
@@ -119,10 +114,9 @@ impl Prover {
             passive_set: PassiveSet::new(),
             final_step: None,
             stop_flags: vec![project.build_stopped.clone()],
-            error: None,
             useful_passive: vec![],
             nonfactual_activations: 0,
-            goal: None,
+            setup: Ok(None),
         }
     }
 
@@ -135,18 +129,18 @@ impl Prover {
         error: BuildError,
     ) -> Self {
         let mut prover = Self::with_scope(project, verbose, scope);
-        prover.error = Some(error.message);
+        prover.setup = Err(error.message);
         prover
     }
 
     // Read-only compatibility access for diagnostic consumers.
     pub fn error(&self) -> Option<&str> {
-        self.error.as_deref()
+        self.setup.as_ref().err().map(String::as_str)
     }
 
     #[cfg(test)]
     pub(crate) fn set_error_for_test(&mut self, message: &str) {
-        self.error = Some(message.to_owned());
+        self.setup = Err(message.to_owned());
     }
 
     /// Check a candidate independently using the facts available at the goal.
@@ -173,8 +167,10 @@ impl Prover {
             ));
         }
         if self
-            .goal
+            .setup
             .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
             .is_some_and(|goal| goal.name != certificate.goal)
         {
             return Err(crate::checker::CheckError::Unsupported(
@@ -218,16 +214,15 @@ impl Prover {
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::CheckError;
         let name = self
-            .goal
+            .setup
+            .as_ref()
+            .map_err(|e| CheckError::Unsupported(e.clone()))?
             .as_ref()
             .map(|goal| &goal.name)
             .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
         let context = node.goal().map_err(CheckError::Unsupported)?;
         if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
-        }
-        if let Some(error) = self.error() {
-            return Err(CheckError::Unsupported(error.to_owned()));
         }
         let Some(proof) = self.get_uncondensed_proof(false) else {
             return Ok(crate::certificate::Certificate::placeholder(name.clone()));
@@ -236,6 +231,7 @@ impl Prover {
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {
+        self.setup.as_ref().ok()?;
         self.final_step.as_ref()
     }
 
@@ -257,11 +253,11 @@ impl Prover {
     /// Report setup errors before starting a search. A failed normalization
     /// also leaves the prover in a terminal state for compatibility callers.
     pub fn try_add_fact(&mut self, fact: Fact) -> Result<(), String> {
-        if let Some(error) = &self.error {
+        if let Err(error) = &self.setup {
             return Err(error.clone());
         }
         self.ingest_fact(fact).map_err(|err| {
-            self.error = Some(err.message.clone());
+            self.setup = Err(err.message.clone());
             String::from(err)
         })
     }
@@ -278,7 +274,7 @@ impl Prover {
         // Retain the successful prefix, but an error remains terminal even when
         // that prefix contains a contradiction. Search checks the error first.
         if let Err(error) = result {
-            self.error = Some(error);
+            self.setup = Err(error);
         }
         self.add_steps(steps);
     }
@@ -300,11 +296,11 @@ impl Prover {
 
     /// Report lowering failures to callers that can stop before search.
     pub fn try_set_goal(&mut self, goal: &Goal) -> Result<(), String> {
-        if let Some(error) = &self.error {
+        if let Err(error) = &self.setup {
             return Err(error.clone());
         }
         self.install_goal(goal).map_err(|error| {
-            self.error = Some(error.message.clone());
+            self.setup = Err(error.message.clone());
             error.message
         })
     }
@@ -314,7 +310,7 @@ impl Prover {
         if let Some(error) = self.error() {
             return Err(BuildError::new(goal.range(), error));
         }
-        if self.goal.is_some() {
+        if matches!(self.setup, Ok(Some(_))) {
             return Err(BuildError::new(goal.range(), "a goal is already installed"));
         }
         if self.explicit_scope && self.scope != goal.proof_scope {
@@ -331,7 +327,7 @@ impl Prover {
     // Keep the prepared goal and the steps that establish its counterfactual together.
     fn install_normalized_goal(&mut self, goal: NormalizedGoal, steps: Vec<ProofStep>) {
         self.add_steps(steps);
-        self.goal = Some(goal);
+        self.setup = Ok(Some(goal));
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
@@ -443,6 +439,7 @@ impl Prover {
         normalizer: &'a Normalizer,
         include_inspiration: bool,
     ) -> Option<Proof<'a>> {
+        self.setup.as_ref().ok()?;
         let final_step = match &self.final_step {
             Some(step) => step,
             None => return None,
@@ -460,8 +457,8 @@ impl Prover {
                 &mut useful_active,
             );
         }
-        let negated_goal = match &self.goal {
-            Some(goal) => &goal.counterfactual,
+        let negated_goal = match &self.setup {
+            Ok(Some(goal)) => &goal.counterfactual,
             _ => return None,
         };
 
@@ -600,7 +597,7 @@ impl Prover {
     // Activates the next clause from the queue, unless we're already done.
     // Returns whether the prover finished.
     pub fn activate_next(&mut self) -> bool {
-        if self.final_step.is_some() {
+        if self.setup.is_err() || self.final_step.is_some() {
             return true;
         }
 
@@ -687,7 +684,7 @@ impl Prover {
     // Preserve immediately known full-context outcomes when considering a subset.
     // This performs no search; set_goal can also establish an immediate result.
     pub(crate) fn has_immediate_outcome(&self) -> bool {
-        self.error.is_some() || self.final_step.is_some() || self.passive_set.has_contradiction()
+        self.setup.is_err() || self.final_step.is_some() || self.passive_set.has_contradiction()
     }
 
     // The activation_limit to use for verification mode.
@@ -730,7 +727,7 @@ impl Prover {
         seconds: f32,
         shallow_only: bool,
     ) -> Outcome {
-        if let Some(error) = &self.error {
+        if let Err(error) = &self.setup {
             return Outcome::Error(error.clone());
         }
         let start_time = std::time::Instant::now();
@@ -746,8 +743,10 @@ impl Prover {
                         return Outcome::Success;
                     }
                     if self
-                        .goal
+                        .setup
                         .as_ref()
+                        .ok()
+                        .and_then(Option::as_ref)
                         .is_some_and(|goal| goal.inconsistency_okay)
                     {
                         // We found an inconsistency in our assumptions, but it's okay
@@ -1143,7 +1142,7 @@ mod equality_provenance_tests {
                 ),
                 truthiness,
             ));
-            assert!(prover.error.is_none(), "{:?}", prover.error);
+            assert!(prover.error().is_none(), "{:?}", prover.error());
             let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
             assert_eq!(steps.len(), 1);
             let step = steps[0];
@@ -1260,7 +1259,7 @@ mod normalization_boundary_tests {
         prover.add_fact(fact);
         assert!(prover.has_immediate_outcome());
         assert_eq!(
-            prover.error.as_deref(),
+            prover.error(),
             Some("normalization requires a Boolean value, got Item")
         );
         assert_eq!(
@@ -1317,8 +1316,8 @@ mod goal_fact_demand_tests {
         }
         assert_eq!(prover.passive_set.iter_steps().count(), 0);
         prover.set_goal(&goal);
-        assert!(prover.error.is_none(), "{:?}", prover.error);
-        assert!(prover.goal.is_some());
+        assert!(prover.error().is_none(), "{:?}", prover.error());
+        assert!(matches!(prover.setup, Ok(Some(_))));
         let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
         assert!(!steps.is_empty());
         assert!(steps
@@ -1377,6 +1376,9 @@ mod fact_batch_tests {
                 prover.add_normalized_steps(steps, result);
                 assert!(prover.has_immediate_outcome());
                 assert_eq!(prover.error(), Some(diagnostic));
+                assert!(prover.get_final_step().is_none());
+                assert!(prover.get_proof().is_none());
+                assert!(prover.get_useful_source_names().is_none());
                 assert_eq!(
                     prover.verification_search(),
                     Outcome::Error(diagnostic.into())
@@ -1478,7 +1480,7 @@ mod contextual_goal_role_tests {
                 );
                 let mut prover = Prover::with_scope(&project, false, context.proof_scope.clone());
                 prover.set_goal(&context);
-                assert!(prover.error.is_none());
+                assert!(prover.error().is_none());
                 let steps: Vec<_> = prover.passive_set.iter_steps().collect();
                 assert_eq!(steps.len(), 2);
                 assert_eq!(
