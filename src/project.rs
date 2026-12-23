@@ -1637,6 +1637,7 @@ impl Project {
             return true;
         }
         let Some(cert) = checked else { return false };
+        builder.log_certificate(&cert);
         proofs.output.certs.push(cert);
         builder.certificate_finished(goal);
         true
@@ -1698,6 +1699,15 @@ impl Project {
                 search.elapsed,
             )
         };
+        if accepted && builder.verbose {
+            if let Some(cert) = context
+                .certificates
+                .as_ref()
+                .and_then(|proofs| proofs.output.certs.last())
+            {
+                builder.log_certificate(cert);
+            }
+        }
         if accepted && search.hinted {
             builder.hinted_successes += 1;
         }

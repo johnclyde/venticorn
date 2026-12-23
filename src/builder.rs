@@ -117,6 +117,9 @@ pub struct Builder<'a> {
     // When this flag is set, we emit build events when a goal is slow.
     pub log_when_slow: bool,
 
+    /// Emit checked proof lines as build events when requested by the caller.
+    pub verbose: bool,
+
     /// A selected module and zero-based editor line. Partial builds publish no cache.
     pub(crate) single_goal: Option<(ModuleRef, u32)>,
 
@@ -157,6 +160,7 @@ impl<'a> Builder<'a> {
                 .expect("build id exhausted"),
             metrics: BuildMetrics::default(),
             log_when_slow: false,
+            verbose: false,
             single_goal: None,
             include_declarations: false,
             log_secondary_errors: true,
@@ -215,6 +219,18 @@ impl<'a> Builder<'a> {
         source_line
             .checked_sub(1)
             .ok_or_else(|| "line numbers start at 1".into())
+    }
+
+    pub(crate) fn log_certificate(&mut self, certificate: &crate::certificate::Certificate) {
+        if self.verbose {
+            if let Some(lines) = &certificate.proof {
+                self.log_info(format!(
+                    "{} checked refutation:\n{}",
+                    certificate.goal,
+                    lines.join("\n")
+                ));
+            }
+        }
     }
 
     pub fn log_info(&mut self, message: String) {
