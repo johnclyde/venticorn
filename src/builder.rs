@@ -117,6 +117,9 @@ pub struct Builder<'a> {
     // When this flag is set, we emit build events when a goal is slow.
     pub log_when_slow: bool,
 
+    /// A selected module and zero-based editor line. Partial builds publish no cache.
+    pub(crate) single_goal: Option<(ModuleRef, u32)>,
+
     /// Also report top-level declarations without a proof obligation.
     pub(crate) include_declarations: bool,
 
@@ -154,6 +157,7 @@ impl<'a> Builder<'a> {
                 .expect("build id exhausted"),
             metrics: BuildMetrics::default(),
             log_when_slow: false,
+            single_goal: None,
             include_declarations: false,
             log_secondary_errors: true,
             current_module: None,
@@ -369,7 +373,10 @@ impl<'a> Builder<'a> {
     // Cache metadata is only exposed after every target finishes. In particular, a
     // fatal event's display progress is not evidence that proof searches completed.
     pub(crate) fn finish_build(&mut self, completed: bool) {
-        self.cache_ready = completed && !self.status.is_error() && self.current_module.is_none();
+        self.cache_ready = completed
+            && self.single_goal.is_none()
+            && !self.status.is_error()
+            && self.current_module.is_none();
         if !self.cache_ready || !self.status.is_good() {
             self.certificates = None;
         }
