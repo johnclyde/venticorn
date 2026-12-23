@@ -60,7 +60,6 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
-    tables: crate::truth_table_set::TruthTableSet,
     generalizations: GeneralizationSet,
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
@@ -76,7 +75,6 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::for_checker(),
-            tables: Default::default(),
             generalizations: GeneralizationSet::new(),
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
@@ -599,9 +597,6 @@ impl Checker {
                     if !self.disjunctions.insert(current.clone()) {
                         continue;
                     }
-                    // A single opposite sign removes one pivot. Queue the
-                    // consequences like any other shortening inference.
-                    pending.extend(self.tables.insert(&current));
                     pending.extend(current.equality_factorings());
                 }
                 pending.extend(current.function_eliminations());
@@ -659,7 +654,7 @@ mod tests {
         assert!(c.has_contradiction());
     }
     #[test]
-    fn feed_ground_reductions_back_into_truth_tables() {
+    fn resolve_shortened_ground_clauses_in_every_order() {
         let facts = ["c0 or c1 or c2", "not c0 or c1", "not c2"];
         for order in [
             [0, 1, 2],
