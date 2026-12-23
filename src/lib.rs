@@ -32,6 +32,7 @@ pub mod interfaces;
 pub mod literal;
 pub mod live_document;
 pub mod module;
+pub mod module_cache_set;
 pub mod monomorphizer;
 pub(crate) mod named_entity;
 pub mod names;
