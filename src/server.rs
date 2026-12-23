@@ -117,23 +117,15 @@ fn log_with_doc(url: &Url, version: i32, message: &str) {
     log(&format!("{} v{}: {}", filename, version, message));
 }
 
-// A search task is a long-running task that searches for a proof.
-// The language server can work on one search task at a time.
-// The SearchTask tracks information around that request.
-// It is clonable so that it can be used both by the thread doing the task, and
-// threads handling requests.
-// The thread doing the search updates the task with its information, while threads handling
-// concurrent user requests can read it.
+/// One editor proof search. Polls of the same saved goal reuse its original
+/// request ID, even if the cursor moves within that goal.
 #[derive(Clone)]
-struct SearchTask {
+struct SearchJob {
     project: Arc<RwLock<Project>>,
     url: Url,
     version: i32,
 
-    // While we are proving, most of the time the thread running the 'run' method
-    // will hold a write lock on the prover.
-    // The task will release and reacquire the lock intermittently, and the RwLock is fair so other
-    // threads get a chance to use the prover.
+    // Release the processor between bounded searches for clause inspection.
     processor: Arc<RwLock<Processor>>,
 
     // The module that we're searching for a proof in
@@ -151,7 +143,7 @@ struct SearchTask {
     // The range of the goal in the document
     goal_range: Range,
 
-    // The Status is periodically updated by the task.
+    // The worker publishes a new status after each bounded search.
     // It can indicate either partial progress or completion.
     status: Arc<RwLock<SearchStatus>>,
 
@@ -164,16 +156,12 @@ struct SearchTask {
     // Whether we need to also insert a block, if we do insert a proof.
     insert_block: bool,
 
-    // The search id set by the extenson for the original search that created this task.
-    // The extension may send new searches with essentially the same parameters, that we
-    // discard. This is inevitable because the extension doesn't have enough information to
-    // disambiguoute searches. Only the language server does.
-    // Thus, when we get redundant searches, we keep using the original id downstream.
+    // The first request owns the ID for all polls of this goal.
     id: i32,
 }
 
-impl SearchTask {
-    // Makes a response based on the current state of the task
+impl SearchJob {
+    // Snapshot the published status without waiting for the processor.
     async fn response(&self) -> SearchResponse {
         let status = self.status.read().await.clone();
         SearchResponse {
@@ -190,7 +178,7 @@ impl SearchTask {
         }
     }
 
-    // Runs the search task.
+    // Runs the search job.
     async fn run(&self) {
         // This holds a read lock on the project the whole time.
         // It seems like we should be able to avoid this, but maybe it's just fine.
@@ -205,7 +193,7 @@ impl SearchTask {
 
         let cursor = NodeCursor::from_path(env, &self.path);
         let bindings = cursor.bindings_for_codegen();
-        log(&format!("running search task for {}", self.goal_name));
+        log(&format!("running search job for {}", self.goal_name));
 
         loop {
             // Each iteration through the loop reacquires the write lock on the prover.
@@ -245,7 +233,7 @@ impl SearchTask {
 
             if outcome != Outcome::Timeout {
                 // We're done
-                log(&format!("search task for {} completed", self.goal_name));
+                log(&format!("search job for {} completed", self.goal_name));
                 break;
             }
         }
@@ -291,8 +279,8 @@ struct Workspace {
     // Serialize lifecycle transitions and request setup, never long-running proof work.
     lifecycle: Mutex<()>,
 
-    // The current search task, if any
-    search_task: Arc<RwLock<Option<SearchTask>>>,
+    // The current search job, if any
+    search_job: Arc<RwLock<Option<SearchJob>>>,
 }
 
 impl Workspace {
@@ -303,7 +291,7 @@ impl Workspace {
             build: Arc::new(RwLock::new(BuildInfo::default())),
             documents: DashMap::new(),
             lifecycle: Mutex::new(()),
-            search_task: Arc::new(RwLock::new(None)),
+            search_job: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -454,7 +442,7 @@ impl Workspace {
             None => return, // Untitled text has editor services, but no project or proof identity.
         };
         self.invalidate_build().await;
-        self.set_search_task(None).await;
+        self.set_search_job(None).await;
         let mut project = self.stop_build_and_get_project().await;
         log_with_doc(&url, version, "updating saved text");
         match project.update_file(path, &text, version) {
@@ -465,9 +453,7 @@ impl Workspace {
         self.spawn_build().await;
     }
 
-    // If there is a build happening, stops it.
-    // Acquires the write lock on the project.
-    // Returns a writable reference to the project.
+    // Cancel the old generation before waiting for exclusive access.
     async fn stop_build_and_get_project(&self) -> RwLockWriteGuard<Project> {
         {
             let project = self.project.read().await;
@@ -487,22 +473,22 @@ impl Workspace {
         Ok(self.build.read().await.progress())
     }
 
-    // Cancels any current search task.
+    // Cancels any current search job.
     // Runs the new task, if it is not None.
-    async fn set_search_task(&self, new_task: Option<SearchTask>) {
+    async fn set_search_job(&self, new_job: Option<SearchJob>) {
         // Replace the locked singleton task
         {
-            let mut locked_task = self.search_task.write().await;
-            if let Some(old_task) = locked_task.as_ref() {
+            let mut locked_job = self.search_job.write().await;
+            if let Some(old_job) = locked_job.as_ref() {
                 // Cancel the old task
-                old_task.superseded.cancel();
+                old_job.superseded.cancel();
             }
-            *locked_task = new_task.clone();
+            *locked_job = new_job.clone();
         }
 
-        if let Some(new_task) = new_task {
+        if let Some(new_job) = new_job {
             tokio::spawn(async move {
-                new_task.run().await;
+                new_job.run().await;
             });
         }
     }
@@ -546,12 +532,12 @@ impl Workspace {
         // Check if this request matches our current task, based on the selected line.
         // This is less general than checking the full path, but we don't have the
         // full path until we acquire a lock on the project.
-        if let Some(current_task) = self.search_task.read().await.as_ref() {
-            if current_task.url == params.uri
-                && current_task.version == params.version
-                && current_task.selected_line == params.selected_line
+        if let Some(current_job) = self.search_job.read().await.as_ref() {
+            if current_job.url == params.uri
+                && current_job.version == params.version
+                && current_job.selected_line == params.selected_line
             {
-                return Ok(current_task.response().await);
+                return Ok(current_job.response().await);
             }
         }
 
@@ -559,7 +545,7 @@ impl Workspace {
         let path = params
             .uri
             .to_file_path()
-            .map_err(|_| "no path available in SearchTask::run")?;
+            .map_err(|_| "no path available in SearchJob::run")?;
         match project.get_version(&path) {
             Some(project_version) => {
                 if params.version < project_version {
@@ -593,12 +579,12 @@ impl Workspace {
         // Check if this request matches our current task, based on the full path of the goal.
         // This is slower (because we had to acquire the project lock first)
         // but catches more situations than just checking the selected line.
-        if let Some(current_task) = self.search_task.read().await.as_ref() {
-            if current_task.url == params.uri
-                && current_task.version == params.version
-                && current_task.path == path
+        if let Some(current_job) = self.search_job.read().await.as_ref() {
+            if current_job.url == params.uri
+                && current_job.version == params.version
+                && current_job.path == path
             {
-                return Ok(current_task.response().await);
+                return Ok(current_job.response().await);
             }
         }
         let cursor = NodeCursor::from_path(env, &path);
@@ -610,8 +596,8 @@ impl Workspace {
             .with_token(superseded.clone());
         let status = SearchStatus::pending(&prover);
 
-        // Create a new search task
-        let new_task = SearchTask {
+        // Create a new search job
+        let new_job = SearchJob {
             project: self.project.clone(),
             url: params.uri.clone(),
             version,
@@ -629,10 +615,10 @@ impl Workspace {
         };
 
         // A minimal response before any data has been collected
-        let mut response = new_task.response().await;
+        let mut response = new_job.response().await;
         response.loading = true;
 
-        self.set_search_task(Some(new_task)).await;
+        self.set_search_job(Some(new_job)).await;
 
         Ok(response)
     }
@@ -648,9 +634,9 @@ impl Workspace {
 
     async fn handle_info_request(&self, params: InfoParams) -> jsonrpc::Result<InfoResponse> {
         let _lifecycle = self.lifecycle.lock().await;
-        let locked_task = self.search_task.read().await;
+        let locked_job = self.search_job.read().await;
 
-        let task = match locked_task.as_ref() {
+        let task = match locked_job.as_ref() {
             Some(task) => task,
             None => return self.info_fail(params, "no search task available"),
         };
@@ -719,7 +705,7 @@ impl Workspace {
         match result {
             Ok(()) if url.scheme() == "file" => {
                 self.invalidate_build().await;
-                self.set_search_task(None).await;
+                self.set_search_job(None).await;
                 // Retire canceled readers before giving new searches a fresh stop token.
                 drop(self.stop_build_and_get_project().await);
             }
@@ -739,7 +725,7 @@ impl Workspace {
             Err(_) => return,
         };
         self.invalidate_build().await;
-        self.set_search_task(None).await;
+        self.set_search_job(None).await;
         let mut project = self.stop_build_and_get_project().await;
         match project.close_file(path) {
             Ok(()) => {}
