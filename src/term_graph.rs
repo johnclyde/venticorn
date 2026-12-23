@@ -1230,6 +1230,23 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn reducible_queries_keep_unknowns_and_drop_only_refuted_signs() {
+        for fact in ["c3 = c4", "c3 != c4"] {
+            let g = TermGraph::with_clauses(&["c0 or c1", fact, "c5 or c6"]);
+            let rejected = if fact == "c3 = c4" {
+                "c3 != c4"
+            } else {
+                "c3 = c4"
+            };
+            let q = |s: &str| Clause::parse(&format!("c0 or c1 or {s}"));
+            assert!(g.contains_disjunction(&q(rejected)));
+            assert!(!g.contains_disjunction(&q("c5")));
+            assert!(!g.contains_disjunction(&q("c7")));
+            assert!(!g.contains_disjunction(&Clause::parse(&format!("c0 or {rejected}"))));
+            assert!(!g.contains_disjunction(&Clause::parse(&format!("not c0 or c1 or {rejected}"))));
+        }
+    }
+    #[test]
     fn watch_only_live_endpoints_after_successive_reductions() {
         let mut g = TermGraph::with_clauses(&[
             "c0 = c1 or c1 = c2 or c2 = c3 or c3 = c4",
