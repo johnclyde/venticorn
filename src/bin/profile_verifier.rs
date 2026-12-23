@@ -21,6 +21,9 @@ struct Args {
     /// Generate and check missing certificates, reusing saved proofs when possible.
     #[arg(long, conflicts_with = "reverify")]
     certs: bool,
+    /// Profile fresh search with all caches disabled.
+    #[arg(long, conflicts_with_all=["certs","reverify"])]
+    no_cache: bool,
 }
 
 fn main() -> ExitCode {
@@ -36,8 +39,10 @@ fn main() -> ExitCode {
             },
             check_hashes: false,
         }
-    } else {
+    } else if args.no_cache {
         VerifierMode::Full.config()
+    } else {
+        ProjectConfig::default()
     };
     Verifier::with_config(config, args.target, false).run()
 }

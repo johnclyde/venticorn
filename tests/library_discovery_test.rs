@@ -671,3 +671,25 @@ fn build_directory_follows_the_selected_library_layout() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn profile_verifier_defaults_to_certificate_replay() {
+    let directory = TestDirectory::new();
+    let library = directory.library("profile_default", "theorem trivial { true }");
+    for (args, expected) in [
+        (vec![], "1 searches performed"),
+        (vec![], "1 cached certificates"),
+        (vec!["--no-cache"], "1 searches performed"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_profile_verifier"))
+            .env("VENTICORN_LIBRARY", &library)
+            .args(args)
+            .output()
+            .unwrap();
+        let report = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && report.contains(expected),
+            "{report}"
+        );
+    }
+}
