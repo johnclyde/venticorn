@@ -1015,3 +1015,38 @@ fn replay_reconstructs_imports_after_a_dependency_changes() {
     assert!(builder.status.is_error());
     assert_eq!(builder.searches_total, 0);
 }
+
+#[test]
+fn line_verification_counts_only_the_selected_goal() {
+    use venticorn::verifier::{Verifier, VerifierMode};
+    let fixture = Fixture::new("selected_goal");
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        "theorem first { true }\ntheorem later { false }",
+    )
+    .unwrap();
+    fs::rename(
+        fixture.0.join("library"),
+        fixture.0.join("venticorn-library"),
+    )
+    .unwrap();
+    let run = |target: Option<&str>, line| {
+        Verifier::new(VerifierMode::Full, target.map(String::from), false)
+            .with_line(line)
+            .verify_with_events(&fixture.0)
+    };
+    let result = run(Some("main"), 1).unwrap();
+    assert_eq!(
+        (
+            result.num_verified(),
+            result.metrics.goals_total,
+            result.metrics.searches_total
+        ),
+        (1, 1, 1)
+    );
+    for line in [0, 2, 99] {
+        assert!(run(Some("main"), line).is_err());
+    }
+    assert!(run(None, 1).is_err());
+    assert!(run(Some("-"), 1).is_err());
+}

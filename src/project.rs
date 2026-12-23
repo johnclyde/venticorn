@@ -996,6 +996,22 @@ impl Project {
             candidates: self.certificate_worklist(target),
             output: CertificateStore::default(),
         });
+        if self.verify {
+            if let Some(pending) = certificates.as_mut().and_then(|c| c.candidates.as_mut()) {
+                // Repeated display names are ordered by the same postorder traversal
+                // as a full build. Skip earlier entries without checking unrelated goals.
+                let mut occurrence = 0;
+                for earlier in env.iter_goals() {
+                    if earlier.path() == path {
+                        break;
+                    }
+                    if earlier.goal()?.name == goal.name {
+                        occurrence += 1;
+                    }
+                }
+                pending.skip_occurrences(&goal.name, occurrence);
+            }
+        }
         let mut context = ModuleVerification {
             target,
             hash: None,
