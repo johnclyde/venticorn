@@ -1199,7 +1199,8 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
         "#,
     );
 
-    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     let expected = if cfg!(feature = "onnx") {
         vec!["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
     } else {
@@ -1328,7 +1329,8 @@ fn test_concrete_proof_with_skolem() {
         "#,
     );
 
-    let (proof, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (proof, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert_eq!(
         lines.first().map(String::as_str),
         Some("let s0: Foo -> Foo satisfy { forall(x0: Foo) { not f(x0) or g(x0, s0(x0)) } }")
@@ -1376,7 +1378,8 @@ fn test_concrete_proof_with_free_variable() {
         "#,
     );
 
-    let (proof, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (proof, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert_eq!(
         lines,
         ["let s0: Foo satisfy { true }", "f(s0)", "not f(s0) or g"]
@@ -1579,7 +1582,8 @@ fn test_concrete_proof_of_existence() {
         "#,
     );
 
-    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert_eq!(lines, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
@@ -1613,7 +1617,8 @@ fn test_concrete_proof_of_conjunction_existence() {
         "#,
     );
 
-    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert_eq!(
         lines,
         [
@@ -1679,7 +1684,8 @@ fn test_concrete_proof_plain_true() {
         "#,
     );
 
-    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let c = cert.proof;
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1744,7 +1750,8 @@ fn test_concrete_proof_with_inheritance() {
         "#,
     );
 
-    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert!(lines.is_empty());
 }
 
@@ -1772,7 +1779,8 @@ fn test_concrete_proof_with_theorem_arg() {
         "#,
     );
 
-    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert!(!lines.is_empty());
 }
 
@@ -1833,7 +1841,8 @@ fn test_concrete_proof_rewrite_into_obvious_falsehood() {
         "#,
     );
 
-    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let c = cert.proof;
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1897,7 +1906,8 @@ fn test_concrete_proof_with_duplicate_literals() {
         "#,
     );
 
-    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     assert_eq!(
         lines,
         ["not f(Foo.foo, Foo.foo) or not f(Foo.foo, Foo.foo)"]
@@ -1933,7 +1943,8 @@ fn test_concrete_proof_with_long_skolem_definition() {
         "#,
     );
 
-    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     let witness = lines
         .iter()
         .find(|s| s.starts_with("let "))
@@ -2008,7 +2019,8 @@ fn test_concrete_proof_using_unimported_function() {
         "#,
     );
 
-    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let lines = cert.proof;
     let first = "not lib(foo).g(Foo.foo) or h(Foo.foo)";
     let second = "not f(Foo.foo) or lib(foo).g(Foo.foo)";
     let expected = if cfg!(feature = "onnx") {
@@ -2040,7 +2052,8 @@ fn test_lib_keyword() {
         "#,
     );
 
-    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
+    let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
+    let c = cert.proof;
     assert_eq!(c, Vec::<String>::new());
 }
 
