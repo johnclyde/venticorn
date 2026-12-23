@@ -25,12 +25,17 @@ pub struct BuildError {
 }
 
 impl BuildError {
+    /// A failure associated with a source range, including facts outside a proof.
+    pub fn new(range: Range, message: impl Into<String>) -> Self {
+        Self {
+            range,
+            message: message.into(),
+        }
+    }
+
     /// Preserve the exact proposition range and its display name.
     pub(crate) fn goal(goal: &Goal, message: impl Into<String>) -> Self {
-        Self {
-            range: goal.range(),
-            message: format!("{} {}", goal.name, message.into()),
-        }
+        Self::new(goal.range(), format!("{} {}", goal.name, message.into()))
     }
 }
 
