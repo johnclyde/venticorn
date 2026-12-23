@@ -908,6 +908,11 @@ impl Project {
     // Publish a completed build once. A strict run can consume certificates
     // but must never update them even on a writable project.
     fn update_build_cache(&self, builder: &mut Builder) {
+        // An editor mutation can retire the view between traversal and publication.
+        // Keep the read guard through this check and the cache update.
+        if self.build_stopped.is_cancelled() {
+            return;
+        }
         if self.use_certs {
             if !self.verify && !builder.reverify {
                 self.persist_certificates(builder);
