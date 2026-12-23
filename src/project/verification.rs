@@ -350,8 +350,8 @@ impl ProjectBuild<'_, '_, '_> {
 
     fn prove(
         &mut self,
-        mut prover: Prover,
-        mut guided: Option<Prover>,
+        prover: Processor,
+        guided: Option<Processor>,
         node: &NodeCursor,
         goal_context: Goal,
         context: &mut ModuleVerification,
@@ -364,10 +364,8 @@ impl ProjectBuild<'_, '_, '_> {
             }
         }
         debug_assert!(!self.reverify);
-        prover.install_goal(&goal_context)?;
-        if let Some(guided) = &mut guided {
-            guided.install_goal(&goal_context)?;
-        }
+        let prover = prover.with_goal(&goal_context)?;
+        let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
         let previous_fallbacks = self.builder.hint_fallbacks;
         let Some(search) = self.search_goal(prover, guided, &goal_context)? else {
             return Ok(false);
