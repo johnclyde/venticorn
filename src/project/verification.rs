@@ -3,6 +3,7 @@
 use super::*;
 use crate::builder::BuildError;
 use crate::prover::ProverParams;
+use std::borrow::Cow;
 
 /// Bind one build to its project without extending the lifetime of the handler.
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
@@ -220,7 +221,7 @@ impl ProjectBuild<'_, '_, '_> {
             self.builder
                 .log_global(format!("proving {} ...", goal.name));
         }
-        if let Err(error) = self.prove(prover, None, &node, goal, &mut context) {
+        if let Err(error) = self.prove(Cow::Owned(prover), None, &node, goal, &mut context) {
             self.builder.log_build_error(error);
         }
         self.builder.module_proving_complete(target);
@@ -345,8 +346,8 @@ impl ProjectBuild<'_, '_, '_> {
 
     fn prove(
         &mut self,
-        prover: Processor,
-        guided: Option<Processor>,
+        prover: Cow<'_, Processor>,
+        guided: Option<Cow<'_, Processor>>,
         node: &NodeCursor,
         goal_context: Goal,
         context: &mut ModuleVerification,
@@ -367,7 +368,7 @@ impl ProjectBuild<'_, '_, '_> {
                 self.guided_at_scope(node, &goal_context.proof_scope, true, context)?,
             )
         } else {
-            (prover, guided)
+            (prover.into_owned(), guided.map(Cow::into_owned))
         };
         let prover = prover.with_goal(&goal_context)?;
         let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
@@ -532,7 +533,7 @@ impl ProjectBuild<'_, '_, '_> {
     fn verify_build_node(
         &mut self,
         prover: &Processor,
-        guided: Option<&Processor>,
+        guided: Option<Cow<'_, Processor>>,
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
     ) -> Result<bool, BuildError> {
@@ -543,28 +544,36 @@ impl ProjectBuild<'_, '_, '_> {
         if !node.requires_verification() {
             return Ok(true);
         }
+        // Descendants borrow a stable prefix. Only extending that prefix
+        // with a sibling fact or starting a search requires a private copy.
         let changed = prover.proof_scope() != node.entry_scope();
         let mut prover = if changed {
-            project.try_prover_at_scope(node, node.entry_scope(), None, false)?
+            Cow::Owned(project.try_prover_at_scope(node, node.entry_scope(), None, false)?)
         } else {
-            prover.clone()
+            Cow::Borrowed(prover)
         };
         let mut guided = if changed {
             self.guided_at_scope(node, node.entry_scope(), false, context)?
+                .map(Cow::Owned)
         } else {
-            guided.cloned()
+            guided
         };
         if node.num_children() > 0 {
             node.descend(0);
             loop {
-                if !self.verify_build_node(&prover, guided.as_ref(), node, context)? {
+                if !self.verify_build_node(
+                    &prover,
+                    guided.as_deref().map(Cow::Borrowed),
+                    node,
+                    context,
+                )? {
                     return Ok(false);
                 }
                 if let Some(fact) = node.get_fact() {
                     if let Some(guided) = &mut guided {
-                        guided.ingest_fact(fact.clone())?;
+                        guided.to_mut().ingest_fact(fact.clone())?;
                     }
-                    prover.ingest_fact(fact)?;
+                    prover.to_mut().ingest_fact(fact)?;
                 }
                 if !node.has_next() {
                     break;
@@ -718,7 +727,12 @@ impl ProjectBuild<'_, '_, '_> {
                         } else {
                             None
                         };
-                        self.verify_build_node(&prover, guided.as_ref(), &mut node, &mut context)?
+                        self.verify_build_node(
+                            &prover,
+                            guided.map(Cow::Owned),
+                            &mut node,
+                            &mut context,
+                        )?
                     }
                 };
                 if !keep_going {
