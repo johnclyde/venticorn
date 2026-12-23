@@ -324,9 +324,9 @@ impl Builder<'_> {
             }
         }
         debug_assert!(!project.verify);
-        prover.set_goal(&goal_context);
+        prover.install_goal(&goal_context)?;
         if let Some(guided) = &mut guided {
-            guided.set_goal(&goal_context);
+            guided.install_goal(&goal_context)?;
         }
         let previous_fallbacks = self.hint_fallbacks;
         let Some(search) = self.search_goal(prover, guided, project) else {
