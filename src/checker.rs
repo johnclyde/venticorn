@@ -615,6 +615,20 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn drop_only_the_refuted_membership_alternative() {
+        let mut c = evidence(&[
+            "not m0(m1(c5, c0), c1)",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or m0(m1(c5, c0), c1) or c4 = c1",
+        ]);
+        c.check_line(&[Clause::parse(
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or c4 = c1",
+        )])
+        .unwrap();
+        assert!(c
+            .check_line(&[Clause::parse("not m0(m1(c3, c0), c1) or c4 = c1")])
+            .is_err());
+    }
+    #[test]
     fn shortened_membership_clause_survives_the_full_premise_set() {
         let mut checker = evidence(&[
             "c1 != c0",
