@@ -7,11 +7,11 @@ use venticorn::prover::Outcome;
 use venticorn::statement::Statement;
 
 #[test]
-fn unsolved_outer_fact_is_absent_but_body_and_solve_goals_remain() {
+fn claimless_block_keeps_its_unsolved_child_out_of_the_cache() {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/main.ac",
-        "let b: Bool = true\nsolve b by {\n true\n}\n",
+        "let b: Bool = true\nproblem {\n true\n true != true\n}\n",
     );
     let module = project.expect_ok("main");
     let env = project.get_env_by_id(module).unwrap();
@@ -19,18 +19,13 @@ fn unsolved_outer_fact_is_absent_but_body_and_solve_goals_remain() {
     assert_eq!(node.to_string(), "block without an exported fact");
     assert!(node.proposition().is_none());
     assert!(node.get_fact().is_none());
-    assert!(node.has_goal());
-    assert!(matches!(node.block().unwrap().goal, Some(Goal::Solve(..))));
+    assert!(!node.has_goal());
+    assert!(node.block().unwrap().goal.is_none());
     let goals = env.iter_goals().collect::<Vec<_>>();
     assert_eq!(goals.len(), 2);
-    assert!(matches!(
-        goals[0].goal_context().unwrap().goal,
-        Goal::Prove(_)
-    ));
-    assert!(matches!(
-        goals[1].goal_context().unwrap().goal,
-        Goal::Solve(..)
-    ));
+    assert!(goals
+        .iter()
+        .all(|n| matches!(n.goal_context().unwrap().goal, Goal::Prove(_))));
     let mut slow = vec![];
     project.for_each_prover_slow(env, &mut |mut prover, goal| {
         slow.push((
@@ -65,19 +60,19 @@ fn unsolved_outer_fact_is_absent_but_body_and_solve_goals_remain() {
 }
 
 #[test]
-fn a_solved_equality_body_keeps_its_outer_fact_and_one_real_proof_goal() {
+fn a_named_equality_exports_its_fact_and_checks_its_proof_goal() {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/main.ac",
-        "let b: Bool = true\nsolve b by {\n b = true\n}\n",
+        "let b: Bool = true\ntheorem equal { b = true } by {}\n",
     );
     let module = project.expect_ok("main");
     let env = project.get_env_by_id(module).unwrap();
     let node = env.nodes.last().unwrap();
     assert!(node.proposition().is_some());
     assert!(node.get_fact().is_some());
-    assert!(!node.has_goal());
-    assert!(node.block().unwrap().goal.is_none());
+    assert!(node.has_goal());
+    assert!(node.block().unwrap().goal.is_some());
     let goals = env.iter_goals().collect::<Vec<_>>();
     assert_eq!(goals.len(), 1);
     assert!(matches!(
@@ -111,8 +106,8 @@ fn a_solved_equality_body_keeps_its_outer_fact_and_one_real_proof_goal() {
     assert!(cache
         .get(&module)
         .unwrap()
-        .block_premises()
-        .contains_key("2"));
+        .theorem_premises()
+        .contains_key("equal"));
 }
 
 #[test]

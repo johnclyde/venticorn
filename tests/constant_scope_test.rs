@@ -135,22 +135,22 @@ fn generic_goals_keep_phantom_type_arguments_concrete() {
 }
 
 #[test]
-fn solve_goals_inside_generic_theorems_use_the_opaque_local_type() {
+fn nested_claims_inside_generic_theorems_use_the_opaque_local_type() {
     let source = r#"
         define identity<T>(value: T) -> T { value }
         theorem goal<T>(value: T) { value = value } by {
-            solve identity<T>(value) by {}
+            identity<T>(value) = value
         }
     "#;
     let mut project = Project::new_mock();
     project.mock("/mock/main.ac", source);
     let id = project.expect_ok("main");
     let env = project.get_env_by_id(id).unwrap();
-    let mut saw_solve = false;
+    let mut count = 0;
     for node in env.iter_goals() {
         let context = node.goal_context().unwrap();
-        if matches!(context.goal, venticorn::goal::Goal::Solve(..)) {
-            saw_solve = true;
+        {
+            count += 1;
             context.goal.value().validate().unwrap();
             assert!(!context.goal.value().is_generic());
             let mut prover = Prover::new(&project, false);
@@ -161,5 +161,5 @@ fn solve_goals_inside_generic_theorems_use_the_opaque_local_type() {
             assert_eq!(prover.error(), None);
         }
     }
-    assert!(saw_solve);
+    assert_eq!(count, 2);
 }
