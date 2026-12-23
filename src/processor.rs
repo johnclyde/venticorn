@@ -58,3 +58,31 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
         context.check_saved(self.project, lines)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_replay_cannot_supply_the_next_candidate_with_a_proof() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", "theorem impossible { false }");
+        let id = project.expect_ok("main");
+        let node = project
+            .get_env_by_id(id)
+            .unwrap()
+            .get_node_by_name("impossible");
+        let mut replay = CertificateReplay::new(&project, &node);
+        let cert = |lines| Certificate::new("impossible".into(), Some(lines));
+        assert!(replay.check(&cert(vec!["false".into()])).is_err());
+        assert!(replay.prepared.is_some());
+        assert!(replay.check(&cert(vec![])).is_err());
+        assert!(replay
+            .check(&Certificate::placeholder("impossible".into()))
+            .is_err());
+        assert!(matches!(
+            replay.check(&Certificate::new("other".into(), Some(vec![]))),
+            Err(CheckError::Unsupported(_))
+        ));
+    }
+}
