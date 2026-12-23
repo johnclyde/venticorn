@@ -405,7 +405,7 @@ impl ProjectBuild<'_, '_, '_> {
             )
         };
         if accepted && self.builder.verbose && !project.use_certs {
-            if let Some(proof) = search.prover.get_proof() {
+            if let Some(proof) = search.prover.get_condensed_proof() {
                 match proof.to_code(&node.bindings_for_codegen()) {
                     Ok(code) => self
                         .builder

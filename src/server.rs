@@ -213,7 +213,7 @@ impl SearchTask {
             let outcome = prover.partial_search();
             let status = match outcome {
                 Outcome::Success => {
-                    let proof = prover.get_proof().unwrap();
+                    let proof = prover.get_condensed_proof().unwrap();
                     let steps = prover.to_proof_info(&proof, &project, &bindings);
 
                     let (code, error) = match proof.to_code(&bindings) {
