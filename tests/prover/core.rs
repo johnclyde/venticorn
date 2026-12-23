@@ -2238,6 +2238,12 @@ fn certificate_generation_rejects_a_different_named_goal() {
     assert_eq!(prover.verification_search(), Outcome::Success);
     assert_eq!(prover.make_cert(&p, &first).unwrap().goal, "first");
     assert!(prover.make_cert(&p, &second).is_err());
+    let mut cert = prover.make_cert(&p, &first).unwrap();
+    use venticorn::checker::Checker;
+    Checker::check_cert(&p, &first, &cert).unwrap();
+    assert!(Checker::check_cert(&p, &second, &cert).is_err());
+    cert.proof.push("false".into());
+    assert!(Checker::check_cert(&p, &first, &cert).is_err());
 }
 
 #[test]

@@ -225,6 +225,19 @@ impl Checker {
         Self::check_at_goal(project, node, proof.into()).map(|_| ())
     }
 
+    /// Replay an external certificate without trusting its goal label or a search result.
+    pub fn check_cert(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        certificate: &crate::certificate::Certificate,
+    ) -> Result<(), CheckError> {
+        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        if context.name != certificate.goal {
+            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
+        }
+        Self::check_refutation(project, node, &certificate.proof)
+    }
+
     /// Replay only under the negated goal, even for an empty sequence.
     pub fn check_refutation(
         project: &Project,
