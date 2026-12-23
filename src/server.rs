@@ -16,7 +16,7 @@ use crate::module::{Module, ModuleRef};
 use crate::persistent_cache::CachePolicy;
 use crate::processor::Processor;
 use crate::project::Project;
-use crate::prover::Outcome;
+use crate::prover::{Outcome, ProverParams};
 use crate::token::Token;
 use chrono;
 use clap::Parser;
@@ -210,7 +210,7 @@ impl SearchTask {
             // Each iteration through the loop reacquires the write lock on the prover.
             // This lets other threads access the prover in between iterations.
             let mut prover = self.processor.write().await;
-            let outcome = prover.partial_search();
+            let outcome = prover.search(ProverParams::PARTIAL);
             let status = match outcome {
                 Outcome::Success => {
                     let proof = prover.get_condensed_proof().unwrap();
