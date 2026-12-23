@@ -70,6 +70,12 @@ impl Verifier {
         }
     }
 
+    /// Enable training data collection for the standalone verification tool.
+    pub fn with_dataset(mut self, enabled: bool) -> Self {
+        self.dataset = enabled;
+        self
+    }
+
     /// Interpret the target as a module even if its last component is named ac.
     pub fn for_module(mode: VerifierMode, module: String, dataset: bool) -> Self {
         Self {
@@ -266,12 +272,8 @@ pub struct VerificationArgs {
     no_cache: bool,
 
     /// Independently check each proof. Save certificates unless --no-cache is set.
-    #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered", "dataset"])]
+    #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered"])]
     certs: bool,
-
-    /// Create a dataset from the prover logs.
-    #[clap(long)]
-    dataset: bool,
 }
 
 impl VerificationArgs {
@@ -308,7 +310,7 @@ impl VerificationArgs {
             config.check_hashes = self.cache;
         }
         let named_module = self.module.is_some();
-        let mut verifier = Verifier::with_config(config, self.module.or(self.target), self.dataset);
+        let mut verifier = Verifier::with_config(config, self.module.or(self.target), false);
         verifier.named_module = named_module;
         verifier.append_to = self.append_to;
         verifier
