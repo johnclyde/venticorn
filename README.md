@@ -161,7 +161,7 @@ cargo run --locked --release --bin search -- hello 1
 cargo run --locked --release --bin verify -- --dataset
 ```
 
-Use `verify --certs hello` or `venticorn --certs hello` to check proof certificates. Each run checks the saved proof against the current goal and its available facts. If no candidate works, Venticorn searches for a new proof and checks it before accepting the goal. An absent proof can never verify a goal. The summary reports search attempts, replayed certificates and unused certificates separately.
+Both `verify hello` and `venticorn hello` check proof certificates by default. When the source and all imports match the manifest, the verifier can replay the entire module before preparing search. Use `--certs` for individual replay without that shortcut. Each run checks the saved proof against the current goal and its available facts. If no candidate works, Venticorn searches for a new proof and checks it before accepting the goal. An absent proof can never verify a goal. The summary reports search attempts, replayed certificates and unused certificates separately.
 
 A successful build saves one JSONL file per named module under `.venticorn-cache/certificates`. For example, `foo.bar` uses `foo/bar.jsonl`. Use `--certs --no-cache` for a fresh check without reading or writing cache files. The `--concrete` spelling remains available. Certificate generation excludes hash skips, premise hints, dataset generation and single-line search.
 
@@ -175,7 +175,7 @@ Run `venticorn --doc-root DIR` to generate Markdown reference pages for the sele
 
 Use `venticorn main --line 12` to search for one proof and print the generated steps. Lines start at 1. A source file or an explicit `--module` name works here too. Searching a single goal does not verify the whole module. With --filtered, line search requires saved premises for the enclosing theorem. Run verification with --cache first.
 
-The verifier rechecks every goal without a cache by default. Use `--full` or `--no-cache` to request this explicitly. Use `--cache` to reuse matching verified results and save completed builds. Use `--filtered` to recheck every goal with saved premise hints. A goal without usable hints may start with full search. If a filtered search needs a full retry, the verifier warns and reports both attempts. A successful retry passes verification. A failed proof still causes a nonzero exit status. Run `--cache` first to populate hints. These cache modes are mutually exclusive. Dataset builds always perform fresh full searches.
+Use `--full` or `--no-cache` to search for every proof without reading or writing the cache. Use `--cache` to reuse matching verified results and save completed builds. Use `--filtered` to recheck every goal with saved premise hints. A goal without usable hints may start with full search. If a filtered search needs a full retry, the verifier warns and reports both attempts. A successful retry passes verification. A failed proof still causes a nonzero exit status. Run `--cache` first to populate hints. These cache modes are mutually exclusive. Dataset builds always perform fresh full searches.
 
 ## Run the VS Code extension from source
 

@@ -223,8 +223,8 @@ fn disabled_policy_bypasses_memory_even_with_an_explicit_prior_cache() {
 fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_controls() {
     let library = Library::new();
     library.write("main.ac", "theorem okay { true }");
-    let default = library.cli(&[]);
-    assert!(default.status.success());
+    let fresh = library.cli(&["--no-cache"]);
+    assert!(fresh.status.success());
     assert!(library.records().is_empty());
     let cold = library.cli(&["--cache"]);
     assert!(
@@ -242,7 +242,7 @@ fn cli_cold_warm_and_no_cache_runs_use_fresh_processes_and_preserve_false_contro
         text.contains("1 goals reused from completed builds"),
         "{text}"
     );
-    for args in [&[][..], &["--no-cache"][..], &["--full"][..]] {
+    for args in [&["--no-cache"][..], &["--full"][..]] {
         let cold = library.cli(args);
         assert!(cold.status.success());
         let text = String::from_utf8_lossy(&cold.stdout);

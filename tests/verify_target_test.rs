@@ -1303,3 +1303,48 @@ fn adding_an_importer_reuses_only_the_matching_certificate_module() {
         (0, 1, 1)
     );
 }
+
+#[test]
+fn ordinary_runs_create_then_check_proofs_and_reject_changed_goals() {
+    let fx = Fixture::new("default_proofs");
+    let cold = fx.run(&["main"]);
+    assert!(
+        cold.status.success() && text(&cold).contains("1 searches performed"),
+        "{}",
+        text(&cold)
+    );
+    let saved =
+        fx.0.join("library/.venticorn-cache/certificates/main.jsonl");
+    let original = fs::read(&saved).unwrap();
+    let warm = fx.run(&["main"]);
+    assert!(
+        warm.status.success()
+            && text(&warm).contains("1 cached certificates")
+            && text(&warm).contains("0 searches performed"),
+        "{}",
+        text(&warm)
+    );
+    fs::write(fx.0.join("library/main.ac"), "theorem identity { false }").unwrap();
+    let failed = fx.run(&["main"]);
+    assert!(
+        !failed.status.success() && text(&failed).contains("0/1 OK"),
+        "{}",
+        text(&failed)
+    );
+    assert_eq!(fs::read(saved).unwrap(), original);
+}
+
+#[test]
+fn certificate_runs_leave_the_result_cache_alone() {
+    let fx = Fixture::new("only_proofs");
+    let cache = fx.0.join("library/.venticorn-cache");
+    for flags in [&["main"][..], &["--certs", "main"], &["--reverify", "main"]] {
+        let output = fx.run(flags);
+        assert!(output.status.success(), "{}", text(&output));
+        let entries = fs::read_dir(&cache)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect::<Vec<_>>();
+        assert_eq!(entries, [cache.join("certificates")]);
+    }
+}

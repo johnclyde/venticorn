@@ -15,7 +15,7 @@ struct Args {
 fn main() -> std::process::ExitCode {
     let args = Args::parse();
     args.verification
-        .verifier()
+        .verifier_for_run(args.dataset)
         .with_dataset(args.dataset)
         .run()
 }

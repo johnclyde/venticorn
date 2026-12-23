@@ -22,6 +22,7 @@ impl VerifierMode {
             Self::Full => ProjectConfig::fresh(),
             Self::Standard | Self::Filtered => ProjectConfig {
                 check_hashes: self == Self::Standard,
+                use_certs: false,
                 ..ProjectConfig::default()
             },
         }
@@ -356,11 +357,11 @@ pub struct VerificationArgs {
     #[clap(long, visible_alias="nohash", conflicts_with_all = ["cache", "no_cache"])]
     filtered: bool,
 
-    /// Verify without cached results (the default; retained for compatibility).
+    /// Search afresh without loading or saving proofs.
     #[clap(long, visible_alias = "full")]
     no_cache: bool,
 
-    /// Independently check each proof. Save certificates unless --no-cache is set.
+    /// Check proofs individually without the whole-module replay shortcut.
     #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered"])]
     certs: bool,
 
@@ -371,8 +372,23 @@ pub struct VerificationArgs {
 
 impl VerificationArgs {
     pub fn verifier(self) -> Verifier {
-        let mut config = ProjectConfig::fresh();
-        config.use_certs = self.certs || self.verify;
+        self.verifier_for_run(false)
+    }
+
+    /// Line searches and dataset collection need actual search output.
+    pub fn verifier_for_run(self, search_output: bool) -> Verifier {
+        let fresh = search_output
+            || self.target.as_deref() == Some("-")
+            || self.cache
+            || self.filtered
+            || self.no_cache
+            || self.verify;
+        let mut config = if fresh {
+            ProjectConfig::fresh()
+        } else {
+            ProjectConfig::default()
+        };
+        config.use_certs |= self.certs || self.verify;
         if self.filtered || self.cache || (self.certs && !self.no_cache) {
             config.cache_policy = CachePolicy::ReadWrite;
             config.check_hashes = self.cache;
