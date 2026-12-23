@@ -140,6 +140,13 @@ impl<'a> ProofNode<'a> {
 /// `all_steps` retains the original verification order. The separate node
 /// graph can be condensed for code generation without losing those steps or
 /// changing which earlier inferences justify a later one.
+///
+/// The editor uses the condensed graph to suggest readable source code.
+/// A [certificate](crate::certificate::Certificate) instead records lines
+/// for replay in the original goal scope under the negated claim. A
+/// [ConcreteProof] can also contain a direct phase before that assumption.
+/// Successful search alone does not guarantee that every witness can be
+/// printed or checked. See [crate::prover::Prover::make_cert].
 pub struct Proof<'a> {
     normalizer: &'a Normalizer,
 
