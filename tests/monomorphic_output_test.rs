@@ -74,9 +74,8 @@ fn checked_output_preserves_contextual_roles_and_revalidates_recovered_values() 
         assert_eq!(output[0].source(), &input.source);
         assert_eq!(output[0].truthiness(), role);
         let mut normalizer = Normalizer::new();
-        let mut steps = Vec::new();
-        normalizer
-            .normalize_fact(Fact::Proposition(input.clone()), &mut steps)
+        let steps = normalizer
+            .normalize_fact(Fact::Proposition(input.clone()))
             .unwrap();
         assert_eq!(steps.len(), 1);
         assert!(steps[0].clause.is_impossible());

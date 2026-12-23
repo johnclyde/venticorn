@@ -830,8 +830,15 @@ impl Normalizer {
         self.convert_then_normalize(value, policy)
     }
 
-    // Monomorphization uses the immutable authority captured by this normalizer.
-    pub fn normalize_fact(&mut self, fact: Fact, steps: &mut Vec<ProofStep>) -> Result<()> {
+    /// Return a complete batch for this fact, including specializations it triggers.
+    pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>> {
+        let mut steps = Vec::new();
+        self.append_fact(fact, &mut steps)?;
+        Ok(steps)
+    }
+
+    /// Accumulate in caller-owned storage when lowering a sequence of facts.
+    pub(crate) fn append_fact(&mut self, fact: Fact, steps: &mut Vec<ProofStep>) -> Result<()> {
         let propositions = if let Some(value) = self.register_definition_alias(&fact) {
             // The two terms now have the same atom. The concrete member can
             // still trigger specializations of generic laws already in scope.
@@ -1986,7 +1993,7 @@ mod checked_instance_alias_tests {
         let source = fact.source().clone();
         let mut normalizer = Normalizer::with_scope(scope);
         let mut steps = vec![];
-        normalizer.normalize_fact(fact, &mut steps).unwrap();
+        normalizer.append_fact(fact, &mut steps).unwrap();
         assert!(!steps.is_empty());
         for step in &steps {
             assert_eq!(step.truthiness, role);
@@ -2012,7 +2019,7 @@ mod checked_instance_alias_tests {
         let mut normalizer = Normalizer::with_scope(scope.clone());
         let mut steps = vec![];
         normalizer
-            .normalize_fact(Fact::Definition(definition.clone()), &mut steps)
+            .append_fact(Fact::Definition(definition.clone()), &mut steps)
             .unwrap();
         assert!(
             steps.is_empty(),
@@ -2131,7 +2138,7 @@ mod checked_instance_alias_tests {
         assert_eq!(normalizer.term_from_value(&value, false).unwrap(), before);
         let mut steps = vec![];
         normalizer
-            .normalize_fact(Fact::Definition(definition.clone()), &mut steps)
+            .append_fact(Fact::Definition(definition.clone()), &mut steps)
             .unwrap();
         assert!(!steps.is_empty());
         assert_eq!(normalizer.term_from_value(&value, false).unwrap(), before);
@@ -2190,7 +2197,7 @@ mod prepared_instance_normalization_tests {
         let mut normalizer = Normalizer::with_scope(node.goal_scope().clone());
         let mut steps = vec![];
         for fact in node.usable_facts(&project) {
-            normalizer.normalize_fact(fact, &mut steps).unwrap();
+            normalizer.append_fact(fact, &mut steps).unwrap();
         }
         let (_, value) = node.node().as_theorem().unwrap();
         // Inspect canonical identity before the normalizer eliminates tautologies.
