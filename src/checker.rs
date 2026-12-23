@@ -615,6 +615,79 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn shortened_membership_clause_survives_the_full_premise_set() {
+        let mut checker = evidence(&[
+            "c1 != c0",
+            "m1(x0, x1) = x0 or m0(x0, x1)",
+            "not m0(m1(x0, x1), x2) or not m2(x0, x1, x2) or m0(x0, x2) or x1 = x2",
+            "not m2(x0, x1, x2) or not m0(x0, x2) or m0(m1(x0, x1), x2) or x1 = x2",
+            "x0 != x1 or m2(x2, x0, x1)",
+            "m2(x0, x1, x1)",
+            "not m0(m1(x0, x1), x2) or not m0(x0, x2) or m2(x0, x1, x2)",
+            "m0(m1(x0, x1), x2) or m2(x0, x1, x2) or m0(x0, x2)",
+            "m0(m1(x0, x1), x2) != m2(x0, x1, x2) or m2(x0, x1, x2) or m0(x0, x2)",
+            "m0(m1(x0, x1), x2) != m0(x0, x2) or m2(x0, x1, x2) or m0(x0, x2)",
+            "m1(x0, x1) != x0 or m2(x0, x1, x2) or m0(x0, x2)",
+            "m3 != x0 or m3 = m1(x0, x1)",
+            "m1(m3, x0) = m3",
+            "m4(x0, x1) != x2 or m4(x0, m1(x1, x3)) = m1(x2, x3) or x3 = x0",
+            "m4(x0, m1(x1, x2)) = m1(m4(x0, x1), x2) or x0 = x2",
+            "m4(x0, x1) != x2 or x3 != x0 or m1(x2, x3) = m1(x1, x3)",
+            "x0 != x1 or m1(m4(x0, x2), x1) = m1(x2, x1)",
+            "m1(m4(x0, x1), x0) = m1(x1, x0)",
+            "m4(x0, x1) != x2 or m1(x1, x0) = m1(x2, x0)",
+            "m1(m4(x0, x1), x0) = m1(x1, x0)",
+            "m3 != x0 or not m0(x0, x1)",
+            "not m0(m3, x0)",
+            "m4(x0, x1) != x2 or not m0(x2, x3) or m0(x1, x3) or x3 = x0",
+            "not m0(m4(x0, x1), x2) or m0(x1, x2) or x0 = x2",
+            "m4(x0, x1) != x2 or x3 != x0 or m0(x2, x3)",
+            "x0 != x1 or m0(m4(x0, x2), x1)",
+            "m0(m4(x0, x1), x0)",
+            "m4(x0, x1) != x2 or m0(x2, x0)",
+            "m0(m4(x0, x1), x0)",
+            "m4(x0, x1) != x2 or not m0(x1, x3) or m0(x2, x3)",
+            "not m0(x0, x1) or m0(m4(x2, x0), x1)",
+            "not m0(m1(x0, x1), x2) or not c2(x0, x1, x2) or m0(x0, x2) or x1 = x2",
+            "not c2(x0, x1, x2) or not m0(x0, x2) or m0(m1(x0, x1), x2) or x1 = x2",
+            "x0 != x1 or c2(x2, x0, x1)",
+            "c2(x0, x1, x1)",
+            "not m0(m1(x0, x1), x2) or not m0(x0, x2) or c2(x0, x1, x2)",
+            "m0(m1(x0, x1), x2) or c2(x0, x1, x2) or m0(x0, x2)",
+            "m0(m1(x0, x1), x2) != c2(x0, x1, x2) or c2(x0, x1, x2) or m0(x0, x2)",
+            "m0(m1(x0, x1), x2) != m0(x0, x2) or c2(x0, x1, x2) or m0(x0, x2)",
+            "m1(x0, x1) != x0 or c2(x0, x1, x2) or m0(x0, x2)",
+            "c2(m3, c0, c1)",
+            "m4(c4, c5) = c3",
+            "c2(c5, c0, c1)",
+            "c1 != c0",
+            "c2(c3, c0, c1) or m0(c3, c0)",
+            "c2(c3, c0, c1) != m0(c3, c0) or m0(c3, c0)",
+            "c4 != c0 or c2(c3, c0, c1)",
+            "c4 != c0",
+            "not m0(m1(c3, c0), c1) or c4 != c1",
+            "m0(m1(c3, c0), c1) or c4 = c1",
+            "not m0(m1(c5, c0), c1)",
+            "m4(c4, c5) != c3 or m4(c4, m1(c5, c0)) = m1(c3, c0) or c4 = c0",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or m0(m1(c5, c0), c1) or c4 = c1",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or m0(m1(c3, c0), c4)",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or m0(m1(c3, c0), c4)",
+        ]);
+        assert!(!checker.has_contradiction());
+        checker
+            .check_line(&[Clause::parse(
+                "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or c4 = c1",
+            )])
+            .unwrap();
+    }
+    fn evidence(clauses: &[&str]) -> Checker {
+        let mut checker = Checker::new();
+        for text in clauses {
+            checker.insert_clause(&Clause::parse(text));
+        }
+        checker
+    }
+    #[test]
     fn ground_resolution_closes_only_the_supported_branches() {
         let mut c = Checker::new();
         c.insert_clause(&Clause::parse("c0 or c1"));
