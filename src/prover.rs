@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use tower_lsp::lsp_types::Url;
 
+#[cfg(test)]
 use crate::acorn_value::AcornValue;
 use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
@@ -17,7 +18,7 @@ use crate::goal::Goal;
 use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
 use crate::literal::Literal;
 use crate::module::ModuleId;
-use crate::normalizer::Normalizer;
+use crate::normalizer::{NormalizedGoal, Normalizer};
 use crate::passive_set::PassiveSet;
 use crate::project::Project;
 use crate::proof::{Difficulty, Proof};
@@ -60,15 +61,6 @@ pub struct Prover {
     // The goal of the prover.
     // If this is None, the goal hasn't been set yet.
     goal: Option<NormalizedGoal>,
-}
-
-#[derive(Clone)]
-struct NormalizedGoal {
-    name: String,
-    /// The negated conclusion, after splitting off any hypothesis.
-    counterfactual: AcornValue,
-    /// Whether a contradiction in the assumptions is acceptable.
-    inconsistency_okay: bool,
 }
 
 /// Result of one search. Only success establishes the requested goal.
