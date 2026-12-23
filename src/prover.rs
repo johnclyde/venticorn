@@ -29,7 +29,6 @@ use crate::term_graph::TermGraphContradiction;
 /// Coordinate normalization, clause search and proof extraction for one scope.
 #[derive(Clone)]
 pub struct Processor {
-    scope: crate::proof_scope::ProofScope,
     explicit_scope: bool,
     // The normalizer is used when we are turning the facts and goals from the environment into
     // clauses that we can use internally.
@@ -347,7 +346,6 @@ impl Processor {
         scope: crate::proof_scope::ProofScope,
     ) -> Self {
         Self {
-            scope: scope.clone(),
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
             stop_flags: vec![project.build_stopped.clone()],
@@ -395,7 +393,7 @@ impl Processor {
         node: &crate::block::NodeCursor<'_>,
         certificate: &crate::certificate::Certificate,
     ) -> Result<(), crate::checker::CheckError> {
-        if self.explicit_scope && &self.scope != node.bindings_for_codegen().proof_scope() {
+        if self.explicit_scope && self.proof_scope() != node.bindings_for_codegen().proof_scope() {
             return Err(crate::checker::CheckError::Unsupported(
                 "certificate scope mismatch".into(),
             ));
@@ -457,7 +455,9 @@ impl Processor {
             .map(|goal| &goal.name)
             .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
         let context = node.goal().map_err(CheckError::Unsupported)?;
-        if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
+        if *name != context.name
+            || (self.explicit_scope && self.proof_scope() != &context.proof_scope)
+        {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
         let Some(proof) = self.get_uncondensed_proof(false) else {
@@ -477,7 +477,7 @@ impl Processor {
     }
 
     pub fn proof_scope(&self) -> &crate::proof_scope::ProofScope {
-        &self.scope
+        self.normalizer.proof_scope()
     }
 
     // Add a fact to the prover.
@@ -538,7 +538,7 @@ impl Processor {
         if matches!(self.search.setup, Ok(Some(_))) {
             return Err(BuildError::new(goal.range(), "a goal is already installed"));
         }
-        if self.explicit_scope && self.scope != goal.proof_scope {
+        if self.explicit_scope && self.proof_scope() != &goal.proof_scope {
             return Err(BuildError::new(
                 goal.range(),
                 "proof scope changed after fact ingestion",

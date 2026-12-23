@@ -224,6 +224,11 @@ impl Normalizer {
         }
     }
 
+    /// The monomorphizer is the authority for the facts available in this scope.
+    pub(crate) fn proof_scope(&self) -> &ProofScope {
+        self.monomorphizer.proof_scope()
+    }
+
     // Return newly usable monomorphic facts without exposing mutable scope authority.
     pub(crate) fn monomorphize_fact(&mut self, fact: Fact) -> Vec<MonomorphicProposition> {
         self.monomorphizer.add_fact(fact);
