@@ -1499,6 +1499,33 @@ impl Project {
     }
 
     // Reports a goal exactly once, using the final attempt's accepted proof.
+    // Returns true when the goal was handled or verification was interrupted.
+    fn replay_certificate(
+        &self,
+        prover: &Prover,
+        node: &NodeCursor,
+        goal: &Goal,
+        proofs: &mut ModuleCertificates,
+        builder: &mut Builder,
+    ) -> bool {
+        let Some(candidates) = &mut proofs.candidates else {
+            return false;
+        };
+        let checked = candidates.take_matching(&goal.name, |cert| {
+            !self
+                .build_stopped
+                .load(std::sync::atomic::Ordering::Relaxed)
+                && prover.check_cert(self, node, cert).is_ok()
+        });
+        if builder.stop_if_requested(&self.build_stopped) {
+            return true;
+        }
+        let Some(cert) = checked else { return false };
+        proofs.output.certs.push(cert);
+        builder.certificate_finished(goal);
+        true
+    }
+
     fn prove(
         &self,
         mut prover: Prover,
@@ -1512,21 +1539,8 @@ impl Project {
         let theorem_name = context.hints_enabled.then(|| node.top_block_name());
         let theorem = theorem_name.as_deref();
         if let Some(proofs) = context.certificates.as_mut() {
-            if let Some(candidates) = &mut proofs.candidates {
-                let checked = candidates.take_matching(&goal_context.name, |cert| {
-                    !self
-                        .build_stopped
-                        .load(std::sync::atomic::Ordering::Relaxed)
-                        && prover.check_cert(self, node, cert).is_ok()
-                });
-                if builder.stop_if_requested(&self.build_stopped) {
-                    return false;
-                }
-                if let Some(cert) = checked {
-                    proofs.output.certs.push(cert);
-                    builder.cached_goal_finished(&goal_context);
-                    return true;
-                }
+            if self.replay_certificate(&prover, node, &goal_context, proofs, builder) {
+                return !builder.status.is_error();
             }
         }
         prover.set_goal(&goal_context);
