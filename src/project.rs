@@ -1038,6 +1038,9 @@ impl Project {
 
         builder.module_proving_complete(target);
         if let Some(entries) = certificates {
+            if let Some(pending) = entries.candidates {
+                builder.unused_certs += pending.unused();
+            }
             builder.finish_certificates(target, entries.output);
         }
     }

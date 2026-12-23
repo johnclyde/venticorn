@@ -863,10 +863,53 @@ fn a_second_certificate_build_checks_the_proof_without_searching() {
             assert_eq!(metrics.search_time, 0.0);
         }
         assert_eq!((metrics.goals_done, metrics.goals_total), (1, 1));
+        assert_eq!(metrics.unused_certs, 0);
         assert_eq!((metrics.cached_certs, metrics.num_cached), (pass, pass));
         assert_eq!(
             (metrics.searches_total, metrics.num_success),
             (1 - pass, 1 - pass)
         );
     }
+}
+
+#[test]
+fn replay_skips_invalid_duplicates_and_drops_only_unused_records() {
+    use venticorn::{
+        certificate::{Certificate, CertificateStore},
+        persistent_cache::CachePolicy,
+        project::Project,
+    };
+    let fixture = Fixture::new("replay_duplicates");
+    let lib = fixture.0.join("library");
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let mut project = Project::from_library_root(lib).unwrap();
+    project.use_certs = true;
+    project.set_cache_policy(CachePolicy::ReadWrite);
+    assert!(project.add_target_by_name("main"));
+    assert!(project.sync_build_report().status.is_good());
+    let original = CertificateStore::load(&file).unwrap();
+    let good = original.certs[0].clone();
+    CertificateStore {
+        certs: vec![
+            Certificate::placeholder(good.goal.clone()),
+            Certificate::new(good.goal.clone(), Some(vec!["???".into()])),
+            good.clone(),
+            good,
+            Certificate::placeholder("gone".into()),
+        ],
+    }
+    .save(&file)
+    .unwrap();
+    let mut builder = project.builder(|_| {});
+    project.build(&mut builder);
+    assert!(builder.status.is_good());
+    assert_eq!(
+        (
+            builder.cached_certs,
+            builder.unused_certs,
+            builder.searches_total
+        ),
+        (1, 4, 0)
+    );
+    assert_eq!(CertificateStore::load(&file).unwrap(), original);
 }
