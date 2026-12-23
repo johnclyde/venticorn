@@ -243,7 +243,16 @@ impl<'a> Builder<'a> {
         self.select_goal(project, ModuleRef::named(target), line)
     }
 
-    pub(crate) fn select_goal(
+    /// Resolve a single registered target without loading or changing modules.
+    pub fn select_target_line(
+        &mut self,
+        project: &crate::project::Project,
+        line: u32,
+    ) -> Result<(), String> {
+        self.select_goal(project, project.only_target()?.clone(), line)
+    }
+
+    fn select_goal(
         &mut self,
         project: &crate::project::Project,
         target: ModuleRef,

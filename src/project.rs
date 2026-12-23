@@ -844,6 +844,17 @@ impl Project {
         }
     }
 
+    /// Use the resolved identity, including canonical file and import aliases.
+    pub(crate) fn only_target(&self) -> Result<&ModuleRef, String> {
+        if self.targets.len() != 1 {
+            return Err("--line requires exactly one target".into());
+        }
+        self.targets
+            .iter()
+            .next()
+            .ok_or_else(|| "--line requires a target".into())
+    }
+
     // Create a single-build handler using the last completed cache snapshot.
     // The builder does not borrow the project, so callers retain their existing ownership model.
     pub fn builder<'a>(&self, event_handler: impl FnMut(BuildEvent) + 'a) -> Builder<'a> {
