@@ -614,6 +614,14 @@ fn concrete_verification_bypasses_cached_module_results() {
     run("--cache");
     assert!(run("--cache").contains("0 searches performed"));
     assert!(run("--certs").contains("1 searches performed"));
+    let root = fixture.0.join("library/.venticorn-cache/certificates");
+    let path = root.join("main.jsonl");
+    let (module, proofs) =
+        venticorn::certificate::CertificateSet::load_relative(&root, &path).unwrap();
+    assert_eq!(module, venticorn::module::ModuleRef::Name("main".into()));
+    assert_eq!(proofs.certs.len(), 1);
+    assert_eq!(proofs.certs[0].goal, "simple_truth");
+    assert!(proofs.certs[0].has_proof());
     assert!(run("--cache").contains("0 searches performed"));
 }
 
