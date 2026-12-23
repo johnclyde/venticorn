@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
 use tower_lsp::lsp_types::Range;
@@ -321,7 +321,7 @@ impl Block {
         }
 
         // Find all unexportable constants
-        let mut unexportable: HashMap<String, AcornType> = HashMap::new();
+        let mut unexportable = BTreeMap::new();
         outer_env
             .bindings
             .find_unknown_local_constants(inner_value, &mut unexportable)?;
@@ -330,10 +330,8 @@ impl Block {
         let mut exists_names = vec![];
         let mut exists_types = vec![];
         // Witness positions are part of the exported proposition and certificate.
-        // A fresh project has a different hash seed, so assign slots by name.
-        let mut locals: Vec<_> = unexportable.into_iter().collect();
-        locals.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        for (name, t) in locals {
+        // Collect in name order so the slots survive project reloads.
+        for (name, t) in unexportable {
             if forall_names.contains(&name) {
                 continue;
             }
