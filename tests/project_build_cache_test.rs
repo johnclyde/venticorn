@@ -143,7 +143,7 @@ fn concrete_replay_requires_fresh_search_even_for_an_unchanged_module() {
     );
     assert!(project.sync_build_report().status.is_good());
     assert_eq!(project.sync_build_report().num_cached, 1);
-    project.check_concrete = true;
+    project.use_certs = true;
     for _ in 0..2 {
         let mut report = project.builder(|_| {});
         project.build(&mut report);
@@ -153,6 +153,6 @@ fn concrete_replay_requires_fresh_search_even_for_an_unchanged_module() {
             (0, 1, 1)
         );
     }
-    project.check_concrete = false;
+    project.use_certs = false;
     assert_eq!(project.sync_build_report().num_cached, 1);
 }

@@ -111,7 +111,7 @@ pub struct Project {
     pub check_hashes: bool,
 
     /// Reprove each goal and require an independently checked refutation.
-    pub check_concrete: bool,
+    pub use_certs: bool,
 }
 
 // An error found while importing a module.
@@ -245,7 +245,7 @@ impl Project {
             persistent_cache: None,
             build_stopped: Arc::new(AtomicBool::new(false)),
             check_hashes: true,
-            check_concrete: false,
+            use_certs: false,
         }
     }
 
@@ -766,7 +766,7 @@ impl Project {
             return;
         }
 
-        if !self.check_concrete {
+        if !self.use_certs {
             self.seed_persistent_advice(builder);
         }
         builder.loading_phase_complete();
@@ -785,7 +785,7 @@ impl Project {
                 .load(std::sync::atomic::Ordering::Relaxed)
                 && builder.goals_done == builder.goals_total,
         );
-        if !self.check_concrete && self.cache_policy != CachePolicy::Disabled {
+        if !self.use_certs && self.cache_policy != CachePolicy::Disabled {
             if let Some(completed) = builder.cache() {
                 self.build_cache.lock().unwrap().merge_completed(completed);
                 if builder.status.is_good() && builder.dataset.is_none() {
@@ -824,7 +824,7 @@ impl Project {
             hash.cloned(),
             Some(ranges.len()),
         );
-        let reuse_requested = !self.check_concrete
+        let reuse_requested = !self.use_certs
             && self.check_hashes
             && self.cache_policy != CachePolicy::Disabled
             && builder.dataset.is_none();
@@ -882,7 +882,7 @@ impl Project {
                 target,
                 hash,
                 reuse_enabled,
-                hints_enabled: !self.check_concrete
+                hints_enabled: !self.use_certs
                     && self.cache_policy != CachePolicy::Disabled
                     && builder.dataset.is_none(),
                 goal_index: 0,
@@ -1414,7 +1414,7 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
-        let accepted = if self.check_concrete {
+        let accepted = if self.use_certs {
             builder.finish_search_with(
                 &search.prover,
                 &goal_context,
@@ -2162,12 +2162,6 @@ impl Project {
         let (status, events) = self.sync_build();
         assert_eq!(status, BuildStatus::Good);
         assert!(!events.is_empty());
-    }
-
-    #[cfg(test)]
-    fn expect_build_fails(&mut self) {
-        let (status, _) = self.sync_build();
-        assert_ne!(status, BuildStatus::Good, "expected build to fail");
     }
 }
 
