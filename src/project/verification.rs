@@ -539,7 +539,7 @@ impl ProjectBuild<'_, '_, '_> {
         }
         let changed = prover.proof_scope() != node.entry_scope();
         let mut prover = if changed {
-            project.try_prover_at_scope(node, node.entry_scope(), None, false, false)?
+            project.try_prover_at_scope(node, node.entry_scope(), None, false)?
         } else {
             prover.clone()
         };
@@ -589,8 +589,7 @@ impl ProjectBuild<'_, '_, '_> {
                 self.builder.cached_goal_finished(&goal);
             } else {
                 if prover.proof_scope() != &goal.proof_scope {
-                    prover =
-                        project.try_prover_at_scope(node, &goal.proof_scope, None, true, false)?;
+                    prover = project.try_prover_at_scope(node, &goal.proof_scope, None, true)?;
                     guided = self.guided_at_scope(node, &goal.proof_scope, true, context)?;
                 }
                 if !self.prove(prover, guided, node, goal, context)? {
@@ -704,17 +703,10 @@ impl ProjectBuild<'_, '_, '_> {
                 certificates: &mut certificates,
             };
             let mut node = NodeCursor::new(env, 0);
-            let mut prover =
-                project.try_prover_at_scope(&node, node.entry_scope(), None, false, false)?;
+            let mut prover = project.try_prover_at_scope(&node, node.entry_scope(), None, false)?;
             loop {
                 if prover.proof_scope() != node.entry_scope() {
-                    prover = project.try_prover_at_scope(
-                        &node,
-                        node.entry_scope(),
-                        None,
-                        false,
-                        false,
-                    )?;
+                    prover = project.try_prover_at_scope(&node, node.entry_scope(), None, false)?;
                 }
                 let keep_going = match self.reuse_verified_block(&node, &mut context) {
                     Some(keep_going) => keep_going,

@@ -937,11 +937,11 @@ impl Project {
             return;
         }
         let mut node = NodeCursor::new(&env, 0);
-        let mut prover = self.prover_at_scope(&node, node.entry_scope(), filter, false, false);
+        let mut prover = self.prover_at_scope(&node, node.entry_scope(), filter, false);
 
         loop {
             if prover.proof_scope() != node.entry_scope() {
-                prover = self.prover_at_scope(&node, node.entry_scope(), filter, false, false);
+                prover = self.prover_at_scope(&node, node.entry_scope(), filter, false);
             }
             if !self.for_each_prover_fast_helper(&prover, &mut node, filter, callback) {
                 break;
@@ -977,7 +977,7 @@ impl Project {
         let mut prover = if prover.proof_scope() == node.entry_scope() {
             prover.clone()
         } else {
-            self.prover_at_scope(node, node.entry_scope(), filter, false, false)
+            self.prover_at_scope(node, node.entry_scope(), filter, false)
         };
         if node.num_children() > 0 {
             // We need to recurse into children
@@ -1002,7 +1002,7 @@ impl Project {
         if node.node().has_goal() {
             let goal_context = self.cache_goal_context(&node);
             if prover.proof_scope() != &goal_context.proof_scope {
-                prover = self.prover_at_scope(node, &goal_context.proof_scope, filter, true, false);
+                prover = self.prover_at_scope(node, &goal_context.proof_scope, filter, true);
             }
             prover.set_goal(&goal_context);
             if !callback(prover, goal_context) {
@@ -1579,8 +1579,8 @@ impl Project {
     }
 
     // Fresh authority is installed before any fact can trigger specialization.
-    pub fn prover_for_node(&self, node: &NodeCursor, verbose: bool) -> Prover {
-        self.prover_at_scope(node, node.goal_scope(), None, true, verbose)
+    pub fn prover_for_node(&self, node: &NodeCursor, _verbose: bool) -> Prover {
+        self.prover_at_scope(node, node.goal_scope(), None, true)
     }
 
     fn prover_at_scope(
@@ -1589,19 +1589,18 @@ impl Project {
         scope: &crate::proof_scope::ProofScope,
         filter: Option<&ImportFilter>,
         include_children: bool,
-        verbose: bool,
     ) -> Prover {
-        self.try_prover_at_scope(node, scope, filter, include_children, verbose)
-            .unwrap_or_else(|error| Prover::failed_setup(self, verbose, scope.clone(), error))
+        self.try_prover_at_scope(node, scope, filter, include_children)
+            .unwrap_or_else(|error| Processor::failed_setup(self, scope.clone(), error))
     }
 
     /// Build a prover only after all visible facts normalize in the selected scope.
     pub fn try_prover_for_node(
         &self,
         node: &NodeCursor,
-        verbose: bool,
+        _verbose: bool,
     ) -> Result<Prover, BuildError> {
-        self.try_prover_at_scope(node, node.goal_scope(), None, true, verbose)
+        self.try_prover_at_scope(node, node.goal_scope(), None, true)
     }
 
     fn try_prover_at_scope(
@@ -1610,7 +1609,6 @@ impl Project {
         scope: &crate::proof_scope::ProofScope,
         filter: Option<&ImportFilter>,
         include_children: bool,
-        _verbose: bool,
     ) -> Result<Processor, BuildError> {
         let mut prover = Processor::in_scope(self, scope);
         for fact in node.facts_in_scope(self, scope, filter, include_children) {
