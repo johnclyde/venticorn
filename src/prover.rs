@@ -359,11 +359,10 @@ impl Processor {
     /// input and make every search on a failed setup return the original error.
     pub(crate) fn failed_setup(
         project: &Project,
-        verbose: bool,
         scope: crate::proof_scope::ProofScope,
         error: BuildError,
     ) -> Self {
-        let mut prover = Self::with_scope(project, verbose, scope);
+        let mut prover = Self::in_scope(project, &scope);
         prover.search.setup = Err(error.message);
         prover
     }
