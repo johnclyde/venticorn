@@ -383,17 +383,19 @@ impl Processor {
         _verbose: bool,
         scope: crate::proof_scope::ProofScope,
     ) -> Self {
-        Self::from_scope_and_token(scope, project.build_stopped.as_ref().clone())
+        Self::with_tokens(scope, [project.build_stopped.as_ref().clone()])
     }
 
-    pub(crate) fn from_scope_and_token(
+    /// Construct a processor with explicit lexical authority and stop signals.
+    /// Every signal is independent. Cancelling one never cancels the others.
+    pub fn with_tokens(
         scope: crate::proof_scope::ProofScope,
-        token: CancellationToken,
+        tokens: impl IntoIterator<Item = CancellationToken>,
     ) -> Self {
         Self {
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
-            cancellation_tokens: vec![token],
+            cancellation_tokens: tokens.into_iter().collect(),
             search: SearchState::new(),
         }
     }
