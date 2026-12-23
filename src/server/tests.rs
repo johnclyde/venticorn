@@ -438,3 +438,36 @@ async fn preloaded_modules_cannot_answer_for_different_editor_text() {
         .unwrap()
         .contains("save the document"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_save_invalidates_the_preloaded_import_graph_even_without_an_edit() {
+    let mut fx = Fixture::new("first_save");
+    fs::write(fx.root.join("acorn.toml"), "").unwrap();
+    let initial = "let item: Bool = true";
+    fs::write(fx.root.join("base.ac"), initial).unwrap();
+    fs::write(
+        fx.root.join("main.ac"),
+        "import base\ntheorem check { base.item }",
+    )
+    .unwrap();
+    let mut project = Project::from_library_root(fx.root.clone()).unwrap();
+    project.configure(crate::project::ProjectConfig::default());
+    fx.workspace = Workspace::new(fx.client.clone(), project);
+    let changed = "let item: Bool = false";
+    fx.open("base.ac", changed, 1).await;
+    fs::write(fx.root.join("base.ac"), changed).unwrap();
+    fx.save("base.ac", changed).await;
+    let first = fx.finished().await;
+    assert_eq!(first.total, 1);
+    let p = fx.workspace.project.read().await;
+    assert_eq!(p.get_version(&fx.root.join("base.ac")), Some(1));
+    let report = p.sync_build_report();
+    assert!(!report.status.is_good());
+    assert_eq!(report.num_success, 0);
+    drop(p);
+    fx.save("base.ac", changed).await;
+    assert_eq!(
+        fx.workspace.build.read().await.progress().build_id,
+        first.build_id
+    );
+}
