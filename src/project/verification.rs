@@ -366,7 +366,11 @@ impl ProjectBuild<'_, '_, '_> {
         let (prover, guided) = if prover.proof_scope() != &goal_context.proof_scope {
             (
                 project.try_prover_at_scope(node, &goal_context.proof_scope, None, true)?,
-                self.guided_at_scope(node, &goal_context.proof_scope, true, context)?,
+                if context.hints_enabled {
+                    self.guided_at_scope(node, &goal_context.proof_scope, true, context)?
+                } else {
+                    None
+                },
             )
         } else {
             (Rc::unwrap_or_clone(prover), guided.map(Rc::unwrap_or_clone))
@@ -522,9 +526,7 @@ impl ProjectBuild<'_, '_, '_> {
         include_children: bool,
         context: &ModuleVerification,
     ) -> Result<Option<Processor>, BuildError> {
-        if !context.hints_enabled {
-            return Ok(None);
-        }
+        debug_assert!(context.hints_enabled);
         let Some(premises) = Project::cached_premises(self.builder, context.target, node) else {
             return Ok(None);
         };
@@ -556,7 +558,9 @@ impl ProjectBuild<'_, '_, '_> {
         } else {
             prover
         };
-        let mut guided = if changed {
+        let mut guided = if !context.hints_enabled {
+            None
+        } else if changed {
             self.guided_at_scope(node, node.entry_scope(), false, context)?
                 .map(Rc::new)
         } else {
@@ -768,7 +772,7 @@ impl ProjectBuild<'_, '_, '_> {
                 let keep_going = match self.reuse_verified_block(&node, &mut context) {
                     Some(keep_going) => keep_going,
                     None => {
-                        let guided = if node.node().num_goals() > 0 {
+                        let guided = if context.hints_enabled && node.node().num_goals() > 0 {
                             self.guided_at_scope(&node, node.entry_scope(), false, &context)?
                         } else {
                             None
