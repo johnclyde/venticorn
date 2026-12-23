@@ -285,7 +285,7 @@ struct Workspace {
     // Publication state is guarded independently of document lifecycle work.
     build: Arc<RwLock<BuildInfo>>,
 
-    // Maps each URI to the most recently saved document text.
+    // Each open URI has live text and a mapping back to the last saved version.
     documents: DashMap<Url, Arc<RwLock<LiveDocument>>>,
 
     // Serialize lifecycle transitions and request setup, never long-running proof work.
@@ -681,6 +681,8 @@ impl Workspace {
         })
     }
 
+    /// Save notifications include the complete text but no version. Match
+    /// it to the latest live text before promoting that version for proofs.
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
         let uri = params.text_document.uri;
         let text = match params.text {
@@ -693,6 +695,7 @@ impl Workspace {
         self.set_full_text(uri, text, None).await;
     }
 
+    /// Opening supplies both a version and its complete source snapshot.
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
         let uri = params.text_document.uri;
         let text = params.text_document.text;
@@ -700,7 +703,8 @@ impl Workspace {
         self.set_full_text(uri, text, Some(version)).await;
     }
 
-    // Edits invalidate proof searches, but a save is required to rebuild the project.
+    /// Apply the ordered edits to the live buffer as one version. Retire
+    /// stale diagnostics and searches immediately. Rebuild only on save.
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         let _lifecycle = self.lifecycle.lock().await;
         let url = params.text_document.uri;
