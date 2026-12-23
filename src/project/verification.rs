@@ -4,6 +4,7 @@ use super::*;
 use crate::builder::BuildError;
 use crate::prover::ProverParams;
 use std::borrow::Cow;
+use std::rc::Rc;
 
 /// Bind one build to its project without extending the lifetime of the handler.
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
@@ -347,7 +348,7 @@ impl ProjectBuild<'_, '_, '_> {
     fn prove(
         &mut self,
         prover: Cow<'_, Processor>,
-        guided: Option<Cow<'_, Processor>>,
+        guided: Option<Rc<Processor>>,
         node: &NodeCursor,
         goal_context: Goal,
         context: &mut ModuleVerification,
@@ -368,7 +369,7 @@ impl ProjectBuild<'_, '_, '_> {
                 self.guided_at_scope(node, &goal_context.proof_scope, true, context)?,
             )
         } else {
-            (prover.into_owned(), guided.map(Cow::into_owned))
+            (prover.into_owned(), guided.map(Rc::unwrap_or_clone))
         };
         let prover = prover.with_goal(&goal_context)?;
         let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
@@ -533,7 +534,7 @@ impl ProjectBuild<'_, '_, '_> {
     fn verify_build_node(
         &mut self,
         prover: &Processor,
-        guided: Option<Cow<'_, Processor>>,
+        guided: Option<Rc<Processor>>,
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
     ) -> Result<bool, BuildError> {
@@ -554,24 +555,19 @@ impl ProjectBuild<'_, '_, '_> {
         };
         let mut guided = if changed {
             self.guided_at_scope(node, node.entry_scope(), false, context)?
-                .map(Cow::Owned)
+                .map(Rc::new)
         } else {
             guided
         };
         if node.num_children() > 0 {
             node.descend(0);
             loop {
-                if !self.verify_build_node(
-                    &prover,
-                    guided.as_deref().map(Cow::Borrowed),
-                    node,
-                    context,
-                )? {
+                if !self.verify_build_node(&prover, guided.clone(), node, context)? {
                     return Ok(false);
                 }
                 if let Some(fact) = node.get_fact() {
                     if let Some(guided) = &mut guided {
-                        guided.to_mut().ingest_fact(fact.clone())?;
+                        Rc::make_mut(guided).ingest_fact(fact.clone())?;
                     }
                     prover.to_mut().ingest_fact(fact)?;
                 }
@@ -729,7 +725,7 @@ impl ProjectBuild<'_, '_, '_> {
                         };
                         self.verify_build_node(
                             &prover,
-                            guided.map(Cow::Owned),
+                            guided.map(Rc::new),
                             &mut node,
                             &mut context,
                         )?
