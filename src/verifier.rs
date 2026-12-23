@@ -254,7 +254,7 @@ impl Verifier {
             builder.create_dataset();
         }
 
-        builder.build(&project);
+        builder.bind(&project).run();
         if print_stats {
             builder.metrics.print_stats(builder.status);
         }

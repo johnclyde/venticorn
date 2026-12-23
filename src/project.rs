@@ -864,7 +864,7 @@ impl Project {
 
     /// Run an existing builder against this project.
     pub fn build(&self, builder: &mut Builder) {
-        builder.build(self);
+        builder.bind(self).run();
     }
 
     pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> Goal {
@@ -1164,7 +1164,7 @@ impl Project {
         let mut events = vec![];
         let (status, metrics, cache) = {
             let mut builder = Builder::for_project(self, |event| events.push(event));
-            builder.build(self);
+            builder.bind(self).run();
             (builder.status, builder.metrics, builder.take_cache())
         };
         BuildReport {

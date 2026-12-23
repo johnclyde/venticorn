@@ -3,7 +3,26 @@
 use super::*;
 use crate::builder::BuildError;
 
-impl Builder<'_> {
+/// Bind one build to its project without extending the lifetime of the handler.
+pub(crate) struct ProjectBuild<'p, 'b, 'a> {
+    project: &'p Project,
+    builder: &'b mut Builder<'a>,
+}
+
+impl ProjectBuild<'_, '_, '_> {
+    pub(crate) fn run(self) {
+        self.builder.build(self.project);
+    }
+}
+
+impl<'a> Builder<'a> {
+    pub(crate) fn bind<'p, 'b>(&'b mut self, project: &'p Project) -> ProjectBuild<'p, 'b, 'a> {
+        ProjectBuild {
+            project,
+            builder: self,
+        }
+    }
+
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
     pub fn build(&mut self, project: &Project) {
         if (project.verify && !project.use_certs) || (project.use_certs && self.dataset.is_some()) {

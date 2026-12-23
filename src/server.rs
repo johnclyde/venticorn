@@ -338,7 +338,7 @@ impl Backend {
                         // A superseded consumer may already have stopped listening.
                         let _ = tx.send(event);
                     });
-                builder.build(&producer_project);
+                builder.bind(&producer_project).run();
                 let seconds =
                     (chrono::Local::now() - start_time).num_milliseconds() as f64 / 1000.0;
                 log(&format!(
