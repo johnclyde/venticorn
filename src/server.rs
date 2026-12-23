@@ -251,9 +251,32 @@ impl SearchTask {
     }
 }
 
+/// The only client operation used by a running build.
+#[tower_lsp::async_trait]
+trait LspClient: Send + Sync {
+    async fn publish_diagnostics(
+        &self,
+        url: Url,
+        diagnostics: Vec<Diagnostic>,
+        version: Option<i32>,
+    );
+}
+
+#[tower_lsp::async_trait]
+impl LspClient for Client {
+    async fn publish_diagnostics(
+        &self,
+        url: Url,
+        diagnostics: Vec<Diagnostic>,
+        version: Option<i32>,
+    ) {
+        Client::publish_diagnostics(self, url, diagnostics, version).await;
+    }
+}
+
 /// One initialized workspace for a selected library and its open documents.
 struct Workspace {
-    client: Client,
+    client: Arc<dyn LspClient>,
 
     // The project we're working on
     project: Arc<RwLock<Project>>,
@@ -272,7 +295,7 @@ struct Workspace {
 }
 
 impl Workspace {
-    fn new(client: Client, project: Project) -> Workspace {
+    fn new(client: Arc<dyn LspClient>, project: Project) -> Workspace {
         Workspace {
             project: Arc::new(RwLock::new(project)),
             client,
@@ -916,7 +939,7 @@ impl LanguageServer for VenticornLanguageServer {
                     cache_policy,
                     ..Default::default()
                 });
-                Ok::<_, jsonrpc::Error>(Workspace::new(self.client.clone(), project))
+                Ok::<_, jsonrpc::Error>(Workspace::new(Arc::new(self.client.clone()), project))
             })
             .await?;
         if let Some(path) = &self.args.workspace_root {
