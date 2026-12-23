@@ -322,6 +322,11 @@ impl Project {
 
     /// Discover a library and apply the verification settings before loading targets.
     pub fn local_with_config(start: &Path, config: ProjectConfig) -> Result<Self, LoadError> {
+        if config.check_hashes && config.use_certs {
+            return Err(LoadError(
+                "certificate replay cannot skip goals by hash".into(),
+            ));
+        }
         let mut project = Self::new_from_directory_search(start)?;
         project.configure(config);
         Ok(project)
