@@ -175,6 +175,12 @@ pub struct Project {
 #[derive(Debug)]
 pub struct LoadError(pub String);
 
+impl From<LoadError> for String {
+    fn from(error: LoadError) -> Self {
+        error.0
+    }
+}
+
 impl From<io::Error> for LoadError {
     fn from(error: io::Error) -> Self {
         LoadError(format!("{}", error))
@@ -192,6 +198,15 @@ impl fmt::Display for LoadError {
 pub enum ImportError {
     Unavailable(LoadError),
     Circular(ModuleId),
+}
+
+impl From<ImportError> for String {
+    fn from(error: ImportError) -> Self {
+        match error {
+            ImportError::Unavailable(error) => error.into(),
+            ImportError::Circular(_) => error.to_string(),
+        }
+    }
 }
 
 impl From<LoadError> for ImportError {

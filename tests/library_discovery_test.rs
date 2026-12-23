@@ -573,3 +573,13 @@ fn combined_help_explains_verification_and_search() {
     assert!(!help.contains("--extension-root"));
     assert!(!help.contains("--workspace-root"));
 }
+
+#[test]
+fn project_diagnostics_keep_import_context_when_converted_to_text() {
+    use venticorn::project::{ImportError, LoadError};
+    let failure = ImportError::Unavailable(LoadError("missing source".into()));
+    assert_eq!(String::from(failure), "missing source");
+    let cycle = ImportError::Circular(venticorn::module::ModuleId(3));
+    let expected = cycle.to_string();
+    assert_eq!(String::from(cycle), expected);
+}
