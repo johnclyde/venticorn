@@ -944,3 +944,30 @@ fn verify_requires_saved_proofs_and_never_populates_a_cache() {
     assert!(text(&stale).contains("certificate"));
     assert_eq!(fs::read(file).unwrap(), before);
 }
+
+#[test]
+fn verify_reports_a_bad_occurrence_instead_of_substituting_a_later_proof() {
+    let fixture = Fixture::new("strict_duplicate");
+    let file = fixture
+        .0
+        .join("library/.venticorn-cache/certificates/main.jsonl");
+    assert!(fixture.run(&["--certs", "main"]).status.success());
+    let original = fs::read_to_string(&file).unwrap();
+    let corrupted = format!("{}\n{original}", r#"{"goal":"identity","proof":null}"#);
+    fs::write(&file, &corrupted).unwrap();
+    let out = fixture.run(&["--verify", "main"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        text(&out).contains("certificate has no proof"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), corrupted);
+    let repaired = fixture.run(&["--certs", "main"]);
+    assert!(
+        repaired.status.success() && text(&repaired).contains("0 searches performed"),
+        "{}",
+        text(&repaired)
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+}

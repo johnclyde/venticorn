@@ -1566,12 +1566,25 @@ impl Project {
         let Some(candidates) = &mut proofs.candidates else {
             return false;
         };
-        let checked = candidates.take_matching(&goal.name, |cert| {
-            !self
-                .build_stopped
-                .load(std::sync::atomic::Ordering::Relaxed)
-                && prover.check_cert(self, node, cert).is_ok()
-        });
+        let checked = if self.verify {
+            match candidates.check_next(&goal.name, |cert| prover.check_cert(self, node, cert)) {
+                Ok(cert) => cert,
+                Err(error) => {
+                    builder.log_proving_error(
+                        goal,
+                        &format!("saved certificate failed to verify: {error}"),
+                    );
+                    return true;
+                }
+            }
+        } else {
+            candidates.take_matching(&goal.name, |cert| {
+                !self
+                    .build_stopped
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    && prover.check_cert(self, node, cert).is_ok()
+            })
+        };
         if builder.stop_if_requested(&self.build_stopped) {
             return true;
         }
