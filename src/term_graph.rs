@@ -411,6 +411,24 @@ impl TermGraph {
         self.terms[term_id.get() as usize].group
     }
 
+    /// Bring a saved group identifier up to date. A second pass compresses
+    /// the path without allocating a vector, even for a long chain.
+    pub fn update_group_id(&mut self, group: GroupId) -> GroupId {
+        let mut root = group;
+        while let GroupSlot::Remapped(next) = self.groups[root.get() as usize] {
+            root = next;
+        }
+        let mut current = group;
+        while let GroupSlot::Remapped(next) = self.groups[current.get() as usize] {
+            if next == root {
+                break;
+            }
+            self.groups[current.get() as usize] = GroupSlot::Remapped(root);
+            current = next;
+        }
+        root
+    }
+
     pub fn has_contradiction(&self) -> bool {
         self.empty_clause || self.contradiction.is_some()
     }
@@ -1247,6 +1265,33 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resolve_saved_groups_and_compress_paths_without_changing_other_branches() {
+        let mut g = TermGraph::new();
+        let terms = ["c0", "c1", "c2", "c3", "c4"].map(|s| g.insert_str(s));
+        let saved = terms.map(|t| g.get_group_id(t));
+        for id in saved {
+            assert_eq!(g.update_group_id(id), id);
+        }
+        g.set_eq(terms[0], terms[1], StepId(0));
+        g.set_eq(terms[2], terms[3], StepId(1));
+        let mut branch = g.clone();
+        let former = branch.update_group_id(saved[3]);
+        g.set_eq(terms[0], terms[2], StepId(2));
+        let root = g.get_group_id(terms[0]);
+        assert_ne!(former, root);
+        assert!(matches!(g.groups[saved[3].get() as usize],GroupSlot::Remapped(id) if id==former));
+        for id in &saved[..4] {
+            assert_eq!(g.update_group_id(*id), root);
+            if *id != root {
+                assert!(matches!(g.groups[id.get() as usize],GroupSlot::Remapped(to) if to==root));
+            }
+        }
+        assert_eq!(g.update_group_id(saved[4]), saved[4]);
+        assert_eq!(branch.update_group_id(saved[3]), former);
+        g.validate();
+        branch.validate();
+    }
     #[test]
     fn retired_groups_record_the_live_destination() {
         let mut graph = TermGraph::new();
