@@ -382,8 +382,13 @@ fn manifest_cache_is_outside_the_source_tree() {
     fs::create_dir_all(src.join("src")).unwrap();
     fs::write(library.join("acorn.toml"), "").unwrap();
     fs::write(src.join("main.ac"), "theorem truth { true }").unwrap();
-    assert_success(directory.verify(&src).output().unwrap());
+    assert_success(directory.verify(&src).arg("--no-cache").output().unwrap());
     assert!(!library.join(".venticorn-cache").exists());
+    assert_success(directory.verify(&src).output().unwrap());
+    assert!(library
+        .join(".venticorn-cache/certificates/main.jsonl")
+        .is_file());
+    assert!(!src.join(".venticorn-cache").exists());
     fs::write(src.join("acorn.toml"), "").unwrap();
     let verifier = Verifier::for_module(VerifierMode::Standard, "main".into(), false);
     assert_one_search(verifier.verify_from(&library).unwrap());

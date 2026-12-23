@@ -23,7 +23,7 @@ typeclass P: PartialOrder {
     }
 }
 
-attributes P: PartialOrder {
+class P: PartialOrder {
     /// Strict less-than comparison.
     define lt(self, other: P) -> Bool {
         self <= other and self != other
@@ -48,7 +48,7 @@ typeclass L: LinearOrder extends PartialOrder {
     }
 }
 
-attributes L: LinearOrder {
+class L: LinearOrder {
     /// Yields the smaller of two elements.
     define min(self, other: L) -> L {
         if self <= other {
@@ -65,6 +65,31 @@ attributes L: LinearOrder {
         } else {
             other
         }
+    }
+}
+
+theorem max_imp_gte<L: LinearOrder>(a: L, b: L) {
+    a.max(b) >= a and a.max(b) >= b
+} by {
+    // Funny that the prover needs help here (says Prover status: Exhausted?)
+    if a.max(b) = b {
+        a.max(b) >= a
+        a.max(b) >= b
+    } else {
+        a.max(b) >= a
+        a.max(b) >= b
+    }
+}
+
+theorem min_imp_lte<L: LinearOrder>(a: L, b: L) {
+    a.min(b) <= a and a.min(b) <= b
+} by {
+    if a.min(b) = a {
+        a.min(b) <= a
+        a.min(b) <= b
+    } else {
+        a.min(b) <= a
+        a.min(b) <= b
     }
 }
 
