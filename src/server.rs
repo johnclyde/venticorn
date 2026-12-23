@@ -1056,3 +1056,6 @@ pub async fn run_server(args: ServerArgs) -> std::process::ExitCode {
     Server::new(stdin, stdout, socket).serve(service).await;
     std::process::ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+mod tests;
