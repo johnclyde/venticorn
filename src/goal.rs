@@ -62,6 +62,23 @@ pub struct GoalContext {
 }
 
 impl GoalContext {
+    /// Claims without their own block receive proofs at the start of the claim.
+    pub fn interior(
+        env: &Environment,
+        prop: &Proposition,
+        scope: &crate::proof_scope::ProofScope,
+    ) -> Self {
+        let range = prop.source.range;
+        let mut context = Self::new(
+            env,
+            Goal::new(prop.clone()),
+            range.start.line,
+            range.start.line,
+            range.end.line,
+        );
+        context.proof_scope = scope.clone();
+        context
+    }
     /// A block proof is inserted immediately before its closing line.
     pub fn block(env: &Environment, goal: &Goal) -> Self {
         Self::new(

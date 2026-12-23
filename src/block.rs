@@ -961,17 +961,8 @@ impl<'a> NodeCursor<'a> {
             let proposition = node
                 .proposition()
                 .ok_or_else(|| format!("node {} has no proposition", self))?;
-            GoalContext::new(
-                self.env(),
-                Goal::new(proposition.clone()),
-                proposition.source.range.start.line,
-                proposition.source.range.start.line,
-                proposition.source.range.end.line,
-            )
+            GoalContext::interior(self.env(), proposition, &node.proof_scope)
         };
-        if node.get_block().is_none() {
-            context.proof_scope = node.proof_scope.clone();
-        }
         for (env, _) in &self.annotated_path {
             if !env.top_level {
                 context.cache_last_line = context.cache_last_line.max(env.last_line());
