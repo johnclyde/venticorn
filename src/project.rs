@@ -34,6 +34,8 @@ use crate::token::{Token, TokenType};
 use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
 
+mod verification;
+
 struct ModuleCertificates {
     candidates: Option<CertificateWorklist>,
     output: CertificateStore,
@@ -1012,13 +1014,13 @@ impl Project {
                 pending.skip_occurrences(&goal.name, occurrence);
             }
             builder.module_proving_started(target);
-            self.require_certificate(
+            builder.require_certificate(
                 &node,
                 &goal,
                 certificates
                     .as_mut()
                     .expect("certificate mode checked at build start"),
-                builder,
+                self,
             );
             builder.module_proving_complete(target);
             return Ok(());
@@ -1044,7 +1046,7 @@ impl Project {
         if builder.verbose {
             builder.log_global(format!("proving {} ...", goal.name));
         }
-        self.prove(prover, None, &node, goal, &mut context, builder);
+        builder.prove(prover, None, &node, goal, &mut context, self);
         builder.module_proving_complete(target);
         Ok(())
     }
@@ -1132,7 +1134,7 @@ impl Project {
                 if builder.stop_if_requested(&self.build_stopped) {
                     break;
                 }
-                self.require_certificate(&node, goal, proofs, builder);
+                builder.require_certificate(&node, goal, proofs, self);
                 if builder.status.is_error() {
                     break;
                 }
@@ -1319,7 +1321,7 @@ impl Project {
                     prover = self.prover_at_scope(node, &goal.proof_scope, None, true, false);
                     guided = self.guided_at_scope(node, &goal.proof_scope, true, context, builder);
                 }
-                if !self.prove(prover, guided, node, goal, context, builder) {
+                if !builder.prove(prover, guided, node, goal, context, self) {
                     return false;
                 }
             }
@@ -1602,231 +1604,6 @@ impl Project {
         }
 
         true
-    }
-
-    // A short hinted attempt never mutates the full prover. Only bounded search
-    // misses retry; errors, cancellation, inconsistency and unusable successes
-    // remain terminal and are reported by the normal proof-acceptance path.
-    fn search_goal(
-        &self,
-        mut prover: Prover,
-        guided: Option<Prover>,
-        builder: &mut Builder,
-    ) -> Option<GoalSearch> {
-        let mut fallback = false;
-        if !prover.has_immediate_outcome() {
-            if let Some(mut guided) = guided {
-                if builder.stop_if_requested(&self.build_stopped) {
-                    return None;
-                }
-                builder.hinted_searches += 1;
-                let start = std::time::Instant::now();
-                let outcome = guided.search_for_contradiction(500, 0.1, false);
-                let elapsed = start.elapsed();
-                if builder.stop_if_requested(&self.build_stopped) {
-                    builder.search_attempt_finished(&guided, elapsed);
-                    return None;
-                }
-                if matches!(
-                    outcome,
-                    Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout
-                ) {
-                    builder.search_attempt_finished(&guided, elapsed);
-                    fallback = true;
-                } else {
-                    return Some(GoalSearch {
-                        prover: guided,
-                        outcome,
-                        elapsed,
-                        hinted: true,
-                    });
-                }
-            }
-        }
-        if builder.stop_if_requested(&self.build_stopped) {
-            return None;
-        }
-        if fallback {
-            builder.hint_fallbacks += 1;
-        }
-        let start = std::time::Instant::now();
-        let outcome = prover.verification_search();
-        let elapsed = start.elapsed();
-        if builder.stop_if_requested(&self.build_stopped) {
-            builder.search_attempt_finished(&prover, elapsed);
-            return None;
-        }
-        Some(GoalSearch {
-            prover,
-            outcome,
-            elapsed,
-            hinted: false,
-        })
-    }
-
-    fn require_certificate(
-        &self,
-        node: &NodeCursor,
-        goal: &Goal,
-        proofs: &mut ModuleCertificates,
-        builder: &mut Builder,
-    ) {
-        if !self.replay_certificate(node, goal, proofs, builder) {
-            builder.log_goal_error(goal.error("no valid saved certificate"));
-        }
-    }
-
-    // A miss may fall back to search only in generation mode.
-    // Returns true when the goal was handled or verification was interrupted.
-    fn replay_certificate(
-        &self,
-        node: &NodeCursor,
-        goal: &Goal,
-        proofs: &mut ModuleCertificates,
-        builder: &mut Builder,
-    ) -> bool {
-        let Some(candidates) = &mut proofs.candidates else {
-            return false;
-        };
-        let checked = if self.verify {
-            match candidates.check_next(&goal.name, |cert| {
-                crate::checker::Checker::check_cert(self, node, cert)
-            }) {
-                Ok(cert) => cert,
-                Err(error) => {
-                    builder.log_goal_error(
-                        goal.error(&format!("saved certificate failed to verify: {error}")),
-                    );
-                    return true;
-                }
-            }
-        } else {
-            candidates.take_matching(&goal.name, |cert| {
-                !self
-                    .build_stopped
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    && crate::checker::Checker::check_cert(self, node, cert).is_ok()
-            })
-        };
-        if builder.stop_if_requested(&self.build_stopped) {
-            return true;
-        }
-        let Some(cert) = checked else { return false };
-        builder.log_certificate(&cert);
-        proofs.output.certs.push(cert);
-        builder.certificate_finished(goal);
-        true
-    }
-
-    fn prove(
-        &self,
-        mut prover: Prover,
-        mut guided: Option<Prover>,
-        node: &NodeCursor,
-        goal_context: Goal,
-        context: &mut ModuleVerification,
-        builder: &mut Builder,
-    ) -> bool {
-        let target = context.target;
-        if let Some(proofs) = context.certificates.as_mut() {
-            if self.replay_certificate(node, &goal_context, proofs, builder) {
-                return !builder.status.is_error();
-            }
-        }
-        debug_assert!(!self.verify);
-        prover.set_goal(&goal_context);
-        if let Some(guided) = &mut guided {
-            guided.set_goal(&goal_context);
-        }
-        let previous_fallbacks = builder.hint_fallbacks;
-        let Some(search) = self.search_goal(prover, guided, builder) else {
-            return false;
-        };
-        if builder.hint_fallbacks != previous_fallbacks {
-            // A retry is not evidence that either attempt proved the goal.
-            // This belongs in the log, never in the editor's diagnostic list.
-            builder.log_global(format!(
-                "{}, line {}: filtered search required full search",
-                self.display_path(target),
-                goal_context.first_line + 1
-            ));
-        }
-        if builder.verbose && matches!(search.outcome, Outcome::Exhausted) {
-            builder.log_global("search exhausted".into());
-        }
-        let accepted = if let Some(proofs) = context.certificates.as_mut() {
-            let output = &mut proofs.output;
-            builder.finish_search_with(
-                &search.prover,
-                &goal_context,
-                search.outcome,
-                search.elapsed,
-                Some(&mut |prover| {
-                    output.certs.push(prover.checked_certificate(self, node)?);
-                    Ok(())
-                }),
-            )
-        } else {
-            builder.finish_search(
-                &search.prover,
-                &goal_context,
-                search.outcome,
-                search.elapsed,
-            )
-        };
-        if accepted && builder.verbose && !self.use_certs {
-            if let Some(proof) = search.prover.get_proof() {
-                match proof.to_code(&node.bindings_for_codegen()) {
-                    Ok(code) => builder
-                        .log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
-                    Err(error) => {
-                        builder.log_goal_error(
-                            goal_context.error(&format!("error generating code: {error}")),
-                        );
-                        return false;
-                    }
-                }
-                match search.prover.check_concrete(self, node) {
-                    Ok(lines) => {
-                        builder.log_global(format!("checked refutation:\n{}", lines.join("\n")))
-                    }
-                    Err(error) => builder.log_global(format!("independent replay failed: {error}")),
-                }
-            }
-        }
-        if accepted && builder.verbose {
-            if let Some(cert) = context
-                .certificates
-                .as_ref()
-                .and_then(|proofs| proofs.output.certs.last())
-            {
-                builder.log_certificate(cert);
-            }
-        }
-        if accepted && search.hinted {
-            builder.hinted_successes += 1;
-        }
-        if context.hints_enabled {
-            let theorem_name = node.top_block_name();
-            let theorem: &str = &theorem_name;
-            let mut premises = if accepted {
-                self.collect_theorem_premises(&search.prover)
-            } else {
-                None
-            };
-            if let Some(premises) = &mut premises {
-                if let Some(names) = premises.get_mut(target) {
-                    // The current block admits its own definition while proving it.
-                    // That name cannot select an earlier fact for a future search.
-                    names.remove(theorem);
-                    if names.is_empty() {
-                        premises.remove(target);
-                    }
-                }
-            }
-            builder.record_theorem_premises(theorem, premises);
-        }
-        !builder.status.is_error()
     }
 
     // Does the build and returns all events when it's done, rather than asynchronously.

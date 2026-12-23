@@ -116,9 +116,7 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
     };
     guided.set_error_for_test("test an already-reported normalizer error");
     let mut builder = Builder::new(|_| {});
-    let result = project
-        .search_goal(full, Some(guided), &mut builder)
-        .unwrap();
+    let result = builder.search_goal(full, Some(guided), &project).unwrap();
     assert_eq!(
         result.outcome,
         Outcome::Error("test an already-reported normalizer error".into())
@@ -140,8 +138,8 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
     };
     guided.stop_flags.push(Arc::new(AtomicBool::new(true)));
     let mut interrupted = Builder::new(|_| {});
-    let result = project
-        .search_goal(full, Some(guided), &mut interrupted)
+    let result = interrupted
+        .search_goal(full, Some(guided), &project)
         .unwrap();
     assert_eq!(result.outcome, Outcome::Interrupted);
     interrupted.finish_search(&result.prover, &goal, result.outcome, result.elapsed);
@@ -158,7 +156,7 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
     let (full, guided, _) = pair(&project, &premise("main", &["known"]));
     project.stop_build();
     let mut cancelled = Builder::new(|_| {});
-    assert!(project.search_goal(full, guided, &mut cancelled).is_none());
+    assert!(cancelled.search_goal(full, guided, &project).is_none());
     assert_eq!(
         (
             cancelled.hinted_searches,
@@ -190,7 +188,7 @@ fn imported_generic_guided_proofs_emit_nonempty_replayable_code() {
     let (full, guided, _) = pair(&project, hints);
     assert!(guided.is_some());
     let mut builder = Builder::new(|_| {});
-    let search = project.search_goal(full, guided, &mut builder).unwrap();
+    let search = builder.search_goal(full, guided, &project).unwrap();
     assert_eq!(search.outcome, Outcome::Success);
     assert!(search.hinted);
     assert_eq!(builder.hint_fallbacks, 0);
