@@ -28,7 +28,9 @@ fn search<'a>(
             .try_add_fact(fact)
             .expect("proof fact did not normalize");
     }
-    prover.set_goal(&goal_context);
+    prover
+        .try_set_goal(&goal_context)
+        .expect("goal did not normalize");
     let outcome = prover.quick_search();
     if matches!(outcome, Outcome::Error(_)) {
         panic!("prover error: {}", prover.error().unwrap());
@@ -80,7 +82,7 @@ pub(super) fn prove_text(text: &str, goal_name: &str) -> Outcome {
 }
 
 // Verifies all the goals in the provided text, returning any non-Success outcome.
-pub(super) fn verify(text: &str) -> Outcome {
+pub(super) fn verify(text: &str) -> Result<Outcome, String> {
     let mut project = Project::new_mock();
     project.mock("/mock/main.ac", text);
     let module_id = project.load_module_by_name("main").expect("load failed");
@@ -91,33 +93,32 @@ pub(super) fn verify(text: &str) -> Outcome {
     };
     for node in env.iter_goals() {
         let facts = node.usable_facts(&project);
-        let goal_context = node.goal_context().unwrap();
-        println!("proving: {}", goal_context.name);
-        let mut prover = Prover::new(&project, false);
+        let goal = node.goal()?;
+        let mut prover = Prover::with_scope(&project, false, goal.proof_scope.clone());
         for fact in facts {
-            prover.add_fact(fact);
+            prover.try_add_fact(fact)?;
         }
-        prover.set_goal(&goal_context);
+        prover.try_set_goal(&goal)?;
         let outcome = prover.quick_verification_search();
         if outcome != Outcome::Success {
-            if matches!(outcome, Outcome::Error(_)) {
-                println!(
-                    "prover error: {}",
-                    prover.error().as_deref().unwrap_or("unknown error")
-                );
-            }
-            return outcome;
+            return Ok(outcome);
         }
     }
-    Outcome::Success
+    Ok(Outcome::Success)
 }
 
 pub(super) fn verify_succeeds(text: &str) {
-    assert_eq!(verify(text), Outcome::Success);
+    assert_eq!(
+        verify(text).expect("normalization failed"),
+        Outcome::Success
+    );
 }
 
 pub(super) fn verify_fails(text: &str) {
-    assert_eq!(verify(text), Outcome::Exhausted);
+    assert_eq!(
+        verify(text).expect("normalization failed"),
+        Outcome::Exhausted
+    );
 }
 
 pub(super) fn expect_proof(text: &str, goal_name: &str, expected: &[&str]) {

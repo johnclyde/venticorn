@@ -421,7 +421,10 @@ fn test_prove_with_match_in_define() {
             }
             theorem goal(f: Foo) { foo(f) }
         "#;
-    assert_eq!(verify(text), Outcome::Success);
+    assert_eq!(
+        verify(text).expect("normalization failed"),
+        Outcome::Success
+    );
 }
 #[test]
 fn test_prove_with_match_in_let() {
