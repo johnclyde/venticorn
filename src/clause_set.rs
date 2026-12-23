@@ -13,9 +13,14 @@ pub use crate::generalization_set::{sub_invariant_term_cmp, GeneralizationSet as
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TermId(pub(crate) u32);
 
+impl TermId {
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
 impl fmt::Display for TermId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}", self.0)
+        write!(f, "{}", self.get())
     }
 }
 
@@ -34,9 +39,14 @@ impl std::str::FromStr for GroupId {
         digits.parse().map(Self).map_err(|_| "invalid group number")
     }
 }
+impl GroupId {
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
 impl fmt::Display for GroupId {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "id{}", self.0)
+        write!(f, "id{}", self.get())
     }
 }
 
