@@ -907,23 +907,6 @@ impl Project {
             .theorem_premises(target, &node.top_block_name())
     }
 
-    fn guided_at_scope(
-        &self,
-        node: &NodeCursor,
-        scope: &crate::proof_scope::ProofScope,
-        include_children: bool,
-        context: &ModuleVerification,
-        builder: &Builder,
-    ) -> Result<Option<Prover>, BuildError> {
-        if !context.hints_enabled {
-            return Ok(None);
-        }
-        let Some(premises) = Self::cached_premises(builder, context.target, node) else {
-            return Ok(None);
-        };
-        self.make_guided_prover_in_scope(node, premises, scope, include_children)
-    }
-
     /// Only consult hints for the selected theorem. Never treat a cached
     /// success as evidence for the interactive goal.
     pub(crate) fn filtered_prover_for_node(
@@ -939,6 +922,7 @@ impl Project {
         self.make_guided_prover_in_scope(node, premises, node.goal_scope(), true)
     }
 
+    #[cfg(test)]
     fn make_guided_prover(
         &self,
         _env: &Environment,

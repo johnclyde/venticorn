@@ -509,6 +509,23 @@ impl ProjectBuild<'_, '_, '_> {
 
     // Children are checked before their containing goal. Only earlier siblings
     // enter the prover, so neither future declarations nor the goal itself leak in.
+    fn guided_at_scope(
+        &self,
+        node: &NodeCursor,
+        scope: &crate::proof_scope::ProofScope,
+        include_children: bool,
+        context: &ModuleVerification,
+    ) -> Result<Option<Prover>, BuildError> {
+        if !context.hints_enabled {
+            return Ok(None);
+        }
+        let Some(premises) = Project::cached_premises(self.builder, context.target, node) else {
+            return Ok(None);
+        };
+        self.project
+            .make_guided_prover_in_scope(node, premises, scope, include_children)
+    }
+
     fn verify_build_node(
         &mut self,
         prover: &Prover,
@@ -530,7 +547,7 @@ impl ProjectBuild<'_, '_, '_> {
             prover.clone()
         };
         let mut guided = if changed {
-            project.guided_at_scope(node, node.entry_scope(), false, context, self.builder)?
+            self.guided_at_scope(node, node.entry_scope(), false, context)?
         } else {
             guided.cloned()
         };
@@ -577,13 +594,7 @@ impl ProjectBuild<'_, '_, '_> {
                 if prover.proof_scope() != &goal.proof_scope {
                     prover =
                         project.try_prover_at_scope(node, &goal.proof_scope, None, true, false)?;
-                    guided = project.guided_at_scope(
-                        node,
-                        &goal.proof_scope,
-                        true,
-                        context,
-                        self.builder,
-                    )?;
+                    guided = self.guided_at_scope(node, &goal.proof_scope, true, context)?;
                 }
                 if !self.prove(prover, guided, node, goal, context)? {
                     return Ok(false);
@@ -711,13 +722,8 @@ impl ProjectBuild<'_, '_, '_> {
                 let keep_going = match self.reuse_verified_block(&node, &mut context) {
                     Some(keep_going) => keep_going,
                     None => {
-                        let guided = if context.hints_enabled && node.node().num_goals() > 0 {
-                            match Project::cached_premises(self.builder, target, &node) {
-                                Some(premises) => {
-                                    project.make_guided_prover(env, &node, premises)?
-                                }
-                                None => None,
-                            }
+                        let guided = if node.node().num_goals() > 0 {
+                            self.guided_at_scope(&node, node.entry_scope(), false, &context)?
                         } else {
                             None
                         };
