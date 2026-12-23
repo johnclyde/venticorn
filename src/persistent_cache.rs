@@ -11,9 +11,9 @@ use sha2::{Digest, Sha256};
 
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp};
-use crate::build_cache::PremiseSet;
 use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleId, ModuleRef, FIRST_NORMAL};
+use crate::module_cache_set::PremiseSet;
 use crate::names::{GlobalName, LocalName};
 use crate::proof_scope::{MembershipKey, ProofScope};
 

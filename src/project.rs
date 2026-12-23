@@ -14,8 +14,7 @@ use walkdir::WalkDir;
 use crate::acorn_type::AcornType;
 use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
-use crate::build_cache::{CachedGoal, PremiseSet};
-use crate::builder::{BuildCache, BuildEvent, BuildStatus, Builder};
+use crate::builder::{BuildEvent, BuildStatus, Builder};
 use crate::code_generator::CodeGenerator;
 use crate::compilation;
 use crate::environment::Environment;
@@ -24,6 +23,8 @@ use crate::goal::Goal;
 use crate::module::{
     Module, ModuleHash, ModuleHasher, ModuleId, ModuleRecord, ModuleRef, FIRST_NORMAL,
 };
+use crate::module_cache_set::ModuleCacheSet;
+use crate::module_cache_set::{CachedGoal, PremiseSet};
 use crate::named_entity::NamedEntity;
 use crate::names::LocalName;
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
@@ -61,7 +62,7 @@ pub struct BuildReport {
     pub num_cached: i32,
     pub goals_done: i32,
     pub goals_total: i32,
-    pub cache: Option<BuildCache>,
+    pub cache: Option<ModuleCacheSet>,
 }
 
 // Stable source names selected independently for each defining module. Missing
@@ -100,7 +101,7 @@ pub struct Project {
 
     // Completed builds publish their staged entries atomically. Searches and callbacks
     // never run with this lock held.
-    module_caches: Arc<Mutex<BuildCache>>,
+    module_caches: Arc<Mutex<ModuleCacheSet>>,
     cache_policy: CachePolicy,
     persistent_cache: Option<PersistentCache>,
 
@@ -241,7 +242,7 @@ impl Project {
             cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]),
             module_map: HashMap::new(),
             targets: HashSet::new(),
-            module_caches: Arc::new(Mutex::new(BuildCache::default())),
+            module_caches: Arc::new(Mutex::new(ModuleCacheSet::default())),
             cache_policy: CachePolicy::MemoryOnly,
             persistent_cache: None,
             build_stopped: Arc::new(AtomicBool::new(false)),
@@ -520,9 +521,9 @@ impl Project {
     }
 
     // A read-only snapshot of successful entries from completed builds.
-    pub fn cached_build(&self) -> BuildCache {
+    pub fn cached_build(&self) -> ModuleCacheSet {
         if self.cache_policy == CachePolicy::Disabled {
-            return BuildCache::default();
+            return ModuleCacheSet::default();
         }
         let mut cache = self.module_caches.lock().unwrap().clone();
         if let Some(storage) = &self.persistent_cache {
@@ -646,7 +647,7 @@ impl Project {
         hashes
     }
 
-    fn persist_completed(&self, completed: &BuildCache) {
+    fn persist_completed(&self, completed: &ModuleCacheSet) {
         let Some(storage) = &self.persistent_cache else {
             return;
         };
@@ -1092,7 +1093,7 @@ impl Project {
         target: &ModuleRef,
         node: &NodeCursor,
     ) -> Option<Prover> {
-        let mut builder = Builder::with_cache(BuildCache::default(), |_| {});
+        let mut builder = Builder::with_cache(ModuleCacheSet::default(), |_| {});
         self.seed_persistent_advice(&mut builder);
         let premises = Self::cached_premises(&builder, target, node)?;
         self.make_guided_prover_in_scope(node, premises, node.goal_scope(), true)

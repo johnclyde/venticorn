@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity};
 
-use crate::build_cache::{CachedGoal, PremiseSet};
 use crate::compilation::Error;
 use crate::dataset::Dataset;
 use crate::environment::Environment;
 use crate::features::Features;
 use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleRef};
+use crate::module_cache_set::{CachedGoal, PremiseSet};
 use crate::prover::{Outcome, Prover};
 
 static NEXT_BUILD_ID: AtomicU32 = AtomicU32::new(1);
@@ -98,7 +98,7 @@ struct ModuleInfo {
 }
 
 // Preserve the existing metadata paths while storage lives in its own module.
-pub use crate::build_cache::{BuildCache, CachedModule};
+pub use crate::module_cache_set::{CachedModule, ModuleCacheSet as BuildCache};
 
 // The Builder exists to manage a single build.
 // A single Project can correspond to many builds.
