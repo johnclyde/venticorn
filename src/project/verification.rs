@@ -400,6 +400,9 @@ impl ProjectBuild<'_, '_, '_> {
                 search.elapsed,
             )
         };
+        if accepted && context.certificates.is_some() {
+            self.builder.certs_created += 1;
+        }
         if accepted && self.builder.verbose && !project.use_certs {
             if let Some(proof) = search.processor.get_condensed_proof() {
                 match proof.to_code(&node.bindings_for_codegen()) {
