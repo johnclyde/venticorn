@@ -205,6 +205,10 @@ fn move_sources_and_premises(nodes: &mut Vec<ProofNode>, from: NodeId, to: NodeI
 }
 
 impl<'a> Proof<'a> {
+    pub(crate) fn normalizer(&self) -> &'a Normalizer {
+        self.normalizer
+    }
+
     /// Creates a new proof, with just one node for the negated goal.
     pub fn new<'b>(
         normalizer: &'a Normalizer,
