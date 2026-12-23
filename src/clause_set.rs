@@ -113,6 +113,7 @@ impl ClauseId {
 pub struct GroundClauseSet {
     clauses: BTreeSet<ClauseId>,
     by_group: HashMap<GroupId, BTreeSet<ClauseId>>,
+    by_literal: HashMap<LiteralId, BTreeSet<ClauseId>>,
 }
 
 impl GroundClauseSet {
@@ -122,6 +123,12 @@ impl GroundClauseSet {
     pub fn insert(&mut self, clause: ClauseId) -> bool {
         if !self.clauses.insert(clause.clone()) {
             return false;
+        }
+        for &lit in clause.literals() {
+            self.by_literal
+                .entry(lit)
+                .or_default()
+                .insert(clause.clone());
         }
         for group in clause.groups() {
             self.by_group
@@ -136,33 +143,57 @@ impl GroundClauseSet {
         if !self.clauses.remove(clause) {
             return false;
         }
-        for group in clause.groups() {
-            if let std::collections::hash_map::Entry::Occupied(mut e) = self.by_group.entry(group) {
+
+        fn discard<K: Eq + std::hash::Hash>(
+            index: &mut HashMap<K, BTreeSet<ClauseId>>,
+            key: K,
+            clause: &ClauseId,
+        ) {
+            if let std::collections::hash_map::Entry::Occupied(mut e) = index.entry(key) {
                 e.get_mut().remove(clause);
                 if e.get().is_empty() {
                     e.remove_entry();
                 }
             }
         }
+        for group in clause.groups() {
+            discard(&mut self.by_group, group, clause);
+        }
+        for &lit in clause.literals() {
+            discard(&mut self.by_literal, lit, clause);
+        }
         true
     }
-
-    /// Detach all clauses mentioning a group before its representative
-    /// changes. The detached bucket is also the result, so no copy is needed.
-    pub fn remove_group(&mut self, group: GroupId) -> BTreeSet<ClauseId> {
-        let Some(removed) = self.by_group.remove(&group) else {
-            return BTreeSet::new();
-        };
+    /// Detach only clauses containing this exact signed relation.
+    pub fn remove_literal(&mut self, literal: &LiteralId) -> BTreeSet<ClauseId> {
+        let removed = self.by_literal.remove(literal).unwrap_or_default();
+        self.detach(removed)
+    }
+    fn detach(&mut self, removed: BTreeSet<ClauseId>) -> BTreeSet<ClauseId> {
         for clause in &removed {
             let present = self.remove(clause);
             debug_assert!(present);
         }
         removed
     }
-
+    /// Detach all clauses mentioning a group before its representative
+    /// changes. The detached bucket is also the result, so no copy is needed.
+    pub fn remove_group(&mut self, group: GroupId) -> BTreeSet<ClauseId> {
+        let removed = self.by_group.remove(&group).unwrap_or_default();
+        self.detach(removed)
+    }
     /// Check the index in both directions and reject empty buckets.
     pub fn validate(&self) {
+        for (lit, clauses) in &self.by_literal {
+            assert!(!clauses.is_empty());
+            for c in clauses {
+                assert!(self.contains(c) && c.literals().contains(lit));
+            }
+        }
         for clause in &self.clauses {
+            for lit in clause.literals() {
+                assert!(self.by_literal[lit].contains(clause));
+            }
             for group in clause.groups() {
                 assert!(self.by_group[&group].contains(clause));
             }
@@ -221,6 +252,26 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn detach_one_sign_without_losing_shared_groups() {
+        let mut set = GroundClauseSet::new();
+        let a = key("id1 = id2 or id1 = id3");
+        let b = key("id2 = id1 or id1 != id4");
+        let c = key("id1 != id2 or id1 = id3");
+        for k in [&a, &b, &c] {
+            assert!(set.insert(k.clone()));
+            assert!(!set.insert(k.clone()));
+        }
+        set.validate();
+        let l = "id2 = id1".parse().unwrap();
+        assert_eq!(set.remove_literal(&l), BTreeSet::from([a, b]));
+        assert!(set.remove_literal(&l).is_empty());
+        assert!(set.contains(&c));
+        set.validate();
+        assert_eq!(set.remove_group(GroupId(1)), BTreeSet::from([c]));
+        set.validate();
+        assert!(set.by_literal.is_empty());
+    }
     #[test]
     fn detach_every_clause_mentioning_a_group_exactly_once() {
         let mut set = GroundClauseSet::new();
