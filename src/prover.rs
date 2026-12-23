@@ -324,9 +324,14 @@ impl Prover {
             ));
         }
         let (normalized, steps) = self.normalizer.normalize_goal(goal)?;
-        self.add_steps(steps);
-        self.goal = Some(normalized);
+        self.install_normalized_goal(normalized, steps);
         Ok(())
+    }
+
+    // Keep the prepared goal and the steps that establish its counterfactual together.
+    fn install_normalized_goal(&mut self, goal: NormalizedGoal, steps: Vec<ProofStep>) {
+        self.add_steps(steps);
+        self.goal = Some(goal);
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
