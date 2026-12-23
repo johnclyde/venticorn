@@ -180,7 +180,7 @@ impl Builder<'_> {
             && !project.check_hashes
             && project.cache_policy != CachePolicy::Disabled
         {
-            project.filtered_prover_for_node(target,&node).ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
+            project.filtered_prover_for_node(target,&node)?.ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
         } else {
             project.try_prover_for_node(&node, false)?
         };
@@ -484,7 +484,7 @@ impl Builder<'_> {
             prover.clone()
         };
         let mut guided = if changed {
-            project.guided_at_scope(node, node.entry_scope(), false, context, self)
+            project.guided_at_scope(node, node.entry_scope(), false, context, self)?
         } else {
             guided.cloned()
         };
@@ -531,7 +531,8 @@ impl Builder<'_> {
                 if prover.proof_scope() != &goal.proof_scope {
                     prover =
                         project.try_prover_at_scope(node, &goal.proof_scope, None, true, false)?;
-                    guided = project.guided_at_scope(node, &goal.proof_scope, true, context, self);
+                    guided =
+                        project.guided_at_scope(node, &goal.proof_scope, true, context, self)?;
                 }
                 if !self.prove(prover, guided, node, goal, context, project)? {
                     return Ok(false);
@@ -663,9 +664,12 @@ impl Builder<'_> {
                     Some(keep_going) => keep_going,
                     None => {
                         let guided = if context.hints_enabled && node.node().num_goals() > 0 {
-                            Project::cached_premises(self, target, &node).and_then(|premises| {
-                                project.make_guided_prover(env, &node, premises)
-                            })
+                            match Project::cached_premises(self, target, &node) {
+                                Some(premises) => {
+                                    project.make_guided_prover(env, &node, premises)?
+                                }
+                                None => None,
+                            }
                         } else {
                             None
                         };

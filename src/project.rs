@@ -900,11 +900,13 @@ impl Project {
         include_children: bool,
         context: &ModuleVerification,
         builder: &Builder,
-    ) -> Option<Prover> {
+    ) -> Result<Option<Prover>, BuildError> {
         if !context.hints_enabled {
-            return None;
+            return Ok(None);
         }
-        let premises = Self::cached_premises(builder, context.target, node)?;
+        let Some(premises) = Self::cached_premises(builder, context.target, node) else {
+            return Ok(None);
+        };
         self.make_guided_prover_in_scope(node, premises, scope, include_children)
     }
 
@@ -914,10 +916,12 @@ impl Project {
         &self,
         target: &ModuleRef,
         node: &NodeCursor,
-    ) -> Option<Prover> {
+    ) -> Result<Option<Prover>, BuildError> {
         let mut builder = Builder::with_cache(ModuleCacheSet::default(), |_| {});
         self.seed_persistent_advice(&mut builder);
-        let premises = Self::cached_premises(&builder, target, node)?;
+        let Some(premises) = Self::cached_premises(&builder, target, node) else {
+            return Ok(None);
+        };
         self.make_guided_prover_in_scope(node, premises, node.goal_scope(), true)
     }
 
@@ -926,7 +930,7 @@ impl Project {
         _env: &Environment,
         node: &NodeCursor,
         premises: &PremiseSet,
-    ) -> Option<Prover> {
+    ) -> Result<Option<Prover>, BuildError> {
         self.make_guided_prover_in_scope(node, premises, node.entry_scope(), false)
     }
 
@@ -936,7 +940,7 @@ impl Project {
         premises: &PremiseSet,
         scope: &crate::proof_scope::ProofScope,
         include_children: bool,
-    ) -> Option<Prover> {
+    ) -> Result<Option<Prover>, BuildError> {
         let mut remaining = premises.clone();
         let mut prover = Prover::with_scope(self, false, scope.clone());
         let imported = self.dependencies_in_scope(scope);
@@ -980,7 +984,7 @@ impl Project {
                 || (local && !selected_node.importable())
             {
                 if let Some(fact) = selected_node.get_fact_with_truthiness(truthiness) {
-                    prover.add_fact(fact);
+                    prover.ingest_fact(fact)?;
                 }
             }
         }
@@ -1003,10 +1007,10 @@ impl Project {
         // Recognition is metadata only; future body facts are never ingested here.
         let root = node.root_node();
         recognize_body(self, root, &mut remaining);
-        remaining
+        Ok(remaining
             .values()
             .all(|names| names.is_empty())
-            .then_some(prover)
+            .then_some(prover))
     }
 
     fn retain_theorem_premises(

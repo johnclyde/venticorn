@@ -15,7 +15,7 @@ fn pair(project: &Project, premises: &PremiseSet) -> (Prover, Option<Prover>, Go
         full.add_fact(fact);
     }
     full.set_goal(&goal);
-    let mut guided = project.make_guided_prover(env, &node, premises);
+    let mut guided = project.make_guided_prover(env, &node, premises).unwrap();
     if let Some(guided) = &mut guided {
         guided.set_goal(&goal);
     }
@@ -269,6 +269,7 @@ fn empty_hints_keep_checked_instance_aliases_without_selecting_other_facts() {
             let node = env.get_node_by_name(name);
             let mut guided = project
                 .make_guided_prover_in_scope(&node, &PremiseSet::new(), node.goal_scope(), true)
+                .unwrap()
                 .unwrap();
             guided.set_goal(&node.goal_context().unwrap());
             assert_eq!(
