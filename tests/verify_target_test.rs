@@ -913,3 +913,34 @@ fn replay_skips_invalid_duplicates_and_drops_only_unused_records() {
     );
     assert_eq!(CertificateStore::load(&file).unwrap(), original);
 }
+
+#[test]
+fn verify_requires_saved_proofs_and_never_populates_a_cache() {
+    let fixture = Fixture::new("verify_saved");
+    let lib = fixture.0.join("library");
+    assert!(fixture.run(&["--cache", "main"]).status.success());
+    let run = || fixture.run(&["--verify", "main"]);
+    let miss = run();
+    assert_eq!(miss.status.code(), Some(1), "{}", text(&miss));
+    assert!(text(&miss).contains("certificate"));
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    assert!(!file.exists());
+    let cold = fixture.run(&["--certs", "main"]);
+    assert!(cold.status.success(), "{}", text(&cold));
+    let before = fs::read(&file).unwrap();
+    for args in [&["--verify", "main"][..], &["--verify", "--certs", "main"]] {
+        let out = fixture.run(args);
+        let report = text(&out);
+        assert!(
+            out.status.success()
+                && report.contains("1 cached certificates")
+                && report.contains("0 searches performed"),
+            "{report}"
+        );
+    }
+    fs::write(lib.join("main.ac"), "theorem identity { false }").unwrap();
+    let stale = run();
+    assert_eq!(stale.status.code(), Some(1), "{}", text(&stale));
+    assert!(text(&stale).contains("certificate"));
+    assert_eq!(fs::read(file).unwrap(), before);
+}

@@ -18,7 +18,7 @@ struct Args {
     version: bool,
 
     /// Start the language server with the installed extension directory.
-    #[arg(long, hide = true, conflicts_with_all = ["target", "module", "cache", "no_cache", "filtered", "certs"])]
+    #[arg(long, hide = true, conflicts_with_all = ["target", "module", "cache", "no_cache", "filtered", "certs", "verify"])]
     extension_root: Option<PathBuf>,
 
     /// Workspace directory for language server discovery.
@@ -26,7 +26,7 @@ struct Args {
     workspace_root: Option<PathBuf>,
 
     /// Search at a one-based line in a target module or file.
-    #[arg(long, conflicts_with_all = ["extension_root", "certs"])]
+    #[arg(long, conflicts_with_all = ["extension_root", "certs", "verify"])]
     line: Option<u32>,
 
     /// Write Markdown reference pages into a directory containing _category_.json.
