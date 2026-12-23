@@ -189,6 +189,8 @@ pub(super) fn check_both_proofs(
     let lines = prover
         .check_concrete(project, &node)
         .expect("independent refutation check failed");
+    venticorn::checker::Checker::check_refutation(project, &node, &lines)
+        .expect("returned lines must pass strict replay");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
     (proof, lines)
 }

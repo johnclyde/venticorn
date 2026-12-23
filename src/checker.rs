@@ -40,6 +40,9 @@ use crate::term_graph::{StepId, TermGraph};
 struct Replay<'a> {
     direct: Option<&'a [String]>,
     indirect: &'a [String],
+    // Only a generator may ask how many candidate lines it needs.
+    // Public validation always consumes the complete submission.
+    generated: bool,
 }
 
 impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
@@ -47,6 +50,7 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
         Self {
             direct: Some(&proof.direct),
             indirect: &proof.indirect,
+            generated: false,
         }
     }
 }
@@ -207,7 +211,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         proof: &crate::proof::ConcreteProof,
     ) -> Result<(), CheckError> {
-        Self::check_at_goal(project, node, proof.into())
+        Self::check_at_goal(project, node, proof.into()).map(|_| ())
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -222,15 +226,37 @@ impl Checker {
             Replay {
                 direct: None,
                 indirect: lines,
+                generated: false,
             },
         )
+        .map(|_| ())
+    }
+
+    /// Construct a complete refutation from a generated sequence of candidates.
+    /// Discard the unused suffix before exposing the proof to the caller.
+    pub(crate) fn finish_refutation(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        mut candidates: Vec<String>,
+    ) -> Result<Vec<String>, CheckError> {
+        let used = Self::check_at_goal(
+            project,
+            node,
+            Replay {
+                direct: None,
+                indirect: &candidates,
+                generated: true,
+            },
+        )?;
+        candidates.truncate(used);
+        Ok(candidates)
     }
 
     fn check_at_goal(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
         proof: Replay<'_>,
-    ) -> Result<(), CheckError> {
+    ) -> Result<usize, CheckError> {
         use crate::{goal::Goal, normalizer::Normalizer, source::SourceType};
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
         if context.goal.has_generic() {
@@ -305,6 +331,7 @@ impl Checker {
             ));
         }
         self.replay(proof.into(), project, bindings, normalizer, negated)
+            .map(|_| ())
     }
 
     fn witness_declaration(
@@ -427,7 +454,7 @@ impl Checker {
         bindings: &BindingMap,
         normalizer: &crate::normalizer::Normalizer,
         negated: &AcornValue,
-    ) -> Result<(), CheckError> {
+    ) -> Result<usize, CheckError> {
         // A local case split may already prove an explicit false goal.
         // Still check every submitted line, even in a closed branch.
         if self.has_contradiction() && !matches!(negated, AcornValue::Bool(true)) {
@@ -455,8 +482,11 @@ impl Checker {
                                 symbols: &mut crate::normalizer::Normalizer,
                                 lines: &[String],
                                 phase: &str|
-         -> Result<(), CheckError> {
+         -> Result<usize, CheckError> {
             for (i, code) in lines.iter().enumerate() {
+                if proof.generated && graph.has_contradiction() {
+                    return Ok(i);
+                }
                 graph
                     .check_code(code, project, &mut scope, normalizer, symbols)
                     .map_err(|err| match err {
@@ -466,7 +496,7 @@ impl Checker {
                         other => other,
                     })?;
             }
-            Ok(())
+            Ok(lines.len())
         };
         if let Some(lines) = proof.direct {
             replay_lines(&mut graph, &mut symbols, lines, "direct")?;
@@ -488,7 +518,7 @@ impl Checker {
                         self.disjunctions.contains(clause)
                     }
                 }) {
-                    return Ok(());
+                    return Ok(0);
                 }
             }
             let clauses = symbols
@@ -496,7 +526,7 @@ impl Checker {
                 .normalize_value(&goal, true)
                 .map_err(CheckError::Normalization)?;
             if graph.check_line(&clauses).is_ok() {
-                return Ok(());
+                return Ok(0);
             }
         }
         // This invocation owns the graph and symbols. Nothing learned after
@@ -507,9 +537,9 @@ impl Checker {
         for clause in counterexample {
             graph.insert_clause(&clause);
         }
-        replay_lines(&mut graph, &mut symbols, proof.indirect, "indirect")?;
+        let used = replay_lines(&mut graph, &mut symbols, proof.indirect, "indirect")?;
         if graph.has_contradiction() {
-            Ok(())
+            Ok(used)
         } else {
             Err(CheckError::Unproved(
                 "no contradiction found under the negated goal".into(),

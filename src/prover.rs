@@ -175,8 +175,7 @@ impl Prover {
         let lines = proof
             .make_refutation(&node.bindings_for_codegen())
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::check_refutation(project, node, &lines)?;
-        Ok(lines)
+        Checker::finish_refutation(project, node, lines)
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {

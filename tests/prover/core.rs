@@ -1201,9 +1201,9 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
 
     let (c, lines) = check_both_proofs(&mut p, "main", "goal");
     let expected = if cfg!(feature = "onnx") {
-        ["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
+        vec!["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
     } else {
-        ["g(y) = h(y)", "f(y) != h(y)", "g(y) = f(y)"]
+        vec!["g(y) = h(y)", "f(y) != h(y)"]
     };
     assert_eq!(lines, expected);
     assert_eq!(c.direct, vec!["g(y) = h(y)", "f(y) != h(y)"]);
@@ -1377,19 +1377,9 @@ fn test_concrete_proof_with_free_variable() {
     );
 
     let (proof, lines) = check_both_proofs(&mut p, "main", "goal");
-    let last = if cfg!(feature = "onnx") {
-        "not f(s0)"
-    } else {
-        "g"
-    };
     assert_eq!(
         lines,
-        [
-            "let s0: Foo satisfy { true }",
-            "f(s0)",
-            "not f(s0) or g",
-            last
-        ]
+        ["let s0: Foo satisfy { true }", "f(s0)", "not f(s0) or g"]
     );
     assert!(proof.indirect.is_empty(), "{proof:?}");
     assert_eq!(
@@ -1624,14 +1614,13 @@ fn test_concrete_proof_of_conjunction_existence() {
     );
 
     let (c, lines) = check_both_proofs(&mut p, "main", "goal");
-    let mut expected = vec![
-        "let s0: Foo satisfy { f(s0) and g(s0) }",
-        "not g(s0) or not f(s0)",
-    ];
-    if cfg!(feature = "onnx") {
-        expected.push("not f(s0)");
-    }
-    assert_eq!(lines, expected);
+    assert_eq!(
+        lines,
+        [
+            "let s0: Foo satisfy { f(s0) and g(s0) }",
+            "not g(s0) or not f(s0)"
+        ]
+    );
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(
         c.indirect,
@@ -2022,13 +2011,12 @@ fn test_concrete_proof_using_unimported_function() {
     let (_, lines) = check_both_proofs(&mut p, "main", "goal");
     let first = "not lib(foo).g(Foo.foo) or h(Foo.foo)";
     let second = "not f(Foo.foo) or lib(foo).g(Foo.foo)";
-    let denial = "not lib(foo).g(Foo.foo)";
-    // The scorer may close the branch immediately after the second rule
-    // or derive both sides of the intermediate contradiction explicitly.
-    assert!(
-        lines == [first, denial, second] || lines == [first, second, denial, "lib(foo).g(Foo.foo)"],
-        "{lines:?}"
-    );
+    let expected = if cfg!(feature = "onnx") {
+        vec![first, "not lib(foo).g(Foo.foo)", second]
+    } else {
+        vec![first, second]
+    };
+    assert_eq!(lines, expected);
 }
 
 #[test]
@@ -2189,4 +2177,34 @@ fn test_concrete_proof_boolean_equality() {
     );
 
     check_both_proofs(&mut p, "main", "goal");
+}
+
+#[test]
+fn generated_refutation_ends_at_the_first_checked_contradiction() {
+    use venticorn::checker::{CheckError, Checker};
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/nat.ac",
+        include_str!("../../vscode/extension/acornlib/nat.ac"),
+    );
+    let module = p.expect_ok("nat");
+    let env = p.get_env_by_id(module).unwrap();
+    let node = env
+        .iter_goals()
+        .find(|n| n.goal_context().unwrap().first_line + 1 == 1369)
+        .unwrap();
+    let goal = node.goal_context().unwrap();
+    assert_eq!(goal.description(), "f(0)");
+    let mut prover = p.prover_for_node(&node, false);
+    prover.set_goal(&goal);
+    assert_eq!(prover.verification_search(), Outcome::Success);
+    let mut lines = prover.check_concrete(&p, &node).unwrap();
+    Checker::check_refutation(&p, &node, &lines).unwrap();
+    assert!(!lines.is_empty());
+    assert!(Checker::check_refutation(&p, &node, &lines[..lines.len() - 1]).is_err());
+    lines.push("1 < 1".into());
+    assert!(matches!(
+        Checker::check_refutation(&p, &node, &lines),
+        Err(CheckError::Unproved(_))
+    ));
 }
