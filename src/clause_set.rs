@@ -80,6 +80,11 @@ impl ClauseId {
         if literals.is_empty() {
             return Normalization::False;
         }
+        // Polarity is the last ordering field. Complementary relations
+        // are adjacent after sorting and deduplication.
+        if literals.windows(2).any(|p| p[0].groups() == p[1].groups()) {
+            return Normalization::True;
+        }
         Normalization::Clause(Self(literals.into()))
     }
     pub fn literals(&self) -> &[LiteralId] {
@@ -158,6 +163,26 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    fn key(s: &str) -> ClauseId {
+        let Normalization::Clause(key) = s.parse().unwrap() else {
+            panic!("expected clause for {s}")
+        };
+        key
+    }
+    #[test]
+    fn detect_complements_and_index_a_permutation_only_once() {
+        assert_eq!(
+            "id0 = id1 or id2 = id3 or id1 != id0"
+                .parse::<Normalization>()
+                .unwrap(),
+            Normalization::True
+        );
+        let mut set = GroundClauseSet::new();
+        assert!(set.insert(key("id0 = id1 or id2 = id1")));
+        assert!(!set.insert(key("id1 = id2 or id1 = id0 or id1 = id0")));
+        assert_eq!(set.by_group[&GroupId(1)].len(), 1);
+        assert!(!set.contains(&key("id1 = id2 or id1 != id0")));
+    }
     #[test]
     fn round_trip_canonical_group_clauses() {
         let Normalization::Clause(key) = "id3 != id1 or id4 = id2".parse().unwrap() else {
