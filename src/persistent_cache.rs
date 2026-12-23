@@ -184,18 +184,22 @@ fn module_identity(module: &ModuleRef) -> Option<[u8; 32]> {
 }
 
 impl PersistentCache {
+    pub(crate) fn build_directory(source: &Path) -> PathBuf {
+        // A flat library owns its cache directly. A configured src tree
+        // shares its parent with the build products.
+        source
+            .parent()
+            .filter(|parent| source.ends_with("src") && parent.join("acorn.toml").is_file())
+            .unwrap_or(source)
+            .join(".venticorn-cache")
+    }
+
     pub(crate) fn new(root: &Path, writable: bool) -> Option<Self> {
         let root = root.canonicalize().ok()?;
         let mut hash = Sha256::new();
         frame(&mut hash, root.as_os_str().as_encoded_bytes());
-        // Keep the cache beside a manifest's src tree. Identity still
-        // follows the canonical source directory, including for flat libraries.
-        let cache_root = root
-            .parent()
-            .filter(|parent| root.ends_with("src") && parent.join("acorn.toml").is_file())
-            .unwrap_or(&root);
         Some(Self {
-            directory: cache_root.join(".venticorn-cache"),
+            directory: Self::build_directory(&root),
             root: hash.finalize().into(),
             writable,
         })
@@ -225,6 +229,10 @@ impl PersistentCache {
         hash.update(self.root);
         hash.update(module);
         self.directory.join(format!("{:x}.json", hash.finalize()))
+    }
+
+    pub(crate) fn directory(&self) -> &Path {
+        &self.directory
     }
 
     pub(crate) fn certificate_root(&self, create: bool) -> Option<PathBuf> {
