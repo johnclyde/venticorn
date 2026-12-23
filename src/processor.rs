@@ -1,4 +1,7 @@
-//! A proof processor keeps each search paired with its original symbol table.
+//! Each processor pairs one search with its own normalizer and symbol table.
+//! Full and premise-filtered searches can assign different IDs to the same
+//! source symbol. Decode a proof with the processor that found it, including
+//! after a filtered search falls back to the full set of facts.
 pub(crate) use crate::checker::CertificateReplay;
 pub use crate::prover::Processor;
 
