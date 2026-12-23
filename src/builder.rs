@@ -241,6 +241,7 @@ impl<'a> Builder<'a> {
 
     // Called when a single module is loaded successfully.
     pub fn module_loaded(&mut self, env: &Environment) {
+        self.metrics.modules_total += 1;
         self.metrics.goals_total += env.iter_goals().count() as i32;
     }
 
@@ -743,6 +744,9 @@ impl std::ops::DerefMut for Builder<'_> {
 /// Counters for one build. Retries add searches without completing another goal.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BuildMetrics {
+    /// Loaded targets and complete modules that avoided search setup.
+    pub modules_total: usize,
+    pub modules_cached: usize,
     /// The total number of goals to be verified.
     /// Counted up during the loading phase.
     pub goals_total: i32,
@@ -822,6 +826,13 @@ impl BuildMetrics {
             100.0 * verified as f64 / self.goals_total as f64
         };
         writeln!(writer, "{:.2}% success rate", success_percent)?;
+        if self.modules_cached > 0 {
+            writeln!(
+                writer,
+                "{}/{} modules cached",
+                self.modules_cached, self.modules_total
+            )?;
+        }
         if self.cached_certs > 0 {
             writeln!(writer, "{} cached certificates", self.cached_certs)?;
         }
