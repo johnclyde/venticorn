@@ -33,7 +33,12 @@ impl Fixture {
         fs::create_dir(&root).unwrap();
         let root = root.canonicalize().unwrap();
         let mut project = Project::from_library_root(root.clone()).unwrap();
-        project.set_cache_policy(CachePolicy::ReadWrite);
+        project.configure(crate::project::ProjectConfig {
+            cache_policy: CachePolicy::ReadWrite,
+            use_certs: true,
+            check_hashes: false,
+            verify: false,
+        });
         let client = Arc::new(ClientLog::default());
         let workspace = Workspace::new(client.clone(), project);
         Self {
@@ -172,18 +177,24 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
         .set_full_text(fx.url("main.ac"), text.into(), Some(1))
         .await;
     assert_eq!(fx.finished().await.done, 1);
-    let cache = fx.root.join(".venticorn-cache");
-    assert!(fs::read_dir(cache)
-        .unwrap()
-        .flatten()
-        .any(|e| e.path().extension().is_some_and(|x| x == "json")));
+    let cache = fx.root.join(".venticorn-cache/certificates");
+    let file = cache.join("main.jsonl");
+    let proofs = crate::certificate::CertificateStore::load(&file).unwrap();
+    assert_eq!(proofs.certs.len(), 1);
+    assert_eq!(proofs.certs[0].goal, "fine");
+    assert!(proofs.certs[0].has_proof());
     let mut fresh = Project::from_library_root(fx.root.clone()).unwrap();
-    fresh.set_cache_policy(CachePolicy::ReadOnly);
-    fresh.expect_ok("main");
-    assert!(fresh
-        .cached_build()
-        .get(&ModuleRef::Name("main".into()))
-        .is_some());
+    fresh.configure(crate::project::ProjectConfig {
+        use_certs: true,
+        check_hashes: false,
+        verify: true,
+        cache_policy: CachePolicy::ReadOnly,
+    });
+    assert!(fresh.add_target_by_name("main"));
+    let mut check = fresh.builder(|_| {});
+    fresh.build(&mut check);
+    assert!(check.status.is_good());
+    assert_eq!((check.cached_certs, check.searches_total), (1, 0));
 }
 
 impl Fixture {
@@ -304,6 +315,10 @@ async fn a_save_after_cancellation_completes_under_a_fresh_generation() {
     assert_ne!(saved.build_id, first.build_id);
     assert_eq!((saved.done, saved.total), (1, 1));
     assert_eq!(saved.docs[&fx.url(file)].version, 2);
+    let cache = fx.root.join(".venticorn-cache/certificates/main.jsonl");
+    let proofs = crate::certificate::CertificateStore::load(&cache).unwrap();
+    assert_eq!(proofs.certs.len(), 1);
+    assert_eq!(proofs.certs[0].goal, "replacement");
     assert!(token.is_cancelled());
     assert!(!fx
         .workspace
