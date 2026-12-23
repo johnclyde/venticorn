@@ -2310,13 +2310,6 @@ impl Project {
             panic!("expected error");
         }
     }
-
-    #[cfg(test)]
-    fn expect_build_ok(&mut self) {
-        let (status, events) = self.sync_build();
-        assert_eq!(status, BuildStatus::Good);
-        assert!(!events.is_empty());
-    }
 }
 
 #[cfg(test)]
