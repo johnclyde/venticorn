@@ -25,8 +25,8 @@ struct Args {
     #[arg(long, hide = true, requires = "extension_root")]
     workspace_root: Option<PathBuf>,
 
-    /// Search at a one-based line in a target module or file.
-    #[arg(long, conflicts_with_all = ["extension_root", "certs", "verify"])]
+    /// Search or verify a saved proof at a one-based line in a module or file.
+    #[arg(long, conflicts_with_all = ["extension_root", "certs"])]
     line: Option<u32>,
 
     /// Write Markdown reference pages into a directory containing _category_.json.
@@ -64,20 +64,11 @@ fn main() -> ExitCode {
             extension_root: Some(root),
         });
     }
+    let verifier = args.verification.verifier();
     if let Some(line) = args.line {
-        let result = std::env::current_dir()
-            .map_err(|e| e.to_string())
-            .and_then(|start| args.verification.searcher(start, line))
-            .and_then(|search| search.run());
-        return match result {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
-            }
-        };
+        return verifier.with_line(line).with_verbose(true).run();
     }
-    args.verification.verifier().run()
+    verifier.run()
 }
 
 fn generate_docs(root: &std::path::Path) -> Result<usize, Box<dyn std::error::Error>> {

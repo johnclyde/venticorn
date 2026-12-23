@@ -163,7 +163,9 @@ cargo run --locked --release --bin verify -- --dataset
 
 Use `verify --certs hello` or `venticorn --certs hello` to check proof certificates. Each run checks the saved proof against the current goal and its available facts. If no candidate works, Venticorn searches for a new proof and checks it before accepting the goal. An absent proof can never verify a goal. The summary reports search attempts, replayed certificates and unused certificates separately.
 
-A successful build saves one JSONL file per named module under `.venticorn-cache/certificates`. For example, `foo.bar` uses `foo/bar.jsonl`. Use `--certs --no-cache` for a fresh check without reading or writing cache files. The `--concrete` spelling remains available. Certificate checking excludes hash skips, premise hints, dataset generation and single-line search. Use `--nohash` as an alias for `--filtered` when you want fresh searches guided by saved premises.
+A successful build saves one JSONL file per named module under `.venticorn-cache/certificates`. For example, `foo.bar` uses `foo/bar.jsonl`. Use `--certs --no-cache` for a fresh check without reading or writing cache files. The `--concrete` spelling remains available. Certificate generation excludes hash skips, premise hints, dataset generation and single-line search.
+
+Use `venticorn --verify hello` or `verify --verify hello` to check only saved proofs. Missing, damaged or stale proofs fail without search. With `venticorn --verify hello --line 1` only the selected goal is checked. These commands leave the saved proofs unchanged. Use `--nohash` as an alias for `--filtered` when you want fresh searches guided by saved premises.
 
 Use `verify - < draft.ac` to verify piped source. To check extra statements in the context of an existing file, run `verify - --append-to path/to/proof.ac < extra.ac`. Both forms verify the full input in memory without updating the proof cache or changing either file. Diagnostics refer to the combined input as `<stdin>`.
 
