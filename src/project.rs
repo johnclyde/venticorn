@@ -1672,7 +1672,7 @@ impl Project {
         builder: &mut Builder,
     ) {
         if !self.replay_certificate(node, goal, proofs, builder) {
-            builder.log_proving_error(goal, "no valid saved certificate");
+            builder.log_goal_error(goal, "no valid saved certificate");
         }
     }
 
@@ -1694,7 +1694,7 @@ impl Project {
             }) {
                 Ok(cert) => cert,
                 Err(error) => {
-                    builder.log_proving_error(
+                    builder.log_goal_error(
                         goal,
                         &format!("saved certificate failed to verify: {error}"),
                     );
@@ -1781,7 +1781,7 @@ impl Project {
                     Ok(code) => builder
                         .log_info(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
                     Err(error) => {
-                        builder.log_proving_error(
+                        builder.log_goal_error(
                             &goal_context,
                             &format!("error generating code: {error}"),
                         );
