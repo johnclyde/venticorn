@@ -40,7 +40,21 @@ pub struct Goal {
     pub(crate) cache_last_line: u32,
 }
 
+/// A terminal diagnostic keeps only the location and text needed by the editor.
+#[derive(Debug)]
+pub(crate) struct GoalError {
+    pub range: Range,
+    pub message: String,
+}
+
 impl Goal {
+    pub(crate) fn error(&self, message: &str) -> GoalError {
+        GoalError {
+            range: self.range(),
+            message: format!("{} {}", self.name, message),
+        }
+    }
+
     pub fn value(&self) -> &AcornValue {
         &self.proposition.value
     }

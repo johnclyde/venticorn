@@ -776,11 +776,11 @@ impl Project {
             return;
         }
         let Some(root) = storage.certificate_root(true) else {
-            builder.log_info("could not open certificate cache directory".into());
+            builder.log_global("could not open certificate cache directory".into());
             return;
         };
         if let Err(error) = cache.save_selected(&root, selected) {
-            builder.log_info(format!("could not save certificates: {error}"));
+            builder.log_global(format!("could not save certificates: {error}"));
         }
     }
 
@@ -869,14 +869,14 @@ impl Project {
     // Returns the build status.
     pub fn build(&self, builder: &mut Builder) {
         if (self.verify && !self.use_certs) || (self.use_certs && builder.dataset.is_some()) {
-            builder.log_info("certificate verification cannot collect training data".into());
+            builder.log_global("certificate verification cannot collect training data".into());
             builder.status = BuildStatus::Error;
             builder.finish_build(false);
             return;
         }
         if let Some((module, line)) = builder.single_goal.clone() {
             if let Err(error) = self.build_selected_goal(&module, line, builder) {
-                builder.log_info(error);
+                builder.log_global(error);
                 builder.status = BuildStatus::Error;
             }
             builder.finish_build(true);
@@ -886,7 +886,7 @@ impl Project {
         let mut targets = self.targets.iter().collect::<Vec<_>>();
         targets.sort();
 
-        builder.log_info(format!(
+        builder.log_global(format!(
             "verifying modules: {}",
             targets
                 .iter()
@@ -908,7 +908,7 @@ impl Project {
                 Module::Error(e) => {
                     if e.secondary {
                         if builder.log_secondary_errors {
-                            builder.log_info(format!("import error: {}", e));
+                            builder.log_global(format!("import error: {}", e));
                         }
                         builder.status = BuildStatus::Error;
                     } else {
@@ -917,13 +917,13 @@ impl Project {
                 }
                 Module::None => {
                     // Targets are supposed to be loaded already.
-                    builder.log_info(format!("error: module {} is not loaded", target));
+                    builder.log_global(format!("error: module {} is not loaded", target));
                     builder.status = BuildStatus::Error;
                 }
                 Module::Loading => {
                     // Happens if there's a circular import. A more localized error should
                     // show up elsewhere, so let's just log.
-                    builder.log_info(format!("error: module {} stuck in loading", target));
+                    builder.log_global(format!("error: module {} stuck in loading", target));
                     builder.status = BuildStatus::Error;
                 }
             }
@@ -1042,7 +1042,7 @@ impl Project {
         };
         builder.module_proving_started(target);
         if builder.verbose {
-            builder.log_info(format!("proving {} ...", goal.name));
+            builder.log_global(format!("proving {} ...", goal.name));
         }
         self.prove(prover, None, &node, goal, &mut context, builder);
         builder.module_proving_complete(target);
@@ -1672,7 +1672,7 @@ impl Project {
         builder: &mut Builder,
     ) {
         if !self.replay_certificate(node, goal, proofs, builder) {
-            builder.log_goal_error(goal, "no valid saved certificate");
+            builder.log_goal_error(goal.error("no valid saved certificate"));
         }
     }
 
@@ -1695,8 +1695,7 @@ impl Project {
                 Ok(cert) => cert,
                 Err(error) => {
                     builder.log_goal_error(
-                        goal,
-                        &format!("saved certificate failed to verify: {error}"),
+                        goal.error(&format!("saved certificate failed to verify: {error}")),
                     );
                     return true;
                 }
@@ -1746,14 +1745,14 @@ impl Project {
         if builder.hint_fallbacks != previous_fallbacks {
             // A retry is not evidence that either attempt proved the goal.
             // This belongs in the log, never in the editor's diagnostic list.
-            builder.log_info(format!(
+            builder.log_global(format!(
                 "{}, line {}: filtered search required full search",
                 self.display_path(target),
                 goal_context.first_line + 1
             ));
         }
         if builder.verbose && matches!(search.outcome, Outcome::Exhausted) {
-            builder.log_info("search exhausted".into());
+            builder.log_global("search exhausted".into());
         }
         let accepted = if let Some(proofs) = context.certificates.as_mut() {
             let output = &mut proofs.output;
@@ -1779,20 +1778,19 @@ impl Project {
             if let Some(proof) = search.prover.get_proof() {
                 match proof.to_code(&node.bindings_for_codegen()) {
                     Ok(code) => builder
-                        .log_info(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
+                        .log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
                     Err(error) => {
                         builder.log_goal_error(
-                            &goal_context,
-                            &format!("error generating code: {error}"),
+                            goal_context.error(&format!("error generating code: {error}")),
                         );
                         return false;
                     }
                 }
                 match search.prover.check_concrete(self, node) {
                     Ok(lines) => {
-                        builder.log_info(format!("checked refutation:\n{}", lines.join("\n")))
+                        builder.log_global(format!("checked refutation:\n{}", lines.join("\n")))
                     }
-                    Err(error) => builder.log_info(format!("independent replay failed: {error}")),
+                    Err(error) => builder.log_global(format!("independent replay failed: {error}")),
                 }
             }
         }
