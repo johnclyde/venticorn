@@ -299,6 +299,9 @@ pub struct TermGraph {
 
     // Drain newly discovered relations only after group indexes are consistent.
     pending: Vec<SemanticOperation>,
+    // Only the independent checker needs to resolve shortened clauses
+    // against other premises. Search does not retain these notifications.
+    shortened: Option<Vec<ClauseId>>,
 
     // Set when we discover a contradiction.
     // The provided step sets these terms to be unequal. However, the term graph also
@@ -320,11 +323,50 @@ impl TermGraph {
             compound_map: HashMap::new(),
             decompositions: HashMap::new(),
             pending: Vec::new(),
+            shortened: None,
             contradiction: None,
             empty_clause: false,
             used_reduction: false,
             verbose: false,
         }
+    }
+
+    pub(crate) fn for_checker() -> Self {
+        Self {
+            shortened: Some(Vec::new()),
+            ..Self::new()
+        }
+    }
+
+    /// Propagation can reduce a clause again or retire it before the
+    /// checker resumes. Read just the final surviving literals.
+    pub(crate) fn take_shortened(&mut self) -> Vec<Clause> {
+        let Some(ids) = &mut self.shortened else {
+            return vec![];
+        };
+        if ids.is_empty() {
+            return vec![];
+        }
+        let mut ids = std::mem::take(ids);
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter()
+            .filter_map(|id| {
+                let info = self.clauses[id.0].as_ref()?;
+                let literals = info
+                    .literals
+                    .iter()
+                    .map(|l| {
+                        Literal::new(
+                            l.positive,
+                            self.get_term(l.left).clone(),
+                            self.get_term(l.right).clone(),
+                        )
+                    })
+                    .collect();
+                Some(Clause::new(literals))
+            })
+            .collect()
     }
 
     /// Opt-in graph diagnostics go to stderr and leave proof output untouched.
@@ -867,6 +909,9 @@ impl TermGraph {
             _ => {
                 self.watch(id, &info);
                 self.clauses[id.0] = Some(info);
+                if let Some(ids) = &mut self.shortened {
+                    ids.push(id);
+                }
             }
         }
     }
