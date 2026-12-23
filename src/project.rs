@@ -753,7 +753,7 @@ impl Project {
     }
 
     fn persist_certificates(&self, builder: &mut Builder) {
-        if self.verify || self.cache_policy != CachePolicy::ReadWrite || builder.dataset.is_some() {
+        if self.verify || self.cache_policy != CachePolicy::ReadWrite {
             return;
         }
         let Some(cache) = builder.certificates() else {
@@ -857,10 +857,8 @@ impl Project {
     // Builds all open modules, logging build events.
     // Returns the build status.
     pub fn build(&self, builder: &mut Builder) {
-        if self.verify && (!self.use_certs || builder.dataset.is_some()) {
-            builder.log_info(
-                "verification requires certificates and cannot collect training data".into(),
-            );
+        if (self.verify && !self.use_certs) || (self.use_certs && builder.dataset.is_some()) {
+            builder.log_info("certificate verification cannot collect training data".into());
             builder.status = BuildStatus::Error;
             builder.finish_build(false);
             return;
