@@ -615,16 +615,16 @@ impl Project {
             return Ok(());
         }
         let module_ref = self.module_ref_from_path(&path)?;
-        let mut reload_modules = vec![module_ref.clone()];
         // Cached modules may depend on this file, even if its earlier load failed
         // or it is being opened in the editor for the first time.
         // For now, drop everything and reload the targets.
-        // TODO: figure out precisely which ones are invalidated.
         self.drop_modules();
-        for target in &self.targets {
-            reload_modules.push(target.clone());
-        }
         self.open_files.insert(path, (content.to_string(), version));
+        // Load the changed source first, then each remaining target once.
+        self.targets.remove(&module_ref);
+        let mut reload_modules: Vec<_> = self.targets.iter().cloned().collect();
+        reload_modules.sort();
+        self.add_target_by_ref(&module_ref);
         for module_ref in &reload_modules {
             self.add_target_by_ref(module_ref);
         }
