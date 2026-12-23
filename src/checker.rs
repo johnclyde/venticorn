@@ -646,6 +646,19 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn all_eight_rows_are_needed_to_refute_three_atoms() {
+        let mut c = crate::checker::Checker::new();
+        for bits in 0..8 {
+            let row = (0..3)
+                .map(|i| format!("{}g{i}", if bits & (1 << i) == 0 { "" } else { "not " }))
+                .collect::<Vec<_>>()
+                .join(" or ");
+            assert!(!c.has_contradiction());
+            c.insert_clause(&Clause::parse(&row));
+        }
+        assert!(c.has_contradiction());
+    }
+    #[test]
     fn feed_ground_reductions_back_into_truth_tables() {
         let facts = ["c0 or c1 or c2", "not c0 or c1", "not c2"];
         for order in [
