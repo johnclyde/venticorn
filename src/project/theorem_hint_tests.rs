@@ -147,7 +147,7 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
         .unwrap()
         .unwrap();
     assert_eq!(result.outcome, Outcome::Interrupted);
-    interrupted.finish_search(&result.prover, &goal, result.outcome, result.elapsed);
+    interrupted.finish_search(&result.processor, &goal, result.outcome, result.elapsed);
     assert_eq!(
         (
             interrupted.hinted_searches,
@@ -207,7 +207,7 @@ fn imported_generic_guided_proofs_emit_nonempty_replayable_code() {
     assert_eq!(builder.hint_fallbacks, 0);
     let env = project.get_env_by_ref(&named("main")).unwrap();
     let code = search
-        .prover
+        .processor
         .get_condensed_proof()
         .unwrap()
         .to_code(&env.bindings)

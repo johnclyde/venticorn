@@ -233,15 +233,15 @@ impl ProjectBuild<'_, '_, '_> {
     // remain terminal and are reported by the normal proof-acceptance path.
     pub(super) fn search_goal(
         &mut self,
-        mut prover: Prover,
-        guided: Option<Prover>,
+        mut prover: Processor,
+        guided: Option<Processor>,
         goal: &Goal,
     ) -> Result<Option<GoalSearch>, BuildError> {
         let project = self.project;
         // Check both setups before choosing a subset or accepting an immediate result.
         if let Some(message) = prover
             .error()
-            .or_else(|| guided.as_ref().and_then(Prover::error))
+            .or_else(|| guided.as_ref().and_then(Processor::error))
         {
             return Err(BuildError::goal(goal, message));
         }
@@ -267,7 +267,7 @@ impl ProjectBuild<'_, '_, '_> {
                     fallback = true;
                 } else {
                     return Ok(Some(GoalSearch {
-                        prover: guided,
+                        processor: guided,
                         outcome,
                         elapsed,
                         hinted: true,
@@ -289,7 +289,7 @@ impl ProjectBuild<'_, '_, '_> {
             return Ok(None);
         }
         Ok(Some(GoalSearch {
-            prover,
+            processor: prover,
             outcome,
             elapsed,
             hinted: false,
@@ -385,7 +385,7 @@ impl ProjectBuild<'_, '_, '_> {
         let accepted = if let Some(proofs) = context.certificates.as_mut() {
             let output = &mut proofs.output;
             self.builder.finish_search_with(
-                &search.prover,
+                &search.processor,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
@@ -398,14 +398,14 @@ impl ProjectBuild<'_, '_, '_> {
             )
         } else {
             self.builder.finish_search(
-                &search.prover,
+                &search.processor,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
             )
         };
         if accepted && self.builder.verbose && !project.use_certs {
-            if let Some(proof) = search.prover.get_condensed_proof() {
+            if let Some(proof) = search.processor.get_condensed_proof() {
                 match proof.to_code(&node.bindings_for_codegen()) {
                     Ok(code) => self
                         .builder
@@ -417,7 +417,7 @@ impl ProjectBuild<'_, '_, '_> {
                         ))
                     }
                 }
-                match search.prover.check_concrete(project, node) {
+                match search.processor.check_concrete(project, node) {
                     Ok(lines) => self
                         .builder
                         .log_global(format!("checked refutation:\n{}", lines.join("\n"))),
@@ -443,7 +443,7 @@ impl ProjectBuild<'_, '_, '_> {
             let theorem_name = node.top_block_name();
             let theorem: &str = &theorem_name;
             let mut premises = if accepted {
-                project.collect_theorem_premises(&search.prover)
+                project.collect_theorem_premises(&search.processor)
             } else {
                 None
             };
@@ -526,8 +526,8 @@ impl ProjectBuild<'_, '_, '_> {
     // are in scope at the point a child is visited.
     fn verify_build_node(
         &mut self,
-        prover: &Prover,
-        guided: Option<&Prover>,
+        prover: &Processor,
+        guided: Option<&Processor>,
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
     ) -> Result<bool, BuildError> {
