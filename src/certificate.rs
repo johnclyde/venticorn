@@ -177,6 +177,13 @@ impl CertificateWorklist {
         Some(cert)
     }
 
+    /// Advance only the selected name when starting in the middle of a module.
+    pub(crate) fn skip_occurrences(&mut self, goal: &str, count: usize) {
+        if let Some(indices) = self.remaining.get_mut(goal) {
+            indices.drain(..count.min(indices.len()));
+        }
+    }
+
     /// In verification-only mode a damaged occurrence is an error even if a
     /// later entry with the same display name has a proof.
     pub(crate) fn check_next<E>(

@@ -49,6 +49,7 @@ pub struct Verifier {
     config: ProjectConfig,
     target: Option<String>,
     named_module: bool,
+    line: Option<u32>,
     append_to: Option<std::path::PathBuf>,
     dataset: bool,
 }
@@ -64,9 +65,16 @@ impl Verifier {
             config,
             target,
             named_module: false,
+            line: None,
             append_to: None,
             dataset,
         }
+    }
+
+    /// Check only the goal at a one-based source line in the selected target.
+    pub fn with_line(mut self, line: u32) -> Self {
+        self.line = Some(line);
+        self
     }
 
     /// Enable training data collection for the standalone verification tool.
@@ -145,6 +153,14 @@ impl Verifier {
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
+        if let Some(line) = self.line {
+            crate::builder::Builder::editor_line(line)?;
+            if self.target.is_none() || from_stdin || self.dataset {
+                return Err(
+                    "--line requires a target module or file without data collection".into(),
+                );
+            }
+        }
         if self.config.verify && from_stdin {
             return Err("--verify needs a named source with saved certificates".into());
         }
@@ -216,6 +232,12 @@ impl Verifier {
         builder.include_declarations = !print_stats;
         builder.log_when_slow = filtered;
         builder.log_secondary_errors = targeted;
+        if let Some(line) = self.line {
+            if let Some(error) = load_failure.take() {
+                return Err(error);
+            }
+            builder.select_target_line(&project, line)?;
+        }
         if self.dataset {
             builder.create_dataset();
         }
