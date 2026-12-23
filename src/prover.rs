@@ -210,7 +210,7 @@ impl Prover {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
-        use crate::checker::{CheckError, Checker};
+        use crate::checker::CheckError;
         let name = self
             .goal
             .as_ref()
@@ -226,10 +226,7 @@ impl Prover {
         let Some(proof) = self.get_uncondensed_proof(false) else {
             return Ok(crate::certificate::Certificate::placeholder(name.clone()));
         };
-        let lines = proof
-            .certificate_candidates(node)
-            .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::finish_certificate(project, node, name.clone(), lines)
+        proof.checked_refutation(project, node, context)
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {

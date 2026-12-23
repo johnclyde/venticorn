@@ -275,12 +275,14 @@ impl Checker {
     pub(crate) fn finish_certificate(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
-        name: String,
+        goal: crate::goal::Goal,
         mut candidates: Vec<String>,
     ) -> Result<crate::certificate::Certificate, CheckError> {
-        let used = Self::check_at_goal(
+        let name = goal.name.clone();
+        let used = Self::check_in_context(
             project,
             node,
+            goal,
             Replay {
                 direct: None,
                 indirect: &candidates,
