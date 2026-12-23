@@ -1,6 +1,8 @@
 // Modified for Venticorn: completed verification metadata with a read-only public API.
 use crate::acorn_value::AcornValue;
-use crate::goal::{Goal, GoalContext};
+#[cfg(test)]
+use crate::goal::Goal;
+use crate::goal::GoalContext;
 use crate::module::{ModuleHash, ModuleRef};
 use crate::project::ModuleFingerprint;
 use crate::proof_scope::ProofScope;
@@ -243,9 +245,7 @@ mod tests {
         goal.inconsistency_okay = !goal.inconsistency_okay;
         assert!(!cache.matches_prefix(&module, hash, &goal, 0));
         goal.inconsistency_okay = !goal.inconsistency_okay;
-        if let Goal::Prove(ref mut proposition) = goal.goal {
-            proposition.value = AcornValue::Bool(false);
-        }
+        goal.goal.proposition.value = AcornValue::Bool(false);
         assert!(!cache.matches_prefix(&module, hash, &goal, 0));
     }
 
@@ -381,11 +381,8 @@ mod tests {
             let fixed = current();
             assert!(!fixed.goal.has_generic());
             let mut phantom = current();
-            let source = match &phantom.goal {
-                Goal::Prove(proposition) => proposition.source.clone(),
-                _ => panic!("expected a proof goal"),
-            };
-            phantom.goal = Goal::Prove(Proposition::generic(
+            let source = phantom.goal.proposition.source.clone();
+            phantom.goal = Goal::new(Proposition::generic(
                 phantom.goal.value().clone(),
                 vec![TypeParam {
                     name: "Unused".into(),

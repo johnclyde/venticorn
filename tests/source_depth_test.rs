@@ -1,7 +1,6 @@
 use tower_lsp::lsp_types::Range;
 use venticorn::acorn_value::AcornValue;
 use venticorn::environment::Environment;
-use venticorn::goal::Goal;
 use venticorn::module::ModuleId;
 use venticorn::project::Project;
 use venticorn::proposition::{Proposition, SourceType};
@@ -47,16 +46,16 @@ fn lexical_depth_survives_same_scope_staging_and_real_children() {
         .unwrap();
     let instance_block = instance.block().unwrap();
     assert_eq!(instance_block.env.depth, 1);
-    let Some(Goal::Prove(instance_goal)) = &instance_block.goal else {
-        panic!("real instance obligation")
-    };
+    let instance_goal = &instance_block
+        .goal
+        .as_ref()
+        .expect("real instance obligation")
+        .proposition;
     assert_eq!(instance_goal.source.depth, 0);
     assert_ne!(instance_goal.value, AcornValue::Bool(true));
     let outer = env.get_node_by_name("outer");
     let block = outer.current().block().unwrap();
-    let Some(Goal::Prove(goal)) = &block.goal else {
-        panic!("theorem goal")
-    };
+    let goal = &block.goal.as_ref().expect("theorem goal").proposition;
     assert_eq!(goal.source.depth, 1);
     let inner = block
         .env
@@ -65,9 +64,11 @@ fn lexical_depth_survives_same_scope_staging_and_real_children() {
         .find(|n| n.proposition().unwrap().theorem_name() == Some("inner"))
         .unwrap();
     let inner = inner.block().unwrap();
-    let Some(Goal::Prove(goal)) = &inner.goal else {
-        panic!("nested theorem goal")
-    };
+    let goal = &inner
+        .goal
+        .as_ref()
+        .expect("nested theorem goal")
+        .proposition;
     assert_eq!(goal.source.depth, 2);
     assert!(block
         .env

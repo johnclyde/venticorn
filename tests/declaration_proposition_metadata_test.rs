@@ -112,9 +112,7 @@ fn theorem_propositions_keep_formals_while_their_block_goals_are_fixed() {
     assert_eq!(goals.len(), 1);
     let context = goals[0].goal_context().unwrap();
     assert!(!context.goal.has_generic());
-    let venticorn::goal::Goal::Prove(prop) = context.goal else {
-        panic!("theorem goal")
-    };
+    let prop = context.goal.proposition;
     assert!(prop.params.is_empty());
     assert!(prop.value.has_arbitrary());
     // Explicit metadata does not silently change the erased-bound admission policy.

@@ -14,7 +14,9 @@ use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
-use crate::goal::{Goal, GoalContext};
+#[cfg(test)]
+use crate::goal::Goal;
+use crate::goal::GoalContext;
 use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
 use crate::literal::Literal;
 use crate::module::ModuleId;
@@ -199,13 +201,6 @@ impl Prover {
         self.add_normalized_steps(steps, result);
     }
 
-    // Used to add facts internally, after the fact has already been monomorphized.
-    fn add_monomorphic_fact(&mut self, fact: Fact) {
-        let mut steps = vec![];
-        let result = self.normalizer.append_monomorphic_fact(fact, &mut steps);
-        self.add_normalized_steps(steps, result);
-    }
-
     fn add_normalized_steps(&mut self, mut steps: Vec<ProofStep>, result: Result<(), String>) {
         // Retain the successful prefix, but an error remains terminal even when
         // that prefix contains a contradiction. Search checks the error first.
@@ -235,23 +230,19 @@ impl Prover {
             self.error = Some("cannot prove a goal with unresolved generic metadata".into());
             return;
         }
-        let goal_value = goal_context.goal.value();
-        match &goal_context.goal {
-            Goal::Prove(prop) => {
-                // Negate the goal and add it as a counterfactual assumption.
-                let (hypo, counter) = goal_value.clone().negate_goal();
-                if let Some(hypo) = hypo {
-                    self.add_fact(Fact::new(prop.with_value(hypo), Truthiness::Hypothetical));
-                }
-                let mut counter_proposition = prop.with_value(counter.clone());
-                counter_proposition.source = prop.source.as_negated_goal();
-                self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
-                self.goal = Some(NormalizedGoal::ProveNegated(
-                    counter,
-                    goal_context.inconsistency_okay,
-                ));
-            }
+        let prop = &goal_context.goal.proposition;
+        // Negate the goal and add it as a counterfactual assumption.
+        let (hypo, counter) = prop.value.clone().negate_goal();
+        if let Some(hypo) = hypo {
+            self.add_fact(Fact::new(prop.with_value(hypo), Truthiness::Hypothetical));
         }
+        let mut counter_proposition = prop.with_value(counter.clone());
+        counter_proposition.source = prop.source.as_negated_goal();
+        self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
+        self.goal = Some(NormalizedGoal::ProveNegated(
+            counter,
+            goal_context.inconsistency_okay,
+        ));
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
@@ -1476,7 +1467,7 @@ mod contextual_goal_role_tests {
         let mut baseline = node.goal_context().unwrap();
         // The theorem block has already split its premise. Exercise the direct
         // goal API with the complete admitted implication instead.
-        baseline.goal = Goal::Prove(node.current().proposition().unwrap().clone());
+        baseline.goal = Goal::new(node.current().proposition().unwrap().clone());
         assert!(matches!(
             baseline.goal.value(),
             AcornValue::Binary(crate::acorn_value::BinaryOp::Implies, _, _)
@@ -1492,9 +1483,8 @@ mod contextual_goal_role_tests {
             ] {
                 let mut context = node.goal_context().unwrap();
                 context.goal = baseline.goal.clone();
-                let Goal::Prove(prop) = &mut context.goal else {
-                    panic!("prove goal")
-                };
+                let prop = &mut context.goal.proposition;
+
                 *prop = prop.clone().with_depth(depth).with_truthiness(role);
                 assert_eq!(
                     crate::persistent_cache::goal_policy(std::slice::from_ref(&context), &resolve)

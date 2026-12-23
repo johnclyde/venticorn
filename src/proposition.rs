@@ -567,7 +567,7 @@ mod explicit_parameters_tests {
         ] {
             let mut context = GoalContext::new(
                 &Environment::new(ModuleId(8)),
-                Goal::Prove(Proposition::new(predicate(actual.clone()), Source::mock())),
+                Goal::new(Proposition::new(predicate(actual.clone()), Source::mock())),
                 0,
                 0,
                 0,
@@ -624,7 +624,7 @@ mod explicit_parameters_tests {
         let project = Project::new_mock();
         for (prop, valid) in [(original, false), (fixed, true)] {
             let mut context =
-                GoalContext::new(&Environment::new(ModuleId(8)), Goal::Prove(prop), 0, 0, 0);
+                GoalContext::new(&Environment::new(ModuleId(8)), Goal::new(prop), 0, 0, 0);
             context.proof_scope = allowed.clone();
             assert_eq!(context.goal.has_generic(), !valid);
             let mut prover = Prover::with_scope(&project, false, allowed.clone());
