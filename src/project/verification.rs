@@ -212,7 +212,7 @@ impl ProjectBuild<'_, '_, '_> {
             && !self.check_hashes
             && project.cache_policy != CachePolicy::Disabled
         {
-            project.filtered_prover_for_node(target,&node)?.ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
+            project.filtered_processor_for_node(target,&node)?.ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
         } else {
             project.try_prover_for_node(&node, false)?
         };
@@ -507,15 +507,13 @@ impl ProjectBuild<'_, '_, '_> {
         Some(true)
     }
 
-    // Children are checked before their containing goal. Only earlier siblings
-    // enter the prover, so neither future declarations nor the goal itself leak in.
     fn guided_at_scope(
         &self,
         node: &NodeCursor,
         scope: &crate::proof_scope::ProofScope,
         include_children: bool,
         context: &ModuleVerification,
-    ) -> Result<Option<Prover>, BuildError> {
+    ) -> Result<Option<Processor>, BuildError> {
         if !context.hints_enabled {
             return Ok(None);
         }
@@ -523,9 +521,11 @@ impl ProjectBuild<'_, '_, '_> {
             return Ok(None);
         };
         self.project
-            .make_guided_prover_in_scope(node, premises, scope, include_children)
+            .make_filtered_processor(node, premises, scope, include_children)
     }
 
+    // Check children before the containing goal. Only earlier siblings
+    // are in scope at the point a child is visited.
     fn verify_build_node(
         &mut self,
         prover: &Prover,

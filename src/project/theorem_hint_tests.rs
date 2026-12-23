@@ -281,7 +281,7 @@ fn empty_hints_keep_checked_instance_aliases_without_selecting_other_facts() {
         for (name, expected) in [("goal", Outcome::Success), ("other", Outcome::Exhausted)] {
             let node = env.get_node_by_name(name);
             let mut guided = project
-                .make_guided_prover_in_scope(&node, &PremiseSet::new(), node.goal_scope(), true)
+                .make_filtered_processor(&node, &PremiseSet::new(), node.goal_scope(), true)
                 .unwrap()
                 .unwrap();
             guided.set_goal(&node.goal_context().unwrap());
