@@ -583,3 +583,22 @@ fn project_diagnostics_keep_import_context_when_converted_to_text() {
     let expected = cycle.to_string();
     assert_eq!(String::from(cycle), expected);
 }
+
+#[test]
+fn borrowed_verification_releases_the_project_and_observes_edits() {
+    use venticorn::project::Project;
+    use venticorn::verifier::Verifier;
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "theorem truth { true }");
+    let stopped = std::sync::Arc::downgrade(&project.build_stopped);
+    let output = Verifier::verify_loaded(&project).unwrap();
+    assert_eq!(output.num_verified(), 1);
+    assert_eq!(output.metrics.searches_total, 1);
+    project.mock("/mock/main.ac", "theorem wrong { false }");
+    assert!(Verifier::verify_loaded(&project).is_err());
+    project.mock("/mock/main.ac", "theorem repaired { true }");
+    assert_eq!(Verifier::verify_loaded(&project).unwrap().num_verified(), 1);
+    drop(project);
+    assert!(stopped.upgrade().is_none());
+    assert_eq!(output.num_verified(), 1);
+}
