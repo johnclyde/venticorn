@@ -1114,3 +1114,48 @@ fn reverify_on_a_writable_project_never_repairs_a_missing_certificate() {
     assert_eq!((strict.cached_certs, strict.searches_total), (1, 0));
     assert_eq!(fs::read_to_string(file).unwrap(), doubled);
 }
+
+#[test]
+fn strict_verifier_replays_after_generation_and_a_warm_read() {
+    use venticorn::{persistent_cache::CachePolicy, project::ProjectConfig, verifier::Verifier};
+    let fixture = Fixture::new("three_pass");
+    let start = fixture.0.join("venticorn-library");
+    fs::rename(fixture.0.join("library"), &start).unwrap();
+    let run = |verify| {
+        Verifier::with_config(
+            ProjectConfig {
+                use_certs: true,
+                verify,
+                check_hashes: false,
+                cache_policy: if verify {
+                    CachePolicy::ReadOnly
+                } else {
+                    CachePolicy::ReadWrite
+                },
+            },
+            Some("main".into()),
+            false,
+        )
+        .verify_with_events(&start)
+        .unwrap()
+    };
+    let cold = run(false);
+    assert_eq!(
+        (cold.metrics.searches_total, cold.metrics.cached_certs),
+        (1, 0)
+    );
+    let file = start.join(".venticorn-cache/certificates/main.jsonl");
+    let before = fs::read(&file).unwrap();
+    for output in [run(false), run(true)] {
+        assert!(output.status.is_good());
+        assert_eq!(
+            (output.metrics.goals_total, output.metrics.goals_done),
+            (1, 1)
+        );
+        assert_eq!(
+            (output.metrics.searches_total, output.metrics.cached_certs),
+            (0, 1)
+        );
+    }
+    assert_eq!(fs::read(file).unwrap(), before);
+}
