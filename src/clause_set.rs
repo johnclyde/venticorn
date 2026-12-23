@@ -206,6 +206,12 @@ impl GroundClauseSet {
         }
     }
 
+    pub(crate) fn len(&self) -> usize {
+        self.clauses.len()
+    }
+    pub(crate) fn group_count(&self, g: GroupId) -> usize {
+        self.by_group.get(&g).map_or(0, BTreeSet::len)
+    }
     pub fn contains(&self, clause: &ClauseId) -> bool {
         self.clauses.contains(clause)
     }
@@ -252,6 +258,14 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[should_panic]
+    fn missing_right_hand_membership_is_detected() {
+        let mut set = GroundClauseSet::new();
+        set.insert(key("id0 = id1 or id2 = id3"));
+        set.by_group.remove(&GroupId(1));
+        set.validate();
+    }
     #[test]
     fn detach_one_sign_without_losing_shared_groups() {
         let mut set = GroundClauseSet::new();
