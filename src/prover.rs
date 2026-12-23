@@ -490,18 +490,18 @@ impl Processor {
     /// Report setup errors before starting a search. A failed normalization
     /// also leaves the prover in a terminal state for compatibility callers.
     pub fn try_add_fact(&mut self, fact: Fact) -> Result<(), String> {
-        if let Err(error) = &self.search.setup {
-            return Err(error.clone());
-        }
-        self.ingest_fact(fact).map_err(|err| {
-            self.search.setup = Err(err.message.clone());
-            String::from(err)
-        })
+        self.ingest_fact(fact).map_err(String::from)
     }
 
-    /// Install the complete batch or stop the build at this fact's source range.
+    /// A failed batch invalidates any contradiction found in its successful prefix.
     pub(crate) fn ingest_fact(&mut self, fact: Fact) -> Result<(), BuildError> {
-        let steps = self.normalizer.normalize_fact(fact)?;
+        if let Some(error) = self.error() {
+            return Err(BuildError::new(fact.source().range, error));
+        }
+        let steps = self.normalizer.normalize_fact(fact).map_err(|error| {
+            self.search.setup = Err(error.message.clone());
+            error
+        })?;
         self.search.add_steps(steps);
         Ok(())
     }
