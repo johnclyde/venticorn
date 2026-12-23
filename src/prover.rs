@@ -158,6 +158,31 @@ impl Prover {
         crate::checker::Checker::check_proof(project, node, proof)
     }
 
+    /// Validate a saved proof against the selected source node. Rebuild the
+    /// checker from lexical facts so no search state leaks across candidates.
+    pub fn check_cert(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        certificate: &crate::certificate::Certificate,
+    ) -> Result<(), crate::checker::CheckError> {
+        if self.explicit_scope && &self.scope != node.bindings_for_codegen().proof_scope() {
+            return Err(crate::checker::CheckError::Unsupported(
+                "certificate scope mismatch".into(),
+            ));
+        }
+        if self
+            .goal
+            .as_ref()
+            .is_some_and(|goal| goal.name != certificate.goal)
+        {
+            return Err(crate::checker::CheckError::Unsupported(
+                "certificate goal mismatch".into(),
+            ));
+        }
+        crate::checker::Checker::check_cert(project, node, certificate)
+    }
+
     /// Generate and verify a refutation against the original goal environment.
     pub fn check_concrete(
         &self,
