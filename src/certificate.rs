@@ -81,6 +81,11 @@ impl CertificateStore {
         ))
     }
 
+    /// Transfer ownership to a replay pass without duplicating proof strings.
+    pub fn into_worklist(self) -> CertificateWorklist {
+        CertificateWorklist::new(self)
+    }
+
     /// Read one certificate per nonblank line. Parsing does not verify a proof.
     pub fn load(path: &Path) -> io::Result<Self> {
         let mut certs = Vec::new();
@@ -162,7 +167,26 @@ impl CertificateWorklist {
     }
 
     pub fn get_cert(&self, index: usize) -> Option<&Certificate> {
-        self.store.certs.get(index)
+        let cert = self.store.certs.get(index)?;
+        self.get_indexes(&cert.goal).binary_search(&index).ok()?;
+        Some(cert)
+    }
+
+    /// Try same-name proofs in order. Only an accepted entry leaves the queue.
+    pub fn take_matching(
+        &mut self,
+        goal: &str,
+        mut accepts: impl FnMut(&Certificate) -> bool,
+    ) -> Option<Certificate> {
+        let index = self.get_indexes(goal).iter().copied().find(|&i| {
+            let candidate = &self.store.certs[i];
+            candidate.has_proof() && accepts(candidate)
+        })?;
+        self.remove(goal, index);
+        Some(std::mem::replace(
+            &mut self.store.certs[index],
+            Certificate::placeholder(String::new()),
+        ))
     }
 
     /// Remove only the occurrence accepted for this goal.
@@ -184,6 +208,29 @@ impl CertificateWorklist {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn take_matching_keeps_a_rejected_duplicate_for_another_context() {
+        let mut pending = CertificateStore {
+            certs: vec![
+                Certificate::placeholder("x".into()),
+                Certificate::new("x".into(), Some(vec!["later".into()])),
+                Certificate::new("x".into(), Some(vec![])),
+            ],
+        }
+        .into_worklist();
+        assert_eq!(
+            pending
+                .take_matching("x", |c| c.proof.as_ref().unwrap().is_empty())
+                .unwrap()
+                .proof,
+            Some(vec![])
+        );
+        assert!(pending.get_cert(2).is_none());
+        assert_eq!(pending.get_indexes("x"), &[0, 1]);
+        assert!(pending.take_matching("x", |_| true).is_some());
+        assert!(pending.take_matching("x", |_| true).is_none());
+    }
+
     #[test]
     fn worklists_consume_duplicate_names_one_occurrence_at_a_time() {
         let mut pending = CertificateWorklist::new(CertificateStore {
