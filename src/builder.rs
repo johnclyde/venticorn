@@ -17,8 +17,47 @@ use crate::prover::{Outcome, Prover};
 
 static NEXT_BUILD_ID: AtomicU32 = AtomicU32::new(1);
 
-// A "build" is when we verify a set of goals, determined by a Project.
-// For each build, we report many  build events.
+/// Mutable state for one verification run. Concurrent builds can read the same
+/// project while keeping their events, evidence and metrics separate.
+pub struct Builder<'a> {
+    event_handler: Box<dyn FnMut(BuildEvent) + 'a>,
+
+    pub status: BuildStatus,
+
+    // A unique id for each build.
+    pub id: u32,
+
+    /// Counts both successful and unsuccessful work, independent of event delivery.
+    pub metrics: BuildMetrics,
+
+    // When this flag is set, we emit build events when a goal is slow.
+    pub log_when_slow: bool,
+
+    /// Emit checked proof lines as build events when requested by the caller.
+    pub verbose: bool,
+
+    /// A selected module and zero-based editor line. Partial builds publish no cache.
+    pub(crate) single_goal: Option<(ModuleRef, u32)>,
+
+    /// Also report top-level declarations without a proof obligation.
+    pub(crate) include_declarations: bool,
+
+    /// Report import sites whose dependencies have compilation errors.
+    pub log_secondary_errors: bool,
+
+    // The current module we are proving. Not set when we are loading.
+    current_module: Option<ModuleInfo>,
+
+    old_cache: BuildCache,
+    new_cache: Option<BuildCache>,
+    cache_ready: bool,
+    certificates: Option<crate::build_cache::CertificateCache>,
+
+    // If dataset is not None, we are gathering data for training.
+    pub dataset: Option<Dataset>,
+}
+
+/// One update from loading or verifying a project.
 #[derive(Debug, Clone)]
 pub struct BuildEvent {
     // Which build this is an event for.
@@ -99,47 +138,6 @@ struct ModuleInfo {
 
 // Preserve the existing metadata paths while storage lives in its own module.
 pub use crate::module_cache_set::{CachedModule, ModuleCacheSet as BuildCache};
-
-// The Builder exists to manage a single build.
-// A single Project can correspond to many builds.
-// A single logger is used across all modules.
-pub struct Builder<'a> {
-    event_handler: Box<dyn FnMut(BuildEvent) + 'a>,
-
-    pub status: BuildStatus,
-
-    // A unique id for each build.
-    pub id: u32,
-
-    /// Counts both successful and unsuccessful work, independent of event delivery.
-    pub metrics: BuildMetrics,
-
-    // When this flag is set, we emit build events when a goal is slow.
-    pub log_when_slow: bool,
-
-    /// Emit checked proof lines as build events when requested by the caller.
-    pub verbose: bool,
-
-    /// A selected module and zero-based editor line. Partial builds publish no cache.
-    pub(crate) single_goal: Option<(ModuleRef, u32)>,
-
-    /// Also report top-level declarations without a proof obligation.
-    pub(crate) include_declarations: bool,
-
-    /// Report import sites whose dependencies have compilation errors.
-    pub log_secondary_errors: bool,
-
-    // The current module we are proving. Not set when we are loading.
-    current_module: Option<ModuleInfo>,
-
-    old_cache: BuildCache,
-    new_cache: Option<BuildCache>,
-    cache_ready: bool,
-    certificates: Option<crate::build_cache::CertificateCache>,
-
-    // If dataset is not None, we are gathering data for training.
-    pub dataset: Option<Dataset>,
-}
 
 impl<'a> Builder<'a> {
     pub fn new(event_handler: impl FnMut(BuildEvent) + 'a) -> Self {
