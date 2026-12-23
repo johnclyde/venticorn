@@ -628,7 +628,7 @@ pub(crate) fn goal_policy(
         if goal.goal.has_generic() {
             return None;
         }
-        state.tag(u8::from(matches!(goal.goal, Goal::Prove(_))));
+        state.tag(1); // Preserve the proof tag in existing cache keys.
         state.value(goal.goal.value())?;
         let range = goal.goal.range();
         for value in [
@@ -763,7 +763,7 @@ mod tests {
                 0 => changed.inconsistency_okay = !changed.inconsistency_okay,
                 1 => changed.cache_last_line += 1,
                 2 => changed.last_line += 1,
-                _ => changed.goal = Goal::Solve(changed.goal.value().clone(), changed.goal.range()),
+                _ => changed.first_line += 1,
             }
             assert_ne!(original, goal_policy(&[changed], &resolve).unwrap());
         }

@@ -7,7 +7,7 @@ use std::fmt;
 use tower_lsp::lsp_types::Range;
 
 use crate::acorn_type::{AcornType, TypeParam};
-use crate::acorn_value::{AcornValue, BinaryOp};
+use crate::acorn_value::AcornValue;
 use crate::atom::AtomId;
 use crate::compilation::{self, ErrorSource};
 use crate::environment::{Environment, LineType};
@@ -71,9 +71,6 @@ pub enum BlockParams<'a> {
 
     // The assumption to be used by the block, and the range of this assumption.
     Conditional(&'a AcornValue, Range),
-
-    // The expression to solve for, and the range of the "solve <target>" component.
-    Solve(AcornValue, Range),
 
     // (unbound goal, function return type, range of condition)
     // This goal has one more unbound variable than the block args account for.
@@ -268,7 +265,6 @@ impl Block {
                     Source::anonymous(env.module_id, range, goal_depth),
                 )))
             }
-            BlockParams::Solve(target, range) => Some(Goal::Solve(target, range)),
             BlockParams::ForAll | BlockParams::Problem | BlockParams::Todo => None,
         };
 
@@ -398,31 +394,6 @@ impl Block {
             .externalize_bool(outer_env, inner_claim)
             .map_err(|message| token.error(&message))?;
         Ok((outer_claim, range))
-    }
-
-    // Checks if this block solves for the given target.
-    // If it does, returns an exported proposition with the solution, and the range where it
-    // occurs.
-    pub fn solves(
-        &self,
-        outer_env: &Environment,
-        target: &AcornValue,
-    ) -> Option<(AcornValue, Range)> {
-        let (outer_claim, range) = match self.externalize_last_claim(outer_env, &Token::empty()) {
-            Ok((c, r)) => (c, r),
-            Err(_) => return None,
-        };
-        match &outer_claim {
-            // We only allow <target> == <solution>, rather than the other way around.
-            AcornValue::Binary(BinaryOp::Equals, left, _) => {
-                if left.as_ref() == target {
-                    Some((outer_claim, range))
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
     }
 }
 

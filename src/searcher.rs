@@ -94,16 +94,14 @@ impl Searcher {
                     for line in code {
                         println!("{line}");
                     }
-                    if matches!(goal.goal, crate::goal::Goal::Prove(_)) {
-                        match prover.make_cert(&project, &node) {
-                            Ok(cert) => {
-                                println!("checked refutation:");
-                                for line in cert.proof {
-                                    println!("  {line}");
-                                }
+                    match prover.make_cert(&project, &node) {
+                        Ok(cert) => {
+                            println!("checked refutation:");
+                            for line in cert.proof {
+                                println!("  {line}");
                             }
-                            Err(error) => eprintln!("independent replay failed: {error}"),
                         }
+                        Err(error) => eprintln!("independent replay failed: {error}"),
                     }
                     return Ok(());
                 }

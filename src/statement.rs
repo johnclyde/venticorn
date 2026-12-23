@@ -239,15 +239,6 @@ pub struct NumeralsStatement {
     pub type_expr: Expression,
 }
 
-/// A `solve` block that seeks an equality for the given expression.
-pub struct SolveStatement {
-    /// The expression we are trying to find equalities for.
-    pub target: Expression,
-
-    /// Statements used to solve the problem.
-    pub body: Body,
-}
-
 /// A case split on an expression, with a block for each pattern.
 pub struct MatchStatement {
     /// The thing we are matching patterns against.
@@ -318,7 +309,6 @@ pub enum StatementInfo {
     Import(ImportStatement),
     Attributes(AttributesStatement),
     Numerals(NumeralsStatement),
-    Solve(SolveStatement),
     /// A collection of statements under the `problem` keyword.
     Problem(Body),
     /// Check the contents in an isolated scope without admitting any theorem.
@@ -1284,11 +1274,6 @@ impl Statement {
                 .text(self.first_token.text())
                 .append(" ")
                 .append(s.type_expr.layout(a)),
-            Solve(s) => a
-                .text("solve ")
-                .append(s.target.layout(a))
-                .append(" by")
-                .append(body(&s.body)),
             Todo(b) => a.text("todo").append(body(b)),
             Problem(b) => a.text("problem").append(body(b)),
             Typeclass(s) => {
