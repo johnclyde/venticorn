@@ -2,6 +2,7 @@
 // Builder methods live beside the project so the module graph and cache stay private.
 use super::*;
 use crate::builder::BuildError;
+use crate::prover::ProverParams;
 
 /// Bind one build to its project without extending the lifetime of the handler.
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
@@ -253,7 +254,7 @@ impl ProjectBuild<'_, '_, '_> {
                 }
                 self.builder.hinted_searches += 1;
                 let start = std::time::Instant::now();
-                let outcome = guided.search_for_contradiction(500, 0.1, false);
+                let outcome = guided.search(ProverParams::GUIDED);
                 let elapsed = start.elapsed();
                 if self.builder.stop_if_requested(&project.build_stopped) {
                     self.builder.search_attempt_finished(&guided, elapsed);
@@ -282,7 +283,7 @@ impl ProjectBuild<'_, '_, '_> {
             self.builder.hint_fallbacks += 1;
         }
         let start = std::time::Instant::now();
-        let outcome = prover.verification_search();
+        let outcome = prover.search(ProverParams::VERIFICATION);
         let elapsed = start.elapsed();
         if self.builder.stop_if_requested(&project.build_stopped) {
             self.builder.search_attempt_finished(&prover, elapsed);
