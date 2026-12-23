@@ -243,3 +243,34 @@ fn restarting_builds_does_not_revive_cancelled_processors() {
     project.stop_builds();
     assert!(project.build_stopped.is_cancelled());
 }
+
+#[test]
+fn cancellation_stops_before_replaying_the_next_goal() {
+    let mut project = Project::new_mock();
+    project.use_certs = true;
+    project.mock(
+        "/mock/main.ac",
+        "theorem first { true }\ntheorem second { true }",
+    );
+    let mut report = project.builder(|event| {
+        if event.verified.is_some() {
+            project.stop_build();
+        }
+    });
+    project.build(&mut report);
+    assert_eq!(report.status, BuildStatus::Error);
+    assert_eq!(
+        (
+            report.goals_done,
+            report.searches_total,
+            report.certs_created
+        ),
+        (1, 1, 1)
+    );
+    assert!(report.certificates().is_none());
+    drop(report);
+    project.allow_build();
+    let mut next = project.builder(|_| {});
+    project.build(&mut next);
+    assert_eq!((next.goals_done, next.certs_created), (2, 2));
+}
