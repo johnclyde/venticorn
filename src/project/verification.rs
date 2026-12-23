@@ -686,6 +686,7 @@ impl ProjectBuild<'_, '_, '_> {
                     self.builder.certificate_finished(goal);
                 }
                 self.builder.module_proving_complete(target);
+                self.builder.modules_cached += 1;
                 self.builder.finish_certificates(target, saved.unwrap());
                 return Ok(());
             }
@@ -709,6 +710,7 @@ impl ProjectBuild<'_, '_, '_> {
                 }
             }
         } else if reuse_enabled && self.builder.previous_cache().matches(target, hash, &goals) {
+            self.builder.modules_cached += 1;
             // Retain one complete hint per theorem, not one clone per nested goal.
             for node in &env.nodes {
                 if node.num_goals() > 0 {

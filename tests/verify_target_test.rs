@@ -1221,12 +1221,15 @@ fn matching_source_digests_never_certify_a_missing_proof() {
         b.metrics
     };
     assert_eq!(run().searches_total, 2);
-    assert_eq!(run().cached_certs, 2);
+    let exact = run();
+    assert_eq!(exact.cached_certs, 2);
+    assert_eq!((exact.modules_cached, exact.modules_total), (1, 1));
     let path = lib.join(".venticorn-cache/certificates/main.jsonl");
     let mut store = venticorn::certificate::CertificateStore::load(&path).unwrap();
     store.certs[1].proof = None;
     store.save(&path).unwrap();
     let repaired = run();
+    assert_eq!(repaired.modules_cached, 0);
     assert_eq!((repaired.cached_certs, repaired.searches_total), (1, 1));
     assert_eq!(run().cached_certs, 2);
 }
