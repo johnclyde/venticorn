@@ -155,4 +155,29 @@ async fn progress_proves_that_the_opened_document_was_verified() {
     assert_eq!(p.docs[&url].version, 7);
     assert_eq!(p.docs[&url].verified, vec![(0, 0)]);
     assert!(fx.client.diagnostics(&url, 7).await.is_empty());
+    assert!(!fx.root.join(".venticorn-cache").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn workspace_cache_persists_only_the_source_on_disk() {
+    let fx = Fixture::new("persistence");
+    let text = "theorem fine { true }";
+    let file = fx.root.join("main.ac");
+    fs::write(&file, text).unwrap();
+    fx.workspace
+        .set_full_text(fx.url("main.ac"), text.into(), Some(1))
+        .await;
+    assert_eq!(fx.finished().await.done, 1);
+    let cache = fx.root.join(".venticorn-cache");
+    assert!(fs::read_dir(cache)
+        .unwrap()
+        .flatten()
+        .any(|e| e.path().extension().is_some_and(|x| x == "json")));
+    let mut fresh = Project::from_library_root(fx.root.clone()).unwrap();
+    fresh.set_cache_policy(CachePolicy::ReadOnly);
+    fresh.expect_ok("main");
+    assert!(fresh
+        .cached_build()
+        .get(&ModuleRef::Name("main".into()))
+        .is_some());
 }
