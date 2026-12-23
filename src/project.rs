@@ -800,12 +800,11 @@ impl Project {
             return;
         }
 
-        if !self.use_certs {
+        if self.use_certs {
+            builder.start_certificates();
+        } else {
             self.seed_persistent_advice(builder);
         }
-        builder.certificates = self
-            .use_certs
-            .then(crate::build_cache::CertificateCache::default);
         builder.loading_phase_complete();
 
         // The second pass is the "proving phase".
@@ -972,8 +971,8 @@ impl Project {
         }
 
         builder.module_proving_complete(target);
-        if let (Some(cache), Some(entries)) = (&mut builder.certificates, certificates) {
-            cache.insert(target.clone(), entries);
+        if let Some(entries) = certificates {
+            builder.finish_certificates(target, entries);
         }
     }
 
