@@ -795,3 +795,16 @@ fn nohash_reproves_even_after_a_result_hit() {
         text(&output)
     );
 }
+
+#[test]
+fn fresh_certificate_check_writes_no_cache() {
+    let fixture = Fixture::new("cert_no_disk");
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        "theorem trivial { true }",
+    )
+    .unwrap();
+    let output = fixture.run(&["--certs", "--no-cache", "main"]);
+    assert!(output.status.success(), "{}", text(&output));
+    assert!(!fixture.0.join("library/.venticorn-cache").exists());
+}
