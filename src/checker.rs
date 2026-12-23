@@ -615,6 +615,24 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn adding_consistent_equalities_preserves_a_justified_reduction() {
+        let premises = [
+            "m4(c4, c5) = c3",
+            "c4 != c0",
+            "m4(c4, c5) != c3 or m4(c4, m1(c5, c0)) = m1(c3, c0) or c4 = c0",
+            "not m0(m1(c5, c0), c1)",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or m0(m1(c5, c0), c1) or c4 = c1",
+        ];
+        for order in [[0, 1, 2, 3, 4], [3, 4, 2, 1, 0], [4, 0, 2, 3, 1]] {
+            let mut c = evidence(&order.map(|i| premises[i]));
+            assert!(!c.has_contradiction());
+            c.check_line(&[Clause::parse(
+                "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or c4 = c1",
+            )])
+            .unwrap();
+        }
+    }
+    #[test]
     fn drop_only_the_refuted_membership_alternative() {
         let mut c = evidence(&[
             "not m0(m1(c5, c0), c1)",
