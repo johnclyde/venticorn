@@ -248,7 +248,7 @@ impl Prover {
         }
         let steps = self.normalizer.normalize_fact(fact).map_err(|err| {
             self.error = Some(err.message.clone());
-            err.message
+            String::from(err)
         })?;
         self.add_steps(steps);
         Ok(())
@@ -289,9 +289,7 @@ impl Prover {
         } else if self.explicit_scope && self.scope != goal.proof_scope {
             Err("proof scope changed after fact ingestion".to_owned())
         } else {
-            self.normalizer
-                .normalize_goal(goal)
-                .map_err(|error| error.message)
+            self.normalizer.normalize_goal(goal).map_err(String::from)
         };
         let (normalized, steps) = result.map_err(|error| {
             self.error = Some(error.clone());

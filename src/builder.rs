@@ -24,6 +24,12 @@ pub struct BuildError {
     pub message: String,
 }
 
+impl From<BuildError> for String {
+    fn from(error: BuildError) -> Self {
+        error.message
+    }
+}
+
 impl BuildError {
     /// A failure associated with a source range, including facts outside a proof.
     pub fn new(range: Range, message: impl Into<String>) -> Self {
