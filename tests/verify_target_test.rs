@@ -566,7 +566,7 @@ fn concrete_replay_checks_piped_claims_in_both_commands() {
                 "{}",
                 text(&bad)
             );
-            for option in ["--cache", "--filtered", "--dataset"] {
+            for option in ["--cache", "--filtered", "--nohash", "--dataset"] {
                 let output = Command::new(binary)
                     .args([flag, option, "main"])
                     .output()
