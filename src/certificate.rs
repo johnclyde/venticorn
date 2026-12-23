@@ -36,14 +36,20 @@ impl Certificate {
 
 /// Certificates in file order. Repeated goal names are preserved.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CertificateSet {
+pub struct CertificateStore {
     pub certs: Vec<Certificate>,
 }
 
-impl CertificateSet {
+/// Compatibility name for a JSONL file in source order.
+pub type CertificateSet = CertificateStore;
+
+impl CertificateStore {
     /// Resolve a JSONL path to a named module beneath the certificate root.
     /// Nested directories correspond to import components.
     pub fn load_relative(root: &Path, path: &Path) -> Option<(crate::module::ModuleRef, Self)> {
+        if !root.symlink_metadata().ok()?.is_dir() {
+            return None;
+        }
         let relative = path.strip_prefix(root).ok()?;
         if relative.extension()? != "jsonl" {
             return None;
