@@ -648,6 +648,9 @@ pub struct BuildMetrics {
     /// Replayed proofs included in num_cached. Other hits are module results.
     pub cached_certs: i32,
 
+    /// Prior records left over in the modules visited during this build.
+    pub unused_certs: usize,
+
     /// The total number of clauses activated.
     pub num_activated: i32,
 

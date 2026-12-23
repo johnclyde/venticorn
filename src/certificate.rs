@@ -159,6 +159,11 @@ impl CertificateWorklist {
         Self { store, remaining }
     }
 
+    /// Count unmatched records, including placeholders and rejected duplicates.
+    pub fn unused(&self) -> usize {
+        self.remaining.values().map(Vec::len).sum()
+    }
+
     pub fn get_indexes(&self, goal: &str) -> &[usize] {
         self.remaining
             .get(goal)
