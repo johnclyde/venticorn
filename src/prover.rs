@@ -250,12 +250,16 @@ impl Prover {
         self.add_normalized_steps(steps, result);
     }
 
-    fn add_normalized_steps(&mut self, mut steps: Vec<ProofStep>, result: Result<(), String>) {
+    fn add_normalized_steps(&mut self, steps: Vec<ProofStep>, result: Result<(), String>) {
         // Retain the successful prefix, but an error remains terminal even when
         // that prefix contains a contradiction. Search checks the error first.
         if let Err(error) = result {
             self.error = Some(error);
         }
+        self.add_steps(steps);
+    }
+
+    fn add_steps(&mut self, mut steps: Vec<ProofStep>) {
         // An empty clause is already a known outcome, before search or subset selection.
         // Preserve the last impossible fact's truthiness and source, as sequential
         // fact ingestion did. Impossible clauses from one fact share that metadata.
