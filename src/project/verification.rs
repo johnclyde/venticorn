@@ -9,12 +9,6 @@ pub(crate) struct ProjectBuild<'p, 'b, 'a> {
     builder: &'b mut Builder<'a>,
 }
 
-impl ProjectBuild<'_, '_, '_> {
-    pub(crate) fn run(self) {
-        self.builder.build(self.project);
-    }
-}
-
 impl<'a> Builder<'a> {
     pub(crate) fn bind<'p, 'b>(&'b mut self, project: &'p Project) -> ProjectBuild<'p, 'b, 'a> {
         ProjectBuild {
@@ -23,27 +17,38 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Verify the selected goal or all targets, recording status and evidence on this builder.
+    /// Verify the selected goal or all registered targets.
     pub fn build(&mut self, project: &Project) {
-        if (project.verify && !project.use_certs) || (project.use_certs && self.dataset.is_some()) {
-            self.log_global("certificate verification cannot collect training data".into());
-            self.status = BuildStatus::Error;
-            self.finish_build(false);
+        self.bind(project).run();
+    }
+}
+
+impl ProjectBuild<'_, '_, '_> {
+    /// Verify the selected goal or all targets, recording status and evidence on this builder.
+    pub(crate) fn run(&mut self) {
+        let project = self.project;
+        if (project.verify && !project.use_certs)
+            || (project.use_certs && self.builder.dataset.is_some())
+        {
+            self.builder
+                .log_global("certificate verification cannot collect training data".into());
+            self.builder.status = BuildStatus::Error;
+            self.builder.finish_build(false);
             return;
         }
-        if let Some((module, line)) = self.single_goal.clone() {
-            if let Err(error) = self.build_selected_goal(&module, line, project) {
-                self.log_global(error);
-                self.status = BuildStatus::Error;
+        if let Some((module, line)) = self.builder.single_goal.clone() {
+            if let Err(error) = self.build_selected_goal(&module, line) {
+                self.builder.log_global(error);
+                self.builder.status = BuildStatus::Error;
             }
-            self.finish_build(true);
+            self.builder.finish_build(true);
             return;
         }
         // Build in alphabetical order by module name for consistency.
         let mut targets = project.targets.iter().collect::<Vec<_>>();
         targets.sort();
 
-        self.log_global(format!(
+        self.builder.log_global(format!(
             "verifying modules: {}",
             targets
                 .iter()
@@ -59,72 +64,74 @@ impl<'a> Builder<'a> {
             let module = project.get_module_by_ref(target);
             match module {
                 Module::Ok(env) => {
-                    self.module_loaded(&env);
+                    self.builder.module_loaded(&env);
                     envs.push((target, env));
                 }
                 Module::Error(e) => {
                     if e.secondary {
-                        if self.log_secondary_errors {
-                            self.log_global(format!("import error: {}", e));
+                        if self.builder.log_secondary_errors {
+                            self.builder.log_global(format!("import error: {}", e));
                         }
-                        self.status = BuildStatus::Error;
+                        self.builder.status = BuildStatus::Error;
                     } else {
-                        self.log_loading_error(target, e);
+                        self.builder.log_loading_error(target, e);
                     }
                 }
                 Module::None => {
                     // Targets are supposed to be loaded already.
-                    self.log_global(format!("error: module {} is not loaded", target));
-                    self.status = BuildStatus::Error;
+                    self.builder
+                        .log_global(format!("error: module {} is not loaded", target));
+                    self.builder.status = BuildStatus::Error;
                 }
                 Module::Loading => {
                     // Happens if there's a circular import. A more localized error should
                     // show up elsewhere, so let's just log.
-                    self.log_global(format!("error: module {} stuck in loading", target));
-                    self.status = BuildStatus::Error;
+                    self.builder
+                        .log_global(format!("error: module {} stuck in loading", target));
+                    self.builder.status = BuildStatus::Error;
                 }
             }
         }
 
-        if self.status.is_error() {
-            self.finish_build(false);
+        if self.builder.status.is_error() {
+            self.builder.finish_build(false);
             return;
         }
 
         if project.use_certs {
-            self.start_certificates();
+            self.builder.start_certificates();
         } else {
-            project.seed_persistent_advice(self);
+            project.seed_persistent_advice(self.builder);
         }
-        self.loading_phase_complete();
+        self.builder.loading_phase_complete();
 
         // The second pass is the "proving phase".
         for (target, env) in envs {
-            if let Err(error) = self.verify_target(target, env, project) {
-                self.log_build_error(error);
-                self.module_proving_complete(target);
+            if let Err(error) = self.verify_target(target, env) {
+                self.builder.log_build_error(error);
+                self.builder.module_proving_complete(target);
             }
-            if self.status.is_error() {
-                self.finish_build(false);
+            if self.builder.status.is_error() {
+                self.builder.finish_build(false);
                 return;
             }
         }
-        self.finish_build(
+        self.builder.finish_build(
             !project
                 .build_stopped
                 .load(std::sync::atomic::Ordering::Relaxed)
-                && self.goals_done == self.goals_total,
+                && self.builder.goals_done == self.builder.goals_total,
         );
         if project.use_certs {
-            project.persist_certificates(self);
+            project.persist_certificates(self.builder);
         } else if project.cache_policy != CachePolicy::Disabled {
-            if let Some(completed) = self.cache() {
+            if let Some(completed) = self.builder.cache() {
                 project
                     .module_caches
                     .lock()
                     .unwrap()
                     .merge_completed(completed);
-                if self.status.is_good() && self.dataset.is_none() {
+                if self.builder.status.is_good() && self.builder.dataset.is_none() {
                     project.persist_completed(completed);
                 }
             }
@@ -133,12 +140,8 @@ impl<'a> Builder<'a> {
 
     /// Resolve the selected source line on this build. Earlier and later goals
     /// are not visited, so the result cannot stand in for a completed module.
-    fn build_selected_goal(
-        &mut self,
-        target: &ModuleRef,
-        line: u32,
-        project: &Project,
-    ) -> Result<(), String> {
+    fn build_selected_goal(&mut self, target: &ModuleRef, line: u32) -> Result<(), String> {
+        let project = self.project;
         let env = project
             .get_env_by_ref(target)
             .ok_or_else(|| format!("cannot load {target}"))?;
@@ -148,9 +151,9 @@ impl<'a> Builder<'a> {
         let node = NodeCursor::from_path(env, &path);
         let mut goal = node.goal()?;
         goal.cache_modules = Some(project.cache_modules.clone());
-        self.goals_total = 1;
-        self.loading_phase_complete();
-        if self.stop_if_requested(&project.build_stopped) {
+        self.builder.goals_total = 1;
+        self.builder.loading_phase_complete();
+        if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(());
         }
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
@@ -172,18 +175,17 @@ impl<'a> Builder<'a> {
                 }
                 pending.skip_occurrences(&goal.name, occurrence);
             }
-            self.module_proving_started(target);
+            self.builder.module_proving_started(target);
             if let Err(error) = self.require_certificate(
                 &node,
                 &goal,
                 certificates
                     .as_mut()
                     .expect("certificate mode checked at build start"),
-                project,
             ) {
-                self.log_build_error(error);
+                self.builder.log_build_error(error);
             }
-            self.module_proving_complete(target);
+            self.builder.module_proving_complete(target);
             return Ok(());
         }
         let mut context = ModuleVerification {
@@ -203,14 +205,15 @@ impl<'a> Builder<'a> {
         } else {
             project.try_prover_for_node(&node, false)?
         };
-        self.module_proving_started(target);
-        if self.verbose {
-            self.log_global(format!("proving {} ...", goal.name));
+        self.builder.module_proving_started(target);
+        if self.builder.verbose {
+            self.builder
+                .log_global(format!("proving {} ...", goal.name));
         }
-        if let Err(error) = self.prove(prover, None, &node, goal, &mut context, project) {
-            self.log_build_error(error);
+        if let Err(error) = self.prove(prover, None, &node, goal, &mut context) {
+            self.builder.log_build_error(error);
         }
-        self.module_proving_complete(target);
+        self.builder.module_proving_complete(target);
         Ok(())
     }
 
@@ -222,8 +225,8 @@ impl<'a> Builder<'a> {
         mut prover: Prover,
         guided: Option<Prover>,
         goal: &Goal,
-        project: &Project,
     ) -> Result<Option<GoalSearch>, BuildError> {
+        let project = self.project;
         // Check both setups before choosing a subset or accepting an immediate result.
         if let Some(message) = prover
             .error()
@@ -234,22 +237,22 @@ impl<'a> Builder<'a> {
         let mut fallback = false;
         if !prover.has_immediate_outcome() {
             if let Some(mut guided) = guided {
-                if self.stop_if_requested(&project.build_stopped) {
+                if self.builder.stop_if_requested(&project.build_stopped) {
                     return Ok(None);
                 }
-                self.hinted_searches += 1;
+                self.builder.hinted_searches += 1;
                 let start = std::time::Instant::now();
                 let outcome = guided.search_for_contradiction(500, 0.1, false);
                 let elapsed = start.elapsed();
-                if self.stop_if_requested(&project.build_stopped) {
-                    self.search_attempt_finished(&guided, elapsed);
+                if self.builder.stop_if_requested(&project.build_stopped) {
+                    self.builder.search_attempt_finished(&guided, elapsed);
                     return Ok(None);
                 }
                 if matches!(
                     outcome,
                     Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout
                 ) {
-                    self.search_attempt_finished(&guided, elapsed);
+                    self.builder.search_attempt_finished(&guided, elapsed);
                     fallback = true;
                 } else {
                     return Ok(Some(GoalSearch {
@@ -261,17 +264,17 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        if self.stop_if_requested(&project.build_stopped) {
+        if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(None);
         }
         if fallback {
-            self.hint_fallbacks += 1;
+            self.builder.hint_fallbacks += 1;
         }
         let start = std::time::Instant::now();
         let outcome = prover.verification_search();
         let elapsed = start.elapsed();
-        if self.stop_if_requested(&project.build_stopped) {
-            self.search_attempt_finished(&prover, elapsed);
+        if self.builder.stop_if_requested(&project.build_stopped) {
+            self.builder.search_attempt_finished(&prover, elapsed);
             return Ok(None);
         }
         Ok(Some(GoalSearch {
@@ -287,9 +290,8 @@ impl<'a> Builder<'a> {
         node: &NodeCursor,
         goal: &Goal,
         proofs: &mut ModuleCertificates,
-        project: &Project,
     ) -> Result<(), BuildError> {
-        if !self.replay_certificate(node, goal, proofs, project)? {
+        if !self.replay_certificate(node, goal, proofs)? {
             return Err(BuildError::goal(goal, "no valid saved certificate"));
         }
         Ok(())
@@ -302,8 +304,8 @@ impl<'a> Builder<'a> {
         node: &NodeCursor,
         goal: &Goal,
         proofs: &mut ModuleCertificates,
-        project: &Project,
     ) -> Result<bool, BuildError> {
+        let project = self.project;
         let Some(candidates) = &mut proofs.candidates else {
             return Ok(false);
         };
@@ -323,15 +325,15 @@ impl<'a> Builder<'a> {
                     && crate::checker::Checker::check_cert(project, node, cert).is_ok()
             })
         };
-        if self.stop_if_requested(&project.build_stopped) {
+        if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(true);
         }
         let Some(cert) = checked else {
             return Ok(false);
         };
-        self.log_certificate(&cert);
+        self.builder.log_certificate(&cert);
         proofs.output.certs.push(cert);
-        self.certificate_finished(goal);
+        self.builder.certificate_finished(goal);
         Ok(true)
     }
 
@@ -342,12 +344,12 @@ impl<'a> Builder<'a> {
         node: &NodeCursor,
         goal_context: Goal,
         context: &mut ModuleVerification,
-        project: &Project,
     ) -> Result<bool, BuildError> {
+        let project = self.project;
         let target = context.target;
         if let Some(proofs) = context.certificates.as_mut() {
-            if self.replay_certificate(node, &goal_context, proofs, project)? {
-                return Ok(!self.status.is_error());
+            if self.replay_certificate(node, &goal_context, proofs)? {
+                return Ok(!self.builder.status.is_error());
             }
         }
         debug_assert!(!project.verify);
@@ -355,25 +357,25 @@ impl<'a> Builder<'a> {
         if let Some(guided) = &mut guided {
             guided.install_goal(&goal_context)?;
         }
-        let previous_fallbacks = self.hint_fallbacks;
-        let Some(search) = self.search_goal(prover, guided, &goal_context, project)? else {
+        let previous_fallbacks = self.builder.hint_fallbacks;
+        let Some(search) = self.search_goal(prover, guided, &goal_context)? else {
             return Ok(false);
         };
-        if self.hint_fallbacks != previous_fallbacks {
+        if self.builder.hint_fallbacks != previous_fallbacks {
             // A retry is not evidence that either attempt proved the goal.
             // This belongs in the log, never in the editor's diagnostic list.
-            self.log_global(format!(
+            self.builder.log_global(format!(
                 "{}, line {}: filtered search required full search",
                 project.display_path(target),
                 goal_context.first_line + 1
             ));
         }
-        if self.verbose && matches!(search.outcome, Outcome::Exhausted) {
-            self.log_global("search exhausted".into());
+        if self.builder.verbose && matches!(search.outcome, Outcome::Exhausted) {
+            self.builder.log_global("search exhausted".into());
         }
         let accepted = if let Some(proofs) = context.certificates.as_mut() {
             let output = &mut proofs.output;
-            self.finish_search_with(
+            self.builder.finish_search_with(
                 &search.prover,
                 &goal_context,
                 search.outcome,
@@ -386,19 +388,19 @@ impl<'a> Builder<'a> {
                 }),
             )
         } else {
-            self.finish_search(
+            self.builder.finish_search(
                 &search.prover,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
             )
         };
-        if accepted && self.verbose && !project.use_certs {
+        if accepted && self.builder.verbose && !project.use_certs {
             if let Some(proof) = search.prover.get_proof() {
                 match proof.to_code(&node.bindings_for_codegen()) {
-                    Ok(code) => {
-                        self.log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n")))
-                    }
+                    Ok(code) => self
+                        .builder
+                        .log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n"))),
                     Err(error) => {
                         return Err(BuildError::goal(
                             &goal_context,
@@ -407,24 +409,26 @@ impl<'a> Builder<'a> {
                     }
                 }
                 match search.prover.check_concrete(project, node) {
-                    Ok(lines) => {
-                        self.log_global(format!("checked refutation:\n{}", lines.join("\n")))
-                    }
-                    Err(error) => self.log_global(format!("independent replay failed: {error}")),
+                    Ok(lines) => self
+                        .builder
+                        .log_global(format!("checked refutation:\n{}", lines.join("\n"))),
+                    Err(error) => self
+                        .builder
+                        .log_global(format!("independent replay failed: {error}")),
                 }
             }
         }
-        if accepted && self.verbose {
+        if accepted && self.builder.verbose {
             if let Some(cert) = context
                 .certificates
                 .as_ref()
                 .and_then(|proofs| proofs.output.certs.last())
             {
-                self.log_certificate(cert);
+                self.builder.log_certificate(cert);
             }
         }
         if accepted && search.hinted {
-            self.hinted_successes += 1;
+            self.builder.hinted_successes += 1;
         }
         if context.hints_enabled {
             let theorem_name = node.top_block_name();
@@ -444,9 +448,9 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            self.record_theorem_premises(theorem, premises);
+            self.builder.record_theorem_premises(theorem, premises);
         }
-        Ok(!self.status.is_error())
+        Ok(!self.builder.status.is_error())
     }
     // Skip prover construction only if every current obligation in the block
     // matches completed typed evidence, including its complete enclosing scope.
@@ -454,9 +458,9 @@ impl<'a> Builder<'a> {
         &mut self,
         node: &NodeCursor,
         context: &mut ModuleVerification,
-        project: &Project,
     ) -> Option<bool> {
-        if self.stop_if_requested(&project.build_stopped) {
+        let project = self.project;
+        if self.builder.stop_if_requested(&project.build_stopped) {
             return Some(false);
         }
         if !context.reuse_enabled {
@@ -466,7 +470,7 @@ impl<'a> Builder<'a> {
         let end = context.goal_index + node.node().num_goals();
         let goals = &context.goals[context.goal_index..end];
         if !goals.iter().enumerate().all(|(offset, goal)| {
-            self.previous_cache().matches_prefix(
+            self.builder.previous_cache().matches_prefix(
                 context.target,
                 hash,
                 goal,
@@ -476,13 +480,17 @@ impl<'a> Builder<'a> {
             return None;
         }
         if !goals.is_empty() {
-            project.retain_theorem_premises(context.target, Some(&node.top_block_name()), self);
+            project.retain_theorem_premises(
+                context.target,
+                Some(&node.top_block_name()),
+                self.builder,
+            );
         }
         for goal in goals {
-            if self.stop_if_requested(&project.build_stopped) {
+            if self.builder.stop_if_requested(&project.build_stopped) {
                 return Some(false);
             }
-            self.cached_goal_finished(goal);
+            self.builder.cached_goal_finished(goal);
             context.goal_index += 1;
         }
         Some(true)
@@ -496,9 +504,9 @@ impl<'a> Builder<'a> {
         guided: Option<&Prover>,
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
-        project: &Project,
     ) -> Result<bool, BuildError> {
-        if self.stop_if_requested(&project.build_stopped) {
+        let project = self.project;
+        if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(false);
         }
         if !node.requires_verification() {
@@ -511,14 +519,14 @@ impl<'a> Builder<'a> {
             prover.clone()
         };
         let mut guided = if changed {
-            project.guided_at_scope(node, node.entry_scope(), false, context, self)?
+            project.guided_at_scope(node, node.entry_scope(), false, context, self.builder)?
         } else {
             guided.cloned()
         };
         if node.num_children() > 0 {
             node.descend(0);
             loop {
-                if !self.verify_build_node(&prover, guided.as_ref(), node, context, project)? {
+                if !self.verify_build_node(&prover, guided.as_ref(), node, context)? {
                     return Ok(false);
                 }
                 if let Some(fact) = node.get_fact() {
@@ -536,13 +544,13 @@ impl<'a> Builder<'a> {
         }
         if node.node().has_goal() {
             // A child completion callback can cancel before its parent is reached.
-            if self.stop_if_requested(&project.build_stopped) {
+            if self.builder.stop_if_requested(&project.build_stopped) {
                 return Ok(false);
             }
             let goal = project.cache_goal_context(&node);
             let reused = context.reuse_enabled
                 && context.hash.is_some_and(|hash| {
-                    self.previous_cache().matches_prefix(
+                    self.builder.previous_cache().matches_prefix(
                         context.target,
                         hash,
                         &goal,
@@ -552,16 +560,21 @@ impl<'a> Builder<'a> {
             context.goal_index += 1;
             if reused {
                 let theorem = context.hints_enabled.then(|| node.top_block_name());
-                project.retain_theorem_premises(context.target, theorem.as_deref(), self);
-                self.cached_goal_finished(&goal);
+                project.retain_theorem_premises(context.target, theorem.as_deref(), self.builder);
+                self.builder.cached_goal_finished(&goal);
             } else {
                 if prover.proof_scope() != &goal.proof_scope {
                     prover =
                         project.try_prover_at_scope(node, &goal.proof_scope, None, true, false)?;
-                    guided =
-                        project.guided_at_scope(node, &goal.proof_scope, true, context, self)?;
+                    guided = project.guided_at_scope(
+                        node,
+                        &goal.proof_scope,
+                        true,
+                        context,
+                        self.builder,
+                    )?;
                 }
-                if !self.prove(prover, guided, node, goal, context, project)? {
+                if !self.prove(prover, guided, node, goal, context)? {
                     return Ok(false);
                 }
             }
@@ -570,12 +583,8 @@ impl<'a> Builder<'a> {
     }
 
     // On failure the caller reports the diagnostic while the module is still active.
-    fn verify_target(
-        &mut self,
-        target: &ModuleRef,
-        env: &Environment,
-        project: &Project,
-    ) -> Result<(), BuildError> {
+    fn verify_target(&mut self, target: &ModuleRef, env: &Environment) -> Result<(), BuildError> {
+        let project = self.project;
         let dependencies = env
             .proof_dependencies()
             .into_iter()
@@ -586,7 +595,7 @@ impl<'a> Builder<'a> {
             .map(|node| project.cache_goal_context(&node))
             .collect::<Vec<_>>();
         let hash = project.get_module_hash(env.module_id);
-        self.module_proving_started_with_metadata(
+        self.builder.module_proving_started_with_metadata(
             target,
             dependencies,
             hash.cloned(),
@@ -599,7 +608,7 @@ impl<'a> Builder<'a> {
         let reuse_requested = !project.use_certs
             && project.check_hashes
             && project.cache_policy != CachePolicy::Disabled
-            && self.dataset.is_none();
+            && self.builder.dataset.is_none();
         let dependencies_verified = reuse_requested
             && project
                 .all_proof_dependencies(env.module_id)
@@ -608,7 +617,7 @@ impl<'a> Builder<'a> {
                     let Some(dependency) = project.get_env_by_id(id) else {
                         return false;
                     };
-                    self.previous_cache().matches(
+                    self.builder.previous_cache().matches(
                         &project.modules[id.index()].descriptor,
                         project.get_module_hash(id),
                         &dependency
@@ -618,17 +627,18 @@ impl<'a> Builder<'a> {
                     )
                 });
         let reuse_enabled = dependencies_verified;
-        if self.stop_if_requested(&project.build_stopped) {
-            self.module_proving_complete(target);
+        if self.builder.stop_if_requested(&project.build_stopped) {
+            self.builder.module_proving_complete(target);
             return Ok(());
         }
         // Declaration ranges come from this parse, independently of proof reuse.
-        if self.include_declarations {
+        if self.builder.include_declarations {
             for node in &env.nodes {
                 if node.is_structural() {
-                    self.log_verified(node.first_line(), node.last_line());
-                    if self.stop_if_requested(&project.build_stopped) {
-                        self.module_proving_complete(target);
+                    self.builder
+                        .log_verified(node.first_line(), node.last_line());
+                    if self.builder.stop_if_requested(&project.build_stopped) {
+                        self.builder.module_proving_complete(target);
                         return Ok(());
                     }
                 }
@@ -641,26 +651,26 @@ impl<'a> Builder<'a> {
                 .as_mut()
                 .expect("certificate mode checked at build start");
             for (node, goal) in env.iter_goals().zip(&goals) {
-                if self.stop_if_requested(&project.build_stopped) {
+                if self.builder.stop_if_requested(&project.build_stopped) {
                     break;
                 }
-                self.require_certificate(&node, goal, proofs, project)?;
-                if self.status.is_error() {
+                self.require_certificate(&node, goal, proofs)?;
+                if self.builder.status.is_error() {
                     break;
                 }
             }
-        } else if reuse_enabled && self.previous_cache().matches(target, hash, &goals) {
+        } else if reuse_enabled && self.builder.previous_cache().matches(target, hash, &goals) {
             // Retain one complete hint per theorem, not one clone per nested goal.
             for node in &env.nodes {
                 if node.num_goals() > 0 {
-                    project.retain_theorem_premises(target, Some(&node.block_name()), self);
+                    project.retain_theorem_premises(target, Some(&node.block_name()), self.builder);
                 }
             }
             for goal in &goals {
-                if self.stop_if_requested(&project.build_stopped) {
+                if self.builder.stop_if_requested(&project.build_stopped) {
                     break;
                 }
-                self.cached_goal_finished(goal);
+                self.builder.cached_goal_finished(goal);
             }
         } else if !env.nodes.is_empty() {
             let mut context = ModuleVerification {
@@ -669,7 +679,7 @@ impl<'a> Builder<'a> {
                 reuse_enabled,
                 hints_enabled: !project.use_certs
                     && project.cache_policy != CachePolicy::Disabled
-                    && self.dataset.is_none(),
+                    && self.builder.dataset.is_none(),
                 goal_index: 0,
                 goals: &goals,
                 certificates: &mut certificates,
@@ -687,11 +697,11 @@ impl<'a> Builder<'a> {
                         false,
                     )?;
                 }
-                let keep_going = match self.reuse_verified_block(&node, &mut context, project) {
+                let keep_going = match self.reuse_verified_block(&node, &mut context) {
                     Some(keep_going) => keep_going,
                     None => {
                         let guided = if context.hints_enabled && node.node().num_goals() > 0 {
-                            match Project::cached_premises(self, target, &node) {
+                            match Project::cached_premises(self.builder, target, &node) {
                                 Some(premises) => {
                                     project.make_guided_prover(env, &node, premises)?
                                 }
@@ -700,13 +710,7 @@ impl<'a> Builder<'a> {
                         } else {
                             None
                         };
-                        self.verify_build_node(
-                            &prover,
-                            guided.as_ref(),
-                            &mut node,
-                            &mut context,
-                            project,
-                        )?
+                        self.verify_build_node(&prover, guided.as_ref(), &mut node, &mut context)?
                     }
                 };
                 if !keep_going {
@@ -722,12 +726,12 @@ impl<'a> Builder<'a> {
             }
         }
 
-        self.module_proving_complete(target);
+        self.builder.module_proving_complete(target);
         if let Some(entries) = certificates {
             if let Some(pending) = entries.candidates {
-                self.unused_certs += pending.unused();
+                self.builder.unused_certs += pending.unused();
             }
-            self.finish_certificates(target, entries.output);
+            self.builder.finish_certificates(target, entries.output);
         }
         Ok(())
     }
