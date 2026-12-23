@@ -651,6 +651,14 @@ fn build_directory_follows_the_selected_library_layout() {
             std::fs::write(root.join("acorn.toml"), "").unwrap();
         }
         let mut p = Project::from_library_root(root.clone()).unwrap();
+        assert_eq!(
+            p.src_dir(),
+            if configured {
+                root.join("src")
+            } else {
+                root.clone()
+            }
+        );
         assert_eq!(p.build_dir(), None);
         p.set_cache_policy(CachePolicy::ReadOnly);
         assert_eq!(p.build_dir(), Some(root.join(".venticorn-cache").as_path()));

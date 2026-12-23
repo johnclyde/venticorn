@@ -126,10 +126,10 @@ impl ProjectConfig {
 
 // The Project is responsible for importing different files and assigning them module ids.
 pub struct Project {
-    // The root directory of the library, used to resolve imports.
+    // The selected source directory for resolving imports and editor paths.
     // This may differ from the workspace being edited.
     // Set to "/mock" for mock projects.
-    library_root: PathBuf,
+    src_dir: PathBuf,
 
     // Whether we permit loading files from the filesystem
     use_filesystem: bool,
@@ -301,12 +301,12 @@ impl Project {
             d.push(root);
             d
         };
-        Self::with_library_root(root)
+        Self::with_source_directory(root)
     }
 
-    pub(crate) fn with_library_root(library_root: PathBuf) -> Project {
+    pub(crate) fn with_source_directory(src_dir: PathBuf) -> Project {
         Project {
-            library_root,
+            src_dir,
             use_filesystem: true,
             open_files: HashMap::new(),
             modules: new_modules(),
@@ -369,7 +369,7 @@ impl Project {
                 root.display()
             )));
         }
-        Ok(Self::with_library_root(
+        Ok(Self::with_source_directory(
             source_directory(&root).canonicalize()?,
         ))
     }
@@ -423,7 +423,7 @@ impl Project {
             })?,
         };
         // Both discovery paths already selected and canonicalized the source tree.
-        Ok(Self::with_library_root(root))
+        Ok(Self::with_source_directory(root))
     }
 
     /// Compatibility entry point for callers that want process-based discovery.
@@ -509,12 +509,12 @@ impl Project {
         };
         // Legacy projects keep lexical roots and editor overlay keys. Reconcile
         // canonical file targets here without changing editor path identities.
-        let canonical_root = if self.use_filesystem && !path.starts_with(&self.library_root) {
-            self.library_root.canonicalize().ok()
+        let canonical_root = if self.use_filesystem && !path.starts_with(&self.src_dir) {
+            self.src_dir.canonicalize().ok()
         } else {
             None
         };
-        let root = canonical_root.as_deref().unwrap_or(&self.library_root);
+        let root = canonical_root.as_deref().unwrap_or(&self.src_dir);
         let module_ref = Self::module_ref_from_path_in_root(path, root)?;
         self.try_add_target(&module_ref)
             .map_err(|error| LoadError(error.to_string()))
@@ -527,7 +527,7 @@ impl Project {
         }
         // Leave exercises under a problems directory out of verification for now.
         // The project root itself may have any name.
-        let entries = WalkDir::new(&self.library_root)
+        let entries = WalkDir::new(&self.src_dir)
             .into_iter()
             .filter_entry(|entry| {
                 entry.depth() == 0 || !entry.file_type().is_dir() || entry.file_name() != "problems"
@@ -626,10 +626,15 @@ impl Project {
         self.persistent_cache = if self.use_filesystem
             && matches!(policy, CachePolicy::ReadOnly | CachePolicy::ReadWrite)
         {
-            PersistentCache::new(&self.library_root, policy == CachePolicy::ReadWrite)
+            PersistentCache::new(&self.src_dir, policy == CachePolicy::ReadWrite)
         } else {
             None
         };
+    }
+
+    /// Directory against which named modules are resolved.
+    pub fn src_dir(&self) -> &Path {
+        &self.src_dir
     }
 
     /// The configured persistent cache location. Inspecting it does not create it.
@@ -1286,7 +1291,7 @@ impl Project {
 
     // Returns a load error if this isn't a valid path for an acorn file.
     pub fn module_ref_from_path(&self, path: &Path) -> Result<ModuleRef, LoadError> {
-        Self::module_ref_from_path_in_root(path, &self.library_root)
+        Self::module_ref_from_path_in_root(path, &self.src_dir)
     }
 
     fn module_ref_from_path_in_root(path: &Path, root: &Path) -> Result<ModuleRef, LoadError> {
@@ -1331,7 +1336,7 @@ impl Project {
     }
 
     pub fn path_from_module_name(&self, module_name: &str) -> Result<PathBuf, LoadError> {
-        let mut path = self.library_root.clone();
+        let mut path = self.src_dir.clone();
         for part in module_name.split('.') {
             check_valid_module_part(part, module_name)?;
             path.push(part);
@@ -1375,7 +1380,7 @@ impl Project {
         let Some(path) = self.path_from_module_ref(module) else {
             return module.to_string();
         };
-        path.strip_prefix(&self.library_root)
+        path.strip_prefix(&self.src_dir)
             .unwrap_or(&path)
             .display()
             .to_string()
@@ -1397,7 +1402,7 @@ impl Project {
 
     /// Only a checkout of the bundled library has a known public source tree.
     pub(crate) fn bundled_source_base(&self) -> Option<&'static str> {
-        let root = &self.library_root;
+        let root = &self.src_dir;
         (root.ends_with("vscode/extension/acornlib")
             && root
                 .ancestors()
@@ -1411,7 +1416,7 @@ impl Project {
         let name = self.modules.get(id.index())?.descriptor.import_name()?;
         let path = self.path_from_module_name(name).ok()?;
         Some(
-            path.strip_prefix(&self.library_root)
+            path.strip_prefix(&self.src_dir)
                 .ok()?
                 .to_str()?
                 .replace('\\', "/"),

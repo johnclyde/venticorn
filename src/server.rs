@@ -910,9 +910,9 @@ impl LanguageServer for LazyBackend {
             .or(params.root_uri.as_ref());
         self.backend
             .get_or_try_init(|| async {
-                let (library_root, cache_policy) = select_library(&self.args, root_uri)?;
-                log(&format!("using library at {}", library_root.display()));
-                let mut project = Project::with_library_root(library_root);
+                let (src_dir, cache_policy) = select_library(&self.args, root_uri)?;
+                log(&format!("using library at {}", src_dir.display()));
+                let mut project = Project::with_source_directory(src_dir);
                 project.configure(crate::project::ProjectConfig {
                     cache_policy,
                     ..Default::default()
