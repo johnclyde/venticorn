@@ -1,7 +1,15 @@
 //! A proof processor keeps each search paired with its original symbol table.
 pub use crate::prover::Processor;
 
-use crate::{builder::BuildError, goal::Goal, project::Project, proof_scope::ProofScope};
+use crate::{
+    block::NodeCursor,
+    builder::BuildError,
+    certificate::Certificate,
+    checker::{CheckError, Checker, ReplayContext},
+    goal::Goal,
+    project::Project,
+    proof_scope::ProofScope,
+};
 
 impl Processor {
     /// Bind the symbol table before ingesting the first visible fact.
@@ -14,5 +22,39 @@ impl Processor {
     pub(crate) fn with_goal(mut self, goal: &Goal) -> Result<Self, BuildError> {
         self.install_goal(goal)?;
         Ok(self)
+    }
+}
+
+/// A single node may have several saved candidates with the same label.
+/// Delay preparing its lexical facts until a real proof is available.
+pub(crate) struct CertificateReplay<'a, 'env> {
+    project: &'a Project,
+    node: &'a NodeCursor<'env>,
+    prepared: Option<ReplayContext>,
+}
+
+impl<'a, 'env> CertificateReplay<'a, 'env> {
+    pub(crate) fn new(project: &'a Project, node: &'a NodeCursor<'env>) -> Self {
+        Self {
+            project,
+            node,
+            prepared: None,
+        }
+    }
+
+    pub(crate) fn check(&mut self, certificate: &Certificate) -> Result<(), CheckError> {
+        let goal = self.node.goal().map_err(CheckError::Unsupported)?;
+        if goal.name != certificate.goal {
+            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
+        }
+        let lines = certificate
+            .proof
+            .as_deref()
+            .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
+        let context = match &mut self.prepared {
+            Some(context) => context,
+            slot => slot.insert(Checker::prepare_replay(self.project, self.node, goal)?),
+        };
+        context.check_saved(self.project, lines)
     }
 }

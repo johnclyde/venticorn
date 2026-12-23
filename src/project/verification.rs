@@ -320,11 +320,10 @@ impl ProjectBuild<'_, '_, '_> {
         let Some(candidates) = &mut proofs.candidates else {
             return Ok(false);
         };
+        let mut replay = crate::processor::CertificateReplay::new(project, node);
         let checked = if self.reverify {
             candidates
-                .check_next(&goal.name, |cert| {
-                    crate::checker::Checker::check_cert(project, node, cert)
-                })
+                .check_next(&goal.name, |cert| replay.check(cert))
                 .map_err(|error| {
                     BuildError::goal(goal, format!("saved certificate failed to verify: {error}"))
                 })?
@@ -333,7 +332,7 @@ impl ProjectBuild<'_, '_, '_> {
                 !project
                     .build_stopped
                     .load(std::sync::atomic::Ordering::Relaxed)
-                    && crate::checker::Checker::check_cert(project, node, cert).is_ok()
+                    && replay.check(cert).is_ok()
             })
         };
         if self.builder.stop_if_requested(&project.build_stopped) {
