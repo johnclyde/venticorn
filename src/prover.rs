@@ -657,14 +657,6 @@ impl Processor {
     /// Return the proof before presentation changes. Set include_inspiration to
     /// retain clauses that guided specialization when collecting search advice.
     pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof<'_>> {
-        self.extract_proof(self.normalizer(), include_inspiration)
-    }
-
-    fn extract_proof<'a>(
-        &'a self,
-        normalizer: &'a Normalizer,
-        include_inspiration: bool,
-    ) -> Option<Proof<'a>> {
         self.search.setup.as_ref().ok()?;
         let final_step = match &self.search.final_step {
             Some(step) => step,
@@ -698,7 +690,7 @@ impl Processor {
             Difficulty::Simple
         };
 
-        let mut proof = Proof::new(normalizer, negated_goal, difficulty);
+        let mut proof = Proof::new(self.normalizer(), negated_goal, difficulty);
         let mut active_ids: Vec<_> = useful_active.into_iter().collect();
         active_ids.sort_unstable();
         for i in active_ids {
@@ -714,8 +706,7 @@ impl Processor {
 
     // Returns a condensed proof, if we have a proof.
     pub fn get_condensed_proof(&self) -> Option<Proof<'_>> {
-        self.extract_proof(self.normalizer(), false)
-            .map(Proof::into_condensed)
+        self.get_uncondensed_proof(false).map(Proof::into_condensed)
     }
 
     // Compatibility entry point for callers that generate or inspect proof code.
@@ -727,7 +718,7 @@ impl Processor {
     // None means no proof is available; Some(empty) means it uses no named facts.
     // Callers still decide whether the proof meets their acceptance policy.
     pub fn get_useful_source_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
-        let proof = self.extract_proof(self.normalizer(), true)?;
+        let proof = self.get_uncondensed_proof(true)?;
         Some(
             proof
                 .all_steps
