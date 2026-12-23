@@ -302,6 +302,15 @@ impl Project {
         ))
     }
 
+    /// Select independent proof checking with optional JSONL persistence.
+    pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
+        let mut project = Self::new_from_directory_search(start)?;
+        project.use_certs = true;
+        project.check_hashes = false;
+        project.set_cache_policy(policy);
+        Ok(project)
+    }
+
     /// Discover a library and use the requested proof reuse and hint policy.
     pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
