@@ -359,6 +359,16 @@ impl ProjectBuild<'_, '_, '_> {
             }
         }
         debug_assert!(!self.reverify);
+        // A block can change scope after its children. Rebuild the goal's
+        // search inputs only after independent replay has missed.
+        let (prover, guided) = if prover.proof_scope() != &goal_context.proof_scope {
+            (
+                project.try_prover_at_scope(node, &goal_context.proof_scope, None, true)?,
+                self.guided_at_scope(node, &goal_context.proof_scope, true, context)?,
+            )
+        } else {
+            (prover, guided)
+        };
         let prover = prover.with_goal(&goal_context)?;
         let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
         let previous_fallbacks = self.builder.hint_fallbacks;
@@ -584,10 +594,6 @@ impl ProjectBuild<'_, '_, '_> {
                 project.retain_theorem_premises(context.target, theorem.as_deref(), self.builder);
                 self.builder.cached_goal_finished(&goal);
             } else {
-                if prover.proof_scope() != &goal.proof_scope {
-                    prover = project.try_prover_at_scope(node, &goal.proof_scope, None, true)?;
-                    guided = self.guided_at_scope(node, &goal.proof_scope, true, context)?;
-                }
                 if !self.prove(prover, guided, node, goal, context)? {
                     return Ok(false);
                 }
