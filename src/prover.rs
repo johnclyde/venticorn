@@ -189,8 +189,7 @@ impl Prover {
         let lines = proof
             .certificate_candidates(node)
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::finish_refutation(project, node, lines)
-            .map(|proof| crate::certificate::Certificate::new(name.clone(), proof))
+        Checker::finish_certificate(project, node, name.clone(), lines)
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {

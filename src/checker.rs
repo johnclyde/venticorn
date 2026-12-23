@@ -245,11 +245,12 @@ impl Checker {
 
     /// Construct a complete refutation from a generated sequence of candidates.
     /// Discard the unused suffix before exposing the proof to the caller.
-    pub(crate) fn finish_refutation(
+    pub(crate) fn finish_certificate(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
+        name: String,
         mut candidates: Vec<String>,
-    ) -> Result<Vec<String>, CheckError> {
+    ) -> Result<crate::certificate::Certificate, CheckError> {
         let used = Self::check_at_goal(
             project,
             node,
@@ -260,7 +261,7 @@ impl Checker {
             },
         )?;
         candidates.truncate(used);
-        Ok(candidates)
+        Ok(crate::certificate::Certificate::new(name, candidates))
     }
 
     fn check_at_goal(
