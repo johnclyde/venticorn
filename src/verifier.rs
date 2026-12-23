@@ -245,7 +245,7 @@ impl Verifier {
             if let Some(error) = load_failure.take() {
                 return Err(error);
             }
-            builder.select_target_line(&project, line)?;
+            builder.select_target_line(line, &project)?;
         }
         if self.dataset {
             builder.create_dataset();

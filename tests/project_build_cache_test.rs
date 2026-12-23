@@ -191,9 +191,9 @@ fn a_selected_goal_never_publishes_a_partial_cache() {
         "theorem first { true }\ntheorem later { false }",
     );
     let mut builder = project.builder(|_| {});
-    assert!(builder.set_single_goal(&project, "main", 0).is_err());
-    assert!(builder.set_single_goal(&project, "missing", 1).is_err());
-    builder.set_single_goal(&project, "main", 1).unwrap();
+    assert!(builder.set_single_goal("main", 0, &project).is_err());
+    assert!(builder.set_single_goal("missing", 1, &project).is_err());
+    builder.set_single_goal("main", 1, &project).unwrap();
     project.build(&mut builder);
     assert!(builder.status.is_good());
     assert_eq!(
@@ -212,8 +212,8 @@ fn a_selected_goal_never_publishes_a_partial_cache() {
 fn implicit_line_selection_rejects_ambiguous_projects() {
     let mut project = Project::new_mock();
     let mut builder = project.builder(|_| {});
-    assert!(builder.select_target_line(&project, 1).is_err());
+    assert!(builder.select_target_line(1, &project).is_err());
     project.mock("/mock/a.ac", "theorem a1 { true }");
     project.mock("/mock/b.ac", "theorem b1 { true }");
-    assert!(builder.select_target_line(&project, 1).is_err());
+    assert!(builder.select_target_line(1, &project).is_err());
 }

@@ -236,27 +236,27 @@ impl<'a> Builder<'a> {
     /// proposition against the current source when the build starts.
     pub fn set_single_goal(
         &mut self,
-        project: &crate::project::Project,
         target: &str,
         line: u32,
+        project: &crate::project::Project,
     ) -> Result<(), String> {
-        self.select_goal(project, ModuleRef::named(target), line)
+        self.select_goal(ModuleRef::named(target), line, project)
     }
 
     /// Resolve a single registered target without loading or changing modules.
     pub fn select_target_line(
         &mut self,
-        project: &crate::project::Project,
         line: u32,
+        project: &crate::project::Project,
     ) -> Result<(), String> {
-        self.select_goal(project, project.only_target()?.clone(), line)
+        self.select_goal(project.only_target()?.clone(), line, project)
     }
 
     fn select_goal(
         &mut self,
-        project: &crate::project::Project,
         target: ModuleRef,
         line: u32,
+        project: &crate::project::Project,
     ) -> Result<(), String> {
         let line = Self::editor_line(line)?;
         if project.get_env_by_ref(&target).is_none() {
