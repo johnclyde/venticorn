@@ -157,7 +157,7 @@ impl Verifier {
                 },
             )
         } else {
-            Project::local_with_mode(start, mode)
+            Project::local_with_config(start, mode.config())
         }
         .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();

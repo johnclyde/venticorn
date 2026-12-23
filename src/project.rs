@@ -320,22 +320,26 @@ impl Project {
         ))
     }
 
-    /// Select independent proof checking with optional JSONL persistence.
-    pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
+    /// Discover a library and apply the verification settings before loading targets.
+    pub fn local_with_config(start: &Path, config: ProjectConfig) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
-        project.configure(ProjectConfig {
-            use_certs: true,
-            cache_policy: policy,
-            check_hashes: false,
-        });
+        project.configure(config);
         Ok(project)
     }
 
-    /// Discover a library and use the requested proof reuse and hint policy.
+    pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
+        Self::local_with_config(
+            start,
+            ProjectConfig {
+                cache_policy: policy,
+                check_hashes: false,
+                use_certs: true,
+            },
+        )
+    }
+
     pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
-        let mut project = Self::new_from_directory_search(start)?;
-        project.configure(mode.config());
-        Ok(project)
+        Self::local_with_config(start, mode.config())
     }
 
     // An explicit library takes precedence. Relative overrides use the process directory.

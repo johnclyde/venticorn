@@ -40,7 +40,7 @@ impl Searcher {
 
     pub fn run(&self) -> Result<(), String> {
         let line = self.line.checked_sub(1).ok_or("line numbers start at 1")?;
-        let mut project = Project::local_with_mode(&self.start, self.mode)
+        let mut project = Project::local_with_config(&self.start, self.mode.config())
             .map_err(|error| format!("error loading library: {error}"))?;
         let target = &self.target;
         let module = if !self.named_module && target.ends_with(".ac") {
