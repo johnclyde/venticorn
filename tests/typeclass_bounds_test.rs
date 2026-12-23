@@ -261,11 +261,7 @@ fn bounded_witness_proof_emits_nonempty_code_and_replays_with_false_control() {
     prover.set_goal(&node.goal_context().unwrap());
     assert_eq!(prover.quick_search(), Outcome::Success);
     let scope = &node.current().block().unwrap().env.bindings;
-    let code = prover
-        .get_and_print_proof()
-        .unwrap()
-        .to_code(scope)
-        .unwrap();
+    let code = prover.get_proof().unwrap().to_code(scope).unwrap();
     assert!(!code.is_empty(), "actual generated proof text is required");
     assert_eq!(
         prove(&format!("{source} by {{\n{}\n}}", code.join("\n"))),

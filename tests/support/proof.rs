@@ -56,7 +56,7 @@ pub(super) fn prove_condensed(
     goal_name: &str,
 ) -> (Outcome, Result<Vec<String>, CodeGenError>) {
     let (env, prover, outcome) = search(project, module_name, goal_name);
-    let code = match prover.get_and_print_proof() {
+    let code = match prover.get_proof() {
         Some(proof) => proof.to_code(&env.bindings),
         None => Err(CodeGenError::NoProof),
     };

@@ -183,7 +183,7 @@ fn bounded_family_witness_emits_nonempty_proof_and_replays() {
     prover.set_goal(&node.goal_context().unwrap());
     assert_eq!(prover.quick_search(), Outcome::Success);
     let code = prover
-        .get_and_print_proof()
+        .get_proof()
         .unwrap()
         .to_code(&node.current().block().unwrap().env.bindings)
         .unwrap();

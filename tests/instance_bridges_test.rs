@@ -232,7 +232,7 @@ fn generic_method_witness_emits_nonempty_code_at_the_original_goal_position() {
     prover.set_goal(&goal);
     assert_eq!(prover.quick_search(), Outcome::Success);
     let code = prover
-        .get_and_print_proof()
+        .get_proof()
         .unwrap()
         .to_code(&node.bindings_for_codegen())
         .unwrap();

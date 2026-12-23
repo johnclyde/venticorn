@@ -356,36 +356,6 @@ impl Prover {
         answer
     }
 
-    fn print_proof_step(&self, preface: &str, step: &ProofStep) {
-        println!(
-            "\n{}{} generated (depth {}):\n    {}",
-            preface,
-            step.rule.name(),
-            step.depth,
-            self.normalizer.display_clause(&step.clause)
-        );
-
-        for (description, id) in self.descriptive_dependencies(step) {
-            match id {
-                ProofStepId::Active(i) => {
-                    let c = self
-                        .normalizer
-                        .display_clause(self.active_set.get_clause(i));
-                    println!("  using {} {}:\n    {}", description, i, c);
-                }
-                ProofStepId::Passive(i) => {
-                    let c = self
-                        .normalizer
-                        .display_clause(&self.useful_passive[i as usize].clause);
-                    println!("  using {}:\n    {}", description, c);
-                }
-                ProofStepId::Final => {
-                    println!("  <unexpected dependency on final proof step>");
-                }
-            }
-        }
-    }
-
     pub fn num_activated(&self) -> usize {
         self.active_set.len()
     }
@@ -431,40 +401,6 @@ impl Prover {
                 println!("  using {role}: {}", display(premise));
             }
         }
-    }
-
-    /// Print the internal clauses when no project or lexical scope is available.
-    pub fn get_and_print_proof(&self) -> Option<Proof> {
-        let proof = match self.get_proof() {
-            Some(proof) => proof,
-            None => {
-                println!("we do not have a proof");
-                return None;
-            }
-        };
-
-        println!(
-            "in total, we activated {} proof steps.",
-            self.active_set.len()
-        );
-        println!("non-factual activations: {}", self.nonfactual_activations);
-
-        println!("the proof uses {} steps:", proof.all_steps.len());
-        for (id, step) in &proof.all_steps {
-            let preface = match id {
-                ProofStepId::Active(i) => {
-                    if step.rule.is_negated_goal() {
-                        format!("clause {} (negating goal): ", i)
-                    } else {
-                        format!("clause {}: ", i)
-                    }
-                }
-                ProofStepId::Passive(_) => "".to_string(),
-                ProofStepId::Final => "final step: ".to_string(),
-            };
-            self.print_proof_step(&preface, &step);
-        }
-        Some(proof)
     }
 
     /// Return the proof before presentation changes. Set include_inspiration to

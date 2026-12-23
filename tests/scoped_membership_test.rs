@@ -214,7 +214,7 @@ fn generated_nonempty_proof_replays_at_its_original_position_with_future_names_i
     prover.set_goal(&goal);
     assert_eq!(prover.quick_search(), Outcome::Success);
     let code = prover
-        .get_and_print_proof()
+        .get_proof()
         .unwrap()
         .to_code(&node.bindings_for_codegen())
         .unwrap();

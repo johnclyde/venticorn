@@ -83,11 +83,7 @@ fn generated_generic_method_witness_replays_with_false_control() {
         }
         prover.set_goal(&node.goal_context().unwrap());
         assert_eq!(prover.quick_search(), Outcome::Success);
-        let code = prover
-            .get_and_print_proof()
-            .unwrap()
-            .to_code(&env.bindings)
-            .unwrap();
+        let code = prover.get_proof().unwrap().to_code(&env.bindings).unwrap();
         assert!(!code.is_empty());
         assert!(code.join("\n").contains("chosen"), "{code:?}");
         assert_eq!(
