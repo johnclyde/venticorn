@@ -1011,6 +1011,17 @@ impl Project {
                 }
                 pending.skip_occurrences(&goal.name, occurrence);
             }
+            builder.module_proving_started(target);
+            self.require_certificate(
+                &node,
+                &goal,
+                certificates
+                    .as_mut()
+                    .expect("certificate mode checked at build start"),
+                builder,
+            );
+            builder.module_proving_complete(target);
+            return Ok(());
         }
         let mut context = ModuleVerification {
             target,
@@ -1111,7 +1122,22 @@ impl Project {
                 }
             }
         }
-        if reuse_enabled && builder.previous_cache().matches(target, hash, &goals) {
+        if self.verify {
+            // In read-only mode the checker reconstructs all facts from the
+            // selected cursor. Never prepare a search graph or a hint fallback.
+            let proofs = certificates
+                .as_mut()
+                .expect("certificate mode checked at build start");
+            for (node, goal) in env.iter_goals().zip(&goals) {
+                if builder.stop_if_requested(&self.build_stopped) {
+                    break;
+                }
+                self.require_certificate(&node, goal, proofs, builder);
+                if builder.status.is_error() {
+                    break;
+                }
+            }
+        } else if reuse_enabled && builder.previous_cache().matches(target, hash, &goals) {
             // Retain one complete hint per theorem, not one clone per nested goal.
             for node in &env.nodes {
                 if node.num_goals() > 0 {
@@ -1638,11 +1664,22 @@ impl Project {
         })
     }
 
-    // Reports a goal exactly once, using the final attempt's accepted proof.
+    fn require_certificate(
+        &self,
+        node: &NodeCursor,
+        goal: &Goal,
+        proofs: &mut ModuleCertificates,
+        builder: &mut Builder,
+    ) {
+        if !self.replay_certificate(node, goal, proofs, builder) {
+            builder.log_proving_error(goal, "no valid saved certificate");
+        }
+    }
+
+    // A miss may fall back to search only in generation mode.
     // Returns true when the goal was handled or verification was interrupted.
     fn replay_certificate(
         &self,
-        prover: &Prover,
         node: &NodeCursor,
         goal: &Goal,
         proofs: &mut ModuleCertificates,
@@ -1652,7 +1689,9 @@ impl Project {
             return false;
         };
         let checked = if self.verify {
-            match candidates.check_next(&goal.name, |cert| prover.check_cert(self, node, cert)) {
+            match candidates.check_next(&goal.name, |cert| {
+                crate::checker::Checker::check_cert(self, node, cert)
+            }) {
                 Ok(cert) => cert,
                 Err(error) => {
                     builder.log_proving_error(
@@ -1667,7 +1706,7 @@ impl Project {
                 !self
                     .build_stopped
                     .load(std::sync::atomic::Ordering::Relaxed)
-                    && prover.check_cert(self, node, cert).is_ok()
+                    && crate::checker::Checker::check_cert(self, node, cert).is_ok()
             })
         };
         if builder.stop_if_requested(&self.build_stopped) {
@@ -1691,14 +1730,11 @@ impl Project {
     ) -> bool {
         let target = context.target;
         if let Some(proofs) = context.certificates.as_mut() {
-            if self.replay_certificate(&prover, node, &goal_context, proofs, builder) {
+            if self.replay_certificate(node, &goal_context, proofs, builder) {
                 return !builder.status.is_error();
             }
         }
-        if self.verify {
-            builder.log_proving_error(&goal_context, "no valid saved certificate");
-            return false;
-        }
+        debug_assert!(!self.verify);
         prover.set_goal(&goal_context);
         if let Some(guided) = &mut guided {
             guided.set_goal(&goal_context);
