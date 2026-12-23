@@ -1050,3 +1050,35 @@ fn line_verification_counts_only_the_selected_goal() {
     assert!(run(None, 1).is_err());
     assert!(run(Some("-"), 1).is_err());
 }
+
+#[test]
+fn selected_replay_checks_the_saved_proof_without_writing_or_searching() {
+    let fixture = Fixture::new("line_read_only");
+    let library = fixture.0.join("library");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env("VENTICORN_LIBRARY", &library)
+            .args(["--verify", "main", "--line", "2"])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run().status.code(), Some(1));
+    assert!(fixture.run(&["--certs", "main"]).status.success());
+    let path = library.join(".venticorn-cache/certificates/main.jsonl");
+    let saved = fs::read(&path).unwrap();
+    fs::write(
+        library.join("main.ac"),
+        "import base\ntheorem identity { base.item = base.item }\ntheorem later { false }",
+    )
+    .unwrap();
+    let out = run();
+    let report = text(&out);
+    assert!(
+        out.status.success()
+            && report.contains("0 searches performed")
+            && report.contains("checked refutation:"),
+        "{report}"
+    );
+    assert_eq!(fs::read(path).unwrap(), saved);
+}
