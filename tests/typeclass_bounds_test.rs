@@ -39,7 +39,7 @@ fn run_search(source: &str, shallow: bool) -> Outcome {
             prover.add_fact(fact);
         }
         let goal = node.goal_context().unwrap();
-        assert!(!goal.goal.value().is_generic());
+        assert!(!goal.value().is_generic());
         prover.set_goal(&goal);
         result = if shallow {
             prover.quick_verification_search()

@@ -378,7 +378,7 @@ mod explicit_parameters_tests {
     use crate::acorn_type::{Datatype, Typeclass};
     use crate::environment::Environment;
     use crate::fact::Fact;
-    use crate::goal::{Goal, GoalContext};
+    use crate::goal::GoalContext;
     use crate::monomorphizer::Monomorphizer;
     use crate::normalizer::Normalizer;
     use crate::project::Project;
@@ -567,7 +567,7 @@ mod explicit_parameters_tests {
         ] {
             let mut context = GoalContext::new(
                 &Environment::new(ModuleId(8)),
-                Goal::new(Proposition::new(predicate(actual.clone()), Source::mock())),
+                Proposition::new(predicate(actual.clone()), Source::mock()),
                 0,
                 0,
                 0,
@@ -623,10 +623,9 @@ mod explicit_parameters_tests {
             .unwrap();
         let project = Project::new_mock();
         for (prop, valid) in [(original, false), (fixed, true)] {
-            let mut context =
-                GoalContext::new(&Environment::new(ModuleId(8)), Goal::new(prop), 0, 0, 0);
+            let mut context = GoalContext::new(&Environment::new(ModuleId(8)), prop, 0, 0, 0);
             context.proof_scope = allowed.clone();
-            assert_eq!(context.goal.has_generic(), !valid);
+            assert_eq!(context.has_generic(), !valid);
             let mut prover = Prover::with_scope(&project, false, allowed.clone());
             prover.set_goal(&context);
             let mut shallow = prover.clone();

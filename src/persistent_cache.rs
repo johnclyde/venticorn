@@ -12,8 +12,6 @@ use sha2::{Digest, Sha256};
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::build_cache::PremiseSet;
-#[cfg(test)]
-use crate::goal::Goal;
 use crate::goal::GoalContext;
 use crate::module::{ModuleHash, ModuleId, ModuleRef, FIRST_NORMAL};
 use crate::names::{GlobalName, LocalName};
@@ -627,12 +625,12 @@ pub(crate) fn goal_policy(
     state.text("venticorn:goal-policy:v3");
     state.number(goals.len() as u64);
     for goal in goals {
-        if goal.goal.has_generic() {
+        if goal.has_generic() {
             return None;
         }
         state.tag(1); // Preserve the proof tag in existing cache keys.
-        state.value(goal.goal.value())?;
-        let range = goal.goal.range();
+        state.value(goal.value())?;
+        let range = goal.range();
         for value in [
             range.start.line,
             range.start.character,
@@ -787,9 +785,9 @@ mod tests {
         let resolve = |_| Some(ModuleRef::Name("main".into()));
         let digest = goal_policy(std::slice::from_ref(&fixed), &resolve).unwrap();
         let mut phantom = node.goal_context().unwrap();
-        let source = phantom.goal.proposition.source.clone();
-        phantom.goal = Goal::new(Proposition::generic(
-            phantom.goal.value().clone(),
+        let source = phantom.proposition.source.clone();
+        phantom.proposition = Proposition::generic(
+            phantom.value().clone(),
             vec![TypeParam {
                 name: "Unused".into(),
                 typeclass: Some(Typeclass {
@@ -798,9 +796,9 @@ mod tests {
                 }),
             }],
             source,
-        ));
-        assert!(!phantom.goal.value().is_generic());
-        assert!(phantom.goal.has_generic());
+        );
+        assert!(!phantom.value().is_generic());
+        assert!(phantom.has_generic());
         assert!(goal_policy(std::slice::from_ref(&phantom), &resolve).is_none());
         let fixed_again = node.goal_context().unwrap();
         assert!(goal_policy(&[fixed_again, phantom], &resolve).is_none());

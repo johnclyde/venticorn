@@ -29,7 +29,7 @@ fn identity_is_surjective_with_same_or_distinct_formal_names() {
             assert_eq!(nodes.len(), 1);
             for node in nodes {
                 let context = node.goal_context().unwrap();
-                context.goal.value().validate().unwrap();
+                context.value().validate().unwrap();
                 let mut prover = Prover::new(&project, false);
                 for fact in node.usable_facts(&project) {
                     fact.as_proposition().unwrap().value.validate().unwrap();

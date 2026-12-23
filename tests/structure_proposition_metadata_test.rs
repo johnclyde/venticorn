@@ -85,9 +85,9 @@ fn structure_constraint_equations_keep_full_formals_and_real_existence_goal() {
     assert_eq!(goals.len(), 1);
     assert!(goals[0].current().proposition().is_none());
     let context = goals[0].goal_context().unwrap();
-    assert!(!context.goal.has_generic());
+    assert!(!context.has_generic());
     assert!(matches!(
-        context.goal.value(),
+        context.value(),
         venticorn::acorn_value::AcornValue::Exists(..)
     ));
 }

@@ -273,7 +273,7 @@ fn generic_method_witness_emits_nonempty_code_at_the_original_goal_position() {
         .unwrap()
         .goal_context()
         .unwrap();
-    assert_eq!(first.goal.range().start.line, insertion as u32 + 1);
+    assert_eq!(first.range().start.line, insertion as u32 + 1);
     let report = invalid.sync_build_report();
     assert_eq!(report.status, BuildStatus::Warning);
     assert!(report.goals_done >= 3);

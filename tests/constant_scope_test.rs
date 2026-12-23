@@ -10,8 +10,8 @@ fn outcomes(source: &str) -> Vec<Outcome> {
     env.iter_goals()
         .map(|node| {
             let context = node.goal_context().unwrap();
-            context.goal.value().validate().unwrap();
-            assert!(!context.goal.value().is_generic());
+            context.value().validate().unwrap();
+            assert!(!context.value().is_generic());
             let mut prover = Prover::new(&project, false);
             for fact in node.usable_facts(&project) {
                 fact.as_proposition().unwrap().value.validate().unwrap();
@@ -151,8 +151,8 @@ fn nested_claims_inside_generic_theorems_use_the_opaque_local_type() {
         let context = node.goal_context().unwrap();
         {
             count += 1;
-            context.goal.value().validate().unwrap();
-            assert!(!context.goal.value().is_generic());
+            context.value().validate().unwrap();
+            assert!(!context.value().is_generic());
             let mut prover = Prover::new(&project, false);
             for fact in node.usable_facts(&project) {
                 prover.add_fact(fact);

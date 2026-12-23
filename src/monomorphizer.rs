@@ -443,7 +443,7 @@ mod membership_fact_tests {
                 }
                 let mut context = crate::goal::GoalContext::new(
                     &crate::environment::Environment::new(crate::module::ModuleId(2)),
-                    crate::goal::Goal::new(goal.clone()),
+                    goal.clone(),
                     0,
                     0,
                     0,

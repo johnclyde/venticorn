@@ -381,8 +381,8 @@ fn quantified_list_constraints_keep_their_generic_field_and_witness_scopes() {
     assert!(!equation.value.has_arbitrary());
     assert_eq!(env.iter_goals().count(), 1);
     let goal = env.iter_goals().next().unwrap().goal_context().unwrap();
-    goal.goal.value().validate().unwrap();
-    assert!(!goal.goal.has_generic());
+    goal.value().validate().unwrap();
+    assert!(!goal.has_generic());
 }
 
 #[test]

@@ -24,7 +24,7 @@ fn claimless_block_keeps_its_unsolved_child_out_of_the_cache() {
     assert_eq!(goals.len(), 2);
     assert!(goals
         .iter()
-        .all(|n| !n.goal_context().unwrap().goal.has_generic()));
+        .all(|n| !n.goal_context().unwrap().has_generic()));
     let mut slow = vec![];
     project.for_each_prover_slow(env, &mut |mut prover, goal| {
         slow.push((
@@ -74,7 +74,7 @@ fn a_named_equality_exports_its_fact_and_checks_its_proof_goal() {
     assert!(node.block().unwrap().goal.is_some());
     let goals = env.iter_goals().collect::<Vec<_>>();
     assert_eq!(goals.len(), 1);
-    assert!(!goals[0].goal_context().unwrap().goal.has_generic());
+    assert!(!goals[0].goal_context().unwrap().has_generic());
     for shallow in [false, true] {
         let mut outcomes = vec![];
         project.for_each_prover_slow(env, &mut |mut prover, _| {

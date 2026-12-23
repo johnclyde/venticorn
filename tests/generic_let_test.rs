@@ -105,7 +105,7 @@ fn test_proving_with_parametrized_constant() {
     assert_eq!(goals.len(), 1);
     let node = &goals[0];
     let goal = node.goal_context().unwrap();
-    goal.goal.value().validate().unwrap();
+    goal.value().validate().unwrap();
     let mut shallow = project.prover_for_node(node, false);
     shallow.set_goal(&goal);
     assert_eq!(shallow.quick_shallow_search(), Outcome::Success);

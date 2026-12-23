@@ -26,7 +26,7 @@ impl Project {
         self.check_rendering(
             &node.bindings_for_codegen(),
             theorem,
-            context.goal.value(),
+            context.value(),
             expected,
         );
     }
