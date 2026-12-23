@@ -78,7 +78,7 @@ impl Searcher {
             format!("no proposition for line {} in {target}: {error}", self.line)
         })?;
         let node = NodeCursor::from_path(env, &path);
-        let goal = node.goal_context()?;
+        let goal = node.goal()?;
         println!("proving {} ...", goal.name);
         let mut prover = if self.filtered {
             project.filtered_prover_for_node(&module, &node).ok_or_else(|| format!(

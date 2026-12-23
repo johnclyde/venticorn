@@ -231,7 +231,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         certificate: &crate::certificate::Certificate,
     ) -> Result<(), CheckError> {
-        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        let context = node.goal().map_err(CheckError::Unsupported)?;
         if context.name != certificate.goal {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
@@ -287,7 +287,7 @@ impl Checker {
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
-        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        let context = node.goal().map_err(CheckError::Unsupported)?;
         if context.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
         }

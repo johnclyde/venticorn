@@ -756,7 +756,7 @@ mod tests {
         let module = ModuleRef::Name("main".into());
         let env = project.get_env_by_ref(&module).unwrap();
         let node = env.iter_goals().next().unwrap();
-        let goal = node.goal_context().unwrap();
+        let goal = node.goal().unwrap();
         let mut prover = Prover::new(&project, false);
         for fact in node.usable_facts(&project) {
             prover.add_fact(fact);
@@ -925,7 +925,7 @@ mod error_payload_tests {
         project.mock("/mock/main.ac", "theorem goal { true }");
         let id = project.expect_ok("main");
         let env = project.get_env_by_id(id).unwrap();
-        let goal = env.get_node_by_name("goal").goal_context().unwrap();
+        let goal = env.get_node_by_name("goal").goal().unwrap();
         let prover = Prover::new(&project, false);
         assert!(prover.error().is_none());
         let mut events = vec![];
