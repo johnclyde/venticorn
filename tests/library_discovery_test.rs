@@ -602,3 +602,16 @@ fn borrowed_verification_releases_the_project_and_observes_edits() {
     assert!(stopped.upgrade().is_none());
     assert_eq!(output.num_verified(), 1);
 }
+
+#[test]
+fn profiling_reports_verification_failures_through_its_exit_code() {
+    let directory = TestDirectory::new();
+    let library = directory.library("selected", "theorem impossible { false }");
+    let output = Command::new(env!("CARGO_BIN_EXE_profile_verifier"))
+        .env("VENTICORN_LIBRARY", library)
+        .arg("main")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
+}
