@@ -677,7 +677,7 @@ impl Builder<'_> {
                     break;
                 }
                 if let Some(fact) = node.get_fact() {
-                    prover.add_fact(fact);
+                    prover.ingest_fact(fact)?;
                 }
                 node.next();
             }

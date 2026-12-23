@@ -11,6 +11,7 @@ use tower_lsp::lsp_types::Url;
 use crate::acorn_value::AcornValue;
 use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
+use crate::builder::BuildError;
 use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
 use crate::fact::Fact;
@@ -246,10 +247,15 @@ impl Prover {
         if let Some(error) = &self.error {
             return Err(error.clone());
         }
-        let steps = self.normalizer.normalize_fact(fact).map_err(|err| {
+        self.ingest_fact(fact).map_err(|err| {
             self.error = Some(err.message.clone());
             String::from(err)
-        })?;
+        })
+    }
+
+    /// Install the complete batch or stop the build at this fact's source range.
+    pub(crate) fn ingest_fact(&mut self, fact: Fact) -> Result<(), BuildError> {
+        let steps = self.normalizer.normalize_fact(fact)?;
         self.add_steps(steps);
         Ok(())
     }
