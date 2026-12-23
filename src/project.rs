@@ -15,6 +15,7 @@ use crate::acorn_type::AcornType;
 use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
 use crate::builder::{BuildEvent, BuildStatus, Builder};
+use crate::certificate::CertificateStore;
 use crate::code_generator::CodeGenerator;
 use crate::compilation;
 use crate::environment::Environment;
@@ -41,7 +42,7 @@ struct ModuleVerification<'a> {
     hints_enabled: bool,
     goal_index: usize,
     goals: &'a [Goal],
-    certificates: Option<&'a mut crate::certificate::CertificateSet>,
+    certificates: &'a mut Option<CertificateStore>,
 }
 
 // One final attempt; recoverable hint misses are accounted before returning this.
@@ -688,10 +689,7 @@ impl Project {
     }
 
     /// Load previous proof candidates for one module without scanning the library.
-    pub fn saved_certificates(
-        &self,
-        module: &ModuleRef,
-    ) -> Option<crate::certificate::CertificateStore> {
+    pub fn saved_certificates(&self, module: &ModuleRef) -> Option<CertificateStore> {
         if !self.use_certs {
             return None;
         }
@@ -921,9 +919,7 @@ impl Project {
             hash.cloned(),
             Some(ranges.len()),
         );
-        let mut certificates = self
-            .use_certs
-            .then(crate::certificate::CertificateSet::default);
+        let mut certificates = self.use_certs.then(CertificateStore::default);
         let reuse_requested = !self.use_certs
             && self.check_hashes
             && self.cache_policy != CachePolicy::Disabled
@@ -987,7 +983,7 @@ impl Project {
                     && builder.dataset.is_none(),
                 goal_index: 0,
                 goals: &goals,
-                certificates: certificates.as_mut(),
+                certificates: &mut certificates,
             };
             let mut node = NodeCursor::new(env, 0);
             let mut prover = self.prover_at_scope(&node, node.entry_scope(), None, false, false);
@@ -1518,7 +1514,7 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
-        let accepted = if let Some(output) = &mut context.certificates {
+        let accepted = if let Some(output) = context.certificates.as_mut() {
             builder.finish_search_with(
                 &search.prover,
                 &goal_context,
