@@ -212,7 +212,7 @@ See [the Python tooling instructions](python/README.md). Training requires separ
 
 ## Profiling verification
 
-Build the verifier with `cargo build --locked --profile fastdev --bin profile_verifier`. Run `target/fastdev/profile_verifier --certs hello` to populate the certificate store. Repeat with `--reverify hello` to measure read-only checking, or just `hello` to measure fresh proof search. Omit the module to profile the full library.
+Build the verifier with `cargo build --locked --profile fastdev --bin profile_verifier`. Run `target/fastdev/profile_verifier --certs hello` to populate the certificate store. Repeat with `--reverify hello` to measure read-only checking, or `--no-cache hello` to measure fresh proof search. With no flags the profiler uses the same certificate settings as the verifier. Omit the module to profile the full library.
 
 ## Current development layout
 
