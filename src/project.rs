@@ -385,7 +385,7 @@ impl Project {
         {
             return Err(LoadError("verification requires saved certificates".into()));
         }
-        if config.check_hashes && config.use_certs {
+        if config.check_hashes && config.verify {
             return Err(LoadError(
                 "certificate replay cannot skip goals by hash".into(),
             ));
@@ -769,6 +769,20 @@ impl Project {
             }
         }
         hashes
+    }
+
+    fn certificate_manifest(&self) -> Option<crate::manifest::Manifest> {
+        let root = self.persistent_cache.as_ref()?.certificate_root(false)?;
+        crate::manifest::Manifest::load(&root).ok()
+    }
+
+    fn sources_match(&self, id: ModuleId, manifest: &crate::manifest::Manifest) -> bool {
+        let matches = |id: ModuleId| {
+            let record = &self.modules[id.index()];
+            matches!((&record.descriptor,record.content_hash),
+                (ModuleRef::Name(name),Some(hash)) if manifest.matches_entry(name,hash))
+        };
+        matches(id) && self.all_proof_dependencies(id).into_iter().all(matches)
     }
 
     /// Load previous proof candidates for one module without scanning the library.

@@ -116,9 +116,15 @@ impl ProjectBuild<'_, '_, '_> {
         }
         self.builder.loading_phase_complete();
 
+        let manifest = if project.use_certs && self.check_hashes && !self.reverify {
+            project.certificate_manifest()
+        } else {
+            None
+        };
+
         // The second pass is the "proving phase".
         for (target, env) in envs {
-            if let Err(error) = self.verify_target(target, env) {
+            if let Err(error) = self.verify_target(target, env, manifest.as_ref()) {
                 self.builder.log_build_error(error);
                 self.builder.module_proving_complete(target);
             }
@@ -591,7 +597,12 @@ impl ProjectBuild<'_, '_, '_> {
     }
 
     // On failure the caller reports the diagnostic while the module is still active.
-    fn verify_target(&mut self, target: &ModuleRef, env: &Environment) -> Result<(), BuildError> {
+    fn verify_target(
+        &mut self,
+        target: &ModuleRef,
+        env: &Environment,
+        manifest: Option<&crate::manifest::Manifest>,
+    ) -> Result<(), BuildError> {
         let project = self.project;
         let dependencies = env
             .proof_dependencies()
@@ -609,8 +620,9 @@ impl ProjectBuild<'_, '_, '_> {
             hash.cloned(),
             Some(goals.len()),
         );
+        let saved = project.saved_certificates(target);
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
-            candidates: project.certificate_worklist(target),
+            candidates: None,
             output: CertificateStore::default(),
         });
         let reuse_requested = !project.use_certs
@@ -651,6 +663,35 @@ impl ProjectBuild<'_, '_, '_> {
                     }
                 }
             }
+        }
+        // A matching manifest is a scheduling hint. Even on an exact hit
+        // every proof must replay in the current environment. Keep the store
+        // intact until the entire pass succeeds so repair can retry duplicates.
+        if let Some(store) = saved.as_ref() {
+            if store.certs.len() == goals.len()
+                && manifest.is_some_and(|m| project.sources_match(env.module_id, m))
+                && env.iter_goals().zip(&store.certs).all(|(node, cert)| {
+                    !project.build_stopped.is_cancelled()
+                        && crate::processor::CertificateReplay::new(project, &node)
+                            .check(cert)
+                            .is_ok()
+                })
+            {
+                for (goal, cert) in goals.iter().zip(&store.certs) {
+                    if self.builder.stop_if_requested(&project.build_stopped) {
+                        self.builder.module_proving_complete(target);
+                        return Ok(());
+                    }
+                    self.builder.log_certificate(cert);
+                    self.builder.certificate_finished(goal);
+                }
+                self.builder.module_proving_complete(target);
+                self.builder.finish_certificates(target, saved.unwrap());
+                return Ok(());
+            }
+        }
+        if let Some(proofs) = &mut certificates {
+            proofs.candidates = saved.map(CertificateStore::into_worklist);
         }
         if self.reverify {
             // In read-only mode the checker reconstructs all facts from the

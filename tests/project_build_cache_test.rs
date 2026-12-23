@@ -158,10 +158,12 @@ fn concrete_replay_requires_fresh_search_even_for_an_unchanged_module() {
 }
 
 #[test]
-fn conflicting_proof_policies_are_rejected_before_library_discovery() {
+fn strict_replay_rejects_hash_shortcuts_before_library_discovery() {
     let config = venticorn::project::ProjectConfig {
         check_hashes: true,
         use_certs: true,
+        verify: true,
+        cache_policy: venticorn::persistent_cache::CachePolicy::ReadOnly,
         ..venticorn::project::ProjectConfig::fresh()
     };
     let err = Project::local_with_config(std::path::Path::new("."), config)

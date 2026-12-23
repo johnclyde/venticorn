@@ -1196,3 +1196,37 @@ fn partial_builds_keep_other_manifest_entries_and_replay_never_repairs_metadata(
         .unwrap()
         .contains("other"));
 }
+
+#[test]
+fn matching_source_digests_never_certify_a_missing_proof() {
+    use venticorn::persistent_cache::CachePolicy;
+    use venticorn::project::Project;
+    let fixture = Fixture::new("exact_certificate");
+    let lib = fixture.0.join("library");
+    fs::write(
+        lib.join("main.ac"),
+        "theorem first { true }\ntheorem second { true }",
+    )
+    .unwrap();
+    let run = || {
+        let mut p = Project::from_library_root(lib.clone()).unwrap();
+        p.use_certs = true;
+        p.check_hashes = true;
+        p.set_cache_policy(CachePolicy::ReadWrite);
+        assert!(p.add_target_by_name("main"));
+        let mut b = p.builder(|_| {});
+        p.build(&mut b);
+        assert!(b.status.is_good());
+        assert_eq!(b.goals_done, 2);
+        b.metrics
+    };
+    assert_eq!(run().searches_total, 2);
+    assert_eq!(run().cached_certs, 2);
+    let path = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let mut store = venticorn::certificate::CertificateStore::load(&path).unwrap();
+    store.certs[1].proof = None;
+    store.save(&path).unwrap();
+    let repaired = run();
+    assert_eq!((repaired.cached_certs, repaired.searches_total), (1, 1));
+    assert_eq!(run().cached_certs, 2);
+}
