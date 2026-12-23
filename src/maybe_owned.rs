@@ -15,6 +15,13 @@ impl<'a, T: ?Sized> AsRef<T> for MaybeOwned<'a, T> {
     }
 }
 
+impl<T: ?Sized> std::ops::Deref for MaybeOwned<'_, T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        self.as_ref()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -26,5 +33,7 @@ mod tests {
         assert!(std::ptr::eq(borrowed.as_ref(), &data[..]));
         let owned: MaybeOwned<'_, [u8]> = MaybeOwned::Owned(Box::new(data));
         assert_eq!(owned.as_ref(), borrowed.as_ref());
+        assert_eq!(owned.len(), borrowed.len());
+        assert_eq!(owned[1], 3);
     }
 }
