@@ -247,8 +247,8 @@ impl Prover {
             return Err(error.clone());
         }
         let steps = self.normalizer.normalize_fact(fact).map_err(|err| {
-            self.error = Some(err.clone());
-            err
+            self.error = Some(err.message.clone());
+            err.message
         })?;
         self.add_steps(steps);
         Ok(())
@@ -289,7 +289,9 @@ impl Prover {
         } else if self.explicit_scope && self.scope != goal.proof_scope {
             Err("proof scope changed after fact ingestion".to_owned())
         } else {
-            self.normalizer.normalize_goal(goal)
+            self.normalizer
+                .normalize_goal(goal)
+                .map_err(|error| error.message)
         };
         let (normalized, steps) = result.map_err(|error| {
             self.error = Some(error.clone());
@@ -1206,10 +1208,24 @@ mod normalization_boundary_tests {
                 vec![],
             ),
         );
-        prover.add_fact(Fact::new(
-            crate::proposition::Proposition::new(value, Source::mock()),
+        let mut source = Source::mock();
+        source.range.start.line = 8;
+        source.range.end.line = 9;
+        let range = source.range;
+        let fact = Fact::new(
+            crate::proposition::Proposition::new(value, source),
             Truthiness::Factual,
-        ));
+        );
+        let failure = crate::normalizer::Normalizer::new()
+            .normalize_fact(fact.clone())
+            .err()
+            .unwrap();
+        assert_eq!(failure.range, range);
+        assert_eq!(
+            failure.message,
+            "normalization requires a Boolean value, got Item"
+        );
+        prover.add_fact(fact);
         assert!(prover.has_immediate_outcome());
         assert_eq!(
             prover.error.as_deref(),

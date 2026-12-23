@@ -341,7 +341,7 @@ impl Checker {
             }
             symbols
                 .append_fact(fact, &mut steps)
-                .map_err(CheckError::Normalization)?;
+                .map_err(|error| CheckError::Normalization(error.message))?;
         }
         // The goal can be the first use of a concrete instance. Request
         // the relevant premises without admitting the goal as a fact.

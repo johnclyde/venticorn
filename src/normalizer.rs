@@ -2,6 +2,7 @@
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp, FunctionApplication};
 use crate::atom::{Atom, AtomId};
+use crate::builder::BuildError;
 use crate::clause::Clause;
 use crate::display::DisplayClause;
 #[cfg(test)]
@@ -868,9 +869,12 @@ impl Normalizer {
     pub(crate) fn normalize_goal(
         &mut self,
         goal: &crate::goal::Goal,
-    ) -> Result<(NormalizedGoal, Vec<ProofStep>), String> {
+    ) -> Result<(NormalizedGoal, Vec<ProofStep>), BuildError> {
         if goal.has_generic() {
-            return Err("cannot prove a goal with unresolved generic metadata".into());
+            return Err(BuildError::new(
+                goal.range(),
+                "cannot prove a goal with unresolved generic metadata",
+            ));
         }
         let prop = &goal.proposition;
         let (hypothesis, counterfactual) = prop.value.clone().negate_goal();
@@ -895,7 +899,7 @@ impl Normalizer {
     }
 
     /// Return a complete batch for this fact, including specializations it triggers.
-    pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>, String> {
+    pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>, BuildError> {
         let mut steps = Vec::new();
         self.append_fact(fact, &mut steps)?;
         Ok(steps)
@@ -906,7 +910,8 @@ impl Normalizer {
         &mut self,
         fact: Fact,
         steps: &mut Vec<ProofStep>,
-    ) -> Result<(), String> {
+    ) -> Result<(), BuildError> {
+        let range = fact.source().range;
         let propositions = if let Some(value) = self.register_definition_alias(&fact) {
             // The two terms now have the same atom. The concrete member can
             // still trigger specializations of generic laws already in scope.
@@ -916,6 +921,7 @@ impl Normalizer {
             self.monomorphize_fact(fact)
         };
         self.append_propositions(propositions.into_iter().map(Ok), steps)
+            .map_err(|message| BuildError::new(range, message))
     }
 
     // Refused optimizations still lower their original equality with its provenance.
