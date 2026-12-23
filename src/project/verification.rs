@@ -261,7 +261,7 @@ impl Builder<'_> {
         project: &Project,
     ) -> Result<(), BuildError> {
         if !self.replay_certificate(node, goal, proofs, project)? {
-            return Err(goal.error("no valid saved certificate"));
+            return Err(BuildError::goal(goal, "no valid saved certificate"));
         }
         Ok(())
     }
@@ -284,7 +284,7 @@ impl Builder<'_> {
                     crate::checker::Checker::check_cert(project, node, cert)
                 })
                 .map_err(|error| {
-                    goal.error(format!("saved certificate failed to verify: {error}"))
+                    BuildError::goal(goal, format!("saved certificate failed to verify: {error}"))
                 })?
         } else {
             candidates.take_matching(&goal.name, |cert| {
@@ -376,9 +376,10 @@ impl Builder<'_> {
                         self.log_global(format!("Success!\n\ngenerated code:\n{}", code.join("\n")))
                     }
                     Err(error) => {
-                        self.log_build_error(
-                            goal_context.error(format!("error generating code: {error}")),
-                        );
+                        self.log_build_error(BuildError::goal(
+                            &goal_context,
+                            format!("error generating code: {error}"),
+                        ));
                         return false;
                     }
                 }
