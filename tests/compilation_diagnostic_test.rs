@@ -1,6 +1,6 @@
 // Modified for Venticorn: compiler ranges use the editor protocol's UTF-16 units.
 use tower_lsp::lsp_types::{Position, Range};
-use venticorn::compilation::Error;
+use venticorn::compilation::CompilationError;
 use venticorn::project::Project;
 use venticorn::token::Token;
 
@@ -53,7 +53,7 @@ fn token_storage_stays_in_bytes_while_positions_use_utf16() {
 #[test]
 fn empty_and_end_of_line_errors_keep_a_visible_caret() {
     let empty = Token::empty();
-    let error = Error::new(&empty, &empty, "missing expression");
+    let error = CompilationError::new(&empty, &empty, "missing expression");
     assert_eq!(
         error.range(),
         Range::new(Position::new(0, 0), Position::new(0, 0))
@@ -61,7 +61,7 @@ fn empty_and_end_of_line_errors_keep_a_visible_caret() {
     assert!(error.to_string().ends_with("\n^\n"));
     let tokens = Token::scan("x𐐀é");
     let last = tokens.last().unwrap();
-    let error = Error::new(last, last, "missing expression");
+    let error = CompilationError::new(last, last, "missing expression");
     assert_eq!(
         error.range(),
         Range::new(Position::new(0, 4), Position::new(0, 4))
@@ -98,7 +98,7 @@ fn secondary_import_errors_cover_the_import_without_duplicate_root_diagnostics()
 fn error_ranges_preserve_endpoints_across_lines() {
     let tokens = Token::scan("start\n  end𐐀");
     let last = tokens.iter().find(|token| token.text() == "end𐐀").unwrap();
-    let error = Error::secondary(&tokens[0], last, "unavailable dependency");
+    let error = CompilationError::secondary(&tokens[0], last, "unavailable dependency");
     assert_eq!(
         error.range(),
         Range::new(Position::new(0, 0), Position::new(1, 7))
@@ -308,7 +308,7 @@ fn terminal_diagnostics_underline_complete_spans_and_preserve_tab_prefixes() {
     let tokens = Token::scan("\t𐐀é left + right suffix");
     let first = tokens.iter().find(|token| token.text() == "left").unwrap();
     let last = tokens.iter().find(|token| token.text() == "right").unwrap();
-    let error = Error::new(first, last, "bad operation");
+    let error = CompilationError::new(first, last, "bad operation");
     assert_eq!(
         error.to_string(),
         "bad operation:\n\t𐐀é left + right suffix\n\t   ^^^^^^^^^^^^\n"
@@ -325,7 +325,7 @@ fn terminal_multiline_diagnostics_highlight_only_the_first_line_suffix() {
     let first = tokens.iter().find(|token| token.text() == "left").unwrap();
     let last = tokens.iter().find(|token| token.text() == "right").unwrap();
     assert_eq!(
-        Error::new(first, last, "bad operation").to_string(),
+        CompilationError::new(first, last, "bad operation").to_string(),
         "bad operation:\n\tleft +\n\t^^^^^^\n"
     );
 }

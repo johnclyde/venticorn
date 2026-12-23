@@ -210,7 +210,7 @@ pub enum Module {
     Loading,
 
     // The module has been loaded, but there is an error in its code
-    Error(compilation::Error),
+    Error(compilation::CompilationError),
 
     // The module has been loaded successfully and we have its environment
     Ok(Environment),

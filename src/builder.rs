@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Range};
 
-use crate::compilation::Error;
+use crate::compilation::CompilationError;
 use crate::dataset::Dataset;
 use crate::environment::Environment;
 use crate::features::Features;
@@ -274,7 +274,7 @@ impl<'a> Builder<'a> {
     }
 
     // Logs an error during the loading phase, that can be localized to a particular place.
-    pub fn log_loading_error(&mut self, module_ref: &ModuleRef, error: &Error) {
+    pub fn log_loading_error(&mut self, module_ref: &ModuleRef, error: &CompilationError) {
         let diagnostic = Diagnostic {
             range: error.range(),
             severity: Some(DiagnosticSeverity::ERROR),
