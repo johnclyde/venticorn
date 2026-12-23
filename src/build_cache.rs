@@ -21,3 +21,73 @@ impl CertificateCache {
         self.modules.get(module)
     }
 }
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+fn ensure_directory(path: &Path) -> io::Result<()> {
+    match std::fs::create_dir(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && path.symlink_metadata()?.is_dir() => {
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+impl CertificateCache {
+    fn module_path(root: &Path, name: &str) -> io::Result<PathBuf> {
+        let mut path = root.to_path_buf();
+        for part in name.split('.') {
+            crate::project::check_valid_module_part(part, name).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidInput, "invalid certificate module")
+            })?;
+            path.push(part);
+        }
+        Ok(path.with_extension("jsonl"))
+    }
+
+    /// Replace complete JSONL files for selected named modules only.
+    pub fn save(&self, root: &Path) -> io::Result<()> {
+        self.save_selected(root, |_| true)
+    }
+
+    pub(crate) fn save_selected(
+        &self,
+        root: &Path,
+        selected: impl Fn(&ModuleRef) -> bool,
+    ) -> io::Result<()> {
+        for (module, entries) in &self.modules {
+            if !selected(module) {
+                continue;
+            }
+            if let ModuleRef::Name(name) = module {
+                Self::save_module(root, name, entries)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn save_module(root: &Path, name: &str, entries: &CertificateSet) -> io::Result<()> {
+        let path = Self::module_path(root, name)?;
+        let mut dir = root.to_path_buf();
+        ensure_directory(&dir)?;
+        for part in path
+            .strip_prefix(root)
+            .unwrap()
+            .parent()
+            .unwrap()
+            .components()
+        {
+            dir.push(part);
+            ensure_directory(&dir)?;
+        }
+        if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected a certificate file",
+            ));
+        }
+        entries.save(&path)
+    }
+}
