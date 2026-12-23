@@ -9,6 +9,7 @@ use crate::clause::Clause;
 use crate::generalization_set::GeneralizationSet;
 use crate::project::Project;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// An unsuccessful check carries its stage and, when applicable, a source line.
 #[derive(Debug, PartialEq, Eq)]
@@ -125,7 +126,7 @@ impl ReplayContext {
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
-    generalizations: GeneralizationSet,
+    generalizations: Arc<GeneralizationSet>,
     indexed: std::collections::HashSet<Clause>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
@@ -142,7 +143,7 @@ impl Default for Checker {
     fn default() -> Self {
         Self {
             graph: TermGraph::for_checker(),
-            generalizations: GeneralizationSet::new(),
+            generalizations: Arc::new(GeneralizationSet::new()),
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
@@ -695,7 +696,7 @@ impl Checker {
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
                 pending.extend(current.function_eliminations());
-                self.generalizations.insert(current, self.next);
+                Arc::make_mut(&mut self.generalizations).insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
                     if !self.units.insert(unit.clone()) {
@@ -1489,7 +1490,15 @@ mod tests {
         let checker = Checker::new();
         let mut branch = checker.clone();
         let generic = Clause::parse("c0(x0)");
+        assert!(Arc::ptr_eq(
+            &checker.generalizations,
+            &branch.generalizations
+        ));
         assert!(branch.insert_clause(&generic));
+        assert!(!Arc::ptr_eq(
+            &checker.generalizations,
+            &branch.generalizations
+        ));
         assert!(!branch.check_clause(&generic));
         let instance = Clause::parse("c0(c1)");
         assert_eq!(
