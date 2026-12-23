@@ -639,3 +639,22 @@ fn profiling_replay_requires_certificates_and_performs_no_search() {
     assert!(result.status.success());
     assert!(String::from_utf8_lossy(&result.stdout).contains("0 searches performed"));
 }
+
+#[test]
+fn build_directory_follows_the_selected_library_layout() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let root = std::env::temp_dir().join(format!("venticorn_layout_{}", std::process::id()));
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    let root = root.canonicalize().unwrap();
+    for configured in [false, true] {
+        if configured {
+            std::fs::write(root.join("acorn.toml"), "").unwrap();
+        }
+        let mut p = Project::from_library_root(root.clone()).unwrap();
+        assert_eq!(p.build_dir(), None);
+        p.set_cache_policy(CachePolicy::ReadOnly);
+        assert_eq!(p.build_dir(), Some(root.join(".venticorn-cache").as_path()));
+        assert!(!p.build_dir().unwrap().exists());
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

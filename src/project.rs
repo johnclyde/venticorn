@@ -632,6 +632,13 @@ impl Project {
         };
     }
 
+    /// The configured persistent cache location. Inspecting it does not create it.
+    pub fn build_dir(&self) -> Option<&Path> {
+        self.persistent_cache
+            .as_ref()
+            .map(PersistentCache::directory)
+    }
+
     // A read-only snapshot of successful entries from completed builds.
     pub fn cached_build(&self) -> ModuleCacheSet {
         if self.cache_policy == CachePolicy::Disabled {
