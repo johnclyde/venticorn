@@ -477,3 +477,19 @@ fn library_qualifiers_require_one_module_path_and_a_member() {
         p.expect_module_err("main");
     }
 }
+
+#[test]
+fn retiring_a_completed_view_before_publication_discards_its_results() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/main.ac", "theorem fine { true }");
+    let mut builder = p.builder(|_| {});
+    builder.bind(&p).run();
+    assert!(builder.status.is_good());
+    assert_eq!(builder.cache().unwrap().num_modules(), 1);
+    p.stop_builds();
+    p.update_build_cache(&mut builder);
+    assert_eq!(p.cached_build().num_modules(), 0);
+    p.allow_builds();
+    assert!(p.sync_build_report().status.is_good());
+    assert_eq!(p.cached_build().num_modules(), 1);
+}
