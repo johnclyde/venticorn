@@ -137,6 +137,19 @@ impl GroundClauseSet {
         true
     }
 
+    /// Detach all clauses mentioning a group before its representative
+    /// changes. The detached bucket is also the result, so no copy is needed.
+    pub fn remove_group(&mut self, group: GroupId) -> BTreeSet<ClauseId> {
+        let Some(removed) = self.by_group.remove(&group) else {
+            return BTreeSet::new();
+        };
+        for clause in &removed {
+            let present = self.remove(clause);
+            debug_assert!(present);
+        }
+        removed
+    }
+
     /// Check the index in both directions and reject empty buckets.
     pub fn validate(&self) {
         for clause in &self.clauses {
@@ -198,6 +211,24 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn detach_every_clause_mentioning_a_group_exactly_once() {
+        let mut set = GroundClauseSet::new();
+        let a = key("id0 = id1 or id1 = id2");
+        let b = key("id1 != id2");
+        let c = key("id2 = id3");
+        for k in [&a, &b, &c] {
+            set.insert(k.clone());
+        }
+        let snapshot = set.clone();
+        assert_eq!(set.remove_group(GroupId(1)), BTreeSet::from([a, b]));
+        assert!(set.remove_group(GroupId(1)).is_empty());
+        assert!(set.contains(&c));
+        assert_eq!(set.clauses.len(), 1);
+        assert_eq!(snapshot.clauses.len(), 3);
+        snapshot.validate();
+        set.validate();
+    }
     #[test]
     fn removal_keeps_shared_groups_and_discards_unused_buckets() {
         let mut set = GroundClauseSet::new();
