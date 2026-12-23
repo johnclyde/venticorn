@@ -830,3 +830,35 @@ fn a_stale_certificate_cannot_verify_a_false_claim_or_replace_the_good_store() {
     );
     assert_eq!(fs::read(saved).unwrap(), before);
 }
+
+#[test]
+fn a_second_certificate_build_checks_the_proof_without_searching() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let fixture = Fixture::new("replay_stats");
+    let lib = fixture.0.join("library");
+    let mut project = Project::from_library_root(lib.clone()).unwrap();
+    project.use_certs = true;
+    project.set_cache_policy(CachePolicy::ReadWrite);
+    assert!(project.add_target_by_name("main"));
+    for pass in 0..2 {
+        let mut ranges = Vec::new();
+        let metrics = {
+            let mut builder = project.builder(|event| {
+                if let Some(range) = event.verified {
+                    ranges.push(range);
+                }
+            });
+            project.build(&mut builder);
+            assert!(builder.status.is_good());
+            assert!(builder.certificates().is_some());
+            builder.metrics
+        };
+        assert_eq!(ranges.len(), 1);
+        assert_eq!((metrics.goals_done, metrics.goals_total), (1, 1));
+        assert_eq!((metrics.cached_certs, metrics.num_cached), (pass, pass));
+        assert_eq!(
+            (metrics.searches_total, metrics.num_success),
+            (1 - pass, 1 - pass)
+        );
+    }
+}
