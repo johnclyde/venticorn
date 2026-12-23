@@ -1,11 +1,11 @@
 // Modified for Venticorn.
 //! Exact ground relations grouped by their unsigned clause.
 use crate::clause::Clause;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Default)]
 pub struct TruthTableSet {
-    tables: HashMap<Clause, Vec<Vec<bool>>>,
+    tables: HashMap<Clause, BTreeSet<Vec<bool>>>,
 }
 
 impl TruthTableSet {
@@ -19,12 +19,7 @@ impl TruthTableSet {
             return false;
         }
         let (key, signs) = clause.extract_polarity();
-        let rows = self.tables.entry(key).or_default();
-        if rows.contains(&signs) {
-            return false;
-        }
-        rows.push(signs);
-        true
+        self.tables.entry(key).or_default().insert(signs)
     }
     pub fn contains(&self, clause: &Clause) -> bool {
         if clause.has_any_variable() {
@@ -39,6 +34,22 @@ impl TruthTableSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn duplicate_rows_are_idempotent_and_distinct_signs_share_the_key() {
+        let mut table = TruthTableSet::new();
+        for s in [
+            "c0 = c1 or c2 = c3",
+            "c0 != c1 or c2 = c3",
+            "c0 = c1 or c2 != c3",
+        ] {
+            let clause = Clause::parse(s);
+            assert!(table.insert(&clause));
+            assert!(!table.insert(&clause));
+            assert!(table.contains(&clause));
+        }
+        assert_eq!(table.tables.len(), 1);
+        assert_eq!(table.tables.values().next().unwrap().len(), 3);
+    }
     use super::*;
     #[test]
     fn retain_exact_ground_evidence() {
