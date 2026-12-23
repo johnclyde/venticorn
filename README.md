@@ -165,7 +165,7 @@ Use `verify --certs hello` or `venticorn --certs hello` to check proof certifica
 
 A successful build saves one JSONL file per named module under `.venticorn-cache/certificates`. For example, `foo.bar` uses `foo/bar.jsonl`. Use `--certs --no-cache` for a fresh check without reading or writing cache files. The `--concrete` spelling remains available. Certificate generation excludes hash skips, premise hints, dataset generation and single-line search.
 
-Use `venticorn --verify hello` or `verify --verify hello` to check only saved proofs. Missing, damaged or stale proofs fail without search. With `venticorn --verify hello --line 1` only the selected goal is checked. These commands leave the saved proofs unchanged. Use `--nohash` as an alias for `--filtered` when you want fresh searches guided by saved premises.
+Use `venticorn --reverify hello` or `verify --reverify hello` to check only saved proofs. The older `--verify` spelling remains available. Missing, damaged or stale proofs fail without search. With `venticorn --reverify hello --line 1` only the selected goal is checked. These commands leave the saved proofs unchanged. Use `--nohash` as an alias for `--filtered` when you want fresh searches guided by saved premises.
 
 Use `verify - < draft.ac` to verify piped source. To check extra statements in the context of an existing file, run `verify - --append-to path/to/proof.ac < extra.ac`. Both forms verify the full input in memory without updating the proof cache or changing either file. Diagnostics refer to the combined input as `<stdin>`.
 
@@ -225,3 +225,7 @@ License and attribution information is retained in [LICENSE](LICENSE) and [NOTIC
 The default `cargo run` command verifies the library. It accepts the same arguments as `verify`. Passing `--extension-root DIR` selects the language server and optionally accepts `--workspace-root DIR`. Verification flags cannot be combined with server options.
 
 The editor and release tools use the `venticorn` executable. The `venticornserver` command remains available for existing local server launchers.
+
+For a new language feature, start with a small example in [the environment tests](tests/environment_test.rs) to exercise parsing and type checking. Add a proof and a nearby false claim in [the prover language tests](tests/prover/language.rs). Run `cargo test --locked --test environment_test --test prover_test` to check both.
+
+Follow a command from [the CLI](src/bin/venticorn.rs) through [project preparation](src/verifier.rs) to [goal verification](src/project/verification.rs). Editor requests enter through [the language server](src/server.rs).
