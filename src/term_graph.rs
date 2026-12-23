@@ -1237,6 +1237,27 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn predicate_implications_close_only_with_both_endpoints() {
+        let facts = [
+            "not g3(g1) or g3(g0)",
+            "not g3(g0) or g3(g2)",
+            "g3(g1)",
+            "not g3(g2)",
+        ];
+        for last in 0..facts.len() {
+            let mut g = TermGraph::new();
+            for (i, f) in facts.iter().enumerate() {
+                if i != last {
+                    g.insert_clause_str(f, StepId(i));
+                }
+            }
+            assert!(!g.has_contradiction());
+            g.insert_clause_str(facts[last], StepId(last));
+            assert!(g.has_contradiction());
+            assert!(!g.has_contradiction_trace());
+        }
+    }
+    #[test]
     fn prefer_truth_for_the_boolean_group() {
         let mut g = TermGraph::with_clauses(&["c1"]);
         let a = g.get_str("c1");
