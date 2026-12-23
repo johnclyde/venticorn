@@ -156,7 +156,9 @@ impl ProjectBuild<'_, '_, '_> {
         })?;
         let node = NodeCursor::from_path(env, &path);
         let mut goal = node.goal()?;
-        goal.cache_modules = Some(project.cache_modules.clone());
+        if !project.use_certs {
+            goal.cache_modules = Some(project.cache_modules.clone());
+        }
         self.builder.goals_total = 1;
         self.builder.loading_phase_complete();
         if self.builder.stop_if_requested(&project.build_stopped) {
@@ -622,16 +624,23 @@ impl ProjectBuild<'_, '_, '_> {
         manifest: Option<&crate::manifest::Manifest>,
     ) -> Result<(), BuildError> {
         let project = self.project;
-        let dependencies = env
-            .proof_dependencies()
-            .into_iter()
-            .map(|id| project.modules[id.index()].descriptor.clone())
-            .collect();
+        let dependencies = if project.use_certs {
+            Vec::new()
+        } else {
+            env.proof_dependencies()
+                .into_iter()
+                .map(|id| project.modules[id.index()].descriptor.clone())
+                .collect()
+        };
         let goals = env
             .iter_goals()
             .map(|node| project.cache_goal_context(&node))
             .collect::<Vec<_>>();
-        let hash = project.get_module_hash(env.module_id);
+        let hash = if project.use_certs {
+            None
+        } else {
+            project.get_module_hash(env.module_id)
+        };
         self.builder.module_proving_started_with_metadata(
             target,
             dependencies,
