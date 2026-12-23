@@ -851,6 +851,14 @@ impl Proof<'_> {
             .collect()
     }
 
+    /// Render candidate lines in the lexical scope of the intended goal.
+    pub(crate) fn certificate_candidates(
+        &self,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<Vec<String>, CodeGenError> {
+        self.make_refutation(&node.bindings_for_codegen())
+    }
+
     /// Render a single sequence under the negated goal, preserving inference order.
     /// The checker supplies the initial ground assumptions and detects the conflict.
     pub fn make_refutation(&self, bindings: &BindingMap) -> Result<Vec<String>, CodeGenError> {
