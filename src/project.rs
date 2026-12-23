@@ -991,7 +991,9 @@ impl Project {
 
     pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> Goal {
         let mut goal = node.goal().expect("parsed goal");
-        goal.cache_modules = Some(self.cache_modules.clone());
+        if !self.use_certs {
+            goal.cache_modules = Some(self.cache_modules.clone());
+        }
         goal
     }
 
