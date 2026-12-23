@@ -83,6 +83,11 @@ pub enum Normalization {
     Clause(ClauseId),
 }
 
+impl std::borrow::Borrow<[LiteralId]> for ClauseId {
+    fn borrow(&self) -> &[LiteralId] {
+        self.literals()
+    }
+}
 impl ClauseId {
     pub fn new(mut literals: Vec<LiteralId>) -> Normalization {
         if literals.iter().any(|l| l.left == l.right && l.positive) {
@@ -218,6 +223,33 @@ impl GroundClauseSet {
     }
     pub(crate) fn group_count(&self, g: GroupId) -> usize {
         self.by_group.get(&g).map_or(0, BTreeSet::len)
+    }
+    /// Find clauses differing in exactly one sign. Endpoints precede
+    /// polarity in the ordering, so a flip cannot disturb canonical order.
+    pub(crate) fn resolve(&self, key: &ClauseId, mut emit: impl FnMut(ClauseId)) {
+        let literals = key.literals();
+        debug_assert!(literals.len() > 1);
+        let mut probe = Vec::new();
+        for (i, lit) in literals.iter().enumerate() {
+            let mut opposite = *lit;
+            opposite.positive = !lit.positive;
+            if !self.by_literal.contains_key(&opposite) {
+                continue;
+            }
+            if probe.is_empty() {
+                probe.extend_from_slice(literals);
+            }
+            probe[i] = opposite;
+            if self.clauses.contains(probe.as_slice()) {
+                let mut result = Vec::with_capacity(literals.len() - 1);
+                result.extend_from_slice(&literals[..i]);
+                result.extend_from_slice(&literals[i + 1..]);
+                if !self.clauses.contains(result.as_slice()) {
+                    emit(ClauseId::from_subset(result));
+                }
+            }
+            probe[i] = *lit;
+        }
     }
     pub fn contains(&self, clause: &ClauseId) -> bool {
         self.clauses.contains(clause)

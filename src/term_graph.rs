@@ -887,6 +887,11 @@ impl TermGraph {
                 };
                 if self.clauses.insert(key.clone()) {
                     self.origins.insert(key.clone(), step);
+                    // Revisit each resolvent after queued merges. Any unit
+                    // obtained here is a reduction, never a direct rewrite.
+                    self.clauses.resolve(&key, |c| {
+                        self.pending.push(SemanticOperation::Recheck(c, step))
+                    });
                     if changed {
                         if let Some(ids) = &mut self.shortened {
                             ids.push(key);
@@ -1236,6 +1241,35 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resolve_only_one_opposite_relation_after_a_merge() {
+        let mut g = TermGraph::with_clauses(&["c0 = c1 or c2 != c3", "c4 != c1 or c2 != c3"]);
+        let query = Clause::parse("c2 != c3");
+        assert!(!g.check_clause(&query));
+        g.insert_clause_str("c4 = c0", StepId(2));
+        assert!(g.check_clause(&query));
+        assert!(!g.has_contradiction());
+        let other = TermGraph::with_clauses(&["c0 = c1 or c2 != c3", "c0 != c1 or c2 = c3"]);
+        assert!(!other.check_clause(&query));
+        assert!(!other.check_clause(&Clause::parse("c2 = c3")));
+    }
+    #[test]
+    fn resolve_all_eight_rows_in_the_graph() {
+        for reverse in [false, true] {
+            let mut graph = TermGraph::new();
+            for index in 0..8 {
+                let bits = if reverse { 7 - index } else { index };
+                let row = (0..3)
+                    .map(|i| format!("{}g{i}", if bits & (1 << i) == 0 { "" } else { "not " }))
+                    .collect::<Vec<_>>()
+                    .join(" or ");
+                assert!(!graph.has_contradiction());
+                graph.insert_clause_str(&row, StepId(index));
+            }
+            assert!(graph.has_contradiction());
+            assert!(graph.get_contradiction_trace().is_none());
+        }
+    }
     #[test]
     fn signed_units_use_live_representatives_and_the_actual_source() {
         for op in ["=", "!="] {
