@@ -719,7 +719,11 @@ impl TermGraph {
 
     /// Evaluate a relation using known term identities, without extending the graph.
     pub fn evaluate_literal(&self, literal: &Literal) -> Option<bool> {
-        self.literal_truth(&LiteralInfo {
+        self.literal_truth(&self.resolve_literal(literal)?)
+    }
+
+    fn resolve_literal(&self, literal: &Literal) -> Option<LiteralInfo> {
+        Some(LiteralInfo {
             positive: literal.positive,
             left: self.congruent_term_id(&literal.left)?,
             right: self.congruent_term_id(&literal.right)?,
@@ -739,21 +743,13 @@ impl TermGraph {
         };
         let mut query = Vec::with_capacity(clause.len());
         for literal in &clause.literals {
-            let (Some(left), Some(right)) = (
-                self.congruent_term_id(&literal.left),
-                self.congruent_term_id(&literal.right),
-            ) else {
+            let Some(relation) = self.resolve_literal(literal) else {
                 return false;
             };
-            // Stored clauses lose refuted alternatives as facts arrive.
-            // Compare the query against that same residual disjunction.
-            if self.literal_truth(&LiteralInfo {
-                positive: literal.positive,
-                left,
-                right,
-            }) != Some(false)
-            {
-                query.push(key(literal.positive, left, right));
+            // Only refuted alternatives disappear. Unknowns must still
+            // match, even when all the other terms are already interned.
+            if self.literal_truth(&relation) != Some(false) {
+                query.push(key(relation.positive, relation.left, relation.right));
             }
         }
         if query.len() < 2 {
