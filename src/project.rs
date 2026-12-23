@@ -73,6 +73,7 @@ pub type ImportFilter = HashMap<ModuleRef, HashSet<String>>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProjectConfig {
     pub cache_policy: CachePolicy,
+    pub use_certs: bool,
     pub check_hashes: bool,
 }
 
@@ -80,6 +81,7 @@ impl ProjectConfig {
     pub fn fresh() -> Self {
         Self {
             cache_policy: CachePolicy::Disabled,
+            use_certs: false,
             check_hashes: false,
         }
     }
@@ -321,8 +323,8 @@ impl Project {
     /// Select independent proof checking with optional JSONL persistence.
     pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
-        project.use_certs = true;
         project.configure(ProjectConfig {
+            use_certs: true,
             cache_policy: policy,
             check_hashes: false,
         });
@@ -338,6 +340,7 @@ impl Project {
                 VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
             },
             check_hashes: mode == VerifierMode::Standard,
+            use_certs: false,
         });
         Ok(project)
     }
@@ -537,6 +540,7 @@ impl Project {
     }
 
     pub(crate) fn configure(&mut self, config: ProjectConfig) {
+        self.use_certs = config.use_certs;
         self.check_hashes = config.check_hashes;
         self.set_cache_policy(config.cache_policy);
     }
