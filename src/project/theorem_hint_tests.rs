@@ -139,7 +139,9 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
     let (full, Some(mut guided), goal) = pair(&project, &premise("main", &["known"])) else {
         panic!()
     };
-    guided.stop_flags.push(Arc::new(AtomicBool::new(true)));
+    let token = CancellationToken::new();
+    token.cancel();
+    guided.stop_flags.push(token);
     let mut interrupted = Builder::new(|_| {});
     let result = interrupted
         .bind(&project)

@@ -2,8 +2,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::Url;
 
@@ -35,8 +34,8 @@ pub struct Processor {
     normalizer: Normalizer,
 
     search: SearchState,
-    // Setting any of these flags to true externally will stop the prover.
-    pub stop_flags: Vec<Arc<AtomicBool>>,
+    /// A project stop or a cancelled request interrupts the next search iteration.
+    pub stop_flags: Vec<CancellationToken>,
 }
 
 /// Clause activation and contradiction search only consume normalized inputs.
@@ -312,7 +311,7 @@ impl SearchState {
     fn search_for_contradiction(
         &mut self,
         params: ProverParams,
-        stop_flags: &[Arc<AtomicBool>],
+        stop_flags: &[CancellationToken],
     ) -> Outcome {
         if let Err(error) = &self.setup {
             return Outcome::Error(error.clone());
@@ -345,7 +344,7 @@ impl SearchState {
                 return Outcome::Exhausted;
             }
             for stop_flag in stop_flags {
-                if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                if stop_flag.is_cancelled() {
                     return Outcome::Interrupted;
                 }
             }
@@ -380,7 +379,7 @@ impl Processor {
         Self {
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
-            stop_flags: vec![project.build_stopped.clone()],
+            stop_flags: vec![project.build_stopped.as_ref().clone()],
             search: SearchState::new(),
         }
     }

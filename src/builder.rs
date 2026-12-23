@@ -1,8 +1,9 @@
 // Modified for Venticorn: bounded build identity and explicit diagnostic events.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, Range};
 
@@ -402,8 +403,8 @@ impl<'a> Builder<'a> {
     }
 
     // Project checks this before reporting a reused result or starting a search.
-    pub(crate) fn stop_if_requested(&mut self, stopped: &AtomicBool) -> bool {
-        if stopped.load(Ordering::Relaxed) {
+    pub(crate) fn stop_if_requested(&mut self, stopped: &CancellationToken) -> bool {
+        if stopped.is_cancelled() {
             self.interrupted();
             true
         } else {
