@@ -265,11 +265,7 @@ fn generated_imported_generic_witnesses_replay_through_family_aliases() {
             }
             prover.set_goal(&node.goal_context().unwrap());
             assert_eq!(prover.quick_search(), Outcome::Success);
-            let code = prover
-                .get_and_print_proof()
-                .unwrap()
-                .to_code(&env.bindings)
-                .unwrap();
+            let code = prover.get_proof().unwrap().to_code(&env.bindings).unwrap();
             assert!(!code.is_empty());
             let code = code.join("\n");
             assert!(code.contains("chosen"), "{code}");

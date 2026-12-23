@@ -255,11 +255,7 @@ fn generated_phantom_witness_keeps_explicit_arguments_and_replays() {
     }
     prover.set_goal(&node.goal_context().unwrap());
     assert_eq!(prover.quick_search(), Outcome::Success);
-    let code = prover
-        .get_and_print_proof()
-        .unwrap()
-        .to_code(&env.bindings)
-        .unwrap();
+    let code = prover.get_proof().unwrap().to_code(&env.bindings).unwrap();
     assert!(
         !code.is_empty(),
         "a nonempty witness proof must be generated"

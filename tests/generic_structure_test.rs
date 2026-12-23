@@ -22,11 +22,7 @@ fn prove(source: &str) -> (Outcome, Vec<String>) {
     prover.set_goal(&context);
     let outcome = prover.quick_search();
     let code = if outcome == Outcome::Success {
-        prover
-            .get_and_print_proof()
-            .unwrap()
-            .to_code(&env.bindings)
-            .unwrap()
+        prover.get_proof().unwrap().to_code(&env.bindings).unwrap()
     } else {
         vec![]
     };
