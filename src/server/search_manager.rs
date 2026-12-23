@@ -9,7 +9,7 @@ pub(super) struct SearchJob {
     version: i32,
 
     // Release the processor between bounded searches for clause inspection.
-    processor: Arc<RwLock<Processor>>,
+    processor: RwLock<Processor>,
 
     // The module that we're searching for a proof in
     module_ref: ModuleRef,
@@ -28,7 +28,7 @@ pub(super) struct SearchJob {
 
     // The worker publishes a new status after each bounded search.
     // It can indicate either partial progress or completion.
-    status: Arc<RwLock<SearchStatus>>,
+    status: RwLock<SearchStatus>,
 
     // Cancel only this request when a subsequent search replaces it.
     superseded: CancellationToken,
@@ -66,6 +66,9 @@ impl SearchJob {
         // This holds a read lock on the project the whole time.
         // It seems like we should be able to avoid this, but maybe it's just fine.
         let project = self.project.read().await;
+        if self.superseded.is_cancelled() || project.build_stopped.is_cancelled() {
+            return;
+        }
         let env = match project.get_env_by_ref(&self.module_ref) {
             Some(env) => env,
             None => {
@@ -265,13 +268,13 @@ impl SearchManager {
             project: workspace.project.clone(),
             url: params.uri.clone(),
             version,
-            processor: Arc::new(RwLock::new(prover)),
+            processor: RwLock::new(prover),
             module_ref,
             selected_line: params.selected_line,
             path,
             goal_name: goal_context.name.clone(),
             goal_range: goal_context.range(),
-            status: Arc::new(RwLock::new(status)),
+            status: RwLock::new(status),
             superseded,
             proof_insertion_line: goal_context.proof_insertion_line,
             insert_block: goal_context.insert_block,
