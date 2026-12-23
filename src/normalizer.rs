@@ -306,6 +306,12 @@ impl Normalizer {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
     }
 
+    /// The shape index includes every declared type, even for unused binders.
+    /// A malformed query is distinct from a well-formed declaration with no premise.
+    pub fn has_exact_skolem_info(&self, value: &AcornValue) -> Result<bool, String> {
+        Ok(self.find_exact_skolem_info(value)?.is_some())
+    }
+
     /// Match an existential declaration against a previously recorded group.
     /// Freshen the query on a scratch copy so lookup cannot add its own
     /// evidence or alter the identities of existing constants.
@@ -1336,8 +1342,8 @@ mod tests {
             )
         };
         n.normalize_value(&query(1), true).unwrap();
-        assert!(n.find_exact_skolem_info(&query(1)).unwrap().is_some());
-        assert!(n.find_exact_skolem_info(&query(0)).unwrap().is_none());
+        assert!(n.has_exact_skolem_info(&query(1)).unwrap());
+        assert!(!n.has_exact_skolem_info(&query(0)).unwrap());
     }
     #[test]
     fn exact_witness_lookup_cannot_register_its_own_query() {
