@@ -94,10 +94,10 @@ impl Searcher {
                     for line in code {
                         println!("{line}");
                     }
-                    match prover.make_cert(&project, &node) {
-                        Ok(cert) => {
+                    match prover.check_concrete(&project, &node) {
+                        Ok(lines) => {
                             println!("checked refutation:");
-                            for line in cert.proof {
+                            for line in lines {
                                 println!("  {line}");
                             }
                         }

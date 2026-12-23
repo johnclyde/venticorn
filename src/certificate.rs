@@ -9,10 +9,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub struct Certificate {
     /// Display name only. Replay must always use the selected source context.
     pub goal: String,
-    pub proof: Vec<String>,
+    /// None is an unproved entry. Some(empty) still requires successful replay.
+    pub proof: Option<Vec<String>>,
 }
 impl Certificate {
-    pub fn new(goal: String, proof: Vec<String>) -> Self {
+    pub fn new(goal: String, proof: Option<Vec<String>>) -> Self {
         Self { goal, proof }
     }
 }
@@ -98,19 +99,21 @@ mod tests {
         let path = root.join("proofs.jsonl");
         let set = CertificateSet {
             certs: vec![
-                Certificate::new("same".into(), vec!["first\nsecond".into()]),
-                Certificate::new("same".into(), vec![]),
+                Certificate::new("same".into(), Some(vec!["first\nsecond".into()])),
+                Certificate::new("same".into(), Some(vec![])),
+                Certificate::new("unproved".into(), None),
             ],
         };
         set.save(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
-        assert_eq!(text.lines().count(), 2);
+        assert_eq!(text.lines().count(), 3);
+        assert!(text.lines().last().unwrap().contains(r#""proof":null"#));
         fs::write(&path, format!("\n {text} \r\n")).unwrap();
         assert_eq!(CertificateSet::load(&path).unwrap(), set);
         fs::write(&path, format!("{text}{{")).unwrap();
         let err = CertificateSet::load(&path).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-        assert!(err.to_string().contains("proofs.jsonl:3:"));
+        assert!(err.to_string().contains("proofs.jsonl:4:"));
         CertificateSet::default().save(&path).unwrap();
         assert!(CertificateSet::load(&path).unwrap().certs.is_empty());
         assert!(set.save(&root).is_err());
@@ -119,7 +122,7 @@ mod tests {
     }
     #[test]
     fn serialize_named_proof_lines_without_reinterpreting_them() {
-        let cert = Certificate::new("∀ n".into(), vec!["x = y".into(), "quote \\".into()]);
+        let cert = Certificate::new("∀ n".into(), Some(vec!["x = y".into(), "quote \\".into()]));
         let value = serde_json::to_value(&cert).unwrap();
         assert_eq!(value["goal"], "∀ n");
         assert_eq!(value["proof"][0], "x = y");
