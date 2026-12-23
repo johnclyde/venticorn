@@ -857,14 +857,9 @@ impl Project {
             .ok_or_else(|| "--line requires a target".into())
     }
 
-    // Create a single-build handler using the last completed cache snapshot.
-    // The builder does not borrow the project, so callers retain their existing ownership model.
+    /// Convenience constructor for clients that keep a builder across callbacks.
     pub fn builder<'a>(&self, event_handler: impl FnMut(BuildEvent) + 'a) -> Builder<'a> {
-        if self.use_certs {
-            Builder::new(event_handler)
-        } else {
-            Builder::with_cache(self.cached_build(), event_handler)
-        }
+        Builder::for_project(self, event_handler)
     }
 
     /// Run an existing builder against this project.
@@ -1168,7 +1163,7 @@ impl Project {
     pub fn sync_build_report(&self) -> BuildReport {
         let mut events = vec![];
         let (status, metrics, cache) = {
-            let mut builder = self.builder(|event| events.push(event));
+            let mut builder = Builder::for_project(self, |event| events.push(event));
             builder.build(self);
             (builder.status, builder.metrics, builder.take_cache())
         };

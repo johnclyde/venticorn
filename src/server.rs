@@ -333,10 +333,11 @@ impl Backend {
         let producer_project = project.clone();
         tokio::spawn(async move {
             tokio::task::block_in_place(move || {
-                let mut builder = producer_project.builder(move |event| {
-                    // A superseded consumer may already have stopped listening.
-                    let _ = tx.send(event);
-                });
+                let mut builder =
+                    crate::builder::Builder::for_project(&producer_project, move |event| {
+                        // A superseded consumer may already have stopped listening.
+                        let _ = tx.send(event);
+                    });
                 builder.build(&producer_project);
                 let seconds =
                     (chrono::Local::now() - start_time).num_milliseconds() as f64 / 1000.0;
