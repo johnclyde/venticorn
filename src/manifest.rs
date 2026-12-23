@@ -33,6 +33,16 @@ impl Manifest {
         Ok(())
     }
 
+    pub fn contains(&self, name: &str) -> bool {
+        self.modules.contains_key(name)
+    }
+
+    pub fn matches_entry(&self, name: &str, hash: blake3::Hash) -> bool {
+        self.modules
+            .get(name)
+            .is_some_and(|stored| blake3::Hash::from_hex(stored).ok() == Some(hash))
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
         let value: Self = serde_json::from_slice(bytes)?;
         for (name, hash) in &value.modules {
@@ -81,4 +91,19 @@ mod tests {
         assert_eq!(Manifest::from_bytes(&bytes).unwrap(), first);
         assert!(Manifest::from_bytes(br#"{"version":1,"modules":{"a":"xyz"}}"#).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn replacing_a_module_invalidates_only_its_old_digest() {
+    let mut m = Manifest::default();
+    let a = blake3::hash(b"before");
+    let b = blake3::hash(b"after");
+    m.insert("a.b", a).unwrap();
+    assert!(m.contains("a.b"));
+    assert!(!m.contains("a"));
+    assert!(!m.matches_entry("b", a));
+    m.insert("a.b", b).unwrap();
+    assert!(!m.matches_entry("a.b", a));
+    assert!(m.matches_entry("a.b", b));
 }
