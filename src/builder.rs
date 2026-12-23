@@ -312,6 +312,11 @@ impl<'a> Builder<'a> {
         self.log_verified(goal.first_line, goal.last_line);
     }
 
+    pub(crate) fn certificate_finished(&mut self, goal: &Goal) {
+        self.metrics.cached_certs += 1;
+        self.cached_goal_finished(goal);
+    }
+
     fn record_verified_goal(&mut self, goal: &Goal) {
         if let Some(module) = &mut self.current_module {
             module.verified.push((goal.first_line, goal.last_line));
@@ -639,6 +644,9 @@ pub struct BuildMetrics {
 
     /// Number of successful goals reused from a completed build.
     pub num_cached: i32,
+
+    /// Replayed proofs included in num_cached. Other hits are module results.
+    pub cached_certs: i32,
 
     /// The total number of clauses activated.
     pub num_activated: i32,
