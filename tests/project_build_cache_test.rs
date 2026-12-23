@@ -169,3 +169,16 @@ fn conflicting_proof_policies_are_rejected_before_library_discovery() {
         .unwrap();
     assert!(err.to_string().contains("cannot skip goals by hash"));
 }
+
+#[test]
+fn collecting_training_rows_cannot_silently_bypass_certificate_checks() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "theorem t { true }");
+    project.use_certs = true;
+    let mut builder = project.builder(|_| {});
+    builder.create_dataset();
+    project.build(&mut builder);
+    assert!(builder.status.is_error());
+    assert_eq!(builder.searches_total, 0);
+    assert!(builder.certificates().is_none());
+}
