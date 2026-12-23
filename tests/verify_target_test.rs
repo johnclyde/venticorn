@@ -645,6 +645,24 @@ fn concrete_replay_resolves_nested_module_and_file_targets() {
     }
 }
 
+#[test]
+fn nested_certificates_round_trip_by_import_name() {
+    let fixture = Fixture::new("nested_jsonl");
+    let lib = fixture.0.join("library");
+    fs::create_dir(lib.join("foo")).unwrap();
+    fs::write(lib.join("foo/bar.ac"), "theorem nested { true }").unwrap();
+    let output = fixture.run(&["--certs", "foo.bar"]);
+    assert!(output.status.success(), "{}", text(&output));
+    let root = lib.join(".venticorn-cache/certificates");
+    let path = root.join("foo/bar.jsonl");
+    use venticorn::certificate::CertificateSet;
+    let (module, set) = CertificateSet::load_relative(&root, &path).unwrap();
+    assert_eq!(module, venticorn::module::ModuleRef::Name("foo.bar".into()));
+    assert_eq!(set.certs.len(), 1);
+    assert!(CertificateSet::load_relative(&lib, &path).is_none());
+    assert!(CertificateSet::load_relative(&root, &root.join("foo/../foo/bar.jsonl")).is_none());
+}
+
 const BASE_CLASSES: &str = "
 typeclass F: Foo {
     foo_property: Bool
