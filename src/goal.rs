@@ -62,6 +62,16 @@ pub struct GoalContext {
 }
 
 impl GoalContext {
+    /// A block proof is inserted immediately before its closing line.
+    pub fn block(env: &Environment, goal: &Goal) -> Self {
+        Self::new(
+            env,
+            goal.clone(),
+            env.last_line(),
+            env.first_line(),
+            env.last_line(),
+        )
+    }
     pub(crate) fn canonical_cache_policy(&self) -> Option<[u8; 32]> {
         let modules = self.cache_modules.as_ref()?;
         crate::persistent_cache::goal_policy(std::slice::from_ref(self), &|id| {
