@@ -23,7 +23,6 @@ use crate::passive_set::PassiveSet;
 use crate::project::Project;
 use crate::proof::{Difficulty, Proof};
 use crate::proof_step::{ProofStep, ProofStepId, Rule, Truthiness};
-use crate::term::Term;
 use crate::term_graph::TermGraphContradiction;
 
 #[derive(Clone)]
@@ -74,9 +73,6 @@ enum NormalizedGoal {
     // The flag indicates whether inconsistencies are okay.
     // Ie, if we find a contradiction, is that Outcome::Success or Outcome::Inconsistent?
     ProveNegated(AcornValue, bool),
-
-    // The normalized term we are solving for, if there is one.
-    Solve(Term),
 }
 
 /// Result of one search. Only success establishes the requested goal.
@@ -255,23 +251,6 @@ impl Prover {
                     goal_context.inconsistency_okay,
                 ));
             }
-            Goal::Solve(value, _) => {
-                // Solve has no counterfactual fact to request its generic instances.
-                for fact in self.normalizer.monomorphize_for_value(value) {
-                    self.add_monomorphic_fact(fact);
-                }
-                match self
-                    .normalizer
-                    .term_from_value(value, crate::normalization_map::NewConstantType::Local)
-                {
-                    Ok(term) => {
-                        self.goal = Some(NormalizedGoal::Solve(term));
-                    }
-                    Err(s) => {
-                        self.error = Some(s);
-                    }
-                }
-            }
         }
     }
 
@@ -280,13 +259,9 @@ impl Prover {
     }
 
     pub fn print_stats(&self) {
-        // Kinda only printing this so that Solve(term) isn't unused
         match &self.goal {
             Some(NormalizedGoal::ProveNegated(v, _)) => {
                 println!("goal: disprove {}", v);
-            }
-            Some(NormalizedGoal::Solve(t)) => {
-                println!("goal: solve for {}", t);
             }
             None => {
                 println!("no goal set");
@@ -1336,10 +1311,9 @@ mod normalization_boundary_tests {
 #[cfg(test)]
 mod goal_fact_demand_tests {
     use super::*;
-    use crate::acorn_value::BinaryOp;
 
     #[test]
-    fn solve_goals_request_generic_facts_without_counterfactual_assumptions() {
+    fn negating_a_goal_requests_generic_facts() {
         let mut project = Project::new_mock();
         project.mock(
             "/mock/main.ac",
@@ -1348,11 +1322,7 @@ mod goal_fact_demand_tests {
         let id = project.expect_ok("main");
         let env = project.get_env_by_id(id).unwrap();
         let node = env.get_node_by_name("goal");
-        let mut goal = node.goal_context().unwrap();
-        let AcornValue::Binary(BinaryOp::Equals, left, _) = goal.goal.value() else {
-            panic!("expected equality goal")
-        };
-        goal.goal = Goal::Solve(*left.clone(), goal.goal.range());
+        let goal = node.goal_context().unwrap();
         let mut prover = Prover::new(&project, false);
         let definitions = node
             .usable_facts(&project)
@@ -1369,12 +1339,15 @@ mod goal_fact_demand_tests {
         assert_eq!(prover.passive_set.iter_steps().count(), 0);
         prover.set_goal(&goal);
         assert!(prover.error.is_none(), "{:?}", prover.error);
-        assert!(matches!(prover.goal, Some(NormalizedGoal::Solve(_))));
+        assert!(matches!(
+            prover.goal,
+            Some(NormalizedGoal::ProveNegated(..))
+        ));
         let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
         assert!(!steps.is_empty());
         assert!(steps
             .iter()
-            .all(|step| step.truthiness == Truthiness::Factual));
+            .any(|step| step.truthiness == Truthiness::Counterfactual));
         assert!(steps.iter().any(|step| matches!(
             &step.rule,
             Rule::Assumption(info) if info.source.name().as_deref() == Some("identity")

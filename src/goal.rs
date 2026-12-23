@@ -10,9 +10,6 @@ use crate::proposition::Proposition;
 pub enum Goal {
     // Prove that this proposition is true.
     Prove(Proposition),
-
-    // Find a simplified form of this value.
-    Solve(AcornValue, Range),
 }
 
 impl Goal {
@@ -20,21 +17,18 @@ impl Goal {
     pub fn has_generic(&self) -> bool {
         match self {
             Goal::Prove(proposition) => proposition.has_generic(),
-            Goal::Solve(value, _) => value.is_generic(),
         }
     }
 
     pub fn value(&self) -> &AcornValue {
         match self {
             Goal::Prove(p) => &p.value,
-            Goal::Solve(v, _) => v,
         }
     }
 
     pub fn range(&self) -> Range {
         match self {
             Goal::Prove(p) => p.source.range,
-            Goal::Solve(_, r) => *r,
         }
     }
 }
@@ -102,11 +96,6 @@ impl GoalContext {
                         format!("claim at line {}", proposition.source.range.start.line + 1)
                     }),
             },
-            Goal::Solve(value, range) => env
-                .bindings
-                .value_to_code(value)
-                .map(|code| format!("solve {}", code))
-                .unwrap_or_else(|_| format!("solve at line {}", range.start.line + 1)),
         };
         GoalContext {
             cache_modules: None,

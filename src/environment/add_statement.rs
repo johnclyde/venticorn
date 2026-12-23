@@ -240,8 +240,6 @@ impl Environment {
 
             StatementInfo::Numerals(ds) => self.add_numerals_statement(project, statement, ds),
 
-            StatementInfo::Solve(ss) => self.add_solve_statement(project, statement, ss),
-
             StatementInfo::Problem(body) => {
                 self.add_scoped_block(project, statement, body, BlockParams::Problem)
             }
@@ -2749,48 +2747,6 @@ impl Environment {
         } else {
             Err(ds.type_expr.error("numerals type must be a data type"))
         }
-    }
-
-    fn add_solve_statement(
-        &mut self,
-        project: &mut Project,
-        statement: &Statement,
-        ss: &crate::statement::SolveStatement,
-    ) -> compilation::Result<()> {
-        let target = self.evaluator(project).evaluate_value(&ss.target, None)?;
-        let solve_range = Range {
-            start: statement.first_token.start_pos(),
-            end: ss.target.last_token().end_pos(),
-        };
-
-        let mut block = Block::new(
-            project,
-            &self,
-            vec![],
-            vec![],
-            BlockParams::Solve(target.clone(), solve_range),
-            statement.first_line(),
-            statement.last_line(),
-            Some(&ss.body),
-        )?;
-
-        let prop = match block.solves(self, &target) {
-            Some((outer_claim, claim_range)) => {
-                block.goal = None;
-                Some(
-                    Proposition::monomorphic(
-                        outer_claim,
-                        Source::anonymous(self.module_id, claim_range, self.depth),
-                    )
-                    .map_err(|error| statement.error(&error))?,
-                )
-            }
-            None => None,
-        };
-
-        let index = self.push_node(Node::new_block(project, self, block, prop));
-        self.add_node_lines(index, &statement.range());
-        Ok(())
     }
 
     fn add_scoped_block(

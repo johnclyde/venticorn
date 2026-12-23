@@ -18,7 +18,6 @@ use tower_lsp::lsp_types::Range;
 pub(crate) struct CachedGoal {
     // Explicit formals may be absent from the value, so remember eligibility too.
     fixed_metadata: bool,
-    prove: bool,
     value: AcornValue,
     range: Range,
     full_range: (u32, u32),
@@ -33,7 +32,6 @@ impl CachedGoal {
     pub fn new(goal: &GoalContext) -> Self {
         Self {
             fixed_metadata: !goal.goal.has_generic(),
-            prove: matches!(goal.goal, Goal::Prove(_)),
             value: goal.goal.value().clone(),
             range: goal.goal.range(),
             full_range: (goal.first_line, goal.last_line),
@@ -55,8 +53,7 @@ impl CachedGoal {
                 && self.canonical_policy.is_some()
                 && self.canonical_policy == goal.canonical_cache_policy();
         }
-        self.prove == matches!(goal.goal, Goal::Prove(_))
-            && &self.value == goal.goal.value()
+        &self.value == goal.goal.value()
             && self.range == goal.goal.range()
             && self.full_range == (goal.first_line, goal.last_line)
             && self.context_end == goal.cache_last_line
@@ -246,10 +243,6 @@ mod tests {
         goal.inconsistency_okay = !goal.inconsistency_okay;
         assert!(!cache.matches_prefix(&module, hash, &goal, 0));
         goal.inconsistency_okay = !goal.inconsistency_okay;
-        let original = goal.goal.clone();
-        goal.goal = Goal::Solve(original.value().clone(), original.range());
-        assert!(!cache.matches_prefix(&module, hash, &goal, 0));
-        goal.goal = original;
         if let Goal::Prove(ref mut proposition) = goal.goal {
             proposition.value = AcornValue::Bool(false);
         }
@@ -294,7 +287,7 @@ mod tests {
                 }
                 2 => Arc::make_mut(&mut changed.proof_scope.imports).push(env.module_id),
                 3 => changed.inconsistency_okay = !changed.inconsistency_okay,
-                _ => changed.goal = Goal::Solve(changed.goal.value().clone(), changed.goal.range()),
+                _ => changed.first_line += 1,
             }
             let expected = std::slice::from_ref(&changed);
             assert!(!cached.matches_goals(expected), "field {field}");
