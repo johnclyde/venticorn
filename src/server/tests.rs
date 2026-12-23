@@ -121,3 +121,38 @@ async fn diagnostics_are_selected_by_both_uri_and_version() {
     assert_eq!(fx.client.diagnostics(&url, 2).await.len(), 1);
     assert!(fx.client.diagnostics(&url, 3).await.is_empty());
 }
+
+impl Fixture {
+    async fn finished(&self) -> ProgressResponse {
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                let p = self
+                    .workspace
+                    .handle_progress_request(ProgressParams {})
+                    .await
+                    .unwrap();
+                if p.finished {
+                    return p;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("workspace build did not finish")
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn progress_proves_that_the_opened_document_was_verified() {
+    let fx = Fixture::new("build");
+    let url = fx.url("main.ac");
+    fx.workspace
+        .set_full_text(url.clone(), "theorem fine { true }".into(), Some(7))
+        .await;
+    let p = fx.finished().await;
+    assert_eq!((p.done, p.total), (1, 1));
+    assert!(p.build_id.is_some());
+    assert_eq!(p.docs[&url].version, 7);
+    assert_eq!(p.docs[&url].verified, vec![(0, 0)]);
+    assert!(fx.client.diagnostics(&url, 7).await.is_empty());
+}
