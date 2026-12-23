@@ -449,7 +449,7 @@ impl<'a> Builder<'a> {
         goal_context: &Goal,
         outcome: Outcome,
         elapsed: Duration,
-        replay: Option<&dyn Fn(&Prover) -> Result<(), crate::checker::CheckError>>,
+        replay: Option<&mut dyn FnMut(&Prover) -> Result<(), crate::checker::CheckError>>,
     ) -> bool {
         self.metrics.goals_done += 1;
         self.search_attempt_finished(prover, elapsed);
@@ -722,7 +722,7 @@ mod tests {
         outcome: Outcome,
         expected_goals: usize,
         retry: bool,
-        replay: Option<&dyn Fn(&Prover) -> Result<(), crate::checker::CheckError>>,
+        replay: Option<&mut dyn FnMut(&Prover) -> Result<(), crate::checker::CheckError>>,
     ) -> Builder<'static> {
         let mut project = Project::new_mock();
         project.mock("/mock/main.ac", "theorem identity { true }");
@@ -762,7 +762,7 @@ mod tests {
             Outcome::Success,
             1,
             false,
-            Some(&|_| {
+            Some(&mut |_| {
                 Err(crate::checker::CheckError::Unproved(
                     "missing premise".into(),
                 ))

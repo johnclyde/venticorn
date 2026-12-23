@@ -164,9 +164,7 @@ impl Prover {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<Vec<String>, crate::checker::CheckError> {
-        self.make_cert(project, node)?
-            .proof
-            .ok_or_else(|| crate::checker::CheckError::Unproved("certificate has no proof".into()))
+        self.make_cert(project, node)?.into_proof()
     }
 
     /// Return a placeholder if search has no proof. Generation, setup and replay
