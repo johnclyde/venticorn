@@ -11,7 +11,8 @@ use crate::interfaces::{
     InfoParams, InfoResponse, ProgressParams, ProgressResponse, SearchParams, SearchResponse,
     SearchStatus,
 };
-use crate::live_document::LiveDocument;
+pub mod live_document;
+use self::live_document::LiveDocument;
 use crate::module::{Module, ModuleRef};
 use crate::persistent_cache::CachePolicy;
 use crate::processor::Processor;
