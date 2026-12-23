@@ -95,7 +95,7 @@ impl Searcher {
                         println!("{line}");
                     }
                     if matches!(goal.goal, crate::goal::Goal::Prove(_)) {
-                        match prover.check_cert(&project, &node) {
+                        match prover.make_cert(&project, &node) {
                             Ok(cert) => {
                                 println!("checked refutation:");
                                 for line in cert.proof {

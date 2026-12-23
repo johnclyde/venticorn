@@ -187,7 +187,7 @@ pub(super) fn check_proof_and_certificate(
     let bindings = node.bindings_for_codegen();
     let proof = derivation.make_concrete(&bindings).unwrap();
     let certificate = prover
-        .check_cert(project, &node)
+        .make_cert(project, &node)
         .expect("independent refutation check failed");
 
     venticorn::checker::Checker::check_refutation(project, &node, &certificate.proof)
