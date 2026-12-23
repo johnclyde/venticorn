@@ -9,7 +9,10 @@ pub(super) type ProjectView = OwnedRwLockReadGuard<Project>;
 pub(super) struct ProjectManager(Arc<RwLock<Project>>);
 
 impl ProjectManager {
-    pub(super) fn new(project: Project) -> Self {
+    pub(super) fn new(mut project: Project) -> Self {
+        if let Err(error) = project.load_workspace_targets() {
+            super::log(&format!("workspace target discovery failed: {error}"));
+        }
         Self(Arc::new(RwLock::new(project)))
     }
     pub(super) async fn read(&self) -> ProjectView {

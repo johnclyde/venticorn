@@ -153,6 +153,8 @@ pub struct Project {
 
     // The module references that we want to build.
     targets: HashSet<ModuleRef>,
+    // Named targets owned by the workspace survive closing an editor tab.
+    workspace_targets: HashSet<ModuleRef>,
 
     // Completed builds publish their staged entries atomically. Searches and callbacks
     // never run with this lock held.
@@ -313,6 +315,7 @@ impl Project {
             cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]),
             module_map: HashMap::new(),
             targets: HashSet::new(),
+            workspace_targets: HashSet::new(),
             module_caches: Arc::new(Mutex::new(ModuleCacheSet::default())),
             cache_policy: CachePolicy::MemoryOnly,
             persistent_cache: None,
@@ -520,6 +523,30 @@ impl Project {
             .map_err(|error| LoadError(error.to_string()))
     }
 
+    /// A manifest selects a workspace. A fallback library may be shared
+    /// by many unrelated editor sessions and is only an import source.
+    pub(crate) fn load_workspace_targets(&mut self) -> Result<(), LoadError> {
+        if self.use_filesystem
+            && self.cache_policy == CachePolicy::ReadWrite
+            && (self.src_dir.join("acorn.toml").is_file()
+                || self.src_dir.ends_with("src")
+                    && self
+                        .src_dir
+                        .parent()
+                        .is_some_and(|root| root.join("acorn.toml").is_file()))
+        {
+            let result = self.add_all_targets();
+            self.workspace_targets = self
+                .targets
+                .iter()
+                .filter(|m| matches!(m, ModuleRef::Name(_)))
+                .cloned()
+                .collect();
+            result?;
+        }
+        Ok(())
+    }
+
     // Adds a target for all files in this directory.
     pub fn add_all_targets(&mut self) -> Result<(), LoadError> {
         if !self.use_filesystem {
@@ -596,7 +623,9 @@ impl Project {
         let module_ref = self.module_ref_from_path(&path)?;
         self.open_files.remove(&path);
         self.drop_modules();
-        self.targets.remove(&module_ref);
+        if !self.workspace_targets.contains(&module_ref) {
+            self.targets.remove(&module_ref);
+        }
         let targets = self.targets.clone();
         for target in targets {
             self.add_target_by_ref(&target);
