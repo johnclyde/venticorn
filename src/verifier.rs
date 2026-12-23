@@ -101,7 +101,8 @@ impl Verifier {
         }
     }
 
-    pub fn run(&self) -> ExitCode {
+    /// Consume the command configuration when executing the CLI.
+    pub fn run(self) -> ExitCode {
         match std::env::current_dir() {
             Ok(start) => self.run_from(&start),
             Err(error) => {
@@ -112,7 +113,7 @@ impl Verifier {
     }
 
     /// Start discovery and resolve relative file arguments at the supplied directory.
-    pub fn run_from(&self, start: &Path) -> ExitCode {
+    pub fn run_from(self, start: &Path) -> ExitCode {
         match self.verify_from(start) {
             Ok(_) => ExitCode::SUCCESS,
             Err(message) => {
