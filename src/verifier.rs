@@ -47,7 +47,7 @@ impl VerifierOutput {
 }
 
 pub struct Verifier {
-    mode: VerifierMode,
+    config: ProjectConfig,
     target: Option<String>,
     named_module: bool,
     append_to: Option<std::path::PathBuf>,
@@ -59,7 +59,7 @@ impl Verifier {
     /// A target may be a module or file. An absent target selects the entire library.
     pub fn new(mode: VerifierMode, target: Option<String>, dataset: bool) -> Self {
         Self {
-            mode,
+            config: mode.config(),
             target,
             named_module: false,
             append_to: None,
@@ -142,11 +142,12 @@ impl Verifier {
             return Err("--append-to requires '-' as the target".into());
         }
         // Streams and independent replay must never accept a prior cached proof.
-        let mode = if from_stdin || self.certs {
-            VerifierMode::Full
+        let config = if from_stdin || self.certs {
+            ProjectConfig::fresh()
         } else {
-            self.mode
+            self.config
         };
+        let filtered = !config.check_hashes && config.cache_policy != CachePolicy::Disabled;
         let mut project = if self.certs {
             Project::local_for_certificates(
                 start,
@@ -157,7 +158,7 @@ impl Verifier {
                 },
             )
         } else {
-            Project::local_with_config(start, mode.config())
+            Project::local_with_config(start, config)
         }
         .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
@@ -215,7 +216,7 @@ impl Verifier {
 
         let mut builder = project.builder(|event| handler(&project, event));
         builder.include_declarations = !print_stats;
-        builder.log_when_slow = mode == VerifierMode::Filtered;
+        builder.log_when_slow = filtered;
         builder.log_secondary_errors = targeted;
         if self.dataset {
             builder.create_dataset();
@@ -226,7 +227,7 @@ impl Verifier {
             builder.metrics.print_stats(builder.status);
         }
         let succeeded = builder.status.is_good();
-        let fell_back = self.mode == VerifierMode::Filtered && builder.metrics.hint_fallbacks > 0;
+        let fell_back = filtered && builder.metrics.hint_fallbacks > 0;
         if let Some(dataset) = builder.dataset {
             dataset.save();
         }
