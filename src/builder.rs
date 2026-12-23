@@ -223,7 +223,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn log_certificate(&mut self, certificate: &crate::certificate::Certificate) {
         if self.verbose {
             if let Some(lines) = &certificate.proof {
-                self.log_info(format!(
+                self.log_global(format!(
                     "{} checked refutation:\n{}",
                     certificate.goal,
                     lines.join("\n")
@@ -266,8 +266,8 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    /// Log an informational message without changing build status.
-    pub fn log_info(&mut self, message: String) {
+    /// A global message goes to the log without marking a source range or changing status.
+    pub fn log_global(&mut self, message: String) {
         let event = BuildEvent {
             log_message: Some(message),
             ..self.default_event()
@@ -554,8 +554,7 @@ impl<'a> Builder<'a> {
                 if let Some(check) = replay {
                     if let Err(error) = check(prover) {
                         self.log_goal_error(
-                            goal_context,
-                            &format!("proof certificate check failed: {error}"),
+                            goal_context.error(&format!("proof certificate check failed: {error}")),
                         );
                         return false;
                     }
@@ -589,10 +588,10 @@ impl<'a> Builder<'a> {
                 ),
             ),
             Outcome::Interrupted => {
-                self.log_goal_error(&goal_context, "was interrupted");
+                self.log_goal_error(goal_context.error("was interrupted"));
             }
             Outcome::Error(error) => {
-                self.log_goal_error(&goal_context, &format!("had an error: {}", error));
+                self.log_goal_error(goal_context.error(&format!("had an error: {}", error)));
             }
             Outcome::Constrained => {
                 self.log_goal_warning(&goal_context, "could not be verified (constraints)")
@@ -652,8 +651,17 @@ impl<'a> Builder<'a> {
     }
 
     /// A terminal goal error stops the build, including failed certificate replay.
-    pub(crate) fn log_goal_error(&mut self, goal_context: &Goal, message: &str) {
-        let mut event = self.make_event(goal_context, message, DiagnosticSeverity::ERROR);
+    pub(crate) fn log_goal_error(&mut self, error: crate::goal::GoalError) {
+        let mut event = BuildEvent {
+            log_message: Some(error.message.clone()),
+            diagnostic: Some(Diagnostic {
+                range: error.range,
+                severity: Some(DiagnosticSeverity::ERROR),
+                message: error.message,
+                ..Diagnostic::default()
+            }),
+            ..self.default_event()
+        };
 
         // Set progress as complete, because an error will halt the build
         event.progress = Some((self.metrics.goals_total, self.metrics.goals_total));
