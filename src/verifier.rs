@@ -365,7 +365,7 @@ pub struct VerificationArgs {
     certs: bool,
 
     /// Check saved certificates without searching for or writing proofs.
-    #[clap(long,conflicts_with_all=["cache","filtered","no_cache","append_to"])]
+    #[clap(long="reverify", visible_alias="verify",conflicts_with_all=["cache","filtered","no_cache","append_to"])]
     verify: bool,
 }
 

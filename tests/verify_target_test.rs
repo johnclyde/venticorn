@@ -928,7 +928,11 @@ fn verify_requires_saved_proofs_and_never_populates_a_cache() {
     let cold = fixture.run(&["--certs", "main"]);
     assert!(cold.status.success(), "{}", text(&cold));
     let before = fs::read(&file).unwrap();
-    for args in [&["--verify", "main"][..], &["--verify", "--certs", "main"]] {
+    for args in [
+        &["--reverify", "main"][..],
+        &["--verify", "main"],
+        &["--verify", "--certs", "main"],
+    ] {
         let out = fixture.run(args);
         let report = text(&out);
         assert!(
