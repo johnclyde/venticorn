@@ -12,7 +12,6 @@ use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
 use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
-use crate::display::DisplayClause;
 use crate::fact::Fact;
 use crate::goal::Goal;
 use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
@@ -363,17 +362,21 @@ impl Prover {
             preface,
             step.rule.name(),
             step.depth,
-            self.display(&step.clause)
+            self.normalizer.display_clause(&step.clause)
         );
 
         for (description, id) in self.descriptive_dependencies(&step) {
             match id {
                 ProofStepId::Active(i) => {
-                    let c = self.display(self.active_set.get_clause(i));
+                    let c = self
+                        .normalizer
+                        .display_clause(self.active_set.get_clause(i));
                     println!("  using {} {}:\n    {}", description, i, c);
                 }
                 ProofStepId::Passive(i) => {
-                    let c = self.display(&self.useful_passive[i as usize].clause);
+                    let c = self
+                        .normalizer
+                        .display_clause(&self.useful_passive[i as usize].clause);
                     println!("  using {}:\n    {}", description, c);
                 }
                 ProofStepId::Final => {
@@ -792,14 +795,6 @@ impl Prover {
         }
     }
 
-    /// Format an internal clause for diagnostics without requiring source-level names.
-    fn display<'a>(&'a self, clause: &'a Clause) -> DisplayClause<'a> {
-        DisplayClause {
-            clause,
-            normalizer: &self.normalizer,
-        }
-    }
-
     fn get_clause(&self, id: ProofStepId) -> &Clause {
         match id {
             ProofStepId::Active(i) => self.active_set.get_clause(i),
@@ -824,7 +819,7 @@ impl Prover {
     // Diagnostic views can still display a clause that has no source representation.
     fn clause_to_code(&self, bindings: &BindingMap, clause: &Clause) -> String {
         self.try_clause_to_code(bindings, clause)
-            .unwrap_or_else(|_| self.display(clause).to_string())
+            .unwrap_or_else(|_| self.normalizer.display_clause(clause).to_string())
     }
 
     /// Only activated clauses have stable public IDs. A contradiction has no

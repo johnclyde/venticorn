@@ -3,7 +3,6 @@ use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp, FunctionApplication};
 use crate::atom::{Atom, AtomId};
 use crate::clause::Clause;
-#[cfg(test)]
 use crate::display::DisplayClause;
 #[cfg(test)]
 use crate::environment::Environment;
@@ -223,6 +222,13 @@ impl Normalizer {
 
     /// Check every literal and term against this normalizer's type state.
     /// Panics if a clause contains an invalid or inconsistent type ID.
+    pub(crate) fn display_clause<'a>(&'a self, clause: &'a Clause) -> DisplayClause<'a> {
+        DisplayClause {
+            clause,
+            normalizer: self,
+        }
+    }
+
     pub fn check_clause(&self, clause: &Clause) {
         self.map.check_clause(clause);
     }
