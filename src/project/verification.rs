@@ -312,6 +312,9 @@ impl ProjectBuild<'_, '_, '_> {
         proofs: &mut ModuleCertificates,
     ) -> Result<bool, BuildError> {
         let project = self.project;
+        if self.builder.stop_if_requested(&project.build_stopped) {
+            return Ok(true);
+        }
         let Some(candidates) = &mut proofs.candidates else {
             return Ok(false);
         };
@@ -348,6 +351,9 @@ impl ProjectBuild<'_, '_, '_> {
         context: &mut ModuleVerification,
     ) -> Result<bool, BuildError> {
         let project = self.project;
+        if self.builder.stop_if_requested(&project.build_stopped) {
+            return Ok(false);
+        }
         let target = context.target;
         if let Some(proofs) = context.certificates.as_deref_mut() {
             if self.replay_certificate(node, &goal_context, proofs)? {
@@ -628,6 +634,10 @@ impl ProjectBuild<'_, '_, '_> {
             hash.cloned(),
             Some(goals.len()),
         );
+        if self.builder.stop_if_requested(&project.build_stopped) {
+            self.builder.module_proving_complete(target);
+            return Ok(());
+        }
         let saved = project.saved_certificates(target);
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
             candidates: None,
