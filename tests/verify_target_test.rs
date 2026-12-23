@@ -1398,3 +1398,24 @@ fn verification_lists_at_most_five_targets() {
         text(&big)
     );
 }
+
+#[test]
+fn partial_certificate_build_keeps_unrelated_sources_and_proofs() {
+    let fx = Fixture::new("partial_inventory");
+    let lib = fx.0.join("library");
+    let cache = lib.join(".venticorn-cache/certificates");
+    fs::write(lib.join("other.ac"), "theorem unrelated { true }").unwrap();
+    assert!(fx.run(&["other"]).status.success());
+    let proof = cache.join("other.jsonl");
+    let original = fs::read(&proof).unwrap();
+    let modified = fs::metadata(&proof).unwrap().modified().unwrap();
+    assert!(fx.run(&["main"]).status.success());
+    let manifest = venticorn::manifest::Manifest::load(&cache).unwrap();
+    for name in ["main", "other"] {
+        let bytes = fs::read(lib.join(format!("{name}.ac"))).unwrap();
+        assert!(manifest.matches_entry(name, blake3::hash(&bytes)));
+        assert!(fx.run(&["--reverify", name]).status.success());
+    }
+    assert_eq!(fs::read(&proof).unwrap(), original);
+    assert_eq!(fs::metadata(proof).unwrap().modified().unwrap(), modified);
+}
