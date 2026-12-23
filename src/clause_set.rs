@@ -121,6 +121,37 @@ impl GroundClauseSet {
         }
         true
     }
+    /// Remove all memberships, including both endpoints of every relation.
+    pub fn remove(&mut self, clause: &ClauseId) -> bool {
+        if !self.clauses.remove(clause) {
+            return false;
+        }
+        for group in clause.groups() {
+            if let std::collections::hash_map::Entry::Occupied(mut e) = self.by_group.entry(group) {
+                e.get_mut().remove(clause);
+                if e.get().is_empty() {
+                    e.remove_entry();
+                }
+            }
+        }
+        true
+    }
+
+    /// Check the index in both directions and reject empty buckets.
+    pub fn validate(&self) {
+        for clause in &self.clauses {
+            for group in clause.groups() {
+                assert!(self.by_group[&group].contains(clause));
+            }
+        }
+        for (&group, clauses) in &self.by_group {
+            assert!(!clauses.is_empty());
+            for c in clauses {
+                assert!(self.contains(c) && c.groups().any(|g| g == group));
+            }
+        }
+    }
+
     pub fn contains(&self, clause: &ClauseId) -> bool {
         self.clauses.contains(clause)
     }
@@ -167,6 +198,23 @@ impl fmt::Display for ClauseId {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn removal_keeps_shared_groups_and_discards_unused_buckets() {
+        let mut set = GroundClauseSet::new();
+        let a = key("id0 = id1 or id1 != id2");
+        let b = key("id2 = id3");
+        set.insert(a.clone());
+        set.insert(b.clone());
+        set.validate();
+        assert!(set.remove(&a));
+        assert!(!set.remove(&a));
+        set.validate();
+        assert!(set.contains(&b));
+        assert_eq!(set.by_group.len(), 2);
+        assert!(set.remove(&b));
+        set.validate();
+        assert!(set.by_group.is_empty());
+    }
     #[test]
     fn reflexive_relations_are_decided_before_indexing() {
         for (text, expected) in [
