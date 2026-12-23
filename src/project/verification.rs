@@ -1,6 +1,7 @@
 // Modified for Venticorn.
 // Builder methods live beside the project so the module graph and cache stay private.
 use super::*;
+use crate::goal::GoalError;
 
 impl Builder<'_> {
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
@@ -80,7 +81,10 @@ impl Builder<'_> {
 
         // The second pass is the "proving phase".
         for (target, env) in envs {
-            self.verify_target(target, env, project);
+            if let Err(error) = self.verify_target(target, env, project) {
+                self.log_goal_error(error);
+                self.module_proving_complete(target);
+            }
             if self.status.is_error() {
                 self.finish_build(false);
                 return;
@@ -150,14 +154,16 @@ impl Builder<'_> {
                 pending.skip_occurrences(&goal.name, occurrence);
             }
             self.module_proving_started(target);
-            self.require_certificate(
+            if let Err(error) = self.require_certificate(
                 &node,
                 &goal,
                 certificates
                     .as_mut()
                     .expect("certificate mode checked at build start"),
                 project,
-            );
+            ) {
+                self.log_goal_error(error);
+            }
             self.module_proving_complete(target);
             return Ok(());
         }
@@ -253,10 +259,11 @@ impl Builder<'_> {
         goal: &Goal,
         proofs: &mut ModuleCertificates,
         project: &Project,
-    ) {
-        if !self.replay_certificate(node, goal, proofs, project) {
-            self.log_goal_error(goal.error("no valid saved certificate"));
+    ) -> Result<(), GoalError> {
+        if !self.replay_certificate(node, goal, proofs, project)? {
+            return Err(goal.error("no valid saved certificate"));
         }
+        Ok(())
     }
 
     // A miss may fall back to search only in generation mode.
@@ -267,22 +274,18 @@ impl Builder<'_> {
         goal: &Goal,
         proofs: &mut ModuleCertificates,
         project: &Project,
-    ) -> bool {
+    ) -> Result<bool, GoalError> {
         let Some(candidates) = &mut proofs.candidates else {
-            return false;
+            return Ok(false);
         };
         let checked = if project.verify {
-            match candidates.check_next(&goal.name, |cert| {
-                crate::checker::Checker::check_cert(project, node, cert)
-            }) {
-                Ok(cert) => cert,
-                Err(error) => {
-                    self.log_goal_error(
-                        goal.error(format!("saved certificate failed to verify: {error}")),
-                    );
-                    return true;
-                }
-            }
+            candidates
+                .check_next(&goal.name, |cert| {
+                    crate::checker::Checker::check_cert(project, node, cert)
+                })
+                .map_err(|error| {
+                    goal.error(format!("saved certificate failed to verify: {error}"))
+                })?
         } else {
             candidates.take_matching(&goal.name, |cert| {
                 !project
@@ -292,13 +295,15 @@ impl Builder<'_> {
             })
         };
         if self.stop_if_requested(&project.build_stopped) {
-            return true;
+            return Ok(true);
         }
-        let Some(cert) = checked else { return false };
+        let Some(cert) = checked else {
+            return Ok(false);
+        };
         self.log_certificate(&cert);
         proofs.output.certs.push(cert);
         self.certificate_finished(goal);
-        true
+        Ok(true)
     }
 
     fn prove(
@@ -312,8 +317,13 @@ impl Builder<'_> {
     ) -> bool {
         let target = context.target;
         if let Some(proofs) = context.certificates.as_mut() {
-            if self.replay_certificate(node, &goal_context, proofs, project) {
-                return !self.status.is_error();
+            match self.replay_certificate(node, &goal_context, proofs, project) {
+                Ok(true) => return !self.status.is_error(),
+                Ok(false) => (),
+                Err(error) => {
+                    self.log_goal_error(error);
+                    return false;
+                }
             }
         }
         debug_assert!(!project.verify);
@@ -532,8 +542,14 @@ impl Builder<'_> {
         }
         true
     }
-    // Verifies all goals within this target.
-    fn verify_target(&mut self, target: &ModuleRef, env: &Environment, project: &Project) {
+
+    // On failure the caller reports the diagnostic while the module is still active.
+    fn verify_target(
+        &mut self,
+        target: &ModuleRef,
+        env: &Environment,
+        project: &Project,
+    ) -> Result<(), GoalError> {
         let dependencies = env
             .proof_dependencies()
             .into_iter()
@@ -582,7 +598,7 @@ impl Builder<'_> {
         let reuse_enabled = dependencies_verified;
         if self.stop_if_requested(&project.build_stopped) {
             self.module_proving_complete(target);
-            return;
+            return Ok(());
         }
         // Declaration ranges come from this parse, independently of proof reuse.
         if self.include_declarations {
@@ -591,7 +607,7 @@ impl Builder<'_> {
                     self.log_verified(node.first_line(), node.last_line());
                     if self.stop_if_requested(&project.build_stopped) {
                         self.module_proving_complete(target);
-                        return;
+                        return Ok(());
                     }
                 }
             }
@@ -606,7 +622,7 @@ impl Builder<'_> {
                 if self.stop_if_requested(&project.build_stopped) {
                     break;
                 }
-                self.require_certificate(&node, goal, proofs, project);
+                self.require_certificate(&node, goal, proofs, project)?;
                 if self.status.is_error() {
                     break;
                 }
@@ -681,5 +697,6 @@ impl Builder<'_> {
             }
             self.finish_certificates(target, entries.output);
         }
+        Ok(())
     }
 }
