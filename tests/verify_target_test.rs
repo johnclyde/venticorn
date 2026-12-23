@@ -854,6 +854,9 @@ fn a_second_certificate_build_checks_the_proof_without_searching() {
             builder.metrics
         };
         assert_eq!(ranges.len(), 1);
+        if pass == 1 {
+            assert_eq!(metrics.search_time, 0.0);
+        }
         assert_eq!((metrics.goals_done, metrics.goals_total), (1, 1));
         assert_eq!((metrics.cached_certs, metrics.num_cached), (pass, pass));
         assert_eq!(
