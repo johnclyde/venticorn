@@ -267,7 +267,7 @@ pub struct VerificationArgs {
     #[clap(long, visible_alias = "full")]
     no_cache: bool,
 
-    /// Reprove each goal and independently check its generated refutation.
+    /// Independently check each proof. Save certificates unless --no-cache is set.
     #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered", "dataset"])]
     certs: bool,
 
