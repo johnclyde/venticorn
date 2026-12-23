@@ -615,3 +615,26 @@ fn profiling_reports_verification_failures_through_its_exit_code() {
     assert_eq!(output.status.code(), Some(1));
     assert!(!String::from_utf8_lossy(&output.stderr).contains("panicked"));
 }
+
+#[test]
+fn profiling_replay_requires_certificates_and_performs_no_search() {
+    let directory = TestDirectory::new();
+    let library = directory.library("selected", "theorem trivial { true }");
+    let replay = || {
+        Command::new(env!("CARGO_BIN_EXE_profile_verifier"))
+            .env("VENTICORN_LIBRARY", &library)
+            .args(["--reverify", "main"])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(replay().status.code(), Some(1));
+    let populate = Command::new(env!("CARGO_BIN_EXE_verify"))
+        .env("VENTICORN_LIBRARY", &library)
+        .args(["--certs", "main"])
+        .output()
+        .unwrap();
+    assert!(populate.status.success());
+    let result = replay();
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("0 searches performed"));
+}
