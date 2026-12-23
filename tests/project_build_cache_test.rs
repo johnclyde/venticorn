@@ -323,3 +323,27 @@ fn diagnostics_stay_short_while_logs_include_the_source_position() {
     drop(builder);
     assert!(found);
 }
+
+#[test]
+fn search_start_is_verbose_and_never_marks_a_goal_as_verified() {
+    let mut project = Project::new_mock();
+    project.set_cache_policy(venticorn::persistent_cache::CachePolicy::Disabled);
+    project.mock("/mock/main.ac", "theorem simple { true }");
+    for verbose in [false, true] {
+        let mut starts = 0;
+        let mut builder = project.builder(|event| {
+            if event
+                .log_message
+                .as_deref()
+                .is_some_and(|m| m.contains("searching for a proof"))
+            {
+                assert!(event.verified.is_none() && event.diagnostic.is_none());
+                starts += 1;
+            }
+        });
+        builder.verbose = verbose;
+        project.build(&mut builder);
+        drop(builder);
+        assert_eq!(starts, usize::from(verbose));
+    }
+}

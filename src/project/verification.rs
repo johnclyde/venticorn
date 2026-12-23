@@ -242,6 +242,7 @@ impl ProjectBuild<'_, '_, '_> {
         {
             return Err(BuildError::goal(goal, message));
         }
+        self.builder.searching(project, goal);
         let mut fallback = false;
         if !prover.has_immediate_outcome() {
             if let Some(mut guided) = guided {

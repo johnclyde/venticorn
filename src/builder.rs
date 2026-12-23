@@ -688,25 +688,40 @@ impl<'a> Builder<'a> {
         (self.event_handler)(event);
     }
 
-    // Create a build event for a proof that was other than successful.
+    // A log entry need not create a visible diagnostic.
     fn make_event(
         &self,
         range: Range,
         full_message: String,
-        sev: DiagnosticSeverity,
+        sev: Option<DiagnosticSeverity>,
     ) -> BuildEvent {
-        let diagnostic = Diagnostic {
+        let diagnostic = sev.map(|sev| Diagnostic {
             range,
             severity: Some(sev),
             message: full_message.clone(),
             ..Diagnostic::default()
-        };
+        });
         BuildEvent {
             progress: Some((self.metrics.goals_done, self.metrics.goals_total)),
             log_message: Some(full_message),
-            diagnostic: Some(diagnostic),
+            diagnostic,
             ..self.default_event()
         }
+    }
+
+    /// Log the start of a search without publishing a diagnostic or verified range.
+    pub(crate) fn searching(&mut self, project: &crate::project::Project, goal: &Goal) {
+        if !self.verbose {
+            return;
+        }
+        let message = format!(
+            "{}, line {}: {} - searching for a proof",
+            project.display_path(self.module()),
+            goal.first_line + 1,
+            goal.name
+        );
+        let event = self.make_event(goal.range(), message, None);
+        (self.event_handler)(event);
     }
 
     /// Report an informational message and mark the goal range as verified.
@@ -715,7 +730,7 @@ impl<'a> Builder<'a> {
         let mut event = self.make_event(
             goal_context.range(),
             format!("{} {}", goal_context.name, message),
-            DiagnosticSeverity::INFORMATION,
+            Some(DiagnosticSeverity::INFORMATION),
         );
         event.verified = Some((goal_context.first_line, goal_context.last_line));
         (self.event_handler)(event);
@@ -726,7 +741,7 @@ impl<'a> Builder<'a> {
         let event = self.make_event(
             goal_context.range(),
             format!("{} {}", goal_context.name, message),
-            DiagnosticSeverity::WARNING,
+            Some(DiagnosticSeverity::WARNING),
         );
         (self.event_handler)(event);
         if let Some(module) = &mut self.current_module {
@@ -737,7 +752,8 @@ impl<'a> Builder<'a> {
 
     /// A terminal goal error stops the build, including failed certificate replay.
     pub(crate) fn log_build_error(&mut self, error: BuildError) {
-        let mut event = self.make_event(error.range, error.message, DiagnosticSeverity::ERROR);
+        let mut event =
+            self.make_event(error.range, error.message, Some(DiagnosticSeverity::ERROR));
 
         // Set progress as complete, because an error will halt the build
         event.progress = Some((self.metrics.goals_total, self.metrics.goals_total));
