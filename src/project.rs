@@ -656,6 +656,18 @@ impl Project {
         hashes
     }
 
+    /// Load previous proof candidates for one module without scanning the library.
+    pub fn saved_certificates(
+        &self,
+        module: &ModuleRef,
+    ) -> Option<crate::certificate::CertificateStore> {
+        if !self.use_certs {
+            return None;
+        }
+        let root = self.persistent_cache.as_ref()?.certificate_root(false)?;
+        crate::build_cache::CertificateCache::load_module(&root, module)
+    }
+
     fn persist_certificates(&self, builder: &mut Builder) {
         if self.cache_policy != CachePolicy::ReadWrite || builder.dataset.is_some() {
             return;
