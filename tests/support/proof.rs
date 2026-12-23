@@ -190,6 +190,7 @@ pub(super) fn check_proof_and_certificate(
         .make_cert(project, &node)
         .expect("independent refutation check failed");
 
+    assert_eq!(certificate.goal, node.goal_context().unwrap().name);
     venticorn::checker::Checker::check_refutation(project, &node, &certificate.proof)
         .expect("returned lines must pass strict replay");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");

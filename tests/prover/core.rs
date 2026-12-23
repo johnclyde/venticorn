@@ -2221,3 +2221,21 @@ fn generated_refutation_ends_at_the_first_checked_contradiction() {
         Err(CheckError::Unproved(_))
     ));
 }
+
+#[test]
+fn certificate_generation_rejects_a_different_named_goal() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "theorem first { true }\ntheorem second { true }",
+    );
+    let id = p.load_module_by_name("main").unwrap();
+    let env = p.get_env_by_id(id).unwrap();
+    let first = env.get_node_by_goal_name("first");
+    let second = env.get_node_by_goal_name("second");
+    let mut prover = p.prover_for_node(&first, false);
+    prover.set_goal(&first.goal_context().unwrap());
+    assert_eq!(prover.verification_search(), Outcome::Success);
+    assert_eq!(prover.make_cert(&p, &first).unwrap().goal, "first");
+    assert!(prover.make_cert(&p, &second).is_err());
+}
