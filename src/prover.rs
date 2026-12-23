@@ -64,11 +64,11 @@ pub struct Prover {
     // The goal of the prover.
     // If this is None, the goal hasn't been set yet.
     goal: Option<NormalizedGoal>,
-    goal_name: Option<String>,
 }
 
 #[derive(Clone)]
 struct NormalizedGoal {
+    name: String,
     /// The negated conclusion, after splitting off any hypothesis.
     counterfactual: AcornValue,
     /// Whether a contradiction in the assumptions is acceptable.
@@ -135,7 +135,6 @@ impl Prover {
             useful_passive: vec![],
             nonfactual_activations: 0,
             goal: None,
-            goal_name: None,
         }
     }
 
@@ -176,8 +175,9 @@ impl Prover {
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::{CheckError, Checker};
         let name = self
-            .goal_name
+            .goal
             .as_ref()
+            .map(|goal| &goal.name)
             .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
         if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
@@ -247,8 +247,8 @@ impl Prover {
         let mut counter_proposition = prop.with_value(counter.clone());
         counter_proposition.source = prop.source.as_negated_goal();
         self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
-        self.goal_name = Some(goal_context.name.clone());
         self.goal = Some(NormalizedGoal {
+            name: goal_context.name.clone(),
             counterfactual: counter,
             inconsistency_okay: goal_context.inconsistency_okay,
         });
