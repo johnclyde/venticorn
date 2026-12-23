@@ -1,7 +1,7 @@
 // Modified for Venticorn: embed the default scorer model in the executable.
 use std::error::Error;
 use std::path::Path;
-use std::sync::Once;
+use std::sync::{Arc, OnceLock};
 
 use ndarray::{Axis, IxDyn};
 use ort::execution_providers::CPUExecutionProvider;
@@ -14,37 +14,55 @@ use crate::scorer::Scorer;
 // The OrtModel uses ort to load an onnx model and uses it to score feature vectors.
 pub struct OrtModel {
     // The ONNX model.
-    session: Session,
+    session: Arc<Session>,
 }
 
-static ORT_INIT: Once = Once::new();
+static ORT_INIT: OnceLock<Result<(), String>> = OnceLock::new();
+static BUNDLED: OnceLock<Result<Arc<Session>, String>> = OnceLock::new();
 
 const MODEL_BYTES: &[u8] = include_bytes!("../files/models/model-2024-09-25-15-33-10.onnx");
 
 impl OrtModel {
-    fn initialize_runtime() {
-        ORT_INIT.call_once(|| {
-            ort::init()
-                .with_execution_providers([CPUExecutionProvider::default()
-                    .build()
-                    .error_on_failure()])
-                .commit()
-                .unwrap();
-        });
+    fn initialize_runtime() -> Result<(), Box<dyn Error>> {
+        ORT_INIT
+            .get_or_init(|| {
+                ort::init()
+                    .with_execution_providers([CPUExecutionProvider::default()
+                        .build()
+                        .error_on_failure()])
+                    .commit()
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            })
+            .clone()
+            .map_err(Into::into)
     }
 
     // Loads a model from a specific file, for scorer experiments.
     pub fn load_file(p: impl AsRef<Path>) -> Result<Self, Box<dyn Error>> {
-        Self::initialize_runtime();
+        Self::initialize_runtime()?;
         let session = Session::builder()?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .commit_from_file(p)?;
-        Ok(OrtModel { session })
+        Ok(OrtModel {
+            session: Arc::new(session),
+        })
     }
 
     // Loads the bundled model without depending on the original checkout location.
     pub fn load() -> Result<Self, Box<dyn Error>> {
-        Self::initialize_runtime();
+        let session = BUNDLED
+            .get_or_init(|| {
+                Self::load_bundled()
+                    .map(|model| model.session)
+                    .map_err(|e| e.to_string())
+            })
+            .clone()?;
+        Ok(Self { session })
+    }
+
+    fn load_bundled() -> Result<Self, Box<dyn Error>> {
+        Self::initialize_runtime()?;
         // A verifier may run many searches at once. Keep the small scoring
         // batches on the calling thread instead of creating worker pools.
         let session = Session::builder()?
@@ -52,7 +70,9 @@ impl OrtModel {
             .with_inter_threads(1)?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .commit_from_memory(MODEL_BYTES)?;
-        Ok(OrtModel { session })
+        Ok(OrtModel {
+            session: Arc::new(session),
+        })
     }
 }
 
@@ -104,11 +124,16 @@ mod tests {
     fn bundled_model_matches_file_model() {
         let features = Features::new(&ProofStep::mock("c0(c3) = c2"));
         let bundled = OrtModel::load().unwrap();
+        let other = std::thread::spawn(|| OrtModel::load().unwrap())
+            .join()
+            .unwrap();
+        assert!(Arc::ptr_eq(&bundled.session, &other.session));
         let file = OrtModel::load_file(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/files/models/model-2024-09-25-15-33-10.onnx"
         ))
         .unwrap();
+        assert!(!Arc::ptr_eq(&bundled.session, &file.session));
         assert_eq!(
             bundled.score(&features).unwrap(),
             file.score(&features).unwrap()
