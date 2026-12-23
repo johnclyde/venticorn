@@ -773,6 +773,9 @@ pub struct BuildMetrics {
     /// Replayed proofs included in num_cached. Other hits are module results.
     pub cached_certs: i32,
 
+    /// New proofs that passed independent checking during this build.
+    pub certs_created: i32,
+
     /// Prior records left over in the modules visited during this build.
     pub unused_certs: usize,
 
@@ -832,6 +835,9 @@ impl BuildMetrics {
                 "{}/{} modules cached",
                 self.modules_cached, self.modules_total
             )?;
+        }
+        if self.certs_created > 0 {
+            writeln!(writer, "{} certificates created", self.certs_created)?;
         }
         if self.cached_certs > 0 {
             writeln!(writer, "{} cached certificates", self.cached_certs)?;
