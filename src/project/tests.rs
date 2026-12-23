@@ -1,5 +1,13 @@
 use super::*;
 
+impl Project {
+    fn expect_build_ok(&self) {
+        let (status, events) = self.sync_build();
+        assert_eq!(status, BuildStatus::Good);
+        assert!(!events.is_empty());
+    }
+}
+
 #[test]
 fn invalid_file_updates_and_closes_preserve_existing_state() {
     let mut project = Project::new_mock();
