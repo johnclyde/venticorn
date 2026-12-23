@@ -1181,6 +1181,25 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn high_witness_ids_stay_distinct_from_universal_variables() {
+        let mut n = Normalizer::new();
+        n.skolem_types
+            .resize(usize::from(AtomId::MAX), AcornType::Bool);
+        let value = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        let clauses = n.normalize_value(&value, true).unwrap();
+        assert_eq!(
+            n.get_skolem_info(AtomId::MAX).unwrap().ids(),
+            &[AtomId::MAX]
+        );
+        let generalized = Normalizer::generalize_witnesses(&clauses, &[AtomId::MAX]).unwrap();
+        assert!(generalized[0].has_any_variable());
+        assert!(n.normalize_value(&value, true).is_err());
+        assert_eq!(n.witness_counts(), (1, 1));
+    }
+    #[test]
     fn source_clauses_split_only_at_conjunctions() {
         let mut n = Normalizer::new();
         let flag = AcornValue::constant(
