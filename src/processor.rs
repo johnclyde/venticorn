@@ -46,3 +46,24 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+#[test]
+fn request_cancellation_does_not_cancel_a_sibling_or_revive_an_old_build() {
+    use crate::prover::{Outcome, ProverParams};
+    use tokio_util::sync::CancellationToken;
+    let mut project = Project::new_mock();
+    let token = CancellationToken::new();
+    let mut sibling = Processor::new(&project, false);
+    let mut first = sibling.clone().with_token(token.clone());
+    token.cancel();
+    assert_eq!(first.search(ProverParams::PARTIAL), Outcome::Interrupted);
+    assert_eq!(sibling.search(ProverParams::PARTIAL), Outcome::Exhausted);
+    project.stop_builds();
+    project.allow_builds();
+    assert_eq!(sibling.search(ProverParams::PARTIAL), Outcome::Interrupted);
+    assert_eq!(
+        Processor::new(&project, false).search(ProverParams::PARTIAL),
+        Outcome::Exhausted
+    );
+}

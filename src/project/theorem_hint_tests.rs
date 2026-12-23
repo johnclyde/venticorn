@@ -136,12 +136,12 @@ fn terminal_hint_errors_and_presearch_cancellation_do_not_fallback() {
         (0, 0, 0, 0)
     );
     assert_eq!(builder.status, BuildStatus::Error);
-    let (full, Some(mut guided), goal) = pair(&project, &premise("main", &["known"])) else {
+    let (full, Some(guided), goal) = pair(&project, &premise("main", &["known"])) else {
         panic!()
     };
     let token = CancellationToken::new();
     token.cancel();
-    guided.stop_flags.push(token);
+    let guided = guided.with_token(token);
     let mut interrupted = Builder::new(|_| {});
     let result = interrupted
         .bind(&project)
