@@ -81,6 +81,10 @@ async fn opening_a_document_installs_the_saved_version_once() {
     assert_eq!(doc.text(), text);
     assert_eq!(doc.saved_version(), 3);
     assert_eq!(doc.live_version(), 3);
+    drop(doc);
+    let result = fx.finished().await;
+    assert_eq!(result.docs[&url].version, 3);
+    assert_eq!(result.docs[&url].verified, vec![(0, 0)]);
 }
 
 impl ClientLog {
