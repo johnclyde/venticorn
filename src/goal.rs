@@ -2,6 +2,7 @@
 use tower_lsp::lsp_types::Range;
 
 use crate::acorn_value::AcornValue;
+use crate::builder::BuildError;
 use crate::environment::Environment;
 use crate::module::ModuleId;
 use crate::proposition::Proposition;
@@ -40,16 +41,9 @@ pub struct Goal {
     pub(crate) cache_last_line: u32,
 }
 
-/// A terminal diagnostic keeps only the location and text needed by the editor.
-#[derive(Debug)]
-pub(crate) struct GoalError {
-    pub range: Range,
-    pub message: String,
-}
-
 impl Goal {
-    pub(crate) fn error(&self, message: impl Into<String>) -> GoalError {
-        GoalError {
+    pub(crate) fn error(&self, message: impl Into<String>) -> BuildError {
+        BuildError {
             range: self.range(),
             message: format!("{} {}", self.name, message.into()),
         }
