@@ -45,7 +45,11 @@ impl OrtModel {
     // Loads the bundled model without depending on the original checkout location.
     pub fn load() -> Result<Self, Box<dyn Error>> {
         Self::initialize_runtime();
+        // A verifier may run many searches at once. Keep the small scoring
+        // batches on the calling thread instead of creating worker pools.
         let session = Session::builder()?
+            .with_intra_threads(1)?
+            .with_inter_threads(1)?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .commit_from_memory(MODEL_BYTES)?;
         Ok(OrtModel { session })
