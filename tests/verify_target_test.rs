@@ -1419,3 +1419,28 @@ fn partial_certificate_build_keeps_unrelated_sources_and_proofs() {
     assert_eq!(fs::read(&proof).unwrap(), original);
     assert_eq!(fs::metadata(proof).unwrap().modified().unwrap(), modified);
 }
+
+#[test]
+fn a_warning_cannot_publish_a_new_digest_or_replace_a_proof() {
+    let fx = Fixture::new("warning_inventory");
+    let lib = fx.0.join("library");
+    let cache = lib.join(".venticorn-cache/certificates");
+    assert!(fx.run(&["main"]).status.success());
+    let snapshot =
+        || ["manifest.json", "main.jsonl"].map(|file| fs::read(cache.join(file)).unwrap());
+    let saved = snapshot();
+    fs::write(
+        lib.join("main.ac"),
+        "theorem first { true }\ntheorem broken { false }",
+    )
+    .unwrap();
+    let output = fx.run(&["main"]);
+    assert!(
+        !output.status.success() && text(&output).contains("1/2 OK"),
+        "{}",
+        text(&output)
+    );
+    assert_eq!(snapshot(), saved);
+    assert!(!fx.run(&["--reverify", "main"]).status.success());
+    assert_eq!(snapshot(), saved);
+}
