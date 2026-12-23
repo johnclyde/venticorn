@@ -10,7 +10,7 @@ use crate::{builder::BuildError, goal::Goal, project::Project, proof_scope::Proo
 impl Processor {
     /// Bind the symbol table before ingesting the first visible fact.
     pub(crate) fn in_scope(project: &Project, scope: &ProofScope) -> Self {
-        Self::from_scope_and_token(scope.clone(), project.build_stopped.as_ref().clone())
+        Self::with_tokens(scope.clone(), [project.build_stopped.as_ref().clone()])
     }
 
     /// Finish setup before handing a processor to a search. A failed
@@ -69,4 +69,20 @@ fn request_cancellation_does_not_cancel_a_sibling_or_revive_an_old_build() {
         Processor::new(&project, false).search(ProverParams::PARTIAL),
         Outcome::Exhausted
     );
+}
+
+#[cfg(test)]
+#[test]
+fn explicit_tokens_interrupt_independently_or_allow_an_unbound_search() {
+    use crate::prover::{Outcome, ProverParams};
+    use tokio_util::sync::CancellationToken;
+    let mut free = Processor::with_tokens(Default::default(), []);
+    assert_eq!(free.search(ProverParams::PARTIAL), Outcome::Exhausted);
+    for i in [0, 1] {
+        let tokens = [CancellationToken::new(), CancellationToken::new()];
+        let mut p = Processor::with_tokens(Default::default(), tokens.clone());
+        tokens[i].cancel();
+        assert_eq!(p.search(ProverParams::PARTIAL), Outcome::Interrupted);
+        assert!(!tokens[1 - i].is_cancelled());
+    }
 }
