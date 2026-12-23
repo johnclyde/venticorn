@@ -177,6 +177,28 @@ impl CertificateWorklist {
         Some(cert)
     }
 
+    /// In verification-only mode a damaged occurrence is an error even if a
+    /// later entry with the same display name has a proof.
+    pub(crate) fn check_next<E>(
+        &mut self,
+        goal: &str,
+        check: impl FnOnce(&Certificate) -> Result<(), E>,
+    ) -> Result<Option<Certificate>, E> {
+        let Some(&index) = self.get_indexes(goal).first() else {
+            return Ok(None);
+        };
+        check(&self.store.certs[index])?;
+        Ok(Some(self.take_index(goal, index)))
+    }
+
+    fn take_index(&mut self, goal: &str, index: usize) -> Certificate {
+        self.remove(goal, index);
+        std::mem::replace(
+            &mut self.store.certs[index],
+            Certificate::placeholder(String::new()),
+        )
+    }
+
     /// Try same-name proofs in order. Only an accepted entry leaves the queue.
     pub fn take_matching(
         &mut self,
@@ -187,11 +209,7 @@ impl CertificateWorklist {
             let candidate = &self.store.certs[i];
             candidate.has_proof() && accepts(candidate)
         })?;
-        self.remove(goal, index);
-        Some(std::mem::replace(
-            &mut self.store.certs[index],
-            Certificate::placeholder(String::new()),
-        ))
+        Some(self.take_index(goal, index))
     }
 
     /// Remove only the occurrence accepted for this goal.
