@@ -84,6 +84,19 @@ pub struct ProjectConfig {
 }
 
 impl ProjectConfig {
+    /// A piped target has no durable identity. Preserve the proof policy only.
+    pub(crate) fn for_stdin(self) -> Self {
+        Self {
+            cache_policy: CachePolicy::Disabled,
+            check_hashes: false,
+            ..self
+        }
+    }
+
+    pub(crate) fn uses_hints_only(self) -> bool {
+        !self.use_certs && !self.check_hashes && self.cache_policy != CachePolicy::Disabled
+    }
+
     pub fn fresh() -> Self {
         Self {
             cache_policy: CachePolicy::Disabled,

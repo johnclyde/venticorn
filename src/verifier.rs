@@ -143,14 +143,12 @@ impl Verifier {
         if self.append_to.is_some() && !from_stdin {
             return Err("--append-to requires '-' as the target".into());
         }
-        let mut config = self.config;
-        if from_stdin {
-            config.cache_policy = CachePolicy::Disabled;
-            config.check_hashes = false;
-        }
-        let filtered = !config.use_certs
-            && !config.check_hashes
-            && config.cache_policy != CachePolicy::Disabled;
+        let config = if from_stdin {
+            self.config.for_stdin()
+        } else {
+            self.config
+        };
+        let filtered = config.uses_hints_only();
         let mut project = Project::local_with_config(start, config)
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
