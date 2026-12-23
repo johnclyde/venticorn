@@ -454,14 +454,6 @@ impl Backend {
         project
     }
 
-    fn search_fail(&self, params: SearchParams, message: &str) -> jsonrpc::Result<SearchResponse> {
-        log(message);
-        Ok(SearchResponse {
-            failure: Some(message.to_string()),
-            ..SearchResponse::new(params)
-        })
-    }
-
     async fn handle_progress_request(
         &self,
         _params: ProgressParams,
@@ -493,25 +485,36 @@ impl Backend {
     }
 
     async fn handle_search_request(&self, params: SearchParams) -> jsonrpc::Result<SearchResponse> {
+        match self.start_search(&params).await {
+            Ok(response) => Ok(response),
+            Err(message) => {
+                log(&message);
+                Ok(SearchResponse {
+                    failure: Some(message),
+                    ..SearchResponse::new(params)
+                })
+            }
+        }
+    }
+
+    async fn start_search(&self, params: &SearchParams) -> Result<SearchResponse, String> {
         let _lifecycle = self.lifecycle.lock().await;
         if params.uri.scheme() != "file" {
-            return self.search_fail(
-                params,
-                "save the document to a file before searching for a proof",
-            );
+            return Err("save the document to a file before searching for a proof".into());
         }
-        let doc = match self.documents.get(&params.uri) {
-            Some(doc) => Arc::clone(doc.value()),
-            None => return self.search_fail(params, "no text available"),
-        };
+        let doc = self
+            .documents
+            .get(&params.uri)
+            .map(|doc| Arc::clone(doc.value()))
+            .ok_or("no text available")?;
         let doc = doc.read().await;
         if params.version != doc.live_version() {
-            return self.search_fail(params, "requested document version is not current");
+            return Err("requested document version is not current".into());
         }
         if params.version != doc.saved_version() {
             return Ok(SearchResponse {
                 loading: true,
-                ..SearchResponse::new(params)
+                ..SearchResponse::new(params.clone())
             });
         }
         let version = doc.saved_version();
@@ -530,57 +533,39 @@ impl Backend {
         }
 
         let project = self.project.read().await;
-        let path = match params.uri.to_file_path() {
-            Ok(path) => path,
-            Err(_) => {
-                // There should be a path available, because we don't run this task without one.
-                return self.search_fail(params, "no path available in SearchTask::run");
-            }
-        };
+        let path = params
+            .uri
+            .to_file_path()
+            .map_err(|_| "no path available in SearchTask::run")?;
         match project.get_version(&path) {
             Some(project_version) => {
                 if params.version < project_version {
-                    let message = &format!(
+                    let message = format!(
                         "user requested version {} but the project has version {}",
                         params.version, project_version
                     );
-                    return self.search_fail(params, message);
+                    return Err(message);
                 }
                 if params.version > project_version {
                     // The requested version is not loaded yet.
                     return Ok(SearchResponse {
                         loading: true,
-                        ..SearchResponse::new(params)
+                        ..SearchResponse::new(params.clone())
                     });
                 }
             }
             None => {
-                return self.search_fail(
-                    params,
-                    &format!("the project has not opened {}", path.display()),
-                );
+                return Err(format!("the project has not opened {}", path.display()));
             }
         }
-        let module_ref = match project.module_ref_from_path(&path) {
-            Ok(name) => name,
-            Err(e) => {
-                return self.search_fail(params, &format!("module_ref_from_path failed: {:?}", e))
-            }
-        };
-        let env = match project.get_module_by_ref(&module_ref) {
-            Module::Ok(env) => env,
-            _ => {
-                return self.search_fail(
-                    params,
-                    &format!("could not load module from {:?}", module_ref),
-                );
-            }
+        let module_ref = project
+            .module_ref_from_path(&path)
+            .map_err(|e| format!("module_ref_from_path failed: {:?}", e))?;
+        let Module::Ok(env) = project.get_module_by_ref(&module_ref) else {
+            return Err(format!("could not load module from {:?}", module_ref));
         };
 
-        let path = match env.path_for_line(params.selected_line) {
-            Ok(path) => path,
-            Err(s) => return self.search_fail(params, &s),
-        };
+        let path = env.path_for_line(params.selected_line)?;
 
         // Check if this request matches our current task, based on the full path of the goal.
         // This is slower (because we had to acquire the project lock first)
@@ -594,15 +579,10 @@ impl Backend {
             }
         }
         let cursor = NodeCursor::from_path(env, &path);
-        let goal_context = match cursor.goal() {
-            Ok(goal_context) => goal_context,
-            Err(s) => return self.search_fail(params, &s),
-        };
+        let goal_context = cursor.goal()?;
         let superseded = Arc::new(AtomicBool::new(false));
         let mut prover = project.prover_for_node(&cursor, false);
-        if let Err(error) = prover.try_set_goal(&goal_context) {
-            return self.search_fail(params, &error);
-        }
+        prover.try_set_goal(&goal_context)?;
         prover.stop_flags.push(superseded.clone());
         let status = SearchStatus::pending(&prover);
 
