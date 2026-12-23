@@ -30,7 +30,7 @@ struct Args {
     line: Option<u32>,
 
     /// Write Markdown reference pages into a directory containing _category_.json.
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["version", "target", "module", "line", "cache", "no_cache", "filtered", "certs", "extension_root", "workspace_root"])]
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["version", "target", "module", "line", "cache", "no_cache", "filtered", "certs", "verify", "extension_root", "workspace_root"])]
     doc_root: Option<PathBuf>,
 
     #[command(flatten)]
@@ -58,6 +58,12 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Some(root) = args.extension_root {
+        return serve(ServerArgs {
+            workspace_root: args.workspace_root,
+            extension_root: Some(root),
+        });
+    }
     if let Some(line) = args.line {
         let result = std::env::current_dir()
             .map_err(|e| e.to_string())
@@ -71,13 +77,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    let Some(root) = args.extension_root else {
-        return args.verification.verifier().run();
-    };
-    serve(ServerArgs {
-        workspace_root: args.workspace_root,
-        extension_root: Some(root),
-    })
+    args.verification.verifier().run()
 }
 
 fn generate_docs(root: &std::path::Path) -> Result<usize, Box<dyn std::error::Error>> {
