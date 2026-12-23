@@ -25,13 +25,13 @@ impl<'a> Builder<'a> {
 
     /// Verify the selected goal or all registered targets.
     pub fn build(&mut self, project: &Project) {
-        self.bind(project).run();
+        project.build(self);
     }
 }
 
 impl ProjectBuild<'_, '_, '_> {
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
-    pub(crate) fn run(&mut self) {
+    pub(super) fn run(&mut self) {
         let project = self.project;
         if self.reverify && !project.use_certs {
             self.builder
@@ -131,22 +131,6 @@ impl ProjectBuild<'_, '_, '_> {
             !project.build_stopped.is_cancelled()
                 && self.builder.goals_done == self.builder.goals_total,
         );
-        if project.use_certs {
-            if !self.reverify {
-                project.persist_certificates(self.builder);
-            }
-        } else if project.cache_policy != CachePolicy::Disabled {
-            if let Some(completed) = self.builder.cache() {
-                project
-                    .module_caches
-                    .lock()
-                    .unwrap()
-                    .merge_completed(completed);
-                if self.builder.status.is_good() && self.builder.dataset.is_none() {
-                    project.persist_completed(completed);
-                }
-            }
-        }
     }
 
     /// Resolve the selected source line on this build. Earlier and later goals

@@ -305,7 +305,7 @@ impl PreparedVerification<'_> {
             builder.create_dataset();
         }
 
-        builder.bind(project).run();
+        project.build(&mut builder);
         if print_stats {
             builder.metrics.print_stats(builder.status);
         }
