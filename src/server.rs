@@ -268,70 +268,9 @@ impl Workspace {
         });
     }
 
-    // A lifecycle lock keeps document, project, and search identity changes ordered.
-    async fn set_full_text(&self, url: Url, text: String, version: Option<i32>) {
-        let _lifecycle = self.lifecycle.lock().await;
-        let path = url.to_file_path().ok();
-        if path.is_none() && (url.scheme() != "untitled" || version.is_none()) {
-            log(&format!(
-                "document update ignored for non-file URI: {}",
-                url
-            ));
-            return;
-        }
-        let version = match version {
-            Some(version) => {
-                if self.documents.contains_key(&url) {
-                    log(&format!("duplicate open ignored for {}", url));
-                    return;
-                }
-                let doc = LiveDocument::new(&text, version);
-                self.documents
-                    .insert(url.clone(), Arc::new(RwLock::new(doc)));
-                // Opening many files must not schedule a full project
-                // build for every tab. A save installs the first snapshot.
-                if self.project.read().await.builds_workspace() {
-                    return;
-                }
-                version
-            }
-            None => {
-                let doc = match self.documents.get(&url) {
-                    Some(doc) => Arc::clone(doc.value()),
-                    None => {
-                        log(&format!("save ignored for closed document: {}", url));
-                        return;
-                    }
-                };
-                let mut doc = doc.write().await;
-                if doc.live_version() == doc.saved_version()
-                    && self
-                        .project
-                        .read()
-                        .await
-                        .has_version(path.as_ref().unwrap(), doc.saved_version())
-                {
-                    if doc.text() != text {
-                        log(&format!(
-                            "save ignored without a corresponding change: {}",
-                            url
-                        ));
-                    }
-                    return;
-                }
-                match doc.save(&text) {
-                    Ok(version) => version,
-                    Err(error) => {
-                        log(&format!("save ignored for {}: {}", url, error));
-                        return;
-                    }
-                }
-            }
-        };
-        let path = match path {
-            Some(path) => path,
-            None => return, // Untitled text has editor services, but no project or proof identity.
-        };
+    // The caller holds the lifecycle lock so publication and search
+    // invalidation always precede changing the project snapshot.
+    async fn install_snapshot(&self, url: Url, path: PathBuf, text: String, version: i32) {
         self.invalidate_build().await;
         self.searches.cancel().await;
         log_with_doc(&url, version, "updating saved text");
@@ -375,7 +314,44 @@ impl Workspace {
                 return;
             }
         };
-        self.set_full_text(uri, text, None).await;
+        let _lifecycle = self.lifecycle.lock().await;
+        let Ok(path) = uri.to_file_path() else {
+            log(&format!(
+                "document update ignored for non-file URI: {}",
+                uri
+            ));
+            return;
+        };
+        let Some(doc) = self
+            .documents
+            .get(&uri)
+            .map(|entry| Arc::clone(entry.value()))
+        else {
+            log(&format!("save ignored for closed document: {}", uri));
+            return;
+        };
+        let installed = self.project.read().await.get_version(&path);
+        let version = {
+            let mut doc = doc.write().await;
+            if doc.text() != text {
+                log(&format!(
+                    "save ignored for {}: saved text does not match the current document",
+                    uri
+                ));
+                return;
+            }
+            if doc.live_version() == doc.saved_version() && installed == Some(doc.saved_version()) {
+                return;
+            }
+            match doc.save(&text) {
+                Ok(version) => version,
+                Err(error) => {
+                    log(&format!("save ignored for {}: {}", uri, error));
+                    return;
+                }
+            }
+        };
+        self.install_snapshot(uri, path, text, version).await;
     }
 
     /// Opening supplies both a version and its complete source snapshot.
@@ -383,7 +359,30 @@ impl Workspace {
         let uri = params.text_document.uri;
         let text = params.text_document.text;
         let version = params.text_document.version;
-        self.set_full_text(uri, text, Some(version)).await;
+        let _lifecycle = self.lifecycle.lock().await;
+        let path = uri.to_file_path().ok();
+        if path.is_none() && uri.scheme() != "untitled" {
+            log(&format!(
+                "document update ignored for non-file URI: {}",
+                uri
+            ));
+            return;
+        }
+        if self.documents.contains_key(&uri) {
+            log(&format!("duplicate open ignored for {}", uri));
+            return;
+        }
+        self.documents.insert(
+            uri.clone(),
+            Arc::new(RwLock::new(LiveDocument::new(&text, version))),
+        );
+        // Untitled buffers have editor services but no proof identity.
+        let Some(path) = path else {
+            return;
+        };
+        if !self.project.read().await.builds_workspace() {
+            self.install_snapshot(uri, path, text, version).await;
+        }
     }
 
     /// Apply the ordered edits to the live buffer as one version. Retire

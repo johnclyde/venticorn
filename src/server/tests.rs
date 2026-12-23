@@ -74,10 +74,19 @@ async fn opening_a_document_installs_the_saved_version_once() {
     let url = fx.url("main.ac");
     let text = "theorem first { true }";
     fx.workspace
-        .set_full_text(url.clone(), text.into(), Some(3))
+        .did_open(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(url.clone(), "acorn".into(), 3, text.into()),
+        })
         .await;
     fx.workspace
-        .set_full_text(url.clone(), "theorem replacement { false }".into(), Some(4))
+        .did_open(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(
+                url.clone(),
+                "acorn".into(),
+                4,
+                "theorem replacement { false }".into(),
+            ),
+        })
         .await;
     let state = fx.workspace.documents.get(&url).unwrap().value().clone();
     let doc = state.read().await;
@@ -154,7 +163,14 @@ async fn progress_proves_that_the_opened_document_was_verified() {
     let fx = Fixture::new("build");
     let url = fx.url("main.ac");
     fx.workspace
-        .set_full_text(url.clone(), "theorem fine { true }".into(), Some(7))
+        .did_open(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(
+                url.clone(),
+                "acorn".into(),
+                7,
+                "theorem fine { true }".into(),
+            ),
+        })
         .await;
     let p = fx.finished().await;
     assert_eq!((p.done, p.total), (1, 1));
@@ -172,7 +188,9 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
     let file = fx.root.join("main.ac");
     fs::write(&file, text).unwrap();
     fx.workspace
-        .set_full_text(fx.url("main.ac"), text.into(), Some(1))
+        .did_open(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(fx.url("main.ac"), "acorn".into(), 1, text.into()),
+        })
         .await;
     assert_eq!(fx.finished().await.done, 1);
     let cache = fx.root.join(".venticorn-cache/certificates");
