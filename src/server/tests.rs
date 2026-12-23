@@ -328,3 +328,30 @@ async fn a_save_after_cancellation_completes_under_a_fresh_generation() {
         .build_stopped
         .is_cancelled());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_manifest_workspace_keeps_closed_sources_as_targets() {
+    let mut fx = Fixture::new("whole_workspace");
+    fs::write(fx.root.join("acorn.toml"), "").unwrap();
+    let source = "theorem ok { true }";
+    for name in ["first.ac", "second.ac"] {
+        fs::write(fx.root.join(name), source).unwrap();
+    }
+    let mut project = Project::from_library_root(fx.root.clone()).unwrap();
+    project.configure(crate::project::ProjectConfig::default());
+    fx.workspace = Workspace::new(fx.client.clone(), project);
+    fx.open("first.ac", source, 1).await;
+    let initial = fx.finished().await;
+    assert_eq!((initial.done, initial.total), (2, 2));
+    assert_eq!(initial.docs.len(), 1);
+    fx.workspace
+        .did_close(DidCloseTextDocumentParams {
+            text_document: TextDocumentIdentifier {
+                uri: fx.url("first.ac"),
+            },
+        })
+        .await;
+    let closed = fx.finished().await;
+    assert_eq!((closed.done, closed.total), (2, 2));
+    assert!(closed.docs.is_empty());
+}
