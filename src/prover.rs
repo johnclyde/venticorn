@@ -126,6 +126,19 @@ impl Prover {
         }
     }
 
+    /// Compatibility traversal still hands its callbacks a prover. Discard partial
+    /// input and make every search on a failed setup return the original error.
+    pub(crate) fn failed_setup(
+        project: &Project,
+        verbose: bool,
+        scope: crate::proof_scope::ProofScope,
+        error: BuildError,
+    ) -> Self {
+        let mut prover = Self::with_scope(project, verbose, scope);
+        prover.error = Some(error.message);
+        prover
+    }
+
     // Read-only compatibility access for diagnostic consumers.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()

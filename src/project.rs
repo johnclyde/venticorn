@@ -14,7 +14,7 @@ use walkdir::WalkDir;
 use crate::acorn_type::AcornType;
 use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
-use crate::builder::{BuildEvent, BuildStatus, Builder};
+use crate::builder::{BuildError, BuildEvent, BuildStatus, Builder};
 use crate::certificate::{CertificateStore, CertificateWorklist};
 use crate::code_generator::CodeGenerator;
 use crate::compilation;
@@ -1733,13 +1733,32 @@ impl Project {
         include_children: bool,
         verbose: bool,
     ) -> Prover {
+        self.try_prover_at_scope(node, scope, filter, include_children, verbose)
+            .unwrap_or_else(|error| Prover::failed_setup(self, verbose, scope.clone(), error))
+    }
+
+    /// Build a prover only after all visible facts normalize in the selected scope.
+    pub fn try_prover_for_node(
+        &self,
+        node: &NodeCursor,
+        verbose: bool,
+    ) -> Result<Prover, BuildError> {
+        self.try_prover_at_scope(node, node.goal_scope(), None, true, verbose)
+    }
+
+    fn try_prover_at_scope(
+        &self,
+        node: &NodeCursor,
+        scope: &crate::proof_scope::ProofScope,
+        filter: Option<&ImportFilter>,
+        include_children: bool,
+        verbose: bool,
+    ) -> Result<Prover, BuildError> {
         let mut prover = Prover::with_scope(self, verbose, scope.clone());
         for fact in node.facts_in_scope(self, scope, filter, include_children) {
-            if prover.try_add_fact(fact).is_err() {
-                break;
-            }
+            prover.ingest_fact(fact)?;
         }
-        prover
+        Ok(prover)
     }
 
     pub fn get_bindings(&self, module_id: ModuleId) -> Option<&BindingMap> {
