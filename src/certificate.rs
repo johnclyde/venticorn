@@ -41,6 +41,39 @@ pub struct CertificateSet {
 }
 
 impl CertificateSet {
+    /// Resolve a JSONL path to a named module beneath the certificate root.
+    /// Nested directories correspond to import components.
+    pub fn load_relative(root: &Path, path: &Path) -> Option<(crate::module::ModuleRef, Self)> {
+        let relative = path.strip_prefix(root).ok()?;
+        if relative.extension()? != "jsonl" {
+            return None;
+        }
+        let stem = relative.with_extension("");
+        let mut name = Vec::new();
+        for part in stem.components() {
+            let std::path::Component::Normal(part) = part else {
+                return None;
+            };
+            let text = part.to_str()?;
+            crate::project::check_valid_module_part(text, text).ok()?;
+            name.push(text);
+        }
+        let mut current = root.to_path_buf();
+        for part in relative.components() {
+            current.push(part);
+            if current.symlink_metadata().ok()?.is_symlink() {
+                return None;
+            }
+        }
+        if !current.is_file() {
+            return None;
+        }
+        Some((
+            crate::module::ModuleRef::Name(name.join(".")),
+            Self::load(path).ok()?,
+        ))
+    }
+
     /// Read one certificate per nonblank line. Parsing does not verify a proof.
     pub fn load(path: &Path) -> io::Result<Self> {
         let mut certs = Vec::new();
