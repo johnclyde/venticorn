@@ -15,7 +15,7 @@ use crate::acorn_type::AcornType;
 use crate::binding_map::BindingMap;
 use crate::block::{Node, NodeCursor};
 use crate::builder::{BuildEvent, BuildStatus, Builder};
-use crate::certificate::CertificateStore;
+use crate::certificate::{CertificateStore, CertificateWorklist};
 use crate::code_generator::CodeGenerator;
 use crate::compilation;
 use crate::environment::Environment;
@@ -695,6 +695,12 @@ impl Project {
         }
         let root = self.persistent_cache.as_ref()?.certificate_root(false)?;
         crate::build_cache::CertificateCache::load_module(&root, module)
+    }
+
+    /// Start a fresh replay pass for the selected module.
+    pub fn certificate_worklist(&self, module: &ModuleRef) -> Option<CertificateWorklist> {
+        self.saved_certificates(module)
+            .map(CertificateStore::into_worklist)
     }
 
     fn persist_certificates(&self, builder: &mut Builder) {
