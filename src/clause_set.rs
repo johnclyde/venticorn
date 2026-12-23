@@ -101,6 +101,13 @@ impl ClauseId {
         }
         Normalization::Clause(Self(literals.into()))
     }
+    /// Deleting alternatives preserves canonical order and consistency.
+    pub(crate) fn from_subset(literals: Vec<LiteralId>) -> Self {
+        debug_assert!(!literals.is_empty());
+        debug_assert!(literals.windows(2).all(|p| p[0].groups() < p[1].groups()));
+        debug_assert!(literals.iter().all(|l| l.left < l.right));
+        Self(literals.into())
+    }
     pub fn literals(&self) -> &[LiteralId] {
         &self.0
     }

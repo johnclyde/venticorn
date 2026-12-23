@@ -842,18 +842,21 @@ impl TermGraph {
             }
             Normalization::Clause(id) => id,
         };
-        let mut remaining = Vec::new();
-        for &l in clause.literals() {
+        // Allocate a new buffer only if an equality is actually refuted.
+        let mut reduced = None;
+        for (i, &l) in clause.literals().iter().enumerate() {
             let [a, b] = l.groups();
             if self.get_group_info(a).inequalities.contains_key(&b) {
                 if !l.positive() {
                     return;
                 }
-            } else {
-                remaining.push(l);
+                reduced.get_or_insert_with(|| clause.literals()[..i].to_vec());
+            } else if let Some(kept) = &mut reduced {
+                kept.push(l);
             }
         }
-        match remaining.as_slice() {
+        let remaining = reduced.as_deref().unwrap_or_else(|| clause.literals());
+        match remaining {
             [] => self.empty_clause = true,
             [unit] => {
                 let [a, b] = unit.groups().map(|id| self.representative(id));
@@ -876,18 +879,15 @@ impl TermGraph {
                 self.pending.push(op);
             }
             _ => {
-                let reduced = remaining.len() != clause.literals().len();
-                let key = if reduced {
-                    let Normalization::Clause(id) = ClauseId::new(remaining) else {
-                        unreachable!()
-                    };
-                    id
+                let changed = changed || reduced.is_some();
+                let key = if let Some(kept) = reduced {
+                    ClauseId::from_subset(kept)
                 } else {
                     clause
                 };
                 if self.clauses.insert(key.clone()) {
                     self.origins.insert(key.clone(), step);
-                    if changed || reduced {
+                    if changed {
                         if let Some(ids) = &mut self.shortened {
                             ids.push(key);
                         }
@@ -1236,6 +1236,25 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn signed_units_use_live_representatives_and_the_actual_source() {
+        for op in ["=", "!="] {
+            let mut g = TermGraph::with_clauses(&["c0 = c1", "c2 = c3", "c4 != c5"]);
+            let fact = format!("c4 = c5 or c1 {op} c3");
+            g.insert_clause_str(&fact, StepId(42));
+            assert_eq!(
+                g.evaluate_clause(&Clause::parse(&format!("c0 {op} c2"))),
+                Some(true)
+            );
+            let a = g.get_group_id(g.get_str("c0"));
+            let b = g.get_group_id(g.get_str("c2"));
+            if op == "!=" {
+                assert_eq!(g.get_group_info(a).inequalities[&b].2, StepId(42));
+            }
+            assert_eq!(g.clauses.len(), 0);
+            assert!(!g.has_contradiction());
+        }
+    }
     #[test]
     fn predicate_implications_close_only_with_both_endpoints() {
         let facts = [
