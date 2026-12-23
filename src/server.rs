@@ -14,8 +14,9 @@ use crate::interfaces::{
 use crate::live_document::LiveDocument;
 use crate::module::{Module, ModuleRef};
 use crate::persistent_cache::CachePolicy;
+use crate::processor::Processor;
 use crate::project::Project;
-use crate::prover::{Outcome, Prover};
+use crate::prover::Outcome;
 use crate::token::Token;
 use chrono;
 use clap::Parser;
@@ -132,7 +133,7 @@ struct SearchTask {
     // will hold a write lock on the prover.
     // The task will release and reacquire the lock intermittently, and the RwLock is fair so other
     // threads get a chance to use the prover.
-    prover: Arc<RwLock<Prover>>,
+    processor: Arc<RwLock<Processor>>,
 
     // The module that we're searching for a proof in
     module_ref: ModuleRef,
@@ -208,7 +209,7 @@ impl SearchTask {
         loop {
             // Each iteration through the loop reacquires the write lock on the prover.
             // This lets other threads access the prover in between iterations.
-            let mut prover = self.prover.write().await;
+            let mut prover = self.processor.write().await;
             let outcome = prover.partial_search();
             let status = match outcome {
                 Outcome::Success => {
@@ -582,8 +583,9 @@ impl Backend {
         let cursor = NodeCursor::from_path(env, &path);
         let goal_context = cursor.goal()?;
         let superseded = Arc::new(AtomicBool::new(false));
-        let mut prover = project.try_prover_for_node(&cursor, false)?;
-        prover.install_goal(&goal_context)?;
+        let mut prover = project
+            .try_prover_for_node(&cursor, false)?
+            .with_goal(&goal_context)?;
         prover.stop_flags.push(superseded.clone());
         let status = SearchStatus::pending(&prover);
 
@@ -592,7 +594,7 @@ impl Backend {
             project: self.project.clone(),
             url: params.uri.clone(),
             version,
-            prover: Arc::new(RwLock::new(prover)),
+            processor: Arc::new(RwLock::new(prover)),
             module_ref,
             selected_line: params.selected_line,
             path,
@@ -639,7 +641,7 @@ impl Backend {
             return self.info_fail(params, &failure);
         }
         let project = self.project.read().await;
-        let prover = task.prover.read().await;
+        let prover = task.processor.read().await;
         let env = match project.get_env_by_ref(&task.module_ref) {
             Some(env) => env,
             None => {
