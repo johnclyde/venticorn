@@ -304,3 +304,22 @@ fn default_configured_mocks_check_every_build_and_do_not_read_from_disk() {
     }
     assert_eq!(project.cached_build().num_modules(), 0);
 }
+
+#[test]
+fn diagnostics_stay_short_while_logs_include_the_source_position() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "\ntheorem impossible { false }");
+    let mut found = false;
+    let mut builder = project.builder(|event| {
+        if let Some(diagnostic) = &event.diagnostic {
+            let message = event.formatted_log(&project).unwrap();
+            assert!(message.contains("main.ac, line 2:"), "{message}");
+            assert!(message.ends_with(&diagnostic.message));
+            assert!(!diagnostic.message.contains("main.ac, line"));
+            found = true;
+        }
+    });
+    project.build(&mut builder);
+    drop(builder);
+    assert!(found);
+}
