@@ -165,7 +165,7 @@ fn new_modules() -> Vec<ModuleRecord> {
     modules
 }
 
-fn check_valid_module_part(s: &str, error_name: &str) -> Result<(), LoadError> {
+pub(crate) fn check_valid_module_part(s: &str, error_name: &str) -> Result<(), LoadError> {
     if s.is_empty() {
         return Err(LoadError(format!("empty module part: {}", error_name)));
     }
