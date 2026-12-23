@@ -538,7 +538,7 @@ impl Project {
     /// by many unrelated editor sessions and is only an import source.
     pub(crate) fn load_workspace_targets(&mut self) -> Result<(), LoadError> {
         if self.builds_workspace() {
-            let result = self.add_all_targets();
+            let result = self.add_src_targets();
             self.workspace_targets = self
                 .targets
                 .iter()
@@ -550,8 +550,13 @@ impl Project {
         Ok(())
     }
 
-    // Adds a target for all files in this directory.
+    /// Compatibility entry point for callers that register the full source tree.
     pub fn add_all_targets(&mut self) -> Result<(), LoadError> {
+        self.add_src_targets()
+    }
+
+    /// Register source modules below the selected library, excluding exercises.
+    pub fn add_src_targets(&mut self) -> Result<(), LoadError> {
         if !self.use_filesystem {
             panic!("cannot add all targets without filesystem access")
         }

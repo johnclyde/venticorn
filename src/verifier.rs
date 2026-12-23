@@ -225,7 +225,7 @@ impl Verifier {
             }
         } else {
             project
-                .add_all_targets()
+                .add_src_targets()
                 .map_err(|error| format!("error loading project: {}", error))?;
         }
 

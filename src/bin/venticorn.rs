@@ -77,7 +77,7 @@ fn main() -> ExitCode {
 fn generate_docs(root: &std::path::Path) -> Result<usize, Box<dyn std::error::Error>> {
     let mut project = Project::new_local().map_err(|error| error.to_string())?;
     project
-        .add_all_targets()
+        .add_src_targets()
         .map_err(|error| error.to_string())?;
     Ok(DocGenerator::new(&project)
         .warn_missing_docs()
