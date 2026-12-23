@@ -956,13 +956,7 @@ impl<'a> NodeCursor<'a> {
                 Some(goal) => goal,
                 None => return Err(format!("block at {} has no goal", self)),
             };
-            GoalContext::new(
-                &block.env,
-                goal.clone(),
-                block.env.last_line(),
-                block.env.first_line(),
-                block.env.last_line(),
-            )
+            GoalContext::block(&block.env, goal)
         } else {
             let proposition = node
                 .proposition()
