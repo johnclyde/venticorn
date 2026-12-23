@@ -210,6 +210,13 @@ impl<'a> Builder<'a> {
     }
 
     // Logs an informational message that doesn't change build status.
+    /// Command-line positions start at one. The environment indexes lines from zero.
+    pub(crate) fn editor_line(source_line: u32) -> Result<u32, String> {
+        source_line
+            .checked_sub(1)
+            .ok_or_else(|| "line numbers start at 1".into())
+    }
+
     pub fn log_info(&mut self, message: String) {
         let event = BuildEvent {
             log_message: Some(message),
