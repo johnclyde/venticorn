@@ -35,7 +35,7 @@ use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
 
 struct ModuleCertificates {
-    _candidates: Option<CertificateWorklist>,
+    candidates: Option<CertificateWorklist>,
     output: CertificateStore,
 }
 
@@ -931,7 +931,7 @@ impl Project {
             Some(ranges.len()),
         );
         let mut certificates = self.use_certs.then(|| ModuleCertificates {
-            _candidates: self.certificate_worklist(target),
+            candidates: self.certificate_worklist(target),
             output: CertificateStore::default(),
         });
         let reuse_requested = !self.use_certs
@@ -1511,6 +1511,24 @@ impl Project {
         let target = context.target;
         let theorem_name = context.hints_enabled.then(|| node.top_block_name());
         let theorem = theorem_name.as_deref();
+        if let Some(proofs) = context.certificates.as_mut() {
+            if let Some(candidates) = &mut proofs.candidates {
+                let checked = candidates.take_matching(&goal_context.name, |cert| {
+                    !self
+                        .build_stopped
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                        && prover.check_cert(self, node, cert).is_ok()
+                });
+                if builder.stop_if_requested(&self.build_stopped) {
+                    return false;
+                }
+                if let Some(cert) = checked {
+                    proofs.output.certs.push(cert);
+                    builder.cached_goal_finished(&goal_context);
+                    return true;
+                }
+            }
+        }
         prover.set_goal(&goal_context);
         if let Some(guided) = &mut guided {
             guided.set_goal(&goal_context);
