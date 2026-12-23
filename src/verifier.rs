@@ -145,6 +145,9 @@ impl Verifier {
         print_stats: bool,
     ) -> Result<(BuildStatus, BuildMetrics), String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
+        if self.config.verify && from_stdin {
+            return Err("--verify needs a named source with saved certificates".into());
+        }
         if self.append_to.is_some() && !from_stdin {
             return Err("--append-to requires '-' as the target".into());
         }
@@ -273,6 +276,10 @@ pub struct VerificationArgs {
     /// Independently check each proof. Save certificates unless --no-cache is set.
     #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered"])]
     certs: bool,
+
+    /// Check saved certificates without searching for or writing proofs.
+    #[clap(long,conflicts_with_all=["cache","filtered","no_cache","append_to"])]
+    verify: bool,
 }
 
 impl VerificationArgs {
@@ -303,10 +310,14 @@ impl VerificationArgs {
 
     pub fn verifier(self) -> Verifier {
         let mut config = ProjectConfig::fresh();
-        config.use_certs = self.certs;
+        config.use_certs = self.certs || self.verify;
         if self.filtered || self.cache || (self.certs && !self.no_cache) {
             config.cache_policy = CachePolicy::ReadWrite;
             config.check_hashes = self.cache;
+        }
+        if self.verify {
+            config.verify = true;
+            config.cache_policy = CachePolicy::ReadOnly;
         }
         let named_module = self.module.is_some();
         let mut verifier = Verifier::with_config(config, self.module.or(self.target), false);
