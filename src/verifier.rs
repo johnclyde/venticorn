@@ -314,31 +314,6 @@ pub struct VerificationArgs {
 }
 
 impl VerificationArgs {
-    /// Select the same module or file as verification for an interactive search.
-    pub fn searcher(
-        self,
-        start: std::path::PathBuf,
-        line: u32,
-    ) -> Result<crate::searcher::Searcher, String> {
-        use crate::searcher::Searcher;
-        if self.certs {
-            return Err("--certs cannot be used with --line".into());
-        }
-        if self.append_to.is_some() {
-            return Err("--append-to cannot be used with --line".into());
-        }
-        let searcher = match self.module {
-            Some(name) => Searcher::new(start, name, line).named_module(),
-            None => Searcher::new(
-                start,
-                self.target
-                    .ok_or("--line requires a target module or file")?,
-                line,
-            ),
-        };
-        Ok(searcher.with_premise_hints(self.filtered))
-    }
-
     pub fn verifier(self) -> Verifier {
         let mut config = ProjectConfig::fresh();
         config.use_certs = self.certs || self.verify;
