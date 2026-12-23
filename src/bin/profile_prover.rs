@@ -8,7 +8,7 @@
 use std::process::ExitCode;
 
 use venticorn::project::Project;
-use venticorn::verifier::VerifierMode;
+use venticorn::project::ProjectConfig;
 
 fn main() -> ExitCode {
     let start = match std::env::current_dir() {
@@ -19,7 +19,7 @@ fn main() -> ExitCode {
         }
     };
     for _ in 0..10 {
-        let mut project = match Project::local_with_mode(&start, VerifierMode::Full) {
+        let mut project = match Project::local_with_config(&start, ProjectConfig::fresh()) {
             Ok(project) => project,
             Err(error) => {
                 eprintln!("error loading library: {}", error);
