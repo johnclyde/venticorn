@@ -76,6 +76,12 @@ impl Manifest {
 
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
         let value: Self = serde_json::from_slice(bytes)?;
+        if value.version != VERSION {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("unsupported manifest version {}", value.version),
+            ));
+        }
         for (name, hash) in &value.modules {
             validate_name(name)?;
             blake3::Hash::from_hex(hash)
@@ -152,4 +158,12 @@ fn loading_an_absent_inventory_does_not_create_build_products() {
     assert_eq!(Manifest::load(&dir).unwrap(), m);
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn a_future_inventory_cannot_be_accepted_as_a_current_one() {
+    let err = Manifest::from_bytes(br#"{"version":2,"modules":{}}"#).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+    assert!(err.to_string().contains("version 2"));
 }
