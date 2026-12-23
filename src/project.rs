@@ -306,19 +306,20 @@ impl Project {
     pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
         project.use_certs = true;
-        project.check_hashes = false;
-        project.set_cache_policy(policy);
+        project.configure_cache(policy, false);
         Ok(project)
     }
 
     /// Discover a library and use the requested proof reuse and hint policy.
     pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
-        project.set_cache_policy(match mode {
-            VerifierMode::Full => CachePolicy::Disabled,
-            VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
-        });
-        project.check_hashes = mode != VerifierMode::Filtered;
+        project.configure_cache(
+            match mode {
+                VerifierMode::Full => CachePolicy::Disabled,
+                VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
+            },
+            mode != VerifierMode::Filtered,
+        );
         Ok(project)
     }
 
@@ -514,6 +515,11 @@ impl Project {
             self.add_target_by_ref(&target);
         }
         Ok(())
+    }
+
+    fn configure_cache(&mut self, policy: CachePolicy, check_hashes: bool) {
+        self.check_hashes = check_hashes;
+        self.set_cache_policy(policy);
     }
 
     // Set explicit persistence policy without changing library selection. Disabling
