@@ -175,7 +175,7 @@ pub(super) fn check_proof_and_certificate(
     project: &mut Project,
     module: &str,
     goal: &str,
-) -> (ConcreteProof, Vec<String>) {
+) -> (ConcreteProof, venticorn::certificate::Certificate) {
     let (env, prover, outcome) = search(project, module, goal);
     assert_eq!(outcome, Outcome::Success);
     let module_id = env.module_id;
@@ -189,9 +189,9 @@ pub(super) fn check_proof_and_certificate(
     let certificate = prover
         .check_cert(project, &node)
         .expect("independent refutation check failed");
-    let lines = certificate.proof;
-    venticorn::checker::Checker::check_refutation(project, &node, &lines)
+
+    venticorn::checker::Checker::check_refutation(project, &node, &certificate.proof)
         .expect("returned lines must pass strict replay");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
-    (proof, lines)
+    (proof, certificate)
 }
