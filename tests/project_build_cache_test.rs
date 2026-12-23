@@ -300,6 +300,7 @@ fn default_configured_mocks_check_every_build_and_do_not_read_from_disk() {
             (count, count, count, 0)
         );
         assert!(build.certificates().is_some());
+        assert!(build.cache().is_none());
     }
     assert_eq!(project.cached_build().num_modules(), 0);
 }

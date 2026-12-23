@@ -427,6 +427,9 @@ impl<'a> Builder<'a> {
     }
 
     fn record_verified_goal(&mut self, goal: &Goal) {
+        if self.new_cache.is_none() {
+            return;
+        }
         if let Some(module) = &mut self.current_module {
             module.verified.push((goal.first_line, goal.last_line));
             module.goals.push(CachedGoal::new(goal));
@@ -491,6 +494,9 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn start_certificates(&mut self) {
+        // A checked build produces certificates exclusively. Never expose
+        // a parallel result snapshot that another builder could reuse.
+        self.new_cache = None;
         self.certificates = Some(crate::build_cache::CertificateCache::default());
     }
 
