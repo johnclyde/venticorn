@@ -50,7 +50,7 @@ impl Project {
         include_children: bool,
     ) -> Result<Option<Processor>, BuildError> {
         let mut remaining = premises.clone();
-        let mut prover = Processor::with_scope(self, false, scope.clone());
+        let mut prover = Processor::in_scope(self, scope);
         let imported = self.dependencies_in_scope(scope);
         let selected = imported
             .iter()

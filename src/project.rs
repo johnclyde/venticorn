@@ -1610,9 +1610,9 @@ impl Project {
         scope: &crate::proof_scope::ProofScope,
         filter: Option<&ImportFilter>,
         include_children: bool,
-        verbose: bool,
-    ) -> Result<Prover, BuildError> {
-        let mut prover = Prover::with_scope(self, verbose, scope.clone());
+        _verbose: bool,
+    ) -> Result<Processor, BuildError> {
+        let mut prover = Processor::in_scope(self, scope);
         for fact in node.facts_in_scope(self, scope, filter, include_children) {
             prover.ingest_fact(fact)?;
         }
