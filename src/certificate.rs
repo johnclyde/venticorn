@@ -71,7 +71,8 @@ impl CertificateStore {
                 return None;
             }
         }
-        if !current.is_file() {
+        let metadata = current.symlink_metadata().ok()?;
+        if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
             return None;
         }
         Some((

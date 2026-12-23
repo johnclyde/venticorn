@@ -47,6 +47,16 @@ impl CertificateCache {
         Ok(path.with_extension("jsonl"))
     }
 
+    /// Load only the requested file. Treat oversized or malformed input as a miss.
+    pub fn load_module(root: &Path, module: &ModuleRef) -> Option<CertificateStore> {
+        let ModuleRef::Name(name) = module else {
+            return None;
+        };
+        let path = Self::module_path(root, name).ok()?;
+        let (key, store) = CertificateStore::load_relative(root, &path)?;
+        (key == *module).then_some(store)
+    }
+
     /// Replace complete JSONL files for selected named modules only.
     pub fn save(&self, root: &Path) -> io::Result<()> {
         self.save_selected(root, |_| true)
