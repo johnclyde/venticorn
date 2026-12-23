@@ -581,10 +581,10 @@ impl Backend {
         let cursor = NodeCursor::from_path(env, &path);
         let goal_context = cursor.goal()?;
         let superseded = CancellationToken::new();
-        let mut prover = project
+        let prover = project
             .try_prover_for_node(&cursor, false)?
-            .with_goal(&goal_context)?;
-        prover.stop_flags.push(superseded.clone());
+            .with_goal(&goal_context)?
+            .with_token(superseded.clone());
         let status = SearchStatus::pending(&prover);
 
         // Create a new search task

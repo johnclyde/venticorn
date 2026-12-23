@@ -35,7 +35,7 @@ pub struct Processor {
 
     search: SearchState,
     /// A project stop or a cancelled request interrupts the next search iteration.
-    pub stop_flags: Vec<CancellationToken>,
+    cancellation_tokens: Vec<CancellationToken>,
 }
 
 /// Clause activation and contradiction search only consume normalized inputs.
@@ -311,13 +311,19 @@ impl SearchState {
     fn search_for_contradiction(
         &mut self,
         params: ProverParams,
-        stop_flags: &[CancellationToken],
+        cancellation_tokens: &[CancellationToken],
     ) -> Outcome {
         if let Err(error) = &self.setup {
             return Outcome::Error(error.clone());
         }
         let start_time = std::time::Instant::now();
         loop {
+            if cancellation_tokens
+                .iter()
+                .any(CancellationToken::is_cancelled)
+            {
+                return Outcome::Interrupted;
+            }
             if params.shallow_only && !self.passive_set.all_shallow {
                 return Outcome::Exhausted;
             }
@@ -343,11 +349,6 @@ impl SearchState {
                 }
                 return Outcome::Exhausted;
             }
-            for stop_flag in stop_flags {
-                if stop_flag.is_cancelled() {
-                    return Outcome::Interrupted;
-                }
-            }
             if self.nonfactual_activations >= params.activation_limit {
                 return Outcome::Constrained;
             }
@@ -371,6 +372,12 @@ impl Processor {
         prover
     }
 
+    /// Attach a request-specific stop signal without replacing the project token.
+    pub fn with_token(mut self, token: CancellationToken) -> Self {
+        self.cancellation_tokens.push(token);
+        self
+    }
+
     pub fn with_scope(
         project: &Project,
         _verbose: bool,
@@ -379,7 +386,7 @@ impl Processor {
         Self {
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
-            stop_flags: vec![project.build_stopped.as_ref().clone()],
+            cancellation_tokens: vec![project.build_stopped.as_ref().clone()],
             search: SearchState::new(),
         }
     }
@@ -788,7 +795,7 @@ impl Processor {
     /// Run or resume proof search using the specified bounds.
     pub fn search(&mut self, params: ProverParams) -> Outcome {
         self.search
-            .search_for_contradiction(params, &self.stop_flags)
+            .search_for_contradiction(params, &self.cancellation_tokens)
     }
 
     // Searches with a short duration.
