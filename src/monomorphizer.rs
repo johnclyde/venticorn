@@ -441,7 +441,7 @@ mod membership_fact_tests {
                 if !reflect_first {
                     prover.add_fact(reflection.clone());
                 }
-                let mut context = crate::goal::GoalContext::new(
+                let mut context = crate::goal::Goal::new(
                     &crate::environment::Environment::new(crate::module::ModuleId(2)),
                     goal.clone(),
                     0,

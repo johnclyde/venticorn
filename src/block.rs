@@ -12,7 +12,7 @@ use crate::atom::AtomId;
 use crate::compilation::{self, ErrorSource};
 use crate::environment::{Environment, LineType};
 use crate::fact::{DefinitionFact, Fact};
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::names::LocalName;
 use crate::project::{ImportFilter, Project};
 use crate::proof_step::Truthiness;
@@ -45,7 +45,7 @@ pub struct Block {
     // The goal for a block is relative to its internal environment.
     // Everything in the block can be used to achieve this goal.
     // Without an explicit goal, the block still exports the conclusion determined by its code.
-    pub goal: Option<GoalContext>,
+    pub goal: Option<Goal>,
 
     // The environment created inside the block.
     pub env: Environment,
@@ -294,7 +294,7 @@ impl Block {
             }
         };
         // Capture the scope and inconsistency policy only after processing the body.
-        let goal = goal.map(|g| GoalContext::block(&subenv, g));
+        let goal = goal.map(|g| Goal::block(&subenv, g));
         Ok(Block {
             is_todo,
             advisory_name: None,
@@ -944,7 +944,7 @@ impl<'a> NodeCursor<'a> {
     }
 
     // Get a goal context for the current node.
-    pub fn goal_context(&self) -> Result<GoalContext, String> {
+    pub fn goal_context(&self) -> Result<Goal, String> {
         let node = self.node();
         if node.is_structural() {
             return Err(format!(
@@ -954,15 +954,20 @@ impl<'a> NodeCursor<'a> {
         }
 
         let mut context = if let Some(block) = node.get_block() {
-            block
+            let mut goal = block
                 .goal
                 .clone()
-                .ok_or_else(|| format!("block at {} has no goal", self))?
+                .ok_or_else(|| format!("block at {} has no goal", self))?;
+            // Policy is live even when the source, name and proposition have not changed.
+            // A previously verified cache entry must never acquire a new scope.
+            goal.proof_scope = block.env.bindings.proof_scope().clone();
+            goal.inconsistency_okay = block.env.includes_explicit_false;
+            goal
         } else {
             let proposition = node
                 .proposition()
                 .ok_or_else(|| format!("node {} has no proposition", self))?;
-            GoalContext::interior(self.env(), proposition, &node.proof_scope)
+            Goal::interior(self.env(), proposition, &node.proof_scope)
         };
         for (env, _) in &self.annotated_path {
             if !env.top_level {

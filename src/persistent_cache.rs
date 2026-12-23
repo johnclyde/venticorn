@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::build_cache::PremiseSet;
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleId, ModuleRef, FIRST_NORMAL};
 use crate::names::{GlobalName, LocalName};
 use crate::proof_scope::{MembershipKey, ProofScope};
@@ -205,7 +205,7 @@ impl PersistentCache {
         &self,
         module: &ModuleRef,
         hash: &ModuleHash,
-        goals: &[GoalContext],
+        goals: &[Goal],
         resolve: impl Fn(ModuleId) -> Option<ModuleRef>,
     ) -> Option<DiskRecord> {
         Some(DiskRecord {
@@ -615,7 +615,7 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
 }
 
 pub(crate) fn goal_policy(
-    goals: &[GoalContext],
+    goals: &[Goal],
     resolve: &impl Fn(ModuleId) -> Option<ModuleRef>,
 ) -> Option<[u8; 32]> {
     let mut state = PolicyHasher {
@@ -808,7 +808,7 @@ mod tests {
         );
     }
 
-    fn scope_goal(first: ModuleId, second: ModuleId) -> GoalContext {
+    fn scope_goal(first: ModuleId, second: ModuleId) -> Goal {
         let mut project = Project::new_mock();
         project.mock("/mock/main.ac", "theorem goal { true }");
         let env = project

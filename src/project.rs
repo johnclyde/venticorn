@@ -20,7 +20,7 @@ use crate::code_generator::CodeGenerator;
 use crate::compilation;
 use crate::environment::Environment;
 use crate::fact::Fact;
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::module::{
     Module, ModuleHash, ModuleHasher, ModuleId, ModuleRecord, ModuleRef, FIRST_NORMAL,
 };
@@ -39,7 +39,7 @@ struct ModuleVerification<'a> {
     reuse_enabled: bool,
     hints_enabled: bool,
     goal_index: usize,
-    goals: &'a [GoalContext],
+    goals: &'a [Goal],
 }
 
 // One final attempt; recoverable hint misses are accounted before returning this.
@@ -795,7 +795,7 @@ impl Project {
         }
     }
 
-    pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> GoalContext {
+    pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> Goal {
         let mut goal = node.goal_context().expect("parsed goal");
         goal.cache_modules = Some(self.cache_modules.clone());
         goal
@@ -1212,7 +1212,7 @@ impl Project {
     pub fn for_each_prover_slow(
         &self,
         env: &Environment,
-        callback: &mut impl FnMut(Prover, GoalContext) -> bool,
+        callback: &mut impl FnMut(Prover, Goal) -> bool,
     ) {
         for node in env.iter_goals() {
             let goal_context = self.cache_goal_context(&node);
@@ -1231,7 +1231,7 @@ impl Project {
     pub fn for_each_prover_fast(
         &self,
         env: &Environment,
-        callback: &mut impl FnMut(Prover, GoalContext) -> bool,
+        callback: &mut impl FnMut(Prover, Goal) -> bool,
     ) {
         self.for_each_prover_fast_filtered(env, None, callback);
     }
@@ -1241,7 +1241,7 @@ impl Project {
         &self,
         env: &Environment,
         filter: Option<&ImportFilter>,
-        callback: &mut impl FnMut(Prover, GoalContext) -> bool,
+        callback: &mut impl FnMut(Prover, Goal) -> bool,
     ) {
         if env.nodes.is_empty() {
             // Nothing to prove
@@ -1278,7 +1278,7 @@ impl Project {
         prover: &Prover,
         node: &mut NodeCursor,
         filter: Option<&ImportFilter>,
-        callback: &mut impl FnMut(Prover, GoalContext) -> bool,
+        callback: &mut impl FnMut(Prover, Goal) -> bool,
     ) -> bool {
         if !node.requires_verification() {
             // There's nothing to do here
@@ -1390,7 +1390,7 @@ impl Project {
         mut prover: Prover,
         mut guided: Option<Prover>,
         node: &NodeCursor,
-        goal_context: GoalContext,
+        goal_context: Goal,
         context: &ModuleVerification,
         builder: &mut Builder,
     ) -> bool {

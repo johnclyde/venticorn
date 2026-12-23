@@ -11,7 +11,7 @@ use crate::compilation::Error;
 use crate::dataset::Dataset;
 use crate::environment::Environment;
 use crate::features::Features;
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleRef};
 use crate::prover::{Outcome, Prover};
 
@@ -303,14 +303,14 @@ impl<'a> Builder<'a> {
     }
 
     // Project has checked the completed evidence against the current goal and dependencies.
-    pub(crate) fn cached_goal_finished(&mut self, goal: &GoalContext) {
+    pub(crate) fn cached_goal_finished(&mut self, goal: &Goal) {
         self.metrics.goals_done += 1;
         self.metrics.num_cached += 1;
         self.record_verified_goal(goal);
         self.log_verified(goal.first_line, goal.last_line);
     }
 
-    fn record_verified_goal(&mut self, goal: &GoalContext) {
+    fn record_verified_goal(&mut self, goal: &Goal) {
         if let Some(module) = &mut self.current_module {
             module.verified.push((goal.first_line, goal.last_line));
             module.goals.push(CachedGoal::new(goal));
@@ -422,7 +422,7 @@ impl<'a> Builder<'a> {
     pub fn search_finished(
         &mut self,
         prover: &Prover,
-        goal_context: &GoalContext,
+        goal_context: &Goal,
         outcome: Outcome,
         elapsed: Duration,
     ) {
@@ -434,7 +434,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn finish_search(
         &mut self,
         prover: &Prover,
-        goal_context: &GoalContext,
+        goal_context: &Goal,
         outcome: Outcome,
         elapsed: Duration,
     ) -> bool {
@@ -446,7 +446,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn finish_search_with(
         &mut self,
         prover: &Prover,
-        goal_context: &GoalContext,
+        goal_context: &Goal,
         outcome: Outcome,
         elapsed: Duration,
         replay: Option<&dyn Fn(&Prover) -> Result<(), crate::checker::CheckError>>,
@@ -518,7 +518,7 @@ impl<'a> Builder<'a> {
     // Create a build event for a proof that was other than successful.
     fn make_event(
         &mut self,
-        goal_context: &GoalContext,
+        goal_context: &Goal,
         message: &str,
         sev: DiagnosticSeverity,
     ) -> BuildEvent {
@@ -539,14 +539,14 @@ impl<'a> Builder<'a> {
 
     /// Report an informational message and mark the goal range as verified.
     /// Call only after the prover has established the goal.
-    pub fn log_proving_info(&mut self, goal_context: &GoalContext, message: &str) {
+    pub fn log_proving_info(&mut self, goal_context: &Goal, message: &str) {
         let mut event = self.make_event(goal_context, message, DiagnosticSeverity::INFORMATION);
         event.verified = Some((goal_context.first_line, goal_context.last_line));
         (self.event_handler)(event);
     }
 
     // Logs a warning. Warnings can only happen during the proving phase.
-    fn log_proving_warning(&mut self, goal_context: &GoalContext, message: &str) {
+    fn log_proving_warning(&mut self, goal_context: &Goal, message: &str) {
         let event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
         (self.event_handler)(event);
         if let Some(module) = &mut self.current_module {
@@ -556,7 +556,7 @@ impl<'a> Builder<'a> {
     }
 
     // Logs an error during the proving phase.
-    fn log_proving_error(&mut self, goal_context: &GoalContext, message: &str) {
+    fn log_proving_error(&mut self, goal_context: &Goal, message: &str) {
         let mut event = self.make_event(goal_context, message, DiagnosticSeverity::WARNING);
 
         // Set progress as complete, because an error will halt the build

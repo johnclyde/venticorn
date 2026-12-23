@@ -1,6 +1,6 @@
 // Modified for Venticorn: completed verification metadata with a read-only public API.
 use crate::acorn_value::AcornValue;
-use crate::goal::GoalContext;
+use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleRef};
 use crate::project::ModuleFingerprint;
 use crate::proof_scope::ProofScope;
@@ -29,7 +29,7 @@ pub(crate) struct CachedGoal {
 }
 
 impl CachedGoal {
-    pub fn new(goal: &GoalContext) -> Self {
+    pub fn new(goal: &Goal) -> Self {
         Self {
             fixed_metadata: !goal.has_generic(),
             value: goal.value().clone(),
@@ -43,7 +43,7 @@ impl CachedGoal {
         }
     }
 
-    fn matches(&self, goal: &GoalContext) -> bool {
+    fn matches(&self, goal: &Goal) -> bool {
         if !self.fixed_metadata || goal.has_generic() {
             return false;
         }
@@ -102,7 +102,7 @@ impl CachedModule {
 
     // Full reuse and persistence must validate the actual completed obligations,
     // not relabel an old range list with the current goal policy.
-    pub(crate) fn matches_goals(&self, expected: &[GoalContext]) -> bool {
+    pub(crate) fn matches_goals(&self, expected: &[Goal]) -> bool {
         self.goals.len() == expected.len()
             && self.verified.len() == expected.len()
             && self
@@ -175,7 +175,7 @@ impl BuildCache {
         &self,
         module: &ModuleRef,
         hash: Option<&ModuleHash>,
-        expected: &[GoalContext],
+        expected: &[Goal],
     ) -> bool {
         self.get(module)
             .is_some_and(|cached| Some(&cached.hash) == hash && cached.matches_goals(expected))
@@ -185,7 +185,7 @@ impl BuildCache {
         &self,
         module: &ModuleRef,
         hash: &ModuleHash,
-        goal: &GoalContext,
+        goal: &Goal,
         index: usize,
     ) -> bool {
         self.get(module).is_some_and(|cached| {
@@ -396,7 +396,7 @@ mod tests {
 
             let mut valid_cache = completed.clone();
             valid_cache.modules.get_mut(&module).unwrap().goals = vec![CachedGoal::new(&fixed)];
-            let accepts = |cache: &BuildCache, goal: &GoalContext| {
+            let accepts = |cache: &BuildCache, goal: &Goal| {
                 let expected = std::slice::from_ref(goal);
                 (
                     cache.matches(&module, Some(hash), expected),

@@ -258,11 +258,10 @@ fn test_building_project() {
 }
 
 #[test]
-fn test_build_catches_unsolved_solve_blocks() {
+fn test_module_rejects_retired_solve_blocks() {
     let mut p = Project::new_mock();
     p.mock("/mock/main.ac", "let b: Bool = axiom\nsolve b by {\n}");
-    p.expect_ok("main");
-    p.expect_build_fails();
+    p.expect_module_err("main");
 }
 
 #[test]
