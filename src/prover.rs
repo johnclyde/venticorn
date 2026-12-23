@@ -303,17 +303,27 @@ impl Prover {
         if let Some(error) = &self.error {
             return Err(error.clone());
         }
-        let result = if self.goal.is_some() {
-            Err("a goal is already installed".to_owned())
-        } else if self.explicit_scope && self.scope != goal.proof_scope {
-            Err("proof scope changed after fact ingestion".to_owned())
-        } else {
-            self.normalizer.normalize_goal(goal).map_err(String::from)
-        };
-        let (normalized, steps) = result.map_err(|error| {
-            self.error = Some(error.clone());
-            error
-        })?;
+        self.install_goal(goal).map_err(|error| {
+            self.error = Some(error.message.clone());
+            error.message
+        })
+    }
+
+    /// Complete goal setup before allowing search or any fallback attempt.
+    pub(crate) fn install_goal(&mut self, goal: &Goal) -> Result<(), BuildError> {
+        if let Some(error) = self.error() {
+            return Err(BuildError::new(goal.range(), error));
+        }
+        if self.goal.is_some() {
+            return Err(BuildError::new(goal.range(), "a goal is already installed"));
+        }
+        if self.explicit_scope && self.scope != goal.proof_scope {
+            return Err(BuildError::new(
+                goal.range(),
+                "proof scope changed after fact ingestion",
+            ));
+        }
+        let (normalized, steps) = self.normalizer.normalize_goal(goal)?;
         self.add_steps(steps);
         self.goal = Some(normalized);
         Ok(())
@@ -1269,6 +1279,9 @@ mod goal_fact_demand_tests {
         let goal = node.goal().unwrap();
         let mut prover = project.prover_for_node(&node, false);
         prover.try_set_goal(&goal).unwrap();
+        let rejected = prover.install_goal(&goal).unwrap_err();
+        assert_eq!(rejected.range, goal.range());
+        assert_eq!(rejected.message, "a goal is already installed");
         let error = prover.try_set_goal(&goal).unwrap_err();
         assert_eq!(prover.verification_search(), Outcome::Error(error));
     }
