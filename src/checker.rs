@@ -16,8 +16,8 @@ pub enum CheckError {
     Unsupported(String),
     Unproved(String),
 }
-impl From<crate::compilation::Error> for CheckError {
-    fn from(err: crate::compilation::Error) -> Self {
+impl From<crate::compilation::CompilationError> for CheckError {
+    fn from(err: crate::compilation::CompilationError) -> Self {
         Self::Source(err.to_string())
     }
 }

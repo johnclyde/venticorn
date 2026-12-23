@@ -6,7 +6,7 @@ use crate::acorn_value::BinaryOp;
 use crate::atom::AtomId;
 use crate::binding_map::{PotentialValue, Stack, TypeclassCondition, TypeclassInfo};
 use crate::block::BlockParams;
-use crate::compilation::{self, Error, ErrorSource};
+use crate::compilation::{self, CompilationError, ErrorSource};
 use crate::evaluator::Evaluator;
 use crate::named_entity::NamedEntity;
 use crate::names::DefinedName;
@@ -2692,7 +2692,7 @@ impl Environment {
         };
         let Some(owner) = project.get_bindings(module_id) else {
             // The fundamental error is in the other module, not this one.
-            return Err(Error::secondary(
+            return Err(CompilationError::secondary(
                 &statement.first_token,
                 &statement.last_token,
                 &format!("error in '{}' module", full_name),
