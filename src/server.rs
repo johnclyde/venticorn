@@ -312,7 +312,7 @@ impl Backend {
         }
         // Release BuildInfo before obtaining project: event consumers hold a
         // project read snapshot while waiting for the publication lock.
-        self.project.read().await.stop_build();
+        self.project.read().await.stop_builds();
     }
 
     async fn spawn_build(&self) {
@@ -448,11 +448,11 @@ impl Backend {
     async fn stop_build_and_get_project(&self) -> RwLockWriteGuard<Project> {
         {
             let project = self.project.read().await;
-            project.stop_build();
+            project.stop_builds();
         }
         // Reallow the build once we acquire the write lock
         let mut project = self.project.write().await;
-        project.allow_build();
+        project.allow_builds();
         project
     }
 
