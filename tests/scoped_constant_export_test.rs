@@ -53,3 +53,23 @@ fn ordinary_local_functions_export_with_their_concrete_type() {
         .validate()
         .unwrap();
 }
+
+#[test]
+fn exported_witness_slots_follow_names_and_keep_their_types() {
+    use venticorn::{acorn_type::AcornType, acorn_value::AcornValue};
+    let mut env = Environment::new_test();
+    env.add("inductive Item {\n only\n}");
+    env.add("forall(flag: Bool) {\n let (z: Bool, a: Item) satisfy { z = flag and a = Item.only }\n z and a = Item.only\n}");
+    let value = &env.nodes.last().unwrap().proposition().unwrap().value;
+    value.validate().unwrap();
+    let AcornValue::ForAll(_, body) = value else {
+        panic!("expected outer argument")
+    };
+    let AcornValue::Exists(types, _) = body.as_ref() else {
+        panic!("expected local witnesses")
+    };
+    assert!(matches!(
+        types.as_slice(),
+        [AcornType::Data(..), AcornType::Bool]
+    ));
+}

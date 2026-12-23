@@ -2293,3 +2293,38 @@ fn unproved_goals_produce_placeholders_but_cannot_pass_replay() {
     assert!(Checker::check_cert(&p, &node, &cert).is_err());
     assert!(prover.check_concrete(&p, &node).is_err());
 }
+
+#[test]
+fn exported_witness_certificate_replays_after_reloading_the_project() {
+    use venticorn::checker::Checker;
+    let load = || {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/nat.ac",
+            include_str!("../../vscode/extension/acornlib/nat.ac"),
+        );
+        let module = p.expect_ok("nat");
+        (p, module)
+    };
+    let (p, module) = load();
+    let env = p.get_env_by_id(module).unwrap();
+    let node = env
+        .iter_goals()
+        .find(|n| n.goal_context().unwrap().first_line + 1 == 1061)
+        .unwrap();
+    let mut prover = p.prover_for_node(&node, false);
+    prover.set_goal(&node.goal_context().unwrap());
+    assert_eq!(prover.verification_search(), Outcome::Success);
+    let cert = prover.make_cert(&p, &node).unwrap();
+    let lines = cert.proof.as_ref().unwrap();
+    assert!(lines
+        .iter()
+        .any(|line| line.starts_with("let (") && line.contains("satisfy")));
+    let (fresh, module) = load();
+    let fresh_env = fresh.get_env_by_id(module).unwrap();
+    let fresh_node = fresh_env
+        .iter_goals()
+        .find(|n| n.goal_context().unwrap().first_line + 1 == 1061)
+        .unwrap();
+    Checker::check_cert(&fresh, &fresh_node, &cert).unwrap();
+}
