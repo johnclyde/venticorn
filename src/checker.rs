@@ -3,6 +3,8 @@
 use crate::acorn_type::AcornType;
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
+use crate::block::NodeCursor;
+use crate::certificate::Certificate;
 use crate::clause::Clause;
 use crate::generalization_set::GeneralizationSet;
 use crate::project::Project;
@@ -56,9 +58,43 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
     }
 }
 
+/// A single node may have several saved candidates with the same label.
+/// Delay preparing its lexical facts until a real proof is available.
+pub(crate) struct CertificateReplay<'a, 'env> {
+    project: &'a Project,
+    node: &'a NodeCursor<'env>,
+    prepared: Option<ReplayContext>,
+}
+
+impl<'a, 'env> CertificateReplay<'a, 'env> {
+    pub(crate) fn new(project: &'a Project, node: &'a NodeCursor<'env>) -> Self {
+        Self {
+            project,
+            node,
+            prepared: None,
+        }
+    }
+
+    pub(crate) fn check(&mut self, certificate: &Certificate) -> Result<(), CheckError> {
+        let goal = self.node.goal().map_err(CheckError::Unsupported)?;
+        if goal.name != certificate.goal {
+            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
+        }
+        let lines = certificate
+            .proof
+            .as_deref()
+            .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
+        let context = match &mut self.prepared {
+            Some(context) => context,
+            slot => slot.insert(Checker::prepare_replay(self.project, self.node, goal)?),
+        };
+        context.check_saved(self.project, lines)
+    }
+}
+
 /// Immutable lexical inputs to a replay. Each candidate gets a fresh
 /// working graph and symbol table inside Checker::replay.
-pub(crate) struct ReplayContext {
+struct ReplayContext {
     checker: Checker,
     bindings: BindingMap,
     symbols: crate::normalizer::Normalizer,
@@ -66,11 +102,7 @@ pub(crate) struct ReplayContext {
 }
 
 impl ReplayContext {
-    pub(crate) fn check_saved(
-        &self,
-        project: &Project,
-        lines: &[String],
-    ) -> Result<(), CheckError> {
+    fn check_saved(&self, project: &Project, lines: &[String]) -> Result<(), CheckError> {
         self.check(
             project,
             Replay {
@@ -263,7 +295,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         certificate: &crate::certificate::Certificate,
     ) -> Result<(), CheckError> {
-        crate::processor::CertificateReplay::new(project, node).check(certificate)
+        CertificateReplay::new(project, node).check(certificate)
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -325,7 +357,7 @@ impl Checker {
         Self::prepare_replay(project, node, context)?.check(project, proof)
     }
 
-    pub(crate) fn prepare_replay(
+    fn prepare_replay(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
         context: crate::goal::Goal,
