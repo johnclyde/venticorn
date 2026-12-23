@@ -902,6 +902,22 @@ impl Project {
     /// Run an existing builder against this project.
     pub fn build(&self, builder: &mut Builder) {
         builder.bind(self).run();
+        let reverify = self.verify || builder.reverify;
+        if self.use_certs {
+            if !reverify {
+                self.persist_certificates(builder);
+            }
+        } else if self.cache_policy != CachePolicy::Disabled {
+            if let Some(completed) = builder.cache() {
+                self.module_caches
+                    .lock()
+                    .unwrap()
+                    .merge_completed(completed);
+                if builder.status.is_good() && builder.dataset.is_none() {
+                    self.persist_completed(completed);
+                }
+            }
+        }
     }
 
     pub(crate) fn cache_goal_context(&self, node: &NodeCursor) -> Goal {
@@ -1039,7 +1055,7 @@ impl Project {
         let mut events = vec![];
         let (status, metrics, cache) = {
             let mut builder = Builder::for_project(self, |event| events.push(event));
-            builder.bind(self).run();
+            self.build(&mut builder);
             (builder.status, builder.metrics, builder.take_cache())
         };
         BuildReport {
