@@ -65,12 +65,8 @@ impl Unifier {
 
     /// Seed one input scope with terms already expressed in output variables.
     pub fn with_map(map: VariableMap) -> (Self, Scope) {
-        let count = map
-            .iter()
-            .map(|(_, t)| t.least_unused_variable())
-            .max()
-            .unwrap_or(0);
-        let output = VariableMap::from(vec![None; usize::from(count)]);
+        let count = map.max_output_variable().map_or(0, |i| usize::from(i) + 1);
+        let output = VariableMap::from(vec![None; count]);
         (
             Self {
                 maps: vec![output, map],
@@ -80,9 +76,13 @@ impl Unifier {
     }
 
     pub fn with_output_map(output: impl Into<VariableMap>) -> Self {
-        Self {
-            maps: vec![output.into()],
+        let mut output = output.into();
+        if let Some(last) = output.max_output_variable() {
+            while output.len() <= usize::from(last) {
+                output.push_none();
+            }
         }
+        Self { maps: vec![output] }
     }
     pub fn into_maps(self) -> impl Iterator<Item = (Scope, VariableMap)> {
         self.maps
@@ -534,6 +534,29 @@ impl Unifier {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reserve_sparse_nested_outputs_and_applied_heads() {
+        let mut map = VariableMap::new();
+        assert_eq!(map.max_output_variable(), None);
+        map.set(1, Term::parse("g0(c1,x7(x3))"));
+        map.set(5, Term::parse("c0"));
+        assert_eq!(map.max_output_variable(), Some(7));
+        let mut output = Unifier::with_output_map(map.clone());
+        let (mut seeded, _) = Unifier::with_map(map);
+        for u in [&mut output, &mut seeded] {
+            let scope = u.add_scope();
+            assert_eq!(
+                u.apply(scope, &Term::parse("x0")).atomic_variable(),
+                Some(8)
+            );
+        }
+        assert_eq!(Term::parse("c0").max_variable(), None);
+        assert_eq!(Term::parse("x2(g0(x9))").max_variable(), Some(9));
+        assert_eq!(
+            Term::atom(0, Atom::Variable(AtomId::MAX)).max_variable(),
+            Some(AtomId::MAX)
+        );
+    }
     #[test]
     fn initialize_with_output_variables_in_a_premise() {
         let mut map = VariableMap::new();
