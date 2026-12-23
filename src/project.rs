@@ -763,7 +763,11 @@ impl Project {
     // Create a single-build handler using the last completed cache snapshot.
     // The builder does not borrow the project, so callers retain their existing ownership model.
     pub fn builder<'a>(&self, event_handler: impl FnMut(BuildEvent) + 'a) -> Builder<'a> {
-        Builder::with_cache(self.cached_build(), event_handler)
+        if self.use_certs {
+            Builder::new(event_handler)
+        } else {
+            Builder::with_cache(self.cached_build(), event_handler)
+        }
     }
 
     // Builds all open modules, logging build events.
