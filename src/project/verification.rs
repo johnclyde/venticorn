@@ -165,11 +165,12 @@ impl ProjectBuild<'_, '_, '_> {
             return Ok(());
         }
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
-            candidates: project.certificate_worklist(target),
+            candidates: project.certificate_worklist(target).unwrap_or_default(),
             output: CertificateStore::default(),
         });
         if self.reverify {
-            if let Some(pending) = certificates.as_mut().and_then(|c| c.candidates.as_mut()) {
+            if let Some(proofs) = certificates.as_mut() {
+                let pending = &mut proofs.candidates;
                 // Repeated display names are ordered by the same postorder traversal
                 // as a full build. Skip earlier entries without checking unrelated goals.
                 let mut occurrence = 0;
@@ -318,9 +319,7 @@ impl ProjectBuild<'_, '_, '_> {
         if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(true);
         }
-        let Some(candidates) = &mut proofs.candidates else {
-            return Ok(false);
-        };
+        let candidates = &mut proofs.candidates;
         let mut replay = crate::processor::CertificateReplay::new(project, node);
         let checked = if self.reverify {
             candidates
@@ -653,10 +652,7 @@ impl ProjectBuild<'_, '_, '_> {
             return Ok(());
         }
         let saved = project.saved_certificates(target);
-        let mut certificates = project.use_certs.then(|| ModuleCertificates {
-            candidates: None,
-            output: CertificateStore::default(),
-        });
+        let mut certificates = project.use_certs.then(ModuleCertificates::default);
         let reuse_requested = !project.use_certs
             && self.check_hashes
             && project.cache_policy != CachePolicy::Disabled
@@ -724,7 +720,9 @@ impl ProjectBuild<'_, '_, '_> {
             }
         }
         if let Some(proofs) = &mut certificates {
-            proofs.candidates = saved.map(CertificateStore::into_worklist);
+            proofs.candidates = saved
+                .map(CertificateStore::into_worklist)
+                .unwrap_or_default();
         }
         if self.reverify {
             // In read-only mode the checker reconstructs all facts from the
@@ -810,9 +808,7 @@ impl ProjectBuild<'_, '_, '_> {
 
         self.builder.module_proving_complete(target);
         if let Some(entries) = certificates {
-            if let Some(pending) = entries.candidates {
-                self.builder.unused_certs += pending.unused();
-            }
+            self.builder.unused_certs += entries.candidates.unused();
             self.builder.finish_certificates(target, entries.output);
         }
         Ok(())

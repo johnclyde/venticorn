@@ -38,8 +38,9 @@ use crate::verifier::VerifierMode;
 mod guidance;
 mod verification;
 
+#[derive(Default)]
 struct ModuleCertificates {
-    candidates: Option<CertificateWorklist>,
+    candidates: CertificateWorklist,
     output: CertificateStore,
 }
 
