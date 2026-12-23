@@ -2411,7 +2411,9 @@ impl Project {
     ) -> Prover {
         let mut prover = Prover::with_scope(self, verbose, scope.clone());
         for fact in node.facts_in_scope(self, scope, filter, include_children) {
-            prover.add_fact(fact);
+            if prover.try_add_fact(fact).is_err() {
+                break;
+            }
         }
         prover
     }

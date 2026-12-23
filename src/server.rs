@@ -600,7 +600,9 @@ impl Backend {
         };
         let superseded = Arc::new(AtomicBool::new(false));
         let mut prover = project.prover_for_node(&cursor, false);
-        prover.set_goal(&goal_context);
+        if let Err(error) = prover.try_set_goal(&goal_context) {
+            return self.search_fail(params, &error);
+        }
         prover.stop_flags.push(superseded.clone());
         let status = SearchStatus::pending(&prover);
 
