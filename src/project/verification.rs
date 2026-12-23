@@ -202,13 +202,21 @@ impl Builder<'_> {
         &mut self,
         mut prover: Prover,
         guided: Option<Prover>,
+        goal: &Goal,
         project: &Project,
-    ) -> Option<GoalSearch> {
+    ) -> Result<Option<GoalSearch>, BuildError> {
+        // Check both setups before choosing a subset or accepting an immediate result.
+        if let Some(message) = prover
+            .error()
+            .or_else(|| guided.as_ref().and_then(Prover::error))
+        {
+            return Err(BuildError::goal(goal, message));
+        }
         let mut fallback = false;
         if !prover.has_immediate_outcome() {
             if let Some(mut guided) = guided {
                 if self.stop_if_requested(&project.build_stopped) {
-                    return None;
+                    return Ok(None);
                 }
                 self.hinted_searches += 1;
                 let start = std::time::Instant::now();
@@ -216,7 +224,7 @@ impl Builder<'_> {
                 let elapsed = start.elapsed();
                 if self.stop_if_requested(&project.build_stopped) {
                     self.search_attempt_finished(&guided, elapsed);
-                    return None;
+                    return Ok(None);
                 }
                 if matches!(
                     outcome,
@@ -225,17 +233,17 @@ impl Builder<'_> {
                     self.search_attempt_finished(&guided, elapsed);
                     fallback = true;
                 } else {
-                    return Some(GoalSearch {
+                    return Ok(Some(GoalSearch {
                         prover: guided,
                         outcome,
                         elapsed,
                         hinted: true,
-                    });
+                    }));
                 }
             }
         }
         if self.stop_if_requested(&project.build_stopped) {
-            return None;
+            return Ok(None);
         }
         if fallback {
             self.hint_fallbacks += 1;
@@ -245,14 +253,14 @@ impl Builder<'_> {
         let elapsed = start.elapsed();
         if self.stop_if_requested(&project.build_stopped) {
             self.search_attempt_finished(&prover, elapsed);
-            return None;
+            return Ok(None);
         }
-        Some(GoalSearch {
+        Ok(Some(GoalSearch {
             prover,
             outcome,
             elapsed,
             hinted: false,
-        })
+        }))
     }
 
     fn require_certificate(
@@ -329,7 +337,7 @@ impl Builder<'_> {
             guided.install_goal(&goal_context)?;
         }
         let previous_fallbacks = self.hint_fallbacks;
-        let Some(search) = self.search_goal(prover, guided, project) else {
+        let Some(search) = self.search_goal(prover, guided, &goal_context, project)? else {
             return Ok(false);
         };
         if self.hint_fallbacks != previous_fallbacks {
