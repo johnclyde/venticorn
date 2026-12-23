@@ -78,6 +78,30 @@ impl CertificateCache {
         Ok(())
     }
 
+    /// Publish the advisory inventory last, after the selected proof files.
+    pub(crate) fn save_with_sources(
+        &self,
+        root: &Path,
+        source: impl Fn(&ModuleRef) -> Option<blake3::Hash>,
+    ) -> io::Result<()> {
+        ensure_directory(root)?;
+        let mut manifest = crate::manifest::Manifest::load(root).unwrap_or_default();
+        let mut changed = false;
+        for (module, entries) in &self.modules {
+            let ModuleRef::Name(name) = module else {
+                continue;
+            };
+            let Some(hash) = source(module) else { continue };
+            Self::save_module(root, name, entries)?;
+            manifest.insert(name, hash)?;
+            changed = true;
+        }
+        if changed {
+            manifest.save(root)?;
+        }
+        Ok(())
+    }
+
     fn save_module(root: &Path, name: &str, entries: &CertificateStore) -> io::Result<()> {
         let path = Self::module_path(root, name)?;
         let mut dir = root.to_path_buf();
