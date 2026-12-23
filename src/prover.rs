@@ -169,7 +169,8 @@ impl Prover {
             .ok_or_else(|| crate::checker::CheckError::Unproved("certificate has no proof".into()))
     }
 
-    /// Generate a certificate and check it in the original source scope.
+    /// Return a placeholder if search has no proof. Generation, setup and replay
+    /// errors remain errors. Call check_concrete when a verified proof is required.
     pub fn make_cert(
         &self,
         project: &Project,
@@ -185,9 +186,12 @@ impl Prover {
         if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
-        let proof = self
-            .get_uncondensed_proof(false)
-            .ok_or_else(|| CheckError::Unsupported("missing proof".into()))?;
+        if let Some(error) = self.error() {
+            return Err(CheckError::Unsupported(error.to_owned()));
+        }
+        let Some(proof) = self.get_uncondensed_proof(false) else {
+            return Ok(crate::certificate::Certificate::placeholder(name.clone()));
+        };
         let lines = proof
             .certificate_candidates(node)
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;

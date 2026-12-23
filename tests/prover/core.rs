@@ -2266,3 +2266,30 @@ fn refutation_does_not_admit_the_negated_goal_as_an_ordinary_premise() {
     assert!(Checker::check_refutation(&p, &unknown, &["b".into()]).is_err());
     assert!(Checker::check_refutation(&p, &unknown, &[]).is_err());
 }
+
+#[test]
+fn unproved_goals_produce_placeholders_but_cannot_pass_replay() {
+    use venticorn::checker::Checker;
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "let a: Bool = axiom\ntheorem undecided { a }",
+    );
+    let id = p.load_module_by_name("main").unwrap();
+    let node = p
+        .get_env_by_id(id)
+        .unwrap()
+        .get_node_by_goal_name("undecided");
+    let mut prover = p.prover_for_node(&node, false);
+    assert!(prover.make_cert(&p, &node).is_err());
+    prover.set_goal(&node.goal_context().unwrap());
+    assert!(matches!(
+        prover.verification_search(),
+        Outcome::Exhausted | Outcome::Timeout
+    ));
+    let cert = prover.make_cert(&p, &node).unwrap();
+    assert_eq!(cert.goal, "undecided");
+    assert!(!cert.has_proof());
+    assert!(Checker::check_cert(&p, &node, &cert).is_err());
+    assert!(prover.check_concrete(&p, &node).is_err());
+}
