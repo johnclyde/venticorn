@@ -210,6 +210,10 @@ See [the release guide](RELEASE.md) for synchronized versions, platform builds, 
 
 See [the Python tooling instructions](python/README.md). Training requires separate Python dependencies, a generated dataset, and the CUDA-capable PyTorch setup used by the training configuration. Update `python/config.py` to point to your dataset before running the notebooks. These tools are not needed to verify theorems or use the editor.
 
+## Profiling verification
+
+Build the verifier with `cargo build --locked --profile fastdev --bin profile_verifier`. Run `target/fastdev/profile_verifier --certs hello` to populate the certificate store. Repeat with `--reverify hello` to measure read-only checking, or just `hello` to measure fresh proof search. Omit the module to profile the full library.
+
 ## Current development layout
 
 The default ONNX model is embedded in the executables at compile time, so inference does not need a model file or the original checkout at runtime. See [the model notes](files/models/README.md) before replacing the bundled model. If the embedded model cannot be initialized, the default scorer reports the error and uses the built-in heuristic. Dataset export still writes into the compilation checkout's `files/datasets` directory; keep that directory available when exporting training data.

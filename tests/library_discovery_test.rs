@@ -629,7 +629,7 @@ fn profiling_replay_requires_certificates_and_performs_no_search() {
             .unwrap()
     };
     assert_eq!(replay().status.code(), Some(1));
-    let populate = Command::new(env!("CARGO_BIN_EXE_verify"))
+    let populate = Command::new(env!("CARGO_BIN_EXE_profile_verifier"))
         .env("VENTICORN_LIBRARY", &library)
         .args(["--certs", "main"])
         .output()

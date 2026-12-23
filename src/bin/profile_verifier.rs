@@ -14,15 +14,23 @@ struct Args {
     /// Check saved proofs without searching or updating the store.
     #[arg(long)]
     reverify: bool,
+
+    /// Generate and check missing certificates, reusing saved proofs when possible.
+    #[arg(long, conflicts_with = "reverify")]
+    certs: bool,
 }
 
 fn main() -> ExitCode {
     let args = Args::parse();
-    let config = if args.reverify {
+    let config = if args.reverify || args.certs {
         ProjectConfig {
             use_certs: true,
-            verify: true,
-            cache_policy: CachePolicy::ReadOnly,
+            verify: args.reverify,
+            cache_policy: if args.reverify {
+                CachePolicy::ReadOnly
+            } else {
+                CachePolicy::ReadWrite
+            },
             check_hashes: false,
         }
     } else {
