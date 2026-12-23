@@ -183,6 +183,15 @@ struct WitnessIndex {
 }
 
 #[derive(Clone)]
+pub(crate) struct NormalizedGoal {
+    pub(crate) name: String,
+    /// The negated conclusion, after splitting off any hypothesis.
+    pub(crate) counterfactual: AcornValue,
+    /// Whether a contradiction in the assumptions is acceptable.
+    pub(crate) inconsistency_okay: bool,
+}
+
+#[derive(Clone)]
 pub struct Normalizer {
     // Generic demands and facts share the exact immutable authority of this normalizer.
     monomorphizer: Monomorphizer,
