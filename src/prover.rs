@@ -245,11 +245,24 @@ impl Prover {
     // Add a fact to the prover.
     // The fact can be either polymorphic or monomorphic.
     pub fn add_fact(&mut self, fact: Fact) {
-        let mut steps = vec![];
-        let result = self.normalizer.append_fact(fact, &mut steps);
-        self.add_normalized_steps(steps, result);
+        let _ = self.try_add_fact(fact);
     }
 
+    /// Report setup errors before starting a search. A failed normalization
+    /// also leaves the prover in a terminal state for compatibility callers.
+    pub fn try_add_fact(&mut self, fact: Fact) -> Result<(), String> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
+        }
+        let steps = self.normalizer.normalize_fact(fact).map_err(|err| {
+            self.error = Some(err.clone());
+            err
+        })?;
+        self.add_steps(steps);
+        Ok(())
+    }
+
+    #[cfg(test)]
     fn add_normalized_steps(&mut self, steps: Vec<ProofStep>, result: Result<(), String>) {
         // Retain the successful prefix, but an error remains terminal even when
         // that prefix contains a contradiction. Search checks the error first.

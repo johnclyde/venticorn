@@ -24,7 +24,9 @@ fn search<'a>(
     let goal_context = node.goal_context().unwrap();
     let mut prover = Prover::with_scope(project, false, goal_context.proof_scope.clone());
     for fact in facts {
-        prover.add_fact(fact);
+        prover
+            .try_add_fact(fact)
+            .expect("proof fact did not normalize");
     }
     prover.set_goal(&goal_context);
     let outcome = prover.quick_search();
