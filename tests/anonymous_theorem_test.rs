@@ -43,10 +43,7 @@ fn theorem_goal_ranges_end_at_the_claim_not_the_proof_body() {
     assert_eq!(range.end.line, 2);
     assert_eq!(range.end.character, 1);
     let context = env.iter_goals().last().unwrap().goal_context().unwrap();
-    match context.goal {
-        venticorn::goal::Goal::Prove(proposition) => assert_eq!(proposition.source.range, range),
-        _ => panic!("expected theorem proof goal"),
-    }
+    assert_eq!(context.goal.proposition.source.range, range);
 }
 
 #[test]
@@ -168,12 +165,10 @@ fn anonymous_claim_selection_preserves_distinct_source_ranges() {
         assert_eq!((range.start.line, range.start.character), (first, 0));
         assert_eq!((range.end.line, range.end.character), (last, 1));
         let cursor = venticorn::block::NodeCursor::from_path(&env, &path);
-        match cursor.goal_context().unwrap().goal {
-            venticorn::goal::Goal::Prove(proposition) => {
-                assert_eq!(proposition.source.range, range)
-            }
-            _ => panic!("expected theorem proof goal"),
-        }
+        assert_eq!(
+            cursor.goal_context().unwrap().goal.proposition.source.range,
+            range
+        );
     }
     assert_eq!(env.path_for_line(8).unwrap_err(), "line 9 is an axiom");
 }

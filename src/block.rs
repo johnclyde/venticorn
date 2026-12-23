@@ -211,7 +211,7 @@ impl Block {
                     unbound_goal
                         .instantiate(&param_pairs)
                         .bind_values(0, 0, &internal_args);
-                Some(Goal::Prove(Proposition::new(
+                Some(Goal::new(Proposition::new(
                     bound_goal,
                     Source::theorem(
                         false,
@@ -232,7 +232,7 @@ impl Block {
                     bound_goal,
                     Source::anonymous(env.module_id, range, goal_depth),
                 );
-                Some(Goal::Prove(prop))
+                Some(Goal::new(prop))
             }
             BlockParams::MatchCase(scrutinee, constructor, pattern_args, range) => {
                 // Each pattern variable is a local constant constrained by this case.
@@ -260,7 +260,7 @@ impl Block {
             BlockParams::Constraint(constraint, range)
             | BlockParams::Instance(constraint, range) => {
                 // The condition is a goal only, never an assumed theorem.
-                Some(Goal::Prove(Proposition::new(
+                Some(Goal::new(Proposition::new(
                     constraint,
                     Source::anonymous(env.module_id, range, goal_depth),
                 )))
@@ -268,8 +268,8 @@ impl Block {
             BlockParams::ForAll | BlockParams::Problem | BlockParams::Todo => None,
         };
 
-        if let Some(Goal::Prove(proposition)) = &mut goal {
-            proposition.source.depth = goal_depth;
+        if let Some(goal) = &mut goal {
+            goal.proposition.source.depth = goal_depth;
         }
 
         match body {
@@ -969,7 +969,7 @@ impl<'a> NodeCursor<'a> {
                 .ok_or_else(|| format!("node {} has no proposition", self))?;
             GoalContext::new(
                 self.env(),
-                Goal::Prove(proposition.clone()),
+                Goal::new(proposition.clone()),
                 proposition.source.range.start.line,
                 proposition.source.range.start.line,
                 proposition.source.range.end.line,

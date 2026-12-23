@@ -20,7 +20,7 @@ fn anonymous_goal_falls_back_to_its_source_location_for_an_unavailable_type() {
     );
     let range = Range::new(Position::new(6, 4), Position::new(6, 19));
     let claim = |value| {
-        Goal::Prove(venticorn::proposition::Proposition::anonymous(
+        Goal::new(venticorn::proposition::Proposition::anonymous(
             value,
             env.module_id,
             range,

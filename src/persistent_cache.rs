@@ -12,7 +12,9 @@ use sha2::{Digest, Sha256};
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::build_cache::PremiseSet;
-use crate::goal::{Goal, GoalContext};
+#[cfg(test)]
+use crate::goal::Goal;
+use crate::goal::GoalContext;
 use crate::module::{ModuleHash, ModuleId, ModuleRef, FIRST_NORMAL};
 use crate::names::{GlobalName, LocalName};
 use crate::proof_scope::{MembershipKey, ProofScope};
@@ -785,11 +787,8 @@ mod tests {
         let resolve = |_| Some(ModuleRef::Name("main".into()));
         let digest = goal_policy(std::slice::from_ref(&fixed), &resolve).unwrap();
         let mut phantom = node.goal_context().unwrap();
-        let source = match &phantom.goal {
-            Goal::Prove(proposition) => proposition.source.clone(),
-            _ => panic!("expected a proof goal"),
-        };
-        phantom.goal = Goal::Prove(Proposition::generic(
+        let source = phantom.goal.proposition.source.clone();
+        phantom.goal = Goal::new(Proposition::generic(
             phantom.goal.value().clone(),
             vec![TypeParam {
                 name: "Unused".into(),

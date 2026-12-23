@@ -268,14 +268,12 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
-        use crate::{goal::Goal, normalizer::Normalizer, source::SourceType};
+        use crate::{normalizer::Normalizer, source::SourceType};
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
         if context.goal.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
         }
-        let Goal::Prove(prop) = context.goal else {
-            return Err(CheckError::Unsupported("expected a proposition".into()));
-        };
+        let prop = context.goal.proposition;
         let env = node.goal_env().map_err(CheckError::Unsupported)?;
         let bindings = node.bindings_for_codegen();
         if env.bindings.module_id() != bindings.module_id()

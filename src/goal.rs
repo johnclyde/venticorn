@@ -7,29 +7,24 @@ use crate::module::ModuleId;
 use crate::proposition::Proposition;
 
 #[derive(Debug, Clone)]
-pub enum Goal {
-    // Prove that this proposition is true.
-    Prove(Proposition),
+pub struct Goal {
+    pub proposition: Proposition,
 }
 
 impl Goal {
+    pub fn new(proposition: Proposition) -> Self {
+        Self { proposition }
+    }
+
     // Fixed-goal verification must account for phantom declaration metadata too.
     pub fn has_generic(&self) -> bool {
-        match self {
-            Goal::Prove(proposition) => proposition.has_generic(),
-        }
+        self.proposition.has_generic()
     }
-
     pub fn value(&self) -> &AcornValue {
-        match self {
-            Goal::Prove(p) => &p.value,
-        }
+        &self.proposition.value
     }
-
     pub fn range(&self) -> Range {
-        match self {
-            Goal::Prove(p) => p.source.range,
-        }
+        self.proposition.source.range
     }
 }
 
@@ -86,16 +81,15 @@ impl GoalContext {
         first_line: u32,
         last_line: u32,
     ) -> GoalContext {
-        let name = match &goal {
-            Goal::Prove(proposition) => match proposition.theorem_name() {
-                Some(name) => name.to_string(),
-                None => env
-                    .bindings
-                    .value_to_code(&proposition.value)
-                    .unwrap_or_else(|_| {
-                        format!("claim at line {}", proposition.source.range.start.line + 1)
-                    }),
-            },
+        let proposition = &goal.proposition;
+        let name = match proposition.theorem_name() {
+            Some(name) => name.to_string(),
+            None => env
+                .bindings
+                .value_to_code(&proposition.value)
+                .unwrap_or_else(|_| {
+                    format!("claim at line {}", proposition.source.range.start.line + 1)
+                }),
         };
         GoalContext {
             cache_modules: None,
