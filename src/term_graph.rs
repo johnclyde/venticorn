@@ -161,7 +161,7 @@ struct GroupInfo {
     // along with the step that we know it from.
     inequalities: HashMap<GroupId, (TermId, TermId, StepId)>,
     // One membership per clause even when a term occurs more than once.
-    clauses: BTreeSet<ClauseId>,
+    clauses: BTreeSet<ClauseSlot>,
 }
 
 impl GroupInfo {
@@ -251,8 +251,8 @@ impl fmt::Display for CompoundInfo {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialOrd, PartialEq)]
-struct ClauseId(usize);
-impl ClauseId {
+struct ClauseSlot(usize);
+impl ClauseSlot {
     fn get(self) -> usize {
         self.0
     }
@@ -279,7 +279,7 @@ impl ClauseInfo {
 #[derive(Clone, Copy)]
 // Complete index repairs before processing any new logical consequences.
 enum SemanticOperation {
-    Recheck(ClauseId),
+    Recheck(ClauseSlot),
     Inequality(TermId, TermId, StepId),
     Identify(TermId, TermId, Option<RewriteSource>),
 }
@@ -298,7 +298,7 @@ pub struct TermGraph {
     // When a compound is deleted, we replace it with None.
     compounds: Vec<Option<CompoundInfo>>,
 
-    // Clause IDs are stable even after a disjunction has been discharged.
+    // Slot indices are stable even after a disjunction has been discharged.
     clauses: Vec<Option<ClauseInfo>>,
 
     // Keying the compounds so that we can check if a composition belongs to an existing group.
@@ -311,7 +311,7 @@ pub struct TermGraph {
     pending: Vec<SemanticOperation>,
     // Only the independent checker needs to resolve shortened clauses
     // against other premises. Search does not retain these notifications.
-    shortened: Option<Vec<ClauseId>>,
+    shortened: Option<Vec<ClauseSlot>>,
 
     // Set when we discover a contradiction.
     // The provided step sets these terms to be unequal. However, the term graph also
@@ -583,7 +583,7 @@ impl TermGraph {
         result_term_id
     }
 
-    fn watch(&mut self, id: ClauseId, info: &ClauseInfo) {
+    fn watch(&mut self, id: ClauseSlot, info: &ClauseInfo) {
         for term in info.terms() {
             let group = self.get_group_id(term);
             self.groups[group.get() as usize]
@@ -627,7 +627,7 @@ impl TermGraph {
             })
             .collect();
         let info = ClauseInfo { literals, step };
-        let id = ClauseId(self.clauses.len());
+        let id = ClauseSlot(self.clauses.len());
         self.watch(id, &info);
         self.clauses.push(Some(info));
         self.pending.push(SemanticOperation::Recheck(id));
@@ -732,7 +732,7 @@ impl TermGraph {
             .push((old_term, step));
     }
 
-    fn unwatch(&mut self, id: ClauseId, info: &ClauseInfo) {
+    fn unwatch(&mut self, id: ClauseSlot, info: &ClauseInfo) {
         for term in info.terms() {
             let group = self.get_group_id(term);
             self.groups[group.get() as usize]
@@ -864,7 +864,7 @@ impl TermGraph {
         }
     }
 
-    fn reduce_clause(&mut self, id: ClauseId) {
+    fn reduce_clause(&mut self, id: ClauseSlot) {
         // Duplicate notifications can outlive a clause. Keep the watches in
         // place when a merge has no effect on any of its literals.
         let Some(current) = &self.clauses[id.get()] else {
@@ -1200,7 +1200,7 @@ impl TermGraph {
             for term in info.terms() {
                 let group = self.validate_group_id(self.get_group_id(term));
                 assert!(
-                    group.clauses.contains(&ClauseId(index)),
+                    group.clauses.contains(&ClauseSlot(index)),
                     "missing watch for clause {index}"
                 );
             }
