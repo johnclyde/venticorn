@@ -269,20 +269,20 @@ impl Prover {
         self.passive_set.push_batch(steps);
     }
 
-    pub fn set_goal(&mut self, goal_context: &Goal) {
+    pub fn set_goal(&mut self, goal: &Goal) {
         assert!(self.goal.is_none());
-        if self.explicit_scope && self.scope != goal_context.proof_scope {
+        if self.explicit_scope && self.scope != goal.proof_scope {
             self.error = Some("proof scope changed after fact ingestion".into());
             return;
         }
 
         // Block goals already use concrete types from their local environment.
         // Use that same value for fact demand and for the counterfactual assumption.
-        if goal_context.has_generic() {
+        if goal.has_generic() {
             self.error = Some("cannot prove a goal with unresolved generic metadata".into());
             return;
         }
-        let prop = &goal_context.proposition;
+        let prop = &goal.proposition;
         // Negate the goal and add it as a counterfactual assumption.
         let (hypo, counter) = prop.value.clone().negate_goal();
         if let Some(hypo) = hypo {
@@ -292,9 +292,9 @@ impl Prover {
         counter_proposition.source = prop.source.as_negated_goal();
         self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
         self.goal = Some(NormalizedGoal {
-            name: goal_context.name.clone(),
+            name: goal.name.clone(),
             counterfactual: counter,
-            inconsistency_okay: goal_context.inconsistency_okay,
+            inconsistency_okay: goal.inconsistency_okay,
         });
     }
 
@@ -365,7 +365,7 @@ impl Prover {
             self.normalizer.display_clause(&step.clause)
         );
 
-        for (description, id) in self.descriptive_dependencies(&step) {
+        for (description, id) in self.descriptive_dependencies(step) {
             match id {
                 ProofStepId::Active(i) => {
                     let c = self
@@ -852,7 +852,7 @@ impl Prover {
     ) -> ProofStepInfo {
         let clause = Self::to_clause_info(normalizer, bindings, active_id, &step.clause);
         let mut premises = vec![];
-        for (description, id) in self.descriptive_dependencies(&step) {
+        for (description, id) in self.descriptive_dependencies(step) {
             let clause = self.get_clause(id);
             let clause_info = Self::to_clause_info(normalizer, bindings, id.active_id(), clause);
             premises.push((description, clause_info));
@@ -900,8 +900,8 @@ impl Prover {
         result
     }
 
-    // Generates information about a clause in jsonable format.
-    // Returns None if we don't have any information about this clause.
+    /// Return an activated clause and up to 100 consequences. Count all
+    /// consequences even when only a prefix is sent to the editor.
     pub fn info_result(
         &self,
         id: usize,
