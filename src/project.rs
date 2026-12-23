@@ -334,14 +334,7 @@ impl Project {
     /// Discover a library and use the requested proof reuse and hint policy.
     pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
-        project.configure(ProjectConfig {
-            cache_policy: match mode {
-                VerifierMode::Full => CachePolicy::Disabled,
-                VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
-            },
-            check_hashes: mode == VerifierMode::Standard,
-            use_certs: false,
-        });
+        project.configure(mode.config());
         Ok(project)
     }
 
