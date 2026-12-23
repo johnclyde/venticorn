@@ -39,7 +39,7 @@ fn main() -> ExitCode {
                 }
             }
         });
-        project.build(&mut logger);
+        logger.build(&project);
     }
     ExitCode::SUCCESS
 }
