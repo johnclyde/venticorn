@@ -2,22 +2,22 @@
 //! Build products. Keep the original snapshot API available to callers.
 pub use crate::module_cache_set::{CachedModule, ModuleCacheSet as BuildCache, PremiseSet};
 
-use crate::certificate::CertificateSet;
+use crate::certificate::CertificateStore;
 use crate::module::ModuleRef;
 use std::collections::BTreeMap;
 
 /// Portable proofs by module. Membership alone never establishes a goal.
 #[derive(Clone, Debug, Default)]
 pub struct CertificateCache {
-    modules: BTreeMap<ModuleRef, CertificateSet>,
+    modules: BTreeMap<ModuleRef, CertificateStore>,
 }
 
 impl CertificateCache {
-    pub fn insert(&mut self, module: ModuleRef, entries: CertificateSet) {
+    pub fn insert(&mut self, module: ModuleRef, entries: CertificateStore) {
         self.modules.insert(module, entries);
     }
 
-    pub fn get(&self, module: &ModuleRef) -> Option<&CertificateSet> {
+    pub fn get(&self, module: &ModuleRef) -> Option<&CertificateStore> {
         self.modules.get(module)
     }
 }
@@ -68,7 +68,7 @@ impl CertificateCache {
         Ok(())
     }
 
-    fn save_module(root: &Path, name: &str, entries: &CertificateSet) -> io::Result<()> {
+    fn save_module(root: &Path, name: &str, entries: &CertificateStore) -> io::Result<()> {
         let path = Self::module_path(root, name)?;
         let mut dir = root.to_path_buf();
         ensure_directory(&dir)?;
