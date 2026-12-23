@@ -1685,11 +1685,7 @@ impl Project {
                 search.outcome,
                 search.elapsed,
                 Some(&mut |prover| {
-                    let lines = prover.check_concrete(self, node)?;
-                    output.certs.push(crate::certificate::Certificate::new(
-                        goal_context.name.clone(),
-                        Some(lines),
-                    ));
+                    output.certs.push(prover.checked_certificate(self, node)?);
                     Ok(())
                 }),
             )

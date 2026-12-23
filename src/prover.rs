@@ -189,7 +189,23 @@ impl Prover {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<Vec<String>, crate::checker::CheckError> {
-        self.make_cert(project, node)?.into_proof()
+        self.checked_certificate(project, node)?.into_proof()
+    }
+
+    /// Successful searches must produce replayable proof lines, including when
+    /// the refutation needs no intermediate steps.
+    pub(crate) fn checked_certificate(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        let cert = self.make_cert(project, node)?;
+        if !cert.has_proof() {
+            return Err(crate::checker::CheckError::Unproved(
+                "certificate has no proof".into(),
+            ));
+        }
+        Ok(cert)
     }
 
     /// Return a placeholder if search has no proof. Generation, setup and replay
