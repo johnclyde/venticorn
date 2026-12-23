@@ -220,8 +220,6 @@ impl Normalizer {
         self.monomorphizer.take_facts()
     }
 
-    /// Check every literal and term against this normalizer's type state.
-    /// Panics if a clause contains an invalid or inconsistent type ID.
     pub(crate) fn clause_source(
         &self,
         bindings: &crate::binding_map::BindingMap,
@@ -237,6 +235,8 @@ impl Normalizer {
         }
     }
 
+    /// Check every literal and term against this normalizer's type state.
+    /// Panics if a clause contains an invalid or inconsistent type ID.
     pub fn check_clause(&self, clause: &Clause) {
         self.map.check_clause(clause);
     }
