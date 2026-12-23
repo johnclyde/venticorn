@@ -795,7 +795,7 @@ fn test_prove_with_imported_skolem() {
             }
         "#,
     );
-    let (outcome, _) = prove(&mut p, "main", "goal");
+    let (outcome, _) = prove_condensed(&mut p, "main", "goal");
     assert_eq!(outcome, Outcome::Success);
 }
 #[test]
@@ -918,7 +918,7 @@ fn generate_a_ground_implication() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let proof = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(proof.direct, ["not g(y) or not f(y) or h(y)"]);
     assert!(proof.indirect.is_empty());
 }
@@ -955,7 +955,7 @@ fn test_concrete_proof_with_passive_resolution() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let proof = checked_concrete_proof(&mut p, "main", "goal");
     // The scorers may activate the rules in different orders.
     let mut lines = proof.direct;
     lines.sort();
@@ -998,7 +998,7 @@ fn test_concrete_proof_removes_duplicates() {
         "#,
     );
 
-    let mut c = prove_and_check_concrete(&mut p, "main", "goal");
+    let mut c = checked_concrete_proof(&mut p, "main", "goal");
     c.direct.sort();
     assert_eq!(c.direct, ["f(y)", "not f(y) or g(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
@@ -1029,7 +1029,7 @@ fn test_concrete_proof_activating_rewrite_pattern() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["g(y) = f(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1059,7 +1059,7 @@ fn test_concrete_proof_with_passive_contradiction() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["f(Foo.foo) = g(Foo.foo)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1088,7 +1088,7 @@ fn test_concrete_proof_with_multiple_rewrite() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(
         c.direct,
         vec![
@@ -1126,7 +1126,7 @@ fn reconstruct_reversed_equalities_in_a_disjunction() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let proof = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(proof.direct, ["f(y) = z or h(y) = f(y) or g(y) = f(y)"]);
     // Search can derive both sides of the contradiction passively or
     // activate the positive equality first.
@@ -1165,7 +1165,7 @@ fn test_concrete_proof_with_equality_factoring() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, vec!["g(y) = h(y)", "h(y) != f(y)"]);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1199,7 +1199,7 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
         "#,
     );
 
-    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     let expected = if cfg!(feature = "onnx") {
         vec!["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
     } else {
@@ -1238,7 +1238,7 @@ fn test_concrete_proof_with_equality_resolution() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(
         c.direct,
         vec![
@@ -1276,7 +1276,7 @@ fn test_concrete_proof_with_function_elimination() {
         "#,
     );
 
-    let proof = prove_and_check_concrete(&mut p, "main", "distinct");
+    let proof = checked_concrete_proof(&mut p, "main", "distinct");
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
@@ -1295,7 +1295,7 @@ fn eliminating_a_function_needs_no_intermediate_line() {
         theorem different { a != b }
     "#,
     );
-    let proof = prove_and_check_concrete(&mut p, "main", "different");
+    let proof = checked_concrete_proof(&mut p, "main", "different");
     assert!(proof.direct.is_empty(), "{proof:?}");
     assert!(proof.indirect.is_empty(), "{proof:?}");
 }
@@ -1328,7 +1328,7 @@ fn test_concrete_proof_with_skolem() {
         "#,
     );
 
-    let (proof, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (proof, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(
         lines.first().map(String::as_str),
         Some("let s0: Foo -> Foo satisfy { forall(x0: Foo) { not f(x0) or g(x0, s0(x0)) } }")
@@ -1376,7 +1376,7 @@ fn test_concrete_proof_with_free_variable() {
         "#,
     );
 
-    let (proof, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (proof, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(
         lines,
         ["let s0: Foo satisfy { true }", "f(s0)", "not f(s0) or g"]
@@ -1403,7 +1403,7 @@ fn arbitrary_proof_values_avoid_existing_source_names() {
         theorem goal { g }
     "#,
     );
-    let proof = prove_and_check_concrete(&mut p, "main", "goal");
+    let proof = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(
         proof.direct,
         ["let s1: Foo satisfy { true }", "f(s1)", "not f(s1) or g"]
@@ -1439,7 +1439,7 @@ fn test_concrete_proof_rewrite_only() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1472,7 +1472,7 @@ fn test_concrete_proof_modus_ponens_only() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, ["f(Foo.bar)"]);
     assert!(c.indirect.is_empty());
 
@@ -1514,7 +1514,7 @@ fn test_concrete_proof_exact_clause_match() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1547,7 +1547,7 @@ fn test_concrete_proof_proving_an_or() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, Vec::<String>::new());
 }
@@ -1579,7 +1579,7 @@ fn test_concrete_proof_of_existence() {
         "#,
     );
 
-    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(lines, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
@@ -1613,7 +1613,7 @@ fn test_concrete_proof_of_conjunction_existence() {
         "#,
     );
 
-    let (c, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (c, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(
         lines,
         [
@@ -1659,7 +1659,7 @@ fn test_concrete_proof_multiple_simplifying() {
         "#,
     );
 
-    let c = prove_and_check_concrete(&mut p, "main", "goal");
+    let c = checked_concrete_proof(&mut p, "main", "goal");
 
     let mut uses = c.direct;
     uses.sort();
@@ -1679,7 +1679,7 @@ fn test_concrete_proof_plain_true() {
         "#,
     );
 
-    let (_, c) = check_both_proofs(&mut p, "main", "goal");
+    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1744,7 +1744,7 @@ fn test_concrete_proof_with_inheritance() {
         "#,
     );
 
-    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert!(lines.is_empty());
 }
 
@@ -1772,7 +1772,7 @@ fn test_concrete_proof_with_theorem_arg() {
         "#,
     );
 
-    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert!(!lines.is_empty());
 }
 
@@ -1806,7 +1806,7 @@ fn test_concrete_proof_with_type_param() {
         "#,
     );
 
-    check_both_proofs(&mut p, "main", "goal");
+    check_proof_and_certificate(&mut p, "main", "goal");
 }
 
 #[test]
@@ -1833,7 +1833,7 @@ fn test_concrete_proof_rewrite_into_obvious_falsehood() {
         "#,
     );
 
-    let (_, c) = check_both_proofs(&mut p, "main", "goal");
+    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1871,7 +1871,7 @@ fn two_function_disequalities_force_the_remaining_alternative() {
         "#,
     );
 
-    check_both_proofs(&mut p, "main", "goal");
+    check_proof_and_certificate(&mut p, "main", "goal");
 }
 
 #[test]
@@ -1897,7 +1897,7 @@ fn test_concrete_proof_with_duplicate_literals() {
         "#,
     );
 
-    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(
         lines,
         ["not f(Foo.foo, Foo.foo) or not f(Foo.foo, Foo.foo)"]
@@ -1933,7 +1933,7 @@ fn test_concrete_proof_with_long_skolem_definition() {
         "#,
     );
 
-    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     let witness = lines
         .iter()
         .find(|s| s.starts_with("let "))
@@ -2008,7 +2008,7 @@ fn test_concrete_proof_using_unimported_function() {
         "#,
     );
 
-    let (_, lines) = check_both_proofs(&mut p, "main", "goal");
+    let (_, lines) = check_proof_and_certificate(&mut p, "main", "goal");
     let first = "not lib(foo).g(Foo.foo) or h(Foo.foo)";
     let second = "not f(Foo.foo) or lib(foo).g(Foo.foo)";
     let expected = if cfg!(feature = "onnx") {
@@ -2040,7 +2040,7 @@ fn test_lib_keyword() {
         "#,
     );
 
-    let (_, c) = check_both_proofs(&mut p, "main", "goal");
+    let (_, c) = check_proof_and_certificate(&mut p, "main", "goal");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -2062,7 +2062,7 @@ fn deep_library_qualifiers_survive_a_local_name_collision() {
         theorem goal {item = lib(a.b.leaf).value}
     "#,
     );
-    check_both_proofs(&mut p, "main", "goal");
+    check_proof_and_certificate(&mut p, "main", "goal");
 }
 
 fn list_constraint_project(separate: bool) -> Project {
@@ -2120,7 +2120,7 @@ fn list_constraint_project(separate: bool) -> Project {
 fn list_membership_as_a_predicate() {
     for separate in [true, false] {
         let mut p = list_constraint_project(separate);
-        check_both_proofs(&mut p, "main", "goal");
+        check_proof_and_certificate(&mut p, "main", "goal");
     }
 }
 
@@ -2150,7 +2150,7 @@ fn test_concrete_proof_needing_templates() {
         "#,
     );
 
-    check_both_proofs(&mut p, "main", "goal");
+    check_proof_and_certificate(&mut p, "main", "goal");
 }
 
 #[test]
@@ -2176,7 +2176,7 @@ fn test_concrete_proof_boolean_equality() {
         "#,
     );
 
-    check_both_proofs(&mut p, "main", "goal");
+    check_proof_and_certificate(&mut p, "main", "goal");
 }
 
 #[test]
