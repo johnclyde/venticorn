@@ -6,8 +6,16 @@ use venticorn::verifier::VerificationArgs;
 struct Args {
     #[command(flatten)]
     verification: VerificationArgs,
+
+    /// Collect training data from fresh proof searches.
+    #[arg(long, conflicts_with = "certs")]
+    dataset: bool,
 }
 
 fn main() -> std::process::ExitCode {
-    Args::parse().verification.verifier().run()
+    let args = Args::parse();
+    args.verification
+        .verifier()
+        .with_dataset(args.dataset)
+        .run()
 }
