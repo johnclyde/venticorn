@@ -247,7 +247,24 @@ fn known_full_context_errors_and_inconsistency_are_not_hidden_by_a_subset() {
         );
         let result = run(&project, false);
         assert_eq!(result.status, expected, "{extra}");
-        assert_eq!(result.counts, (1, 0, 0, 0, 0, 0, 1));
+        if expected == BuildStatus::Error {
+            // The unsupported axiom fails during setup, before any goal search.
+            assert_eq!(result.counts, (0, 0, 0, 0, 0, 0, 0));
+            assert!(result.cache.is_none());
+            let errors: Vec<_> = result
+                .events
+                .iter()
+                .filter_map(|e| e.diagnostic.as_ref())
+                .collect();
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].range.start.line as usize, facts.lines().count());
+            assert_eq!(
+                errors[0].severity,
+                Some(tower_lsp::lsp_types::DiagnosticSeverity::ERROR)
+            );
+        } else {
+            assert_eq!(result.counts, (1, 0, 0, 0, 0, 0, 1));
+        }
         assert!(result.events.iter().all(|e| e.verified.is_none()));
         if let Some(cache) = result.cache {
             assert!(cache.get(&main_ref()).is_none());

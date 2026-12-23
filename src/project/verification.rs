@@ -496,9 +496,9 @@ impl Builder<'_> {
                 }
                 if let Some(fact) = node.get_fact() {
                     if let Some(guided) = &mut guided {
-                        guided.add_fact(fact.clone());
+                        guided.ingest_fact(fact.clone())?;
                     }
-                    prover.add_fact(fact);
+                    prover.ingest_fact(fact)?;
                 }
                 if !node.has_next() {
                     break;
