@@ -276,8 +276,6 @@ enum SemanticOperation {
 /// equality, inequality, and subterm relationships.
 #[derive(Clone)]
 pub struct TermGraph {
-    /// Trace insertions only when explicitly requested by a diagnostic caller.
-    verbose: bool,
     // terms maps TermId to TermInfo.
     terms: Vec<TermInfo>,
 
@@ -327,7 +325,6 @@ impl TermGraph {
             contradiction: None,
             empty_clause: false,
             used_reduction: false,
-            verbose: false,
         }
     }
 
@@ -369,12 +366,9 @@ impl TermGraph {
             .collect()
     }
 
-    /// Opt-in graph diagnostics go to stderr and leave proof output untouched.
+    /// Compatibility constructor. Graph operations no longer print diagnostics.
     pub fn new_verbose() -> Self {
-        Self {
-            verbose: true,
-            ..Self::new()
-        }
+        Self::new()
     }
 
     /// Returns None if this term isn't in the graph.
@@ -464,9 +458,6 @@ impl TermGraph {
             decomp: key.clone(),
             adjacent: vec![],
         };
-        if self.verbose {
-            eprintln!("graph term {} = {}", term_id.0, term_info.term);
-        }
         self.terms.push(term_info);
         let group_info = Some(GroupInfo {
             terms: vec![term_id],
@@ -497,9 +488,6 @@ impl TermGraph {
             decomp: key.clone(),
             adjacent: vec![],
         };
-        if self.verbose {
-            eprintln!("graph term {} = {}", term_id.0, term_info.term);
-        }
         self.terms.push(term_info);
         let group_info = Some(GroupInfo {
             terms: vec![term_id],
@@ -586,9 +574,6 @@ impl TermGraph {
     /// Record a ground disjunction. Intern every term before indexing its
     /// current group because interning can trigger a congruence merge.
     pub fn insert_clause(&mut self, clause: &Clause, step: StepId) {
-        if self.verbose {
-            eprintln!("graph step {} adds {clause}", step.0);
-        }
         assert!(
             !clause.has_any_variable(),
             "the term graph accepts only concrete clauses"
@@ -936,9 +921,6 @@ impl TermGraph {
     // Doesn't repeat to find the logical closure.
     // For that, use identify_terms.
     fn set_terms_equal_once(&mut self, term1: TermId, term2: TermId, step: Option<RewriteSource>) {
-        if self.verbose {
-            eprintln!("graph identifies t{term1} and t{term2}");
-        }
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
@@ -987,9 +969,6 @@ impl TermGraph {
         self.process_pending();
     }
     fn set_terms_not_equal_once(&mut self, term1: TermId, term2: TermId, step: StepId) {
-        if self.verbose {
-            eprintln!("graph separates t{term1} and t{term2} at step {step}");
-        }
         let group1 = self.get_group_id(term1);
         let group2 = self.get_group_id(term2);
         if group1 == group2 {
@@ -1819,10 +1798,9 @@ mod tests {
 }
 
 #[test]
-fn verbose_mode_preserves_graph_verdicts() {
+fn compatibility_constructor_preserves_graph_verdicts() {
     let mut quiet = TermGraph::new();
     let mut verbose = TermGraph::new_verbose();
-    assert!(!quiet.verbose && verbose.verbose);
     for graph in [&mut quiet, &mut verbose] {
         graph.insert_clause(&Clause::parse("c0 = c1"), StepId(0));
         graph.insert_clause(&Clause::parse("c1 = c2"), StepId(1));
