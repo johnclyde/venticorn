@@ -1200,7 +1200,7 @@ fn test_concrete_proof_with_equality_factoring_mixed_forwards() {
     );
 
     let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     let expected = if cfg!(feature = "onnx") {
         vec!["g(y) != h(y) or f(y) = h(y)", "g(y) = h(y)", "f(y) != h(y)"]
     } else {
@@ -1330,7 +1330,7 @@ fn test_concrete_proof_with_skolem() {
     );
 
     let (proof, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(
         lines.first().map(String::as_str),
         Some("let s0: Foo -> Foo satisfy { forall(x0: Foo) { not f(x0) or g(x0, s0(x0)) } }")
@@ -1379,7 +1379,7 @@ fn test_concrete_proof_with_free_variable() {
     );
 
     let (proof, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(
         lines,
         ["let s0: Foo satisfy { true }", "f(s0)", "not f(s0) or g"]
@@ -1583,7 +1583,7 @@ fn test_concrete_proof_of_existence() {
     );
 
     let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(lines, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
     assert_eq!(c.direct, Vec::<String>::new());
     assert_eq!(c.indirect, ["let s0: Foo satisfy { f(s0) }", "not f(s0)"]);
@@ -1618,7 +1618,7 @@ fn test_concrete_proof_of_conjunction_existence() {
     );
 
     let (c, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(
         lines,
         [
@@ -1685,7 +1685,7 @@ fn test_concrete_proof_plain_true() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let c = cert.proof;
+    let c = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1751,7 +1751,7 @@ fn test_concrete_proof_with_inheritance() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert!(lines.is_empty());
 }
 
@@ -1780,7 +1780,7 @@ fn test_concrete_proof_with_theorem_arg() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert!(!lines.is_empty());
 }
 
@@ -1842,7 +1842,7 @@ fn test_concrete_proof_rewrite_into_obvious_falsehood() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let c = cert.proof;
+    let c = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -1907,7 +1907,7 @@ fn test_concrete_proof_with_duplicate_literals() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(
         lines,
         ["not f(Foo.foo, Foo.foo) or not f(Foo.foo, Foo.foo)"]
@@ -1944,7 +1944,7 @@ fn test_concrete_proof_with_long_skolem_definition() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     let witness = lines
         .iter()
         .find(|s| s.starts_with("let "))
@@ -2020,7 +2020,7 @@ fn test_concrete_proof_using_unimported_function() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let lines = cert.proof;
+    let lines = cert.proof.expect("successful replay requires proof lines");
     let first = "not lib(foo).g(Foo.foo) or h(Foo.foo)";
     let second = "not f(Foo.foo) or lib(foo).g(Foo.foo)";
     let expected = if cfg!(feature = "onnx") {
@@ -2053,7 +2053,7 @@ fn test_lib_keyword() {
     );
 
     let (_, cert) = check_proof_and_certificate(&mut p, "main", "goal");
-    let c = cert.proof;
+    let c = cert.proof.expect("successful replay requires proof lines");
     assert_eq!(c, Vec::<String>::new());
 }
 
@@ -2242,7 +2242,10 @@ fn certificate_generation_rejects_a_different_named_goal() {
     use venticorn::checker::Checker;
     Checker::check_cert(&p, &first, &cert).unwrap();
     assert!(Checker::check_cert(&p, &second, &cert).is_err());
-    cert.proof.push("false".into());
+    assert_eq!(cert.proof.as_deref(), Some([].as_slice()));
+    let unproved = venticorn::certificate::Certificate::new(cert.goal.clone(), None);
+    assert!(Checker::check_cert(&p, &first, &unproved).is_err());
+    cert.proof.as_mut().unwrap().push("false".into());
     assert!(Checker::check_cert(&p, &first, &cert).is_err());
 }
 

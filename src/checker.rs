@@ -235,7 +235,11 @@ impl Checker {
         if context.name != certificate.goal {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
-        Self::check_refutation(project, node, &certificate.proof)
+        let lines = certificate
+            .proof
+            .as_deref()
+            .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
+        Self::check_refutation(project, node, lines)
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -274,7 +278,7 @@ impl Checker {
             },
         )?;
         candidates.truncate(used);
-        Ok(crate::certificate::Certificate::new(name, candidates))
+        Ok(crate::certificate::Certificate::new(name, Some(candidates)))
     }
 
     fn check_at_goal(

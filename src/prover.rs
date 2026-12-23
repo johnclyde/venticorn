@@ -164,7 +164,9 @@ impl Prover {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<Vec<String>, crate::checker::CheckError> {
-        self.make_cert(project, node).map(|cert| cert.proof)
+        self.make_cert(project, node)?
+            .proof
+            .ok_or_else(|| crate::checker::CheckError::Unproved("certificate has no proof".into()))
     }
 
     /// Generate a certificate and check it in the original source scope.
