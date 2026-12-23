@@ -81,6 +81,19 @@ impl CertificateStore {
         ))
     }
 
+    /// Move unmatched candidates in original file order. These entries
+    /// still require checking before they can count as verified proofs.
+    pub fn append(&mut self, worklist: CertificateWorklist) {
+        let CertificateWorklist { store, remaining } = worklist;
+        self.certs
+            .extend(store.certs.into_iter().enumerate().filter_map(|(i, cert)| {
+                remaining
+                    .get(&cert.goal)
+                    .is_some_and(|indices| indices.binary_search(&i).is_ok())
+                    .then_some(cert)
+            }));
+    }
+
     /// Transfer ownership to a replay pass without duplicating proof strings.
     pub fn into_worklist(self) -> CertificateWorklist {
         CertificateWorklist::new(self)
@@ -175,6 +188,11 @@ impl CertificateWorklist {
         self.remaining.values().map(Vec::len).sum()
     }
 
+    /// Iterate without exposing consumed entries or reordering repeated names.
+    pub fn iter_unused(&self) -> impl Iterator<Item = &Certificate> {
+        (0..self.store.certs.len()).filter_map(|i| self.get_cert(i))
+    }
+
     pub fn get_indexes(&self, goal: &str) -> &[usize] {
         self.remaining
             .get(goal)
@@ -249,6 +267,39 @@ impl CertificateWorklist {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn append_preserves_unused_occurrences_in_file_order() {
+        let proof = |name: &str, line: &str| Certificate::new(name.into(), Some(vec![line.into()]));
+        let mut work = CertificateStore {
+            certs: vec![
+                proof("a", "first"),
+                proof("b", "keep"),
+                Certificate::placeholder("a".into()),
+                proof("a", "used"),
+                proof("c", "removed"),
+                proof("b", "last"),
+            ],
+        }
+        .into_worklist();
+        work.skip_occurrences("a", 1);
+        assert_eq!(work.take_matching("a", |_| true), Some(proof("a", "used")));
+        assert!(work.remove("c", 4));
+        let expected = vec![
+            proof("b", "keep"),
+            Certificate::placeholder("a".into()),
+            proof("b", "last"),
+        ];
+        assert_eq!(work.iter_unused().cloned().collect::<Vec<_>>(), expected);
+        assert_eq!(work.unused(), expected.len());
+        let mut out = CertificateStore {
+            certs: vec![proof("first", "new")],
+        };
+        out.append(work);
+        out.append(CertificateWorklist::default());
+        assert_eq!(out.certs[0], proof("first", "new"));
+        assert_eq!(out.certs[1..], expected);
+    }
+
     #[test]
     fn take_matching_keeps_a_rejected_duplicate_for_another_context() {
         let mut pending = CertificateStore {
