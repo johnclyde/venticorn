@@ -297,18 +297,16 @@ impl VerificationArgs {
         if self.append_to.is_some() {
             return Err("--append-to cannot be used with --line".into());
         }
-        let mode = self.mode();
-        match self.module {
-            Some(name) => Ok(Searcher::new(start, name, line)
-                .named_module()
-                .with_mode(mode)),
-            None => {
-                let target = self
-                    .target
-                    .ok_or("--line requires a target module or file")?;
-                Ok(Searcher::new(start, target, line).with_mode(mode))
-            }
-        }
+        let searcher = match self.module {
+            Some(name) => Searcher::new(start, name, line).named_module(),
+            None => Searcher::new(
+                start,
+                self.target
+                    .ok_or("--line requires a target module or file")?,
+                line,
+            ),
+        };
+        Ok(searcher.with_premise_hints(self.filtered))
     }
 
     fn mode(&self) -> VerifierMode {
