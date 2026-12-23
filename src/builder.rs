@@ -552,7 +552,7 @@ impl<'a> Builder<'a> {
                 if let Some(check) = replay {
                     if let Err(error) = check(prover) {
                         self.log_goal_error(
-                            goal_context.error(&format!("proof certificate check failed: {error}")),
+                            goal_context.error(format!("proof certificate check failed: {error}")),
                         );
                         return false;
                     }
@@ -589,7 +589,7 @@ impl<'a> Builder<'a> {
                 self.log_goal_error(goal_context.error("was interrupted"));
             }
             Outcome::Error(error) => {
-                self.log_goal_error(goal_context.error(&format!("had an error: {}", error)));
+                self.log_goal_error(goal_context.error(format!("had an error: {}", error)));
             }
             Outcome::Constrained => {
                 self.log_goal_warning(&goal_context, "could not be verified (constraints)")

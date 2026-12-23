@@ -278,7 +278,7 @@ impl Builder<'_> {
                 Ok(cert) => cert,
                 Err(error) => {
                     self.log_goal_error(
-                        goal.error(&format!("saved certificate failed to verify: {error}")),
+                        goal.error(format!("saved certificate failed to verify: {error}")),
                     );
                     return true;
                 }
@@ -367,7 +367,7 @@ impl Builder<'_> {
                     }
                     Err(error) => {
                         self.log_goal_error(
-                            goal_context.error(&format!("error generating code: {error}")),
+                            goal_context.error(format!("error generating code: {error}")),
                         );
                         return false;
                     }

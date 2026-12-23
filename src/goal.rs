@@ -48,10 +48,10 @@ pub(crate) struct GoalError {
 }
 
 impl Goal {
-    pub(crate) fn error(&self, message: &str) -> GoalError {
+    pub(crate) fn error(&self, message: impl Into<String>) -> GoalError {
         GoalError {
             range: self.range(),
-            message: format!("{} {}", self.name, message),
+            message: format!("{} {}", self.name, message.into()),
         }
     }
 
