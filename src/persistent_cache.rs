@@ -227,6 +227,14 @@ impl PersistentCache {
         self.directory.join(format!("{:x}.json", hash.finalize()))
     }
 
+    pub(crate) fn certificate_root(&self, create: bool) -> Option<PathBuf> {
+        if create && self.writable && !self.directory.exists() {
+            let _ = fs::create_dir(&self.directory);
+        }
+        self.directory_is_safe()
+            .then(|| self.directory.join("certificates"))
+    }
+
     fn directory_is_safe(&self) -> bool {
         fs::symlink_metadata(&self.directory)
             .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
