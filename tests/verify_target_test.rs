@@ -654,6 +654,12 @@ fn nested_certificates_round_trip_by_import_name() {
     let output = fixture.run(&["--certs", "foo.bar"]);
     assert!(output.status.success(), "{}", text(&output));
     let root = lib.join(".venticorn-cache/certificates");
+    let inventory = venticorn::manifest::Manifest::load(&root).unwrap();
+    assert!(inventory.matches_entry(
+        "foo.bar",
+        blake3::hash(&fs::read(lib.join("foo/bar.ac")).unwrap())
+    ));
+    assert!(!inventory.contains("bar"));
     let path = root.join("foo/bar.jsonl");
     use venticorn::certificate::CertificateSet;
     let (module, set) = CertificateSet::load_relative(&root, &path).unwrap();
@@ -819,6 +825,8 @@ fn a_stale_certificate_cannot_verify_a_false_claim_or_replace_the_good_store() {
     let first = verify();
     assert!(first.status.success(), "{}", text(&first));
     let saved = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let inventory = saved.with_file_name("manifest.json");
+    let original = fs::read(&inventory).unwrap();
     let before = fs::read(&saved).unwrap();
     fs::write(&path, "theorem unchanged_name { false }").unwrap();
     let failed = verify();
@@ -829,6 +837,7 @@ fn a_stale_certificate_cannot_verify_a_false_claim_or_replace_the_good_store() {
         "{report}"
     );
     assert_eq!(fs::read(saved).unwrap(), before);
+    assert_eq!(fs::read(inventory).unwrap(), original);
 }
 
 #[test]
@@ -1158,4 +1167,32 @@ fn strict_verifier_replays_after_generation_and_a_warm_read() {
         );
     }
     assert_eq!(fs::read(file).unwrap(), before);
+}
+
+#[test]
+fn partial_builds_keep_other_manifest_entries_and_replay_never_repairs_metadata() {
+    let fixture = Fixture::new("manifest_selection");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("other.ac"), "theorem fine { true }").unwrap();
+    let root = lib.join(".venticorn-cache/certificates");
+    for name in ["main", "other"] {
+        let result = fixture.run(&["--certs", name]);
+        assert!(result.status.success(), "{}", text(&result));
+    }
+    let manifest = venticorn::manifest::Manifest::load(&root).unwrap();
+    for name in ["main", "other"] {
+        assert!(manifest.matches_entry(
+            name,
+            blake3::hash(&fs::read(lib.join(format!("{name}.ac"))).unwrap())
+        ));
+    }
+    let path = root.join("manifest.json");
+    fs::write(&path, "not a manifest").unwrap();
+    let strict = fixture.run(&["--reverify", "main"]);
+    assert!(strict.status.success(), "{}", text(&strict));
+    assert_eq!(fs::read(&path).unwrap(), b"not a manifest");
+    assert!(fixture.run(&["--certs", "other"]).status.success());
+    assert!(venticorn::manifest::Manifest::load(&root)
+        .unwrap()
+        .contains("other"));
 }
