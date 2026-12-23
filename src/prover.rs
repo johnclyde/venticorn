@@ -379,14 +379,7 @@ impl Prover {
             self.nonfactual_activations
         );
         println!("Proof uses {} steps.", proof.all_steps.len());
-        for (id, step) in &proof.all_steps {
-            let info = self.to_proof_step_info(
-                proof.normalizer(),
-                project,
-                bindings,
-                id.active_id(),
-                step,
-            );
+        for info in self.proof_steps(proof, project, bindings) {
             let display = |c: &ClauseInfo| match c.id {
                 Some(id) => format!("clause {id}: {}", c.text.as_deref().unwrap_or("false")),
                 None => c.text.as_deref().unwrap_or("false").to_owned(),
@@ -823,17 +816,18 @@ impl Prover {
         project: &Project,
         bindings: &BindingMap,
     ) -> Vec<ProofStepInfo> {
-        let mut result = Vec::with_capacity(proof.all_steps.len());
-        for (step_id, step) in &proof.all_steps {
-            result.push(self.to_proof_step_info(
-                proof.normalizer(),
-                project,
-                bindings,
-                step_id.active_id(),
-                step,
-            ));
-        }
-        result
+        self.proof_steps(proof, project, bindings).collect()
+    }
+
+    fn proof_steps<'a>(
+        &'a self,
+        proof: &'a Proof<'a>,
+        project: &'a Project,
+        bindings: &'a BindingMap,
+    ) -> impl ExactSizeIterator<Item = ProofStepInfo> + 'a {
+        proof.all_steps.iter().map(move |(id, step)| {
+            self.to_proof_step_info(proof.normalizer(), project, bindings, id.active_id(), step)
+        })
     }
 
     /// Return an activated clause and up to 100 consequences. Count all
