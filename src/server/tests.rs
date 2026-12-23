@@ -56,3 +56,27 @@ async fn a_new_workspace_has_no_build_or_diagnostics() {
     assert!(fx.client.events.lock().await.is_empty());
     assert!(!fx.root.join(".venticorn-cache").exists());
 }
+
+impl Fixture {
+    fn url(&self, file: &str) -> Url {
+        Url::from_file_path(self.root.join(file)).unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opening_a_document_installs_the_saved_version_once() {
+    let fx = Fixture::new("open");
+    let url = fx.url("main.ac");
+    let text = "theorem first { true }";
+    fx.workspace
+        .set_full_text(url.clone(), text.into(), Some(3))
+        .await;
+    fx.workspace
+        .set_full_text(url.clone(), "theorem replacement { false }".into(), Some(4))
+        .await;
+    let state = fx.workspace.documents.get(&url).unwrap().value().clone();
+    let doc = state.read().await;
+    assert_eq!(doc.text(), text);
+    assert_eq!(doc.saved_version(), 3);
+    assert_eq!(doc.live_version(), 3);
+}
