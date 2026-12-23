@@ -2243,7 +2243,7 @@ fn certificate_generation_rejects_a_different_named_goal() {
     Checker::check_cert(&p, &first, &cert).unwrap();
     assert!(Checker::check_cert(&p, &second, &cert).is_err());
     assert_eq!(cert.proof.as_deref(), Some([].as_slice()));
-    let unproved = venticorn::certificate::Certificate::new(cert.goal.clone(), None);
+    let unproved = venticorn::certificate::Certificate::placeholder(cert.goal.clone());
     assert!(Checker::check_cert(&p, &first, &unproved).is_err());
     cert.proof.as_mut().unwrap().push("false".into());
     assert!(Checker::check_cert(&p, &first, &cert).is_err());

@@ -13,6 +13,16 @@ pub struct Certificate {
     pub proof: Option<Vec<String>>,
 }
 impl Certificate {
+    /// Record the goal without claiming that it has been proved.
+    pub fn placeholder(goal: String) -> Self {
+        Self::new(goal, None)
+    }
+
+    /// A present proof still needs independent checking against its source.
+    pub fn has_proof(&self) -> bool {
+        self.proof.is_some()
+    }
+
     pub fn new(goal: String, proof: Option<Vec<String>>) -> Self {
         Self { goal, proof }
     }
@@ -101,9 +111,11 @@ mod tests {
             certs: vec![
                 Certificate::new("same".into(), Some(vec!["first\nsecond".into()])),
                 Certificate::new("same".into(), Some(vec![])),
-                Certificate::new("unproved".into(), None),
+                Certificate::placeholder("unproved".into()),
             ],
         };
+        assert!(set.certs[1].has_proof());
+        assert!(!set.certs[2].has_proof());
         set.save(&path).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert_eq!(text.lines().count(), 3);
