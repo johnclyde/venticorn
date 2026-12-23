@@ -420,8 +420,13 @@ impl Environment {
         answer.into_iter()
     }
 
-    // Compatibility alias: this lookup has always used the displayed description.
+    // Compatibility alias for test and editor callers.
     pub fn get_node_by_name(&self, name: &str) -> NodeCursor {
+        self.get_node_by_goal_name(name)
+    }
+
+    /// Looks up a displayed goal name. Names can repeat, so proof replay still needs the cursor.
+    pub fn get_node_by_goal_name(&self, name: &str) -> NodeCursor {
         self.get_node_by_description(name)
     }
 
@@ -430,7 +435,7 @@ impl Environment {
         let mut descriptions = Vec::new();
         for node in self.iter_goals() {
             let context = node.goal_context().unwrap();
-            if context.description() == description {
+            if context.name == description {
                 return node;
             }
             descriptions.push(context.name);

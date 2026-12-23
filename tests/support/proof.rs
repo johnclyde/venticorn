@@ -19,7 +19,7 @@ fn search<'a>(
         Module::Error(error) => panic!("module loading error: {}", error),
         _ => panic!("module did not finish loading"),
     };
-    let node = env.get_node_by_name(goal_name);
+    let node = env.get_node_by_goal_name(goal_name);
     let facts = node.usable_facts(project);
     let goal_context = node.goal_context().unwrap();
     let mut prover = Prover::with_scope(project, false, goal_context.proof_scope.clone());
@@ -41,7 +41,7 @@ pub(super) fn prove_with_concrete(
     goal_name: &str,
 ) -> (Outcome, Result<ConcreteProof, CodeGenError>) {
     let (env, prover, outcome) = search(project, module_name, goal_name);
-    let bindings = env.get_node_by_name(goal_name).bindings_for_codegen();
+    let bindings = env.get_node_by_goal_name(goal_name).bindings_for_codegen();
     let code = prover
         .get_uncondensed_proof(false)
         .ok_or(CodeGenError::NoProof)
@@ -182,7 +182,7 @@ pub(super) fn check_proof_and_certificate(
     let node = project
         .get_env_by_id(module_id)
         .unwrap()
-        .get_node_by_name(goal);
+        .get_node_by_goal_name(goal);
     let derivation = prover.get_uncondensed_proof(false).unwrap();
     let bindings = node.bindings_for_codegen();
     let proof = derivation.make_concrete(&bindings).unwrap();

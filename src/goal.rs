@@ -14,7 +14,7 @@ pub struct Goal {
     pub proof_scope: crate::proof_scope::ProofScope,
     pub module_id: ModuleId,
 
-    // Legacy storage for the human-readable description. Use description() when displaying it.
+    // Display name shared by search, diagnostics and certificates. It is not a unique key.
     pub name: String,
 
     // The goal itself.
