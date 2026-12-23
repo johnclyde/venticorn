@@ -1372,3 +1372,29 @@ fn standalone_files_round_trip_without_overwriting_neighbors() {
     assert!(!fx.run(&["--reverify", "outside.ac"]).status.success());
     assert_eq!(fs::read_to_string(neighbor).unwrap(), "keep");
 }
+
+#[test]
+fn verification_lists_at_most_five_targets() {
+    let fx = Fixture::new("summary");
+    let root = fx.0.join("library");
+    fs::write(root.join("broken.ac"), "theorem fixed { true }").unwrap();
+    for name in ["two", "one"] {
+        fs::write(root.join(format!("{name}.ac")), "theorem fine { true }").unwrap();
+    }
+    let small = fx.run(&[]);
+    assert!(
+        small.status.success()
+            && text(&small).contains("verifying modules: base, broken, main, one, two"),
+        "{}",
+        text(&small)
+    );
+    fs::write(root.join("six.ac"), "theorem fine { true }").unwrap();
+    let big = fx.run(&[]);
+    assert!(
+        big.status.success()
+            && text(&big).contains("verifying 6 modules...")
+            && !text(&big).contains("verifying modules:"),
+        "{}",
+        text(&big)
+    );
+}
