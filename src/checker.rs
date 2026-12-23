@@ -239,7 +239,17 @@ impl Checker {
             .proof
             .as_deref()
             .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
-        Self::check_refutation(project, node, lines)
+        Self::check_in_context(
+            project,
+            node,
+            context,
+            Replay {
+                direct: None,
+                indirect: lines,
+                generated: false,
+            },
+        )
+        .map(|_| ())
     }
 
     /// Replay only under the negated goal, even for an empty sequence.
@@ -286,8 +296,17 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
-        use crate::{normalizer::Normalizer, source::SourceType};
         let context = node.goal().map_err(CheckError::Unsupported)?;
+        Self::check_in_context(project, node, context, proof)
+    }
+
+    fn check_in_context(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        context: crate::goal::Goal,
+        proof: Replay<'_>,
+    ) -> Result<usize, CheckError> {
+        use crate::{normalizer::Normalizer, source::SourceType};
         if context.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
         }
