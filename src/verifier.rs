@@ -46,16 +46,21 @@ impl VerifierOutput {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct RunOptions {
+    line: Option<u32>,
+    verbose: bool,
+    dataset: bool,
+}
+
 /// Configuration for one verification run. Each invocation discovers its
 /// project afresh and keeps the resulting evidence local to that run.
 pub struct Verifier {
     config: ProjectConfig,
     target: Option<String>,
     named_module: bool,
-    line: Option<u32>,
-    verbose: bool,
     append_to: Option<std::path::PathBuf>,
-    dataset: bool,
+    options: RunOptions,
 }
 
 /// Targets are registered before the builder borrows the project. Retain
@@ -64,10 +69,8 @@ pub struct Verifier {
 /// until the builder returns, so owned projects are released on every exit.
 struct PreparedVerification<'p> {
     project: MaybeOwned<'p, Project>,
-    line: Option<u32>,
-    verbose: bool,
+    options: RunOptions,
     targeted: bool,
-    dataset: bool,
     filtered: bool,
     load_failure: Option<String>,
 }
@@ -83,28 +86,29 @@ impl Verifier {
             config,
             target,
             named_module: false,
-            line: None,
-            verbose: false,
             append_to: None,
-            dataset,
+            options: RunOptions {
+                dataset,
+                ..Default::default()
+            },
         }
     }
 
     /// Deliver proof output through the same handler as other build messages.
     pub fn with_verbose(mut self, enabled: bool) -> Self {
-        self.verbose = enabled;
+        self.options.verbose = enabled;
         self
     }
 
     /// Check only the goal at a one-based source line in the selected target.
     pub fn with_line(mut self, line: u32) -> Self {
-        self.line = Some(line);
+        self.options.line = Some(line);
         self
     }
 
     /// Enable training data collection for the standalone verification tool.
     pub fn with_dataset(mut self, enabled: bool) -> Self {
-        self.dataset = enabled;
+        self.options.dataset = enabled;
         self
     }
 
@@ -170,10 +174,8 @@ impl Verifier {
     pub fn verify_loaded(project: &Project) -> Result<VerifierOutput, String> {
         PreparedVerification {
             project: MaybeOwned::Borrowed(project),
-            line: None,
-            verbose: false,
+            options: RunOptions::default(),
             targeted: false,
-            dataset: false,
             filtered: project.uses_hints_only(),
             load_failure: None,
         }
@@ -183,9 +185,9 @@ impl Verifier {
     /// Validate input policy before discovery or any reads from standard input.
     fn prepare(&self, start: &Path) -> Result<PreparedVerification<'static>, String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
-        if let Some(line) = self.line {
+        if let Some(line) = self.options.line {
             crate::builder::Builder::editor_line(line)?;
-            if self.target.is_none() || from_stdin || self.dataset {
+            if self.target.is_none() || from_stdin || self.options.dataset {
                 return Err(
                     "--line requires a target module or file without data collection".into(),
                 );
@@ -238,10 +240,8 @@ impl Verifier {
 
         Ok(PreparedVerification {
             project: MaybeOwned::Owned(Box::new(project)),
-            line: self.line,
-            verbose: self.verbose,
+            options: self.options,
             targeted,
-            dataset: self.dataset,
             filtered,
             load_failure,
         })
@@ -293,15 +293,15 @@ impl PreparedVerification<'_> {
             crate::builder::Builder::for_project(project, |event| handler(project, event));
         builder.include_declarations = !print_stats;
         builder.log_when_slow = self.filtered;
-        builder.verbose = self.verbose;
+        builder.verbose = self.options.verbose;
         builder.log_secondary_errors = self.targeted;
-        if let Some(line) = self.line {
+        if let Some(line) = self.options.line {
             if let Some(error) = self.load_failure.take() {
                 return Err(error);
             }
             builder.select_target_line(line, project)?;
         }
-        if self.dataset {
+        if self.options.dataset {
             builder.create_dataset();
         }
 
