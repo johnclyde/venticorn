@@ -1234,6 +1234,23 @@ impl TermGraph {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn watch_only_live_endpoints_after_successive_reductions() {
+        let mut g = TermGraph::with_clauses(&[
+            "c0 = c1 or c1 = c2 or c2 = c3 or c3 = c4",
+            "c0 = c5 or c2 = c4",
+        ]);
+        g.insert_clause_str("c0 != c1", StepId(2));
+        assert_eq!(g.clause_count(g.get_str("c0")), 1);
+        assert_eq!(g.clause_count(g.get_str("c1")), 1);
+        g.insert_clause_str("c2 != c1", StepId(3));
+        assert_eq!(g.clause_count(g.get_str("c1")), 0);
+        assert_eq!(g.clause_count(g.get_str("c2")), 2);
+        g.insert_clause_str("c1 = c5", StepId(4));
+        assert!(g.check_clause(&Clause::parse("c2 = c3 or c3 = c4")));
+        assert_eq!(g.clause_count(g.get_str("c2")), 1);
+        g.validate();
+    }
+    #[test]
     fn eliminating_a_literal_survives_a_related_group_merge() {
         let graph = TermGraph::with_clauses(&[
             "m4(c4, c5) = c3",
