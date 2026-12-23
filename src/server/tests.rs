@@ -339,6 +339,15 @@ async fn a_manifest_workspace_keeps_closed_sources_as_targets() {
     project.configure(crate::project::ProjectConfig::default());
     fx.workspace = Workspace::new(fx.client.clone(), project);
     fx.open("first.ac", source, 1).await;
+    assert!(fx
+        .workspace
+        .build
+        .read()
+        .await
+        .progress()
+        .build_id
+        .is_none());
+    fx.save("first.ac", source).await;
     let initial = fx.finished().await;
     assert_eq!((initial.done, initial.total), (2, 2));
     assert_eq!(initial.docs.len(), 1);

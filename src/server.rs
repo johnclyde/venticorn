@@ -288,6 +288,11 @@ impl Workspace {
                 let doc = LiveDocument::new(&text, version);
                 self.documents
                     .insert(url.clone(), Arc::new(RwLock::new(doc)));
+                // Opening many files must not schedule a full project
+                // build for every tab. A save installs the first snapshot.
+                if self.project.read().await.builds_workspace() {
+                    return;
+                }
                 version
             }
             None => {
@@ -299,7 +304,13 @@ impl Workspace {
                     }
                 };
                 let mut doc = doc.write().await;
-                if doc.live_version() == doc.saved_version() {
+                if doc.live_version() == doc.saved_version()
+                    && self
+                        .project
+                        .read()
+                        .await
+                        .has_version(path.as_ref().unwrap(), doc.saved_version())
+                {
                     if doc.text() != text {
                         log(&format!(
                             "save ignored without a corresponding change: {}",

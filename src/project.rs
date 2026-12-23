@@ -523,10 +523,8 @@ impl Project {
             .map_err(|error| LoadError(error.to_string()))
     }
 
-    /// A manifest selects a workspace. A fallback library may be shared
-    /// by many unrelated editor sessions and is only an import source.
-    pub(crate) fn load_workspace_targets(&mut self) -> Result<(), LoadError> {
-        if self.use_filesystem
+    pub(crate) fn builds_workspace(&self) -> bool {
+        self.use_filesystem
             && self.cache_policy == CachePolicy::ReadWrite
             && (self.src_dir.join("acorn.toml").is_file()
                 || self.src_dir.ends_with("src")
@@ -534,7 +532,12 @@ impl Project {
                         .src_dir
                         .parent()
                         .is_some_and(|root| root.join("acorn.toml").is_file()))
-        {
+    }
+
+    /// A manifest selects a workspace. A fallback library may be shared
+    /// by many unrelated editor sessions and is only an import source.
+    pub(crate) fn load_workspace_targets(&mut self) -> Result<(), LoadError> {
+        if self.builds_workspace() {
             let result = self.add_all_targets();
             self.workspace_targets = self
                 .targets
