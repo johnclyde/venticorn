@@ -848,7 +848,7 @@ impl Project {
         if !self
             .targets
             .iter()
-            .any(|m| matches!(m, ModuleRef::Name(_)) && selected(m))
+            .any(|m| !matches!(m, ModuleRef::Anonymous) && selected(m))
         {
             return;
         }

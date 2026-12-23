@@ -1348,3 +1348,27 @@ fn certificate_runs_leave_the_result_cache_alone() {
         assert_eq!(entries, [cache.join("certificates")]);
     }
 }
+
+#[test]
+fn standalone_files_round_trip_without_overwriting_neighbors() {
+    let fx = Fixture::new("standalone_proofs");
+    let neighbor = fx.0.join("outside.jsonl");
+    fs::write(&neighbor, "keep").unwrap();
+    let other = fx.0.join("second");
+    fs::create_dir(&other).unwrap();
+    fs::copy(fx.0.join("outside.ac"), other.join("outside.ac")).unwrap();
+    assert!(fx.run(&["outside.ac"]).status.success());
+    let check = fx.run(&["--reverify", "outside.ac"]);
+    assert!(
+        check.status.success() && text(&check).contains("0 searches performed"),
+        "{}",
+        text(&check)
+    );
+    assert!(!fx
+        .run(&["--reverify", "second/outside.ac"])
+        .status
+        .success());
+    fs::write(fx.0.join("outside.ac"), "theorem identity { false }").unwrap();
+    assert!(!fx.run(&["--reverify", "outside.ac"]).status.success());
+    assert_eq!(fs::read_to_string(neighbor).unwrap(), "keep");
+}

@@ -47,14 +47,30 @@ impl CertificateCache {
         Ok(path.with_extension("jsonl"))
     }
 
+    // Standalone files have no import name. Keep them in a separate
+    // namespace that no legal module name can address. Never overwrite
+    // a user's JSONL file beside the source.
+    fn location(root: &Path, module: &ModuleRef) -> Option<(PathBuf, String)> {
+        match module {
+            ModuleRef::Name(name) => Some((root.to_owned(), name.clone())),
+            ModuleRef::File(path) if path.extension()?.to_str()? == "ac" => {
+                let path = path.canonicalize().ok()?;
+                let id = blake3::hash(path.as_os_str().as_encoded_bytes());
+                Some((root.join(".external"), format!("file_{id}")))
+            }
+            _ => None,
+        }
+    }
+
     /// Load only the requested file. Treat oversized or malformed input as a miss.
     pub fn load_module(root: &Path, module: &ModuleRef) -> Option<CertificateStore> {
-        let ModuleRef::Name(name) = module else {
+        if !root.symlink_metadata().ok()?.is_dir() {
             return None;
-        };
-        let path = Self::module_path(root, name).ok()?;
-        let (key, store) = CertificateStore::load_relative(root, &path)?;
-        (key == *module).then_some(store)
+        }
+        let (dir, name) = Self::location(root, module)?;
+        let path = Self::module_path(&dir, &name).ok()?;
+        let (key, store) = CertificateStore::load_relative(&dir, &path)?;
+        (key == ModuleRef::Name(name)).then_some(store)
     }
 
     /// Replace complete JSONL files for selected named modules only.
@@ -88,15 +104,18 @@ impl CertificateCache {
         let mut manifest = crate::manifest::Manifest::load(root).unwrap_or_default();
         let mut changed = false;
         for (module, entries) in &self.modules {
-            let ModuleRef::Name(name) = module else {
+            let Some(hash) = source(module) else { continue };
+            let Some((dir, key)) = Self::location(root, module) else {
                 continue;
             };
-            let Some(hash) = source(module) else { continue };
             // Match the actual stored proofs, including order and duplicates.
             // A digest alone cannot tell us whether the file needs repair.
             if Self::load_module(root, module).as_ref() != Some(entries) {
-                Self::save_module(root, name, entries)?;
+                Self::save_module(&dir, &key, entries)?;
             }
+            let ModuleRef::Name(name) = module else {
+                continue;
+            };
             if !manifest.matches_entry(name, hash) {
                 manifest.insert(name, hash)?;
                 changed = true;
