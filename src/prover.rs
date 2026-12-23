@@ -276,22 +276,28 @@ impl Prover {
     }
 
     pub fn set_goal(&mut self, goal: &Goal) {
-        assert!(self.goal.is_none());
-        if self.explicit_scope && self.scope != goal.proof_scope {
-            self.error = Some("proof scope changed after fact ingestion".into());
-            return;
-        }
+        let _ = self.try_set_goal(goal);
+    }
 
-        if self.error.is_some() {
-            return;
+    /// Report lowering failures to callers that can stop before search.
+    pub fn try_set_goal(&mut self, goal: &Goal) -> Result<(), String> {
+        if let Some(error) = &self.error {
+            return Err(error.clone());
         }
-        match self.normalizer.normalize_goal(goal) {
-            Ok((goal, steps)) => {
-                self.add_steps(steps);
-                self.goal = Some(goal);
-            }
-            Err(error) => self.error = Some(error),
-        }
+        let result = if self.goal.is_some() {
+            Err("a goal is already installed".to_owned())
+        } else if self.explicit_scope && self.scope != goal.proof_scope {
+            Err("proof scope changed after fact ingestion".to_owned())
+        } else {
+            self.normalizer.normalize_goal(goal)
+        };
+        let (normalized, steps) = result.map_err(|error| {
+            self.error = Some(error.clone());
+            error
+        })?;
+        self.add_steps(steps);
+        self.goal = Some(normalized);
+        Ok(())
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
@@ -1219,6 +1225,20 @@ mod normalization_boundary_tests {
 #[cfg(test)]
 mod goal_fact_demand_tests {
     use super::*;
+
+    #[test]
+    fn rejected_goal_replacement_is_a_terminal_setup_error() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", "theorem example { true }");
+        let id = project.expect_ok("main");
+        let env = project.get_env_by_id(id).unwrap();
+        let node = env.get_node_by_name("example");
+        let goal = node.goal().unwrap();
+        let mut prover = project.prover_for_node(&node, false);
+        prover.try_set_goal(&goal).unwrap();
+        let error = prover.try_set_goal(&goal).unwrap_err();
+        assert_eq!(prover.verification_search(), Outcome::Error(error));
+    }
 
     #[test]
     fn negating_a_goal_requests_generic_facts() {
