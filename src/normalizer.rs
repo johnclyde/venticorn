@@ -135,12 +135,16 @@ impl SkolemKey {
         if ids.is_empty() || ids.len() != types.len() {
             return Err("expected one type per witness".into());
         }
+        // Keep the shared binder slots fixed when sorting conjuncts. Never
+        // reorder the original clauses, which carry proof-step positions.
+        let mut clauses: Vec<_> = Normalizer::generalize_witnesses(clauses, ids)?
+            .into_iter()
+            .map(|c| Clause::new_without_normalizing_ids(c.literals))
+            .collect();
+        clauses.sort_unstable_by(|a, b| a.literals.cmp(&b.literals));
         Ok(Self {
             types: types.to_vec(),
-            clauses: Normalizer::generalize_witnesses(clauses, ids)?
-                .into_iter()
-                .map(|c| Clause::new_without_normalizing_ids(c.literals))
-                .collect(),
+            clauses,
         })
     }
 }
@@ -333,8 +337,14 @@ impl Normalizer {
             skolem_types: self.skolem_types.clone(),
             ..Self::new()
         };
-        let start = scratch.skolem_types.len();
-        let clauses = scratch.normalize_value(value, true)?;
+        // This existential is Boolean by construction. Lower it once without
+        // indexing the query as another premise in the temporary context.
+        value
+            .validate()
+            .map_err(|error| format!("validation error: {} while normalizing: {}", error, value))?;
+        let (lowered, created) = scratch.lower_value(value)?;
+        let start = created.start;
+        let clauses = scratch.normalize_cnf(lowered, true.into())?;
         if &scratch.skolem_types[start..] != types.as_slice() {
             return Ok(None);
         }
@@ -785,14 +795,11 @@ impl Normalizer {
             .collect()
     }
 
-    /// Converts a value to CNF, then to clauses.
-    /// Does not handle the "definition" sorts of values.
-    fn convert_then_normalize(
+    /// Use the same lowering and witness allocation order for facts and queries.
+    fn lower_value(
         &mut self,
         value: &AcornValue,
-        policy: NewConstantType,
-    ) -> Result<Vec<Clause>, String> {
-        // println!("\nnormalizing: {}", value);
+    ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
         // Lower matches before extracting conditionals. A branch can contain an
@@ -800,7 +807,17 @@ impl Normalizer {
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
-        let (value, created) = self.skolemize_with_ids(&vec![], value)?;
+        self.skolemize_with_ids(&vec![], value)
+    }
+
+    /// Converts a value to CNF, then to clauses.
+    /// Does not handle the "definition" sorts of values.
+    fn convert_then_normalize(
+        &mut self,
+        value: &AcornValue,
+        policy: NewConstantType,
+    ) -> Result<Vec<Clause>, String> {
+        let (value, created) = self.lower_value(value)?;
         if created.is_empty() {
             return self.normalize_cnf(value, policy);
         }
@@ -1180,6 +1197,21 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reordered_conjuncts_match_only_with_the_same_witness_slots() {
+        let mut n = Normalizer::new();
+        let var = |i| AcornValue::Variable(i, AcornType::Bool);
+        let query = |a, b| AcornValue::exists(vec![AcornType::Bool; 2], AcornValue::and(a, b));
+        n.normalize_value(&query(var(0), var(1).negate()), true)
+            .unwrap();
+        assert!(n
+            .has_exact_skolem_info(&query(var(1).negate(), var(0)))
+            .unwrap());
+        assert!(!n
+            .has_exact_skolem_info(&query(var(0).negate(), var(1)))
+            .unwrap());
+        assert_eq!(n.witness_counts(), (1, 2));
+    }
     #[test]
     fn high_witness_ids_stay_distinct_from_universal_variables() {
         let mut n = Normalizer::new();
