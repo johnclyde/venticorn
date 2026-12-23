@@ -473,12 +473,12 @@ impl Builder<'_> {
         node: &mut NodeCursor,
         context: &mut ModuleVerification,
         project: &Project,
-    ) -> bool {
+    ) -> Result<bool, BuildError> {
         if self.stop_if_requested(&project.build_stopped) {
-            return false;
+            return Ok(false);
         }
         if !node.requires_verification() {
-            return true;
+            return Ok(true);
         }
         let changed = prover.proof_scope() != node.entry_scope();
         let mut prover = if changed {
@@ -494,8 +494,8 @@ impl Builder<'_> {
         if node.num_children() > 0 {
             node.descend(0);
             loop {
-                if !self.verify_build_node(&prover, guided.as_ref(), node, context, project) {
-                    return false;
+                if !self.verify_build_node(&prover, guided.as_ref(), node, context, project)? {
+                    return Ok(false);
                 }
                 if let Some(fact) = node.get_fact() {
                     if let Some(guided) = &mut guided {
@@ -513,7 +513,7 @@ impl Builder<'_> {
         if node.node().has_goal() {
             // A child completion callback can cancel before its parent is reached.
             if self.stop_if_requested(&project.build_stopped) {
-                return false;
+                return Ok(false);
             }
             let goal = project.cache_goal_context(&node);
             let reused = context.reuse_enabled
@@ -536,11 +536,11 @@ impl Builder<'_> {
                     guided = project.guided_at_scope(node, &goal.proof_scope, true, context, self);
                 }
                 if !self.prove(prover, guided, node, goal, context, project) {
-                    return false;
+                    return Ok(false);
                 }
             }
         }
-        true
+        Ok(true)
     }
 
     // On failure the caller reports the diagnostic while the module is still active.
@@ -559,16 +559,12 @@ impl Builder<'_> {
             .iter_goals()
             .map(|node| project.cache_goal_context(&node))
             .collect::<Vec<_>>();
-        let ranges = goals
-            .iter()
-            .map(|goal| (goal.first_line, goal.last_line))
-            .collect::<Vec<_>>();
         let hash = project.get_module_hash(env.module_id);
         self.module_proving_started_with_metadata(
             target,
             dependencies,
             hash.cloned(),
-            Some(ranges.len()),
+            Some(goals.len()),
         );
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
             candidates: project.certificate_worklist(target),
@@ -674,7 +670,7 @@ impl Builder<'_> {
                             &mut node,
                             &mut context,
                             project,
-                        )
+                        )?
                     }
                 };
                 if !keep_going {
