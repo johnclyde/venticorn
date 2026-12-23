@@ -426,7 +426,7 @@ impl<'a> Builder<'a> {
     // Do not also pass this same attempt to search_finished, which counts its own work.
     pub fn search_attempt_finished(&mut self, prover: &Prover, elapsed: Duration) {
         self.metrics.searches_total += 1;
-        self.metrics.proving_time += elapsed.as_secs_f64();
+        self.metrics.search_time += elapsed.as_secs_f64();
         let num_activated = prover.num_activated() as i32;
         self.metrics.num_activated += num_activated;
         self.metrics.num_clauses += num_activated + prover.num_passive() as i32;
@@ -657,8 +657,8 @@ pub struct BuildMetrics {
     /// Total number of clauses scored, both active and passive.
     pub num_clauses: i32,
 
-    /// The total amount of time spent proving, in seconds.
-    pub proving_time: f64,
+    /// Time in proof searches, including retries and excluding certificate replay, in seconds.
+    pub search_time: f64,
 }
 
 impl BuildMetrics {
@@ -730,8 +730,8 @@ impl BuildMetrics {
         )?;
         let num_clauses = self.num_clauses as f64 / self.searches_total as f64;
         writeln!(writer, "{:.2} average clauses", num_clauses)?;
-        let proving_time_ms = 1000.0 * self.proving_time / self.searches_total as f64;
-        writeln!(writer, "{:.1} ms average proving time", proving_time_ms)?;
+        let search_time_ms = 1000.0 * self.search_time / self.searches_total as f64;
+        writeln!(writer, "{:.1} ms average search time", search_time_ms)?;
         writeln!(writer, "{}/{} OK", verified, self.goals_total)
     }
 }
@@ -850,7 +850,7 @@ mod tests {
         assert_eq!(builder.searches_total, 2);
         assert_eq!(builder.goals_done, 1);
         assert_eq!(builder.num_success, 1);
-        assert_eq!(builder.proving_time, 1.25);
+        assert_eq!(builder.search_time, 1.25);
         assert_eq!(builder.status, BuildStatus::Good);
         assert!(statistics(&builder).contains("2 searches performed"));
     }
@@ -868,7 +868,7 @@ mod tests {
         builder.num_activated = 6;
         builder.sum_square_activated = 20;
         builder.num_clauses = 14;
-        builder.proving_time = 0.8;
+        builder.search_time = 0.8;
         builder.status = BuildStatus::Warning;
         let text = statistics(&builder);
         for expected in [
@@ -881,7 +881,7 @@ mod tests {
             "3.00 average activations",
             "10.0 mean square activations",
             "7.00 average clauses",
-            "400.0 ms average proving time",
+            "400.0 ms average search time",
         ] {
             assert!(text.contains(expected), "{text}");
         }
@@ -902,7 +902,7 @@ mod tests {
             assert_eq!(builder.num_success, 0);
             let text = statistics(&builder);
             assert!(text.contains("1 searches performed"), "{text}");
-            assert!(text.contains("average proving time"), "{text}");
+            assert!(text.contains("average search time"), "{text}");
             assert!(!text.contains("NaN") && !text.contains("inf"));
         }
         for cached in [0, 2] {
