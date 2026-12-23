@@ -137,9 +137,70 @@ impl CertificateStore {
     }
 }
 
+/// One pass over a module's candidate proofs. Names are lookup hints only.
+#[derive(Debug, Default)]
+pub struct CertificateWorklist {
+    store: CertificateStore,
+    remaining: std::collections::HashMap<String, Vec<usize>>,
+}
+
+impl CertificateWorklist {
+    pub fn new(store: CertificateStore) -> Self {
+        let mut remaining = std::collections::HashMap::<String, Vec<usize>>::new();
+        for (index, cert) in store.certs.iter().enumerate() {
+            remaining.entry(cert.goal.clone()).or_default().push(index);
+        }
+        Self { store, remaining }
+    }
+
+    pub fn get_indexes(&self, goal: &str) -> &[usize] {
+        self.remaining
+            .get(goal)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    pub fn get_cert(&self, index: usize) -> Option<&Certificate> {
+        self.store.certs.get(index)
+    }
+
+    /// Remove only the occurrence accepted for this goal.
+    pub fn remove(&mut self, goal: &str, index: usize) -> bool {
+        let Some(indices) = self.remaining.get_mut(goal) else {
+            return false;
+        };
+        let Ok(position) = indices.binary_search(&index) else {
+            return false;
+        };
+        indices.remove(position);
+        if indices.is_empty() {
+            self.remaining.remove(goal);
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn worklists_consume_duplicate_names_one_occurrence_at_a_time() {
+        let mut pending = CertificateWorklist::new(CertificateStore {
+            certs: ["x", "y", "x"]
+                .map(|name| Certificate::placeholder(name.into()))
+                .to_vec(),
+        });
+        assert_eq!(pending.get_indexes("x"), &[0, 2]);
+        assert!(!pending.remove("y", 2));
+        assert!(pending.remove("x", 2));
+        assert!(!pending.remove("x", 2));
+        assert_eq!(pending.get_indexes("x"), &[0]);
+        assert!(pending.get_cert(3).is_none());
+        assert!(pending.remove("x", 0));
+        assert!(pending.get_indexes("x").is_empty());
+        assert_eq!(pending.get_indexes("y"), &[1]);
+    }
+
     #[test]
     fn ordered_json_lines_round_trip_and_reject_partial_records() {
         let root = std::env::temp_dir().join(format!(
