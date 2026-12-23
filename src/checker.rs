@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 //! Independent checking for concrete statements in a proof.
 use crate::acorn_type::AcornType;
 use crate::acorn_value::AcornValue;
@@ -68,6 +69,8 @@ pub struct Checker {
     // A graph stores only one verdict for a pair. Preserve explicit
     // signed facts as well when a later assertion closes the branch.
     units: std::collections::HashSet<crate::literal::Literal>,
+    // Opt in to reproduction data. Normal replay stores no formatted history.
+    insertions: Option<Vec<String>>,
     next: usize,
 }
 
@@ -79,6 +82,7 @@ impl Default for Checker {
             indexed: Default::default(),
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
+            insertions: None,
             next: 0,
         }
     }
@@ -89,6 +93,13 @@ impl Checker {
         Self::default()
     }
 
+    /// Include the original input sequence in missing-evidence diagnostics.
+    pub fn new_verbose() -> Self {
+        Self {
+            insertions: Some(Vec::new()),
+            ..Self::default()
+        }
+    }
     /// Interpret a candidate as a Boolean proposition, never as a declaration.
     pub fn evaluate_source(
         code: &str,
@@ -134,9 +145,11 @@ impl Checker {
                 && !self.graph.contains_disjunction(clause)
                 && !self.reduced_disjunct(clause)
             {
-                return Err(CheckError::Unproved(format!(
-                    "no ground evidence for {clause}"
-                )));
+                let mut why = format!("no ground evidence for {clause}");
+                if let Some(history) = &self.insertions {
+                    why.push_str(&format!(" after {history:?}"));
+                }
+                return Err(CheckError::Unproved(why));
             }
         }
         for clause in clauses {
@@ -578,6 +591,9 @@ impl Checker {
         // Resolution drops a literal. Factoring replaces a positive equality
         // with a disequality. Eliminating a shared function reduces term size.
         // Each inference decreases (length, positives, total term size).
+        if let Some(history) = &mut self.insertions {
+            history.push(clause.to_string());
+        }
         let mut pending = vec![clause.clone()];
         while let Some(current) = pending.pop() {
             if current.has_any_variable() {
@@ -640,6 +656,26 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verbose_failures_keep_the_original_premises_in_order() {
+        let mut c = Checker::new_verbose();
+        for text in ["c1", "not c2", "c1"] {
+            c.insert_clause(&Clause::parse(text));
+        }
+        let q = Clause::parse("c3");
+        let err = c
+            .check_line(std::slice::from_ref(&q))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(r#"["c1", "not c2", "c1"]"#), "{err}");
+        let mut normal = evidence(&["c1", "not c2"]);
+        assert!(!normal
+            .check_line(&[q])
+            .unwrap_err()
+            .to_string()
+            .contains("after ["));
+        assert!(normal.insertions.is_none());
+    }
     #[test]
     fn all_eight_rows_are_needed_to_refute_three_atoms() {
         let mut c = crate::checker::Checker::new();
