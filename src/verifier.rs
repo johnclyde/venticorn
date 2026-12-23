@@ -20,9 +20,8 @@ impl VerifierMode {
         match self {
             Self::Full => ProjectConfig::fresh(),
             Self::Standard | Self::Filtered => ProjectConfig {
-                cache_policy: CachePolicy::ReadWrite,
                 check_hashes: self == Self::Standard,
-                use_certs: false,
+                ..ProjectConfig::default()
             },
         }
     }

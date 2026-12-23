@@ -931,9 +931,8 @@ impl LanguageServer for LazyBackend {
                 log(&format!("using library at {}", library_root.display()));
                 let mut project = Project::with_library_root(library_root);
                 project.configure(crate::project::ProjectConfig {
-                    use_certs: false,
                     cache_policy,
-                    check_hashes: true,
+                    ..Default::default()
                 });
                 Ok::<_, jsonrpc::Error>(Backend::new(self.client.clone(), project))
             })

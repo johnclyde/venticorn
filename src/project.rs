@@ -83,6 +83,16 @@ pub struct ProjectConfig {
     pub check_hashes: bool,
 }
 
+impl Default for ProjectConfig {
+    fn default() -> Self {
+        Self {
+            cache_policy: CachePolicy::ReadWrite,
+            check_hashes: true,
+            use_certs: false,
+        }
+    }
+}
+
 impl ProjectConfig {
     /// A piped target has no durable identity. Preserve the proof policy only.
     pub(crate) fn for_stdin(self) -> Self {
