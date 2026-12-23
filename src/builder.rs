@@ -174,6 +174,26 @@ struct ModuleInfo {
 // Preserve the existing metadata paths while storage lives in its own module.
 pub use crate::module_cache_set::{CachedModule, ModuleCacheSet as BuildCache};
 
+impl BuildEvent {
+    /// Render a location for log readers without repeating it inside editor diagnostics.
+    pub fn formatted_log(
+        &self,
+        project: &crate::project::Project,
+    ) -> Option<std::borrow::Cow<'_, str>> {
+        let message = self.log_message.as_deref()?.trim_end_matches('\n');
+        Some(match &self.diagnostic {
+            Some(diagnostic) => format!(
+                "{}, line {}: {}",
+                project.display_path(&self.module),
+                diagnostic.range.start.line + 1,
+                message
+            )
+            .into(),
+            None => message.into(),
+        })
+    }
+}
+
 impl<'a> Builder<'a> {
     /// Seed a single verification from the project's completed evidence.
     pub fn for_project(

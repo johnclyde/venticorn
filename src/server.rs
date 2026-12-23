@@ -250,8 +250,8 @@ impl Workspace {
                     break;
                 }
                 build_id = Some(event.build_id);
-                if let Some(message) = &event.log_message {
-                    log(message);
+                if let Some(message) = event.formatted_log(&project) {
+                    log(&message);
                 }
                 let url = project.url_from_module_ref(&event.module);
                 if let Some(update) = build.handle_event(generation, url, &event) {

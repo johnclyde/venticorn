@@ -147,18 +147,8 @@ impl Verifier {
     pub fn verify_from(&self, start: &Path) -> Result<(BuildStatus, BuildMetrics), String> {
         self.prepare(start)?.execute(
             |project, event| {
-                if let Some(message) = event.log_message {
-                    let message = message.trim_end_matches('\n');
-                    if let Some(diagnostic) = event.diagnostic {
-                        println!(
-                            "{}, line {}: {}",
-                            project.display_path(&event.module),
-                            diagnostic.range.start.line + 1,
-                            message
-                        );
-                    } else {
-                        println!("{message}");
-                    }
+                if let Some(message) = event.formatted_log(project) {
+                    println!("{message}");
                 }
             },
             true,
