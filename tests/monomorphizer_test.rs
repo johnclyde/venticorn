@@ -360,7 +360,7 @@ fn a_single_nested_argument_can_complete_a_two_parameter_demand() {
         Source::mock(),
     );
     let mut mono = Monomorphizer::new();
-    mono.add_fact(Fact::Proposition(fact));
+    mono.add_fact(Fact::from(fact));
     mono.add_monomorphs(&predicate("left", vec![AcornType::Bool]));
     assert!(mono.take_monomorphic().is_empty());
     let complete = predicate("both", vec![pair(AcornType::Bool, AcornType::Bool)]);

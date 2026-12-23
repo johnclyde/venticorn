@@ -574,7 +574,7 @@ mod explicit_parameters_tests {
             );
             context.proof_scope = scope.clone();
             let mut prover = Prover::with_scope(&project, false, scope);
-            prover.add_fact(Fact::Proposition(law.clone()));
+            prover.add_fact(Fact::from(law.clone()));
             prover.set_goal(&context);
             let mut shallow = prover.clone();
             assert_eq!(prover.quick_search(), expected);
@@ -595,20 +595,20 @@ mod explicit_parameters_tests {
         same(&phantom, &rejected);
         assert!(rejected.has_generic());
         let mut mono = Monomorphizer::with_scope(allowed.clone());
-        mono.add_fact(Fact::Proposition(rejected));
+        mono.add_fact(Fact::from(rejected));
         assert!(mono.take_propositions().is_empty());
         let mut partial = law;
         partial.params.push(TypeParam {
             name: "Unused".into(),
             ..formal
         });
-        mono.add_fact(Fact::Proposition(partial));
+        mono.add_fact(Fact::from(partial));
         mono.add_monomorphs(&predicate(actual));
         assert!(mono.take_propositions().is_empty());
         let mut normalizer = Normalizer::new();
         assert_eq!(
             normalizer
-                .normalize_monomorphic_fact(Fact::Proposition(phantom))
+                .normalize_monomorphic_fact(Fact::from(phantom))
                 .unwrap_err(),
             "cannot normalize unresolved proposition metadata"
         );

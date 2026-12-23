@@ -38,10 +38,10 @@ fn fixed_output_conversion_rejects_every_unresolved_metadata_channel() {
         assert_eq!(rejected.source, input.source);
         assert_eq!(rejected.truthiness(), Truthiness::Counterfactual);
         let mut mono = Monomorphizer::new();
-        mono.add_fact(Fact::Proposition(input));
+        mono.add_fact(Fact::from(input));
         assert!(mono.take_monomorphic().is_empty());
         let error = Normalizer::new()
-            .normalize_monomorphic_fact(Fact::Proposition(rejected))
+            .normalize_monomorphic_fact(Fact::from(rejected))
             .unwrap_err();
         assert_eq!(error, "cannot normalize unresolved proposition metadata");
     }
@@ -67,7 +67,7 @@ fn checked_output_preserves_contextual_roles_and_revalidates_recovered_values() 
         assert_eq!(borrowed.source(), &input.source);
         assert_eq!(borrowed.truthiness(), role);
         let mut mono = Monomorphizer::new();
-        mono.add_fact(Fact::Proposition(input.clone()));
+        mono.add_fact(Fact::from(input.clone()));
         let output = mono.take_monomorphic();
         assert_eq!(output.len(), 1);
         assert_eq!(output[0].value(), &input.value);
@@ -75,7 +75,7 @@ fn checked_output_preserves_contextual_roles_and_revalidates_recovered_values() 
         assert_eq!(output[0].truthiness(), role);
         let mut normalizer = Normalizer::new();
         let steps = normalizer
-            .normalize_fact(Fact::Proposition(input.clone()))
+            .normalize_fact(Fact::from(input.clone()))
             .unwrap();
         assert_eq!(steps.len(), 1);
         assert!(steps[0].clause.is_impossible());

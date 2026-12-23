@@ -20,6 +20,7 @@ use crate::proposition::Proposition;
 use crate::source::Source;
 use crate::statement::Body;
 use crate::token::Token;
+use std::sync::Arc;
 
 /// A proof scope with its own declarations and obligations. The enclosing
 /// environment sees the exported claim, while local helpers stay in the block.
@@ -416,7 +417,7 @@ pub struct Node {
 // Private variants prevent constructing a node without its captured scope.
 enum NodeKind {
     Structural(Fact),
-    Claim(Proposition),
+    Claim(Arc<Proposition>),
     Block(Block, Option<Fact>),
 }
 
@@ -443,7 +444,13 @@ impl Node {
 
     pub(crate) fn get_fact_with_truthiness(&self, truthiness: Truthiness) -> Option<Fact> {
         self.get_fact().map(|fact| match fact {
-            Fact::Proposition(proposition) => Fact::new(proposition, truthiness),
+            Fact::Proposition(proposition) => {
+                if proposition.truthiness() == truthiness {
+                    Fact::Proposition(proposition)
+                } else {
+                    Fact::new(Arc::unwrap_or_clone(proposition), truthiness)
+                }
+            }
             Fact::Definition(definition) => {
                 Fact::Definition(definition.with_truthiness(truthiness))
             }
@@ -550,13 +557,7 @@ impl Node {
     }
 
     pub fn structural(project: &Project, env: &Environment, proposition: Proposition) -> Self {
-        Self::from_parts(
-            project,
-            env,
-            true,
-            Some(Fact::Proposition(proposition)),
-            None,
-        )
+        Self::from_parts(project, env, true, Some(Fact::from(proposition)), None)
     }
 
     /// A checked defining equation uses the same lexical capture as other structural facts.
@@ -565,13 +566,7 @@ impl Node {
     }
 
     pub fn claim(project: &Project, env: &Environment, proposition: Proposition) -> Self {
-        Self::from_parts(
-            project,
-            env,
-            false,
-            Some(Fact::Proposition(proposition)),
-            None,
-        )
+        Self::from_parts(project, env, false, Some(Fact::from(proposition)), None)
     }
 
     pub fn new_block(
@@ -584,7 +579,7 @@ impl Node {
             project,
             env,
             false,
-            proposition.map(Fact::Proposition),
+            proposition.map(Fact::from),
             Some(block),
         )
     }
@@ -601,7 +596,7 @@ impl Node {
             project,
             env,
             structural,
-            Some(Fact::Proposition(proposition)),
+            Some(Fact::from(proposition)),
             block,
         )
     }
@@ -634,10 +629,12 @@ impl Node {
         }
         let fact = fact.map(|fact| match fact {
             Fact::Proposition(proposition) => {
-                let mut proposition = env.bindings.expand_theorems(proposition, project);
+                let mut proposition = env
+                    .bindings
+                    .expand_theorems(Arc::unwrap_or_clone(proposition), project);
                 proposition.source.importable &= env.top_level;
                 proposition.source.depth = env.depth;
-                Fact::Proposition(proposition)
+                Fact::from(proposition)
             }
             Fact::Definition(definition) => definition.prepare(|proposition| {
                 let mut proposition = env.bindings.expand_theorems(proposition, project);
