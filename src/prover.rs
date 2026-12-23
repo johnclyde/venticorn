@@ -68,12 +68,11 @@ pub struct Prover {
 }
 
 #[derive(Clone)]
-enum NormalizedGoal {
-    // The value expresses the negation of the goal we are trying to prove.
-    // It is normalized in the sense that we would use this form to generate code.
-    // The flag indicates whether inconsistencies are okay.
-    // Ie, if we find a contradiction, is that Outcome::Success or Outcome::Inconsistent?
-    ProveNegated(AcornValue, bool),
+struct NormalizedGoal {
+    /// The negated conclusion, after splitting off any hypothesis.
+    counterfactual: AcornValue,
+    /// Whether a contradiction in the assumptions is acceptable.
+    inconsistency_okay: bool,
 }
 
 /// Result of one search. Only success establishes the requested goal.
@@ -249,10 +248,10 @@ impl Prover {
         counter_proposition.source = prop.source.as_negated_goal();
         self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
         self.goal_name = Some(goal_context.name.clone());
-        self.goal = Some(NormalizedGoal::ProveNegated(
-            counter,
-            goal_context.inconsistency_okay,
-        ));
+        self.goal = Some(NormalizedGoal {
+            counterfactual: counter,
+            inconsistency_okay: goal_context.inconsistency_okay,
+        });
     }
 
     pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
@@ -261,8 +260,8 @@ impl Prover {
 
     pub fn print_stats(&self) {
         match &self.goal {
-            Some(NormalizedGoal::ProveNegated(v, _)) => {
-                println!("goal: disprove {}", v);
+            Some(goal) => {
+                println!("goal: disprove {}", goal.counterfactual);
             }
             None => {
                 println!("no goal set");
@@ -510,7 +509,7 @@ impl Prover {
             );
         }
         let negated_goal = match &self.goal {
-            Some(NormalizedGoal::ProveNegated(negated_goal, _)) => negated_goal,
+            Some(goal) => &goal.counterfactual,
             _ => return None,
         };
 
@@ -817,7 +816,11 @@ impl Prover {
                         // The normal success case
                         return Outcome::Success;
                     }
-                    if let Some(NormalizedGoal::ProveNegated(_, true)) = self.goal {
+                    if self
+                        .goal
+                        .as_ref()
+                        .is_some_and(|goal| goal.inconsistency_okay)
+                    {
                         // We found an inconsistency in our assumptions, but it's okay
                         return Outcome::Success;
                     }
@@ -1340,10 +1343,7 @@ mod goal_fact_demand_tests {
         assert_eq!(prover.passive_set.iter_steps().count(), 0);
         prover.set_goal(&goal);
         assert!(prover.error.is_none(), "{:?}", prover.error);
-        assert!(matches!(
-            prover.goal,
-            Some(NormalizedGoal::ProveNegated(..))
-        ));
+        assert!(prover.goal.is_some());
         let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
         assert!(!steps.is_empty());
         assert!(steps
