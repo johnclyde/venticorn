@@ -157,12 +157,8 @@ impl Verifier {
         })
     }
 
-    fn verify_with(
-        &self,
-        start: &Path,
-        mut handler: impl FnMut(&Project, BuildEvent),
-        print_stats: bool,
-    ) -> Result<(BuildStatus, BuildMetrics), String> {
+    /// Validate input policy before discovery or any reads from standard input.
+    fn open_project(&self, start: &Path) -> Result<(Project, bool, bool), String> {
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
         if let Some(line) = self.line {
             crate::builder::Builder::editor_line(line)?;
@@ -184,8 +180,18 @@ impl Verifier {
             self.config
         };
         let filtered = config.uses_hints_only();
-        let mut project = Project::local_with_config(start, config)
+        let project = Project::local_with_config(start, config)
             .map_err(|error| format!("error loading library: {}", error))?;
+        Ok((project, from_stdin, filtered))
+    }
+
+    fn verify_with(
+        &self,
+        start: &Path,
+        mut handler: impl FnMut(&Project, BuildEvent),
+        print_stats: bool,
+    ) -> Result<(BuildStatus, BuildMetrics), String> {
+        let (mut project, from_stdin, filtered) = self.open_project(start)?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
