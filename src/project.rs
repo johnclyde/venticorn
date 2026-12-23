@@ -51,7 +51,7 @@ struct ModuleVerification<'a> {
     hints_enabled: bool,
     goal_index: usize,
     goals: &'a [Goal],
-    certificates: &'a mut Option<ModuleCertificates>,
+    certificates: Option<&'a mut ModuleCertificates>,
 }
 
 // One final attempt; recoverable hint misses are accounted before returning this.

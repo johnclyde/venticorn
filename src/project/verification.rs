@@ -206,7 +206,7 @@ impl ProjectBuild<'_, '_, '_> {
             hints_enabled: false,
             goal_index: 0,
             goals: &[],
-            certificates: &mut certificates,
+            certificates: certificates.as_mut(),
         };
         let prover = if !project.use_certs
             && !self.check_hashes
@@ -354,7 +354,7 @@ impl ProjectBuild<'_, '_, '_> {
     ) -> Result<bool, BuildError> {
         let project = self.project;
         let target = context.target;
-        if let Some(proofs) = context.certificates.as_mut() {
+        if let Some(proofs) = context.certificates.as_deref_mut() {
             if self.replay_certificate(node, &goal_context, proofs)? {
                 return Ok(!self.builder.status.is_error());
             }
@@ -388,7 +388,7 @@ impl ProjectBuild<'_, '_, '_> {
         if self.builder.verbose && matches!(search.outcome, Outcome::Exhausted) {
             self.builder.log_global("search exhausted".into());
         }
-        let accepted = if let Some(proofs) = context.certificates.as_mut() {
+        let accepted = if let Some(proofs) = context.certificates.as_deref_mut() {
             let output = &mut proofs.output;
             self.builder.finish_search_with(
                 &search.processor,
@@ -711,7 +711,7 @@ impl ProjectBuild<'_, '_, '_> {
                     && self.builder.dataset.is_none(),
                 goal_index: 0,
                 goals: &goals,
-                certificates: &mut certificates,
+                certificates: certificates.as_mut(),
             };
             let mut node = NodeCursor::new(env, 0);
             let mut prover = project.try_prover_at_scope(&node, node.entry_scope(), None, false)?;
