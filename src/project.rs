@@ -69,6 +69,22 @@ pub struct BuildReport {
 // modules contribute no imported facts; local facts are never filtered.
 pub type ImportFilter = HashMap<ModuleRef, HashSet<String>>;
 
+/// Select the evidence a filesystem project may reuse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProjectConfig {
+    pub cache_policy: CachePolicy,
+    pub check_hashes: bool,
+}
+
+impl ProjectConfig {
+    pub fn fresh() -> Self {
+        Self {
+            cache_policy: CachePolicy::Disabled,
+            check_hashes: false,
+        }
+    }
+}
+
 // The Project is responsible for importing different files and assigning them module ids.
 pub struct Project {
     // The root directory of the library, used to resolve imports.
@@ -306,20 +322,23 @@ impl Project {
     pub fn local_for_certificates(start: &Path, policy: CachePolicy) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
         project.use_certs = true;
-        project.configure_cache(policy, false);
+        project.configure(ProjectConfig {
+            cache_policy: policy,
+            check_hashes: false,
+        });
         Ok(project)
     }
 
     /// Discover a library and use the requested proof reuse and hint policy.
     pub fn local_with_mode(start: &Path, mode: VerifierMode) -> Result<Self, LoadError> {
         let mut project = Self::new_from_directory_search(start)?;
-        project.configure_cache(
-            match mode {
+        project.configure(ProjectConfig {
+            cache_policy: match mode {
                 VerifierMode::Full => CachePolicy::Disabled,
                 VerifierMode::Standard | VerifierMode::Filtered => CachePolicy::ReadWrite,
             },
-            mode != VerifierMode::Filtered,
-        );
+            check_hashes: mode == VerifierMode::Standard,
+        });
         Ok(project)
     }
 
@@ -517,9 +536,9 @@ impl Project {
         Ok(())
     }
 
-    fn configure_cache(&mut self, policy: CachePolicy, check_hashes: bool) {
-        self.check_hashes = check_hashes;
-        self.set_cache_policy(policy);
+    pub(crate) fn configure(&mut self, config: ProjectConfig) {
+        self.check_hashes = config.check_hashes;
+        self.set_cache_policy(config.cache_policy);
     }
 
     // Set explicit persistence policy without changing library selection. Disabling
