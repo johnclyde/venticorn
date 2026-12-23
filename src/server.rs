@@ -119,7 +119,6 @@ fn log_with_doc(url: &Url, version: i32, message: &str) {
 
 /// One editor proof search. Polls of the same saved goal reuse its original
 /// request ID, even if the cursor moves within that goal.
-#[derive(Clone)]
 struct SearchJob {
     project: Arc<RwLock<Project>>,
     url: Url,
@@ -240,6 +239,218 @@ impl SearchJob {
     }
 }
 
+/// All access is serialized with the document lifecycle by the workspace.
+#[derive(Default)]
+struct SearchManager {
+    current: RwLock<Option<Arc<SearchJob>>>,
+}
+
+impl SearchManager {
+    // Cancels any current search job.
+    // Runs the new task, if it is not None.
+    async fn replace(&self, new_job: Option<Arc<SearchJob>>) {
+        // Replace the locked singleton task
+        {
+            let mut locked_job = self.current.write().await;
+            if let Some(old_job) = locked_job.as_ref() {
+                // Cancel the old task
+                old_job.superseded.cancel();
+            }
+            *locked_job = new_job.clone();
+        }
+
+        if let Some(new_job) = new_job {
+            tokio::spawn(async move {
+                new_job.run().await;
+            });
+        }
+    }
+
+    async fn search(
+        &self,
+        workspace: &Workspace,
+        params: SearchParams,
+    ) -> jsonrpc::Result<SearchResponse> {
+        match self.start_search(workspace, &params).await {
+            Ok(response) => Ok(response),
+            Err(message) => {
+                log(&message);
+                Ok(SearchResponse {
+                    failure: Some(message),
+                    ..SearchResponse::new(params)
+                })
+            }
+        }
+    }
+
+    async fn start_search(
+        &self,
+        workspace: &Workspace,
+        params: &SearchParams,
+    ) -> Result<SearchResponse, String> {
+        if params.uri.scheme() != "file" {
+            return Err("save the document to a file before searching for a proof".into());
+        }
+        let doc = workspace
+            .documents
+            .get(&params.uri)
+            .map(|doc| Arc::clone(doc.value()))
+            .ok_or("no text available")?;
+        let doc = doc.read().await;
+        if params.version != doc.live_version() {
+            return Err("requested document version is not current".into());
+        }
+        if params.version != doc.saved_version() {
+            return Ok(SearchResponse {
+                loading: true,
+                ..SearchResponse::new(params.clone())
+            });
+        }
+        let version = doc.saved_version();
+        drop(doc);
+
+        // Check if this request matches our current task, based on the selected line.
+        // This is less general than checking the full path, but we don't have the
+        // full path until we acquire a lock on the project.
+        if let Some(current_job) = self.current.read().await.as_ref() {
+            if current_job.url == params.uri
+                && current_job.version == params.version
+                && current_job.selected_line == params.selected_line
+            {
+                return Ok(current_job.response().await);
+            }
+        }
+
+        let project = workspace.project.read().await;
+        let path = params
+            .uri
+            .to_file_path()
+            .map_err(|_| "no path available in SearchJob::run")?;
+        match project.get_version(&path) {
+            Some(project_version) => {
+                if params.version < project_version {
+                    let message = format!(
+                        "user requested version {} but the project has version {}",
+                        params.version, project_version
+                    );
+                    return Err(message);
+                }
+                if params.version > project_version {
+                    // The requested version is not loaded yet.
+                    return Ok(SearchResponse {
+                        loading: true,
+                        ..SearchResponse::new(params.clone())
+                    });
+                }
+            }
+            None => {
+                return Err(format!("the project has not opened {}", path.display()));
+            }
+        }
+        let module_ref = project
+            .module_ref_from_path(&path)
+            .map_err(|e| format!("module_ref_from_path failed: {:?}", e))?;
+        let Module::Ok(env) = project.get_module_by_ref(&module_ref) else {
+            return Err(format!("could not load module from {:?}", module_ref));
+        };
+
+        let path = env.path_for_line(params.selected_line)?;
+
+        // Check if this request matches our current task, based on the full path of the goal.
+        // This is slower (because we had to acquire the project lock first)
+        // but catches more situations than just checking the selected line.
+        if let Some(current_job) = self.current.read().await.as_ref() {
+            if current_job.url == params.uri
+                && current_job.version == params.version
+                && current_job.path == path
+            {
+                return Ok(current_job.response().await);
+            }
+        }
+        let cursor = NodeCursor::from_path(env, &path);
+        let goal_context = cursor.goal()?;
+        let superseded = CancellationToken::new();
+        let prover = project
+            .try_prover_for_node(&cursor, false)?
+            .with_goal(&goal_context)?
+            .with_token(superseded.clone());
+        let status = SearchStatus::pending(&prover);
+
+        // Create a new search job
+        let new_job = Arc::new(SearchJob {
+            project: workspace.project.clone(),
+            url: params.uri.clone(),
+            version,
+            processor: Arc::new(RwLock::new(prover)),
+            module_ref,
+            selected_line: params.selected_line,
+            path,
+            goal_name: goal_context.name.clone(),
+            goal_range: goal_context.range(),
+            status: Arc::new(RwLock::new(status)),
+            superseded,
+            proof_insertion_line: goal_context.proof_insertion_line,
+            insert_block: goal_context.insert_block,
+            id: params.id,
+        });
+
+        // A minimal response before any data has been collected
+        let mut response = new_job.response().await;
+        response.loading = true;
+
+        self.replace(Some(new_job)).await;
+
+        Ok(response)
+    }
+
+    fn info_fail(&self, params: InfoParams, message: &str) -> jsonrpc::Result<InfoResponse> {
+        log(message);
+        Ok(InfoResponse {
+            search_id: params.search_id,
+            failure: Some(message.to_string()),
+            result: None,
+        })
+    }
+
+    async fn info(
+        &self,
+        workspace: &Workspace,
+        params: InfoParams,
+    ) -> jsonrpc::Result<InfoResponse> {
+        let locked_job = self.current.read().await;
+
+        let task = match locked_job.as_ref() {
+            Some(task) => task,
+            None => return self.info_fail(params, "no search task available"),
+        };
+        if task.id != params.search_id {
+            let failure = format!(
+                "info request has search id {}, task has id {}",
+                params.search_id, task.id
+            );
+            return self.info_fail(params, &failure);
+        }
+        let project = workspace.project.read().await;
+        let prover = task.processor.read().await;
+        let env = match project.get_env_by_ref(&task.module_ref) {
+            Some(env) => env,
+            None => {
+                return self.info_fail(params, "no environment available");
+            }
+        };
+        let result = prover.info_result(params.clause_id, &project, &env.bindings);
+        let failure = match result {
+            Some(_) => None,
+            None => Some(format!("no info available for clause {}", params.clause_id)),
+        };
+        Ok(InfoResponse {
+            search_id: params.search_id,
+            failure,
+            result,
+        })
+    }
+}
+
 /// The only client operation used by a running build.
 #[tower_lsp::async_trait]
 trait LspClient: Send + Sync {
@@ -280,7 +491,7 @@ struct Workspace {
     lifecycle: Mutex<()>,
 
     // The current search job, if any
-    search_job: RwLock<Option<SearchJob>>,
+    searches: SearchManager,
 }
 
 impl Workspace {
@@ -291,7 +502,7 @@ impl Workspace {
             build: Arc::new(RwLock::new(BuildInfo::default())),
             documents: DashMap::new(),
             lifecycle: Mutex::new(()),
-            search_job: RwLock::new(None),
+            searches: SearchManager::default(),
         }
     }
 
@@ -442,7 +653,7 @@ impl Workspace {
             None => return, // Untitled text has editor services, but no project or proof identity.
         };
         self.invalidate_build().await;
-        self.set_search_job(None).await;
+        self.searches.replace(None).await;
         let mut project = self.stop_build_and_get_project().await;
         log_with_doc(&url, version, "updating saved text");
         match project.update_file(path, &text, version) {
@@ -473,198 +684,14 @@ impl Workspace {
         Ok(self.build.read().await.progress())
     }
 
-    // Cancels any current search job.
-    // Runs the new task, if it is not None.
-    async fn set_search_job(&self, new_job: Option<SearchJob>) {
-        // Replace the locked singleton task
-        {
-            let mut locked_job = self.search_job.write().await;
-            if let Some(old_job) = locked_job.as_ref() {
-                // Cancel the old task
-                old_job.superseded.cancel();
-            }
-            *locked_job = new_job.clone();
-        }
-
-        if let Some(new_job) = new_job {
-            tokio::spawn(async move {
-                new_job.run().await;
-            });
-        }
-    }
-
     async fn handle_search_request(&self, params: SearchParams) -> jsonrpc::Result<SearchResponse> {
-        match self.start_search(&params).await {
-            Ok(response) => Ok(response),
-            Err(message) => {
-                log(&message);
-                Ok(SearchResponse {
-                    failure: Some(message),
-                    ..SearchResponse::new(params)
-                })
-            }
-        }
-    }
-
-    async fn start_search(&self, params: &SearchParams) -> Result<SearchResponse, String> {
         let _lifecycle = self.lifecycle.lock().await;
-        if params.uri.scheme() != "file" {
-            return Err("save the document to a file before searching for a proof".into());
-        }
-        let doc = self
-            .documents
-            .get(&params.uri)
-            .map(|doc| Arc::clone(doc.value()))
-            .ok_or("no text available")?;
-        let doc = doc.read().await;
-        if params.version != doc.live_version() {
-            return Err("requested document version is not current".into());
-        }
-        if params.version != doc.saved_version() {
-            return Ok(SearchResponse {
-                loading: true,
-                ..SearchResponse::new(params.clone())
-            });
-        }
-        let version = doc.saved_version();
-        drop(doc);
-
-        // Check if this request matches our current task, based on the selected line.
-        // This is less general than checking the full path, but we don't have the
-        // full path until we acquire a lock on the project.
-        if let Some(current_job) = self.search_job.read().await.as_ref() {
-            if current_job.url == params.uri
-                && current_job.version == params.version
-                && current_job.selected_line == params.selected_line
-            {
-                return Ok(current_job.response().await);
-            }
-        }
-
-        let project = self.project.read().await;
-        let path = params
-            .uri
-            .to_file_path()
-            .map_err(|_| "no path available in SearchJob::run")?;
-        match project.get_version(&path) {
-            Some(project_version) => {
-                if params.version < project_version {
-                    let message = format!(
-                        "user requested version {} but the project has version {}",
-                        params.version, project_version
-                    );
-                    return Err(message);
-                }
-                if params.version > project_version {
-                    // The requested version is not loaded yet.
-                    return Ok(SearchResponse {
-                        loading: true,
-                        ..SearchResponse::new(params.clone())
-                    });
-                }
-            }
-            None => {
-                return Err(format!("the project has not opened {}", path.display()));
-            }
-        }
-        let module_ref = project
-            .module_ref_from_path(&path)
-            .map_err(|e| format!("module_ref_from_path failed: {:?}", e))?;
-        let Module::Ok(env) = project.get_module_by_ref(&module_ref) else {
-            return Err(format!("could not load module from {:?}", module_ref));
-        };
-
-        let path = env.path_for_line(params.selected_line)?;
-
-        // Check if this request matches our current task, based on the full path of the goal.
-        // This is slower (because we had to acquire the project lock first)
-        // but catches more situations than just checking the selected line.
-        if let Some(current_job) = self.search_job.read().await.as_ref() {
-            if current_job.url == params.uri
-                && current_job.version == params.version
-                && current_job.path == path
-            {
-                return Ok(current_job.response().await);
-            }
-        }
-        let cursor = NodeCursor::from_path(env, &path);
-        let goal_context = cursor.goal()?;
-        let superseded = CancellationToken::new();
-        let prover = project
-            .try_prover_for_node(&cursor, false)?
-            .with_goal(&goal_context)?
-            .with_token(superseded.clone());
-        let status = SearchStatus::pending(&prover);
-
-        // Create a new search job
-        let new_job = SearchJob {
-            project: self.project.clone(),
-            url: params.uri.clone(),
-            version,
-            processor: Arc::new(RwLock::new(prover)),
-            module_ref,
-            selected_line: params.selected_line,
-            path,
-            goal_name: goal_context.name.clone(),
-            goal_range: goal_context.range(),
-            status: Arc::new(RwLock::new(status)),
-            superseded,
-            proof_insertion_line: goal_context.proof_insertion_line,
-            insert_block: goal_context.insert_block,
-            id: params.id,
-        };
-
-        // A minimal response before any data has been collected
-        let mut response = new_job.response().await;
-        response.loading = true;
-
-        self.set_search_job(Some(new_job)).await;
-
-        Ok(response)
-    }
-
-    fn info_fail(&self, params: InfoParams, message: &str) -> jsonrpc::Result<InfoResponse> {
-        log(message);
-        Ok(InfoResponse {
-            search_id: params.search_id,
-            failure: Some(message.to_string()),
-            result: None,
-        })
+        self.searches.search(self, params).await
     }
 
     async fn handle_info_request(&self, params: InfoParams) -> jsonrpc::Result<InfoResponse> {
         let _lifecycle = self.lifecycle.lock().await;
-        let locked_job = self.search_job.read().await;
-
-        let task = match locked_job.as_ref() {
-            Some(task) => task,
-            None => return self.info_fail(params, "no search task available"),
-        };
-        if task.id != params.search_id {
-            let failure = format!(
-                "info request has search id {}, task has id {}",
-                params.search_id, task.id
-            );
-            return self.info_fail(params, &failure);
-        }
-        let project = self.project.read().await;
-        let prover = task.processor.read().await;
-        let env = match project.get_env_by_ref(&task.module_ref) {
-            Some(env) => env,
-            None => {
-                return self.info_fail(params, "no environment available");
-            }
-        };
-        let result = prover.info_result(params.clause_id, &project, &env.bindings);
-        let failure = match result {
-            Some(_) => None,
-            None => Some(format!("no info available for clause {}", params.clause_id)),
-        };
-        Ok(InfoResponse {
-            search_id: params.search_id,
-            failure,
-            result,
-        })
+        self.searches.info(self, params).await
     }
 
     /// Save notifications include the complete text but no version. Match
@@ -705,7 +732,7 @@ impl Workspace {
         match result {
             Ok(()) if url.scheme() == "file" => {
                 self.invalidate_build().await;
-                self.set_search_job(None).await;
+                self.searches.replace(None).await;
                 // Retire canceled readers before giving new searches a fresh stop token.
                 drop(self.stop_build_and_get_project().await);
             }
@@ -725,7 +752,7 @@ impl Workspace {
             Err(_) => return,
         };
         self.invalidate_build().await;
-        self.set_search_job(None).await;
+        self.searches.replace(None).await;
         let mut project = self.stop_build_and_get_project().await;
         match project.close_file(path) {
             Ok(()) => {}

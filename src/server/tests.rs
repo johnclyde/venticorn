@@ -241,3 +241,33 @@ async fn only_a_matching_save_publishes_the_edited_version() {
     assert_eq!(second.docs[&fx.url(file)].version, 4);
     assert_eq!(second.docs[&fx.url(file)].verified, vec![(1, 1)]);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn repeated_searches_keep_the_original_id_until_an_edit() {
+    let fx = Fixture::new("poll");
+    let file = "main.ac";
+    fx.open(file, "theorem fine { true }", 1).await;
+    fx.finished().await;
+    let query = |id| SearchParams {
+        uri: fx.url(file),
+        version: 1,
+        selected_line: 0,
+        id,
+    };
+    for id in [43, 44] {
+        let reply = fx.workspace.handle_search_request(query(id)).await.unwrap();
+        assert!(reply.failure.is_none(), "{:?}", reply.failure);
+        assert_eq!(reply.id, 43);
+    }
+    fx.change(file, "theorem other { true }", 2).await;
+    let info = fx
+        .workspace
+        .handle_info_request(InfoParams {
+            search_id: 43,
+            clause_id: 0,
+        })
+        .await
+        .unwrap();
+    assert!(info.failure.is_some());
+    assert!(info.result.is_none());
+}
