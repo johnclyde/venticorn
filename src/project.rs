@@ -1052,6 +1052,11 @@ impl Project {
         Some(self.get_module_hash(module_id)?.fingerprint())
     }
 
+    /// Digest of the loaded source before normalization, excluding imports.
+    pub fn get_module_content_hash(&self, module_id: ModuleId) -> Option<blake3::Hash> {
+        self.modules.get(module_id.index())?.content_hash
+    }
+
     pub fn get_module_hash(&self, module_id: ModuleId) -> Option<&ModuleHash> {
         self.modules.get(module_id.index())?.module_hash.as_ref()
     }
@@ -1468,7 +1473,7 @@ impl Project {
         } else {
             None
         };
-        self.modules[module_id.index()].finish_loading(module, fingerprint);
+        self.modules[module_id.index()].finish_loading(module, fingerprint, &text);
 
         Ok(module_id)
     }

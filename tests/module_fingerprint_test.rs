@@ -40,6 +40,7 @@ fn errors_and_missing_modules_have_no_usable_fingerprint() {
     project.mock("/mock/broken.ac", "theorem broken {");
     let broken = project.load_module_by_name("broken").unwrap();
     assert!(project.get_hash(broken).is_none());
+    assert!(project.get_module_content_hash(broken).is_none());
     assert!(project.get_hash(ModuleId(0)).is_none());
     assert!(project.get_hash(ModuleId(u16::MAX)).is_none());
     project.mock("/mock/cycle.ac", "import cycle");
@@ -133,4 +134,24 @@ fn structured_hash_distinguishes_source_from_dependency_changes() {
         changed_dependency.dependency_fingerprint()
     );
     assert_ne!(edited, *changed_dependency);
+}
+
+#[test]
+fn file_identity_excludes_imports_but_keeps_the_original_bytes() {
+    let text = "import leaf\r\ntheorem result { true }\r\n";
+    let load = |leaf: &str| {
+        let mut project = Project::new_mock();
+        project.mock("/mock/leaf.ac", leaf);
+        project.mock("/mock/main.ac", text);
+        let id = project.expect_ok("main");
+        (
+            project.get_module_content_hash(id).unwrap(),
+            project.get_hash(id).unwrap(),
+        )
+    };
+    let a = load("let value: Bool = true");
+    let b = load("let value: Bool = false");
+    assert_eq!(a.0, blake3::hash(text.as_bytes()));
+    assert_eq!(a.0, b.0);
+    assert_ne!(a.1, b.1);
 }

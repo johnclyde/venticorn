@@ -137,6 +137,8 @@ pub(crate) struct ModuleRecord {
     pub state: Module,
     /// Fingerprint of this module and the full transitive import graph.
     pub module_hash: Option<ModuleHash>,
+    /// Raw source bytes only. Never sufficient for accepting a proof.
+    pub content_hash: Option<blake3::Hash>,
 }
 
 impl ModuleRecord {
@@ -145,6 +147,7 @@ impl ModuleRecord {
             descriptor: ModuleRef::Anonymous,
             state: Module::None,
             module_hash: None,
+            content_hash: None,
         }
     }
 
@@ -153,10 +156,12 @@ impl ModuleRecord {
             descriptor,
             state: Module::Loading,
             module_hash: None,
+            content_hash: None,
         }
     }
 
-    pub fn finish_loading(&mut self, state: Module, hash: Option<ModuleHash>) {
+    pub fn finish_loading(&mut self, state: Module, hash: Option<ModuleHash>, text: &str) {
+        self.content_hash = matches!(state, Module::Ok(_)).then(|| blake3::hash(text.as_bytes()));
         self.module_hash = if matches!(state, Module::Ok(_)) {
             hash
         } else {
