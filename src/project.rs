@@ -100,7 +100,7 @@ pub struct Project {
 
     // Completed builds publish their staged entries atomically. Searches and callbacks
     // never run with this lock held.
-    build_cache: Arc<Mutex<BuildCache>>,
+    module_caches: Arc<Mutex<BuildCache>>,
     cache_policy: CachePolicy,
     persistent_cache: Option<PersistentCache>,
 
@@ -241,7 +241,7 @@ impl Project {
             cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]),
             module_map: HashMap::new(),
             targets: HashSet::new(),
-            build_cache: Arc::new(Mutex::new(BuildCache::default())),
+            module_caches: Arc::new(Mutex::new(BuildCache::default())),
             cache_policy: CachePolicy::MemoryOnly,
             persistent_cache: None,
             build_stopped: Arc::new(AtomicBool::new(false)),
@@ -524,7 +524,7 @@ impl Project {
         if self.cache_policy == CachePolicy::Disabled {
             return BuildCache::default();
         }
-        let mut cache = self.build_cache.lock().unwrap().clone();
+        let mut cache = self.module_caches.lock().unwrap().clone();
         if let Some(storage) = &self.persistent_cache {
             for (id, hash) in self.current_disk_hashes() {
                 let module = &self.modules[id.index()].descriptor;
@@ -788,7 +788,10 @@ impl Project {
         );
         if !self.use_certs && self.cache_policy != CachePolicy::Disabled {
             if let Some(completed) = builder.cache() {
-                self.build_cache.lock().unwrap().merge_completed(completed);
+                self.module_caches
+                    .lock()
+                    .unwrap()
+                    .merge_completed(completed);
                 if builder.status.is_good() && builder.dataset.is_none() {
                     self.persist_completed(completed);
                 }
