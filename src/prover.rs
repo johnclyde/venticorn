@@ -205,7 +205,7 @@ impl Prover {
             .as_ref()
             .map(|goal| &goal.name)
             .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
-        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        let context = node.goal().map_err(CheckError::Unsupported)?;
         if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
@@ -1171,7 +1171,7 @@ mod inspiration_tests {
         for fact in node.usable_facts(&project) {
             prover.add_fact(fact);
         }
-        prover.set_goal(&node.goal_context().unwrap());
+        prover.set_goal(&node.goal().unwrap());
         assert_eq!(prover.verification_search(), Outcome::Success);
         let bindings = node.bindings_for_codegen();
         let code = prover
@@ -1262,7 +1262,7 @@ mod normalization_boundary_tests {
         let source = Source::mock();
         for truthiness in [Truthiness::Factual, Truthiness::Hypothetical] {
             for okay in [false, true] {
-                let mut goal = node.goal_context().unwrap();
+                let mut goal = node.goal().unwrap();
                 goal.inconsistency_okay = okay;
                 let mut prover = Prover::with_scope(&project, false, goal.proof_scope.clone());
                 prover.add_fact(Fact::new(
@@ -1301,7 +1301,7 @@ mod normalization_boundary_tests {
         let node = env.get_node_by_name("goal");
         let mut prover = project.prover_for_node(&node, false);
         assert!(!prover.has_immediate_outcome());
-        prover.set_goal(&node.goal_context().unwrap());
+        prover.set_goal(&node.goal().unwrap());
         assert!(prover.has_immediate_outcome());
         assert_eq!(
             prover.final_step.as_ref().unwrap().truthiness,
@@ -1354,7 +1354,7 @@ mod goal_fact_demand_tests {
         let id = project.expect_ok("main");
         let env = project.get_env_by_id(id).unwrap();
         let node = env.get_node_by_name("goal");
-        let goal = node.goal_context().unwrap();
+        let goal = node.goal().unwrap();
         let mut prover = Prover::new(&project, false);
         let definitions = node
             .usable_facts(&project)
@@ -1470,7 +1470,7 @@ mod fact_batch_tests {
         let mut prover = Prover::new(&project, false);
         prover.add_fact(facts[0].clone());
         assert!(!prover.has_immediate_outcome());
-        let goal = node.goal_context().unwrap();
+        let goal = node.goal().unwrap();
         prover.set_goal(&goal);
         assert!(prover.error().is_none());
         let step = prover.final_step.as_ref().unwrap();
@@ -1502,7 +1502,7 @@ mod contextual_goal_role_tests {
         let env = project.get_env_by_id(module).unwrap();
         let node = env.get_node_by_name("goal");
         let resolve = |id| (id == module).then(|| ModuleRef::Name("main".into()));
-        let mut baseline = node.goal_context().unwrap();
+        let mut baseline = node.goal().unwrap();
         // The theorem block has already split its premise. Exercise the direct
         // goal API with the complete admitted implication instead.
         baseline.proposition = node.current().proposition().unwrap().clone();
@@ -1519,7 +1519,7 @@ mod contextual_goal_role_tests {
                 Truthiness::Hypothetical,
                 Truthiness::Counterfactual,
             ] {
-                let mut context = node.goal_context().unwrap();
+                let mut context = node.goal().unwrap();
                 context.proposition = baseline.proposition.clone();
                 let prop = &mut context.proposition;
 

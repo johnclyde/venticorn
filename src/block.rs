@@ -947,8 +947,13 @@ impl<'a> NodeCursor<'a> {
         }
     }
 
-    // Get a goal context for the current node.
+    /// Compatibility accessor for the current proof obligation.
     pub fn goal_context(&self) -> Result<Goal, String> {
+        self.goal()
+    }
+
+    /// Resolve the current proof obligation in its lexical environment.
+    pub fn goal(&self) -> Result<Goal, String> {
         let node = self.node();
         if node.is_structural() {
             return Err(format!(

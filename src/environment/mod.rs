@@ -434,7 +434,7 @@ impl Environment {
     pub fn get_node_by_description(&self, description: &str) -> NodeCursor {
         let mut descriptions = Vec::new();
         for node in self.iter_goals() {
-            let context = node.goal_context().unwrap();
+            let context = node.goal().unwrap();
             if context.name == description {
                 return node;
             }
