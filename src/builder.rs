@@ -459,7 +459,7 @@ impl<'a> Builder<'a> {
                     if let Err(error) = check(prover) {
                         self.log_proving_error(
                             goal_context,
-                            &format!("concrete proof check failed: {error}"),
+                            &format!("proof certificate check failed: {error}"),
                         );
                         return false;
                     }

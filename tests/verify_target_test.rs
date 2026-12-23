@@ -547,34 +547,36 @@ fn concrete_replay_checks_piped_claims_in_both_commands() {
         env!("CARGO_BIN_EXE_verify"),
         env!("CARGO_BIN_EXE_venticorn"),
     ] {
-        let args = ["--concrete", "-"];
-        let good = pipe(
-            &fixture,
-            binary,
-            &args,
-            b"import base\ntheorem identity { base.item = base.item }",
-        );
-        assert!(
-            good.status.success() && text(&good).contains("1/1 OK"),
-            "{}",
-            text(&good)
-        );
-        let bad = pipe(&fixture, binary, &args, b"theorem impossible { false }");
-        assert!(
-            !bad.status.success() && text(&bad).contains("<stdin>"),
-            "{}",
-            text(&bad)
-        );
-        for option in ["--cache", "--filtered", "--dataset"] {
-            let output = Command::new(binary)
-                .args(["--concrete", option, "main"])
-                .output()
-                .unwrap();
-            assert_eq!(output.status.code(), Some(2), "{}", text(&output));
+        for flag in ["--certs", "--concrete"] {
+            let args = [flag, "-"];
+            let good = pipe(
+                &fixture,
+                binary,
+                &args,
+                b"import base\ntheorem identity { base.item = base.item }",
+            );
+            assert!(
+                good.status.success() && text(&good).contains("1/1 OK"),
+                "{}",
+                text(&good)
+            );
+            let bad = pipe(&fixture, binary, &args, b"theorem impossible { false }");
+            assert!(
+                !bad.status.success() && text(&bad).contains("<stdin>"),
+                "{}",
+                text(&bad)
+            );
+            for option in ["--cache", "--filtered", "--dataset"] {
+                let output = Command::new(binary)
+                    .args([flag, option, "main"])
+                    .output()
+                    .unwrap();
+                assert_eq!(output.status.code(), Some(2), "{}", text(&output));
+            }
         }
     }
     let line = Command::new(env!("CARGO_BIN_EXE_venticorn"))
-        .args(["--concrete", "--line", "1", "main"])
+        .args(["--certs", "--line", "1", "main"])
         .output()
         .unwrap();
     assert_eq!(line.status.code(), Some(2));
@@ -611,7 +613,7 @@ fn concrete_verification_bypasses_cached_module_results() {
     };
     run("--cache");
     assert!(run("--cache").contains("0 searches performed"));
-    assert!(run("--concrete").contains("1 searches performed"));
+    assert!(run("--certs").contains("1 searches performed"));
     assert!(run("--cache").contains("0 searches performed"));
 }
 

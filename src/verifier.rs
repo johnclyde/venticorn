@@ -37,7 +37,7 @@ pub struct Verifier {
     target: Option<String>,
     named_module: bool,
     append_to: Option<std::path::PathBuf>,
-    concrete: bool,
+    certs: bool,
     dataset: bool,
 }
 
@@ -49,7 +49,7 @@ impl Verifier {
             target,
             named_module: false,
             append_to: None,
-            concrete: false,
+            certs: false,
             dataset,
         }
     }
@@ -128,14 +128,14 @@ impl Verifier {
             return Err("--append-to requires '-' as the target".into());
         }
         // Streams and independent replay must never accept a prior cached proof.
-        let mode = if from_stdin || self.concrete {
+        let mode = if from_stdin || self.certs {
             VerifierMode::Full
         } else {
             self.mode
         };
         let mut project = Project::local_with_mode(start, mode)
             .map_err(|error| format!("error loading library: {}", error))?;
-        project.check_concrete = self.concrete;
+        project.use_certs = self.certs;
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
@@ -251,8 +251,8 @@ pub struct VerificationArgs {
     no_cache: bool,
 
     /// Reprove each goal and independently check its generated refutation.
-    #[clap(long, conflicts_with_all = ["cache", "filtered", "dataset"])]
-    concrete: bool,
+    #[clap(long, visible_alias = "concrete", conflicts_with_all = ["cache", "filtered", "dataset"])]
+    certs: bool,
 
     /// Create a dataset from the prover logs.
     #[clap(long)]
@@ -267,8 +267,8 @@ impl VerificationArgs {
         line: u32,
     ) -> Result<crate::searcher::Searcher, String> {
         use crate::searcher::Searcher;
-        if self.concrete {
-            return Err("--concrete cannot be used with --line".into());
+        if self.certs {
+            return Err("--certs cannot be used with --line".into());
         }
         if self.append_to.is_some() {
             return Err("--append-to cannot be used with --line".into());
@@ -306,7 +306,7 @@ impl VerificationArgs {
                 ..Verifier::new(mode, self.target, self.dataset)
             },
         };
-        verifier.concrete = self.concrete;
+        verifier.certs = self.certs;
         verifier
     }
 }
