@@ -436,6 +436,14 @@ impl Project {
     }
 
     // A Project where nothing can be imported.
+    /// In-memory sources with the same proof policy as a configured project.
+    /// Neither input files nor saved proofs are read from disk.
+    pub fn mock_with_config(config: ProjectConfig) -> Project {
+        let mut project = Self::new_mock();
+        project.configure(config);
+        project
+    }
+
     pub fn new_mock() -> Project {
         let mut p = Project::new("/mock");
         p.use_filesystem = false;
