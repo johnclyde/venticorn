@@ -168,6 +168,15 @@ impl Prover {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<Vec<String>, crate::checker::CheckError> {
+        self.check_cert(project, node).map(|cert| cert.proof)
+    }
+
+    /// Generate a certificate and check it in the original source scope.
+    pub fn check_cert(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::{CheckError, Checker};
         let proof = self
             .get_uncondensed_proof(false)
@@ -175,7 +184,7 @@ impl Prover {
         let lines = proof
             .make_refutation(&node.bindings_for_codegen())
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::finish_refutation(project, node, lines)
+        Checker::finish_refutation(project, node, lines).map(crate::certificate::Certificate::new)
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {
