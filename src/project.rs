@@ -80,6 +80,8 @@ pub type ImportFilter = HashMap<ModuleRef, HashSet<String>>;
 pub struct ProjectConfig {
     pub cache_policy: CachePolicy,
     pub use_certs: bool,
+    /// Require saved proofs for every goal. Never fall back to search.
+    pub verify: bool,
     pub check_hashes: bool,
 }
 
@@ -89,6 +91,7 @@ impl Default for ProjectConfig {
             cache_policy: CachePolicy::ReadWrite,
             check_hashes: true,
             use_certs: false,
+            verify: false,
         }
     }
 }
@@ -111,6 +114,7 @@ impl ProjectConfig {
         Self {
             cache_policy: CachePolicy::Disabled,
             use_certs: false,
+            verify: false,
             check_hashes: false,
         }
     }
@@ -161,6 +165,7 @@ pub struct Project {
 
     /// Reprove each goal and require an independently checked refutation.
     pub use_certs: bool,
+    verify: bool,
 }
 
 // An error found while importing a module.
@@ -295,6 +300,7 @@ impl Project {
             build_stopped: Arc::new(AtomicBool::new(false)),
             check_hashes: true,
             use_certs: false,
+            verify: false,
         }
     }
 
@@ -351,6 +357,15 @@ impl Project {
 
     /// Discover a library and apply the verification settings before loading targets.
     pub fn local_with_config(start: &Path, config: ProjectConfig) -> Result<Self, LoadError> {
+        if config.verify
+            && (!config.use_certs
+                || !matches!(
+                    config.cache_policy,
+                    CachePolicy::ReadOnly | CachePolicy::ReadWrite
+                ))
+        {
+            return Err(LoadError("verification requires saved certificates".into()));
+        }
         if config.check_hashes && config.use_certs {
             return Err(LoadError(
                 "certificate replay cannot skip goals by hash".into(),
@@ -368,6 +383,7 @@ impl Project {
                 cache_policy: policy,
                 check_hashes: false,
                 use_certs: true,
+                verify: false,
             },
         )
     }
@@ -571,9 +587,14 @@ impl Project {
     }
 
     pub(crate) fn configure(&mut self, config: ProjectConfig) {
+        self.verify = config.verify;
         self.use_certs = config.use_certs;
         self.check_hashes = config.check_hashes;
-        self.set_cache_policy(config.cache_policy);
+        self.set_cache_policy(if config.verify {
+            CachePolicy::ReadOnly
+        } else {
+            config.cache_policy
+        });
     }
 
     // Set explicit persistence policy without changing library selection. Disabling
@@ -732,7 +753,7 @@ impl Project {
     }
 
     fn persist_certificates(&self, builder: &mut Builder) {
-        if self.cache_policy != CachePolicy::ReadWrite || builder.dataset.is_some() {
+        if self.verify || self.cache_policy != CachePolicy::ReadWrite || builder.dataset.is_some() {
             return;
         }
         let Some(cache) = builder.certificates() else {
@@ -836,6 +857,14 @@ impl Project {
     // Builds all open modules, logging build events.
     // Returns the build status.
     pub fn build(&self, builder: &mut Builder) {
+        if self.verify && (!self.use_certs || builder.dataset.is_some()) {
+            builder.log_info(
+                "verification requires certificates and cannot collect training data".into(),
+            );
+            builder.status = BuildStatus::Error;
+            builder.finish_build(false);
+            return;
+        }
         // Build in alphabetical order by module name for consistency.
         let mut targets = self.targets.iter().collect::<Vec<_>>();
         targets.sort();
@@ -1568,6 +1597,10 @@ impl Project {
             if self.replay_certificate(&prover, node, &goal_context, proofs, builder) {
                 return !builder.status.is_error();
             }
+        }
+        if self.verify {
+            builder.log_proving_error(&goal_context, "no valid saved certificate");
+            return false;
         }
         prover.set_goal(&goal_context);
         if let Some(guided) = &mut guided {
