@@ -51,7 +51,7 @@ pub(super) fn prove_with_concrete(
 
 // Tries to prove one thing from the project.
 // If the proof is successful, try to generate the code.
-pub(super) fn prove(
+pub(super) fn prove_condensed(
     project: &mut Project,
     module_name: &str,
     goal_name: &str,
@@ -70,7 +70,7 @@ pub(super) fn prove_as_main(
 ) -> (Outcome, Result<Vec<String>, CodeGenError>) {
     let mut project = Project::new_mock();
     project.mock("/mock/main.ac", text);
-    prove(&mut project, "main", goal_name)
+    prove_condensed(&mut project, "main", goal_name)
 }
 
 // Does one proof on the provided text.
@@ -163,15 +163,15 @@ pub(super) fn prove_thing(text: &str, goal_name: &str) -> Outcome {
 }
 
 /// Require both the search and reconstruction to succeed.
-pub(super) fn prove_and_check_concrete(
+pub(super) fn checked_concrete_proof(
     project: &mut Project,
     module: &str,
     goal: &str,
 ) -> ConcreteProof {
-    check_both_proofs(project, module, goal).0
+    check_proof_and_certificate(project, module, goal).0
 }
 
-pub(super) fn check_both_proofs(
+pub(super) fn check_proof_and_certificate(
     project: &mut Project,
     module: &str,
     goal: &str,
