@@ -230,4 +230,122 @@ impl Builder<'_> {
         }
         !self.status.is_error()
     }
+    // Skip prover construction only if every current obligation in the block
+    // matches completed typed evidence, including its complete enclosing scope.
+    pub(super) fn reuse_verified_block(
+        &mut self,
+        node: &NodeCursor,
+        context: &mut ModuleVerification,
+        project: &Project,
+    ) -> Option<bool> {
+        if self.stop_if_requested(&project.build_stopped) {
+            return Some(false);
+        }
+        if !context.reuse_enabled {
+            return None;
+        }
+        let hash = context.hash?;
+        let end = context.goal_index + node.node().num_goals();
+        let goals = &context.goals[context.goal_index..end];
+        if !goals.iter().enumerate().all(|(offset, goal)| {
+            self.previous_cache().matches_prefix(
+                context.target,
+                hash,
+                goal,
+                context.goal_index + offset,
+            )
+        }) {
+            return None;
+        }
+        if !goals.is_empty() {
+            project.retain_theorem_premises(context.target, Some(&node.top_block_name()), self);
+        }
+        for goal in goals {
+            if self.stop_if_requested(&project.build_stopped) {
+                return Some(false);
+            }
+            self.cached_goal_finished(goal);
+            context.goal_index += 1;
+        }
+        Some(true)
+    }
+
+    // Children are checked before their containing goal. Only earlier siblings
+    // enter the prover, so neither future declarations nor the goal itself leak in.
+    pub(super) fn verify_build_node(
+        &mut self,
+        prover: &Prover,
+        guided: Option<&Prover>,
+        node: &mut NodeCursor,
+        context: &mut ModuleVerification,
+        project: &Project,
+    ) -> bool {
+        if self.stop_if_requested(&project.build_stopped) {
+            return false;
+        }
+        if !node.requires_verification() {
+            return true;
+        }
+        let changed = prover.proof_scope() != node.entry_scope();
+        let mut prover = if changed {
+            project.prover_at_scope(node, node.entry_scope(), None, false, false)
+        } else {
+            prover.clone()
+        };
+        let mut guided = if changed {
+            project.guided_at_scope(node, node.entry_scope(), false, context, self)
+        } else {
+            guided.cloned()
+        };
+        if node.num_children() > 0 {
+            node.descend(0);
+            loop {
+                if !self.verify_build_node(&prover, guided.as_ref(), node, context, project) {
+                    return false;
+                }
+                if let Some(fact) = node.get_fact() {
+                    if let Some(guided) = &mut guided {
+                        guided.add_fact(fact.clone());
+                    }
+                    prover.add_fact(fact);
+                }
+                if !node.has_next() {
+                    break;
+                }
+                node.next();
+            }
+            node.ascend();
+        }
+        if node.node().has_goal() {
+            // A child completion callback can cancel before its parent is reached.
+            if self.stop_if_requested(&project.build_stopped) {
+                return false;
+            }
+            let goal = project.cache_goal_context(&node);
+            let reused = context.reuse_enabled
+                && context.hash.is_some_and(|hash| {
+                    self.previous_cache().matches_prefix(
+                        context.target,
+                        hash,
+                        &goal,
+                        context.goal_index,
+                    )
+                });
+            context.goal_index += 1;
+            if reused {
+                let theorem = context.hints_enabled.then(|| node.top_block_name());
+                project.retain_theorem_premises(context.target, theorem.as_deref(), self);
+                self.cached_goal_finished(&goal);
+            } else {
+                if prover.proof_scope() != &goal.proof_scope {
+                    prover = project.prover_at_scope(node, &goal.proof_scope, None, true, false);
+                    guided = project.guided_at_scope(node, &goal.proof_scope, true, context, self);
+                }
+                if !self.prove(prover, guided, node, goal, context, project) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
 }
