@@ -217,3 +217,15 @@ fn implicit_line_selection_rejects_ambiguous_projects() {
     project.mock("/mock/b.ac", "theorem b1 { true }");
     assert!(builder.select_target_line(1, &project).is_err());
 }
+
+#[test]
+fn a_builder_can_reprove_cached_goals_without_disabling_reuse_for_the_project() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "theorem identity { true }");
+    assert_eq!(project.sync_build_report().num_success, 1);
+    let mut builder = project.builder(|_| {});
+    builder.check_hashes = false;
+    builder.build(&project);
+    assert_eq!((builder.num_success, builder.num_cached), (1, 0));
+    assert_eq!(project.sync_build_report().num_cached, 1);
+}

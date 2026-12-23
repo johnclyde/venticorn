@@ -7,6 +7,7 @@ use crate::builder::BuildError;
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
     project: &'p Project,
     reverify: bool,
+    check_hashes: bool,
     builder: &'b mut Builder<'a>,
 }
 
@@ -15,6 +16,7 @@ impl<'a> Builder<'a> {
         ProjectBuild {
             project,
             reverify: project.verify || self.reverify,
+            check_hashes: project.check_hashes && self.check_hashes,
             builder: self,
         }
     }
@@ -207,7 +209,7 @@ impl ProjectBuild<'_, '_, '_> {
             certificates: &mut certificates,
         };
         let prover = if !project.use_certs
-            && !project.check_hashes
+            && !self.check_hashes
             && project.cache_policy != CachePolicy::Disabled
         {
             project.filtered_prover_for_node(target,&node)?.ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
@@ -615,7 +617,7 @@ impl ProjectBuild<'_, '_, '_> {
             output: CertificateStore::default(),
         });
         let reuse_requested = !project.use_certs
-            && project.check_hashes
+            && self.check_hashes
             && project.cache_policy != CachePolicy::Disabled
             && self.builder.dataset.is_none();
         let dependencies_verified = reuse_requested
