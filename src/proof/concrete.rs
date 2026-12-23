@@ -851,12 +851,19 @@ impl Proof<'_> {
             .collect()
     }
 
-    /// Render candidate lines in the lexical scope of the intended goal.
-    pub(crate) fn certificate_candidates(
+    /// Reconstruct using this derivation's symbols and the selected goal's
+    /// lexical names. Only return lines accepted by independent replay.
+    pub(crate) fn checked_refutation(
         &self,
+        project: &crate::project::Project,
         node: &crate::block::NodeCursor<'_>,
-    ) -> Result<Vec<String>, CodeGenError> {
-        self.make_refutation(&node.bindings_for_codegen())
+        goal: crate::goal::Goal,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        use crate::checker::{CheckError, Checker};
+        let lines = self
+            .make_refutation(&node.bindings_for_codegen())
+            .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
+        Checker::finish_certificate(project, node, goal, lines)
     }
 
     /// Render a single sequence under the negated goal, preserving inference order.
