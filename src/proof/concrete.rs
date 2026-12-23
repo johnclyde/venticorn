@@ -273,8 +273,8 @@ impl Proof<'_> {
             // Both sides must agree on every shared pattern variable.
             let mut map = VariableMap::new();
             if !pattern.positive
-                || !map.match_terms(from, source)
-                || !map.match_terms(to, &destination)
+                || !map.match_ground_instance(from, source)
+                || !map.match_ground_instance(to, &destination)
             {
                 return Err(CodeGenError::internal(
                     "rewrite does not instantiate its pattern",
@@ -665,8 +665,21 @@ impl Proof<'_> {
                     // A chain may lift equalities through function applications.
                     // Replay just its cited ground units, without search advice.
                     let mut graph = crate::term_graph::TermGraph::new();
-                    for (i, id) in premises.iter().enumerate() {
-                        let clause = self.input_clause(*id)?;
+                    // A rewrite can introduce a parameter absent from the
+                    // original term. Give the same typed slot one value across
+                    // the chain and validate the resulting equations again.
+                    let mut maps = Vec::with_capacity(premises.len());
+                    for id in &premises {
+                        let mut map = VariableMap::new();
+                        map.keep_unmapped(self.input_clause(*id)?)
+                            .map_err(CodeGenError::internal)?;
+                        maps.push(map);
+                    }
+                    choices.ground(&mut maps)?;
+                    for (i, (id, map)) in premises.iter().zip(&maps).enumerate() {
+                        let clause = map
+                            .specialize_for_replay(self.input_clause(*id)?)
+                            .ok_or_else(|| CodeGenError::internal("unbound rewrite parameter"))?;
                         let [unit] = clause.literals.as_slice() else {
                             return Err(CodeGenError::internal("rewrite chain requires units"));
                         };
@@ -675,17 +688,14 @@ impl Proof<'_> {
                                 "expected one disequality followed by ground equalities",
                             ));
                         }
-                        graph.insert_clause(clause, crate::term_graph::StepId(i));
+                        graph.insert_clause(&clause, crate::term_graph::StepId(i));
                     }
                     if !graph.has_contradiction_trace() {
                         return Err(CodeGenError::internal(
                             "rewrite chain does not close its disequality",
                         ));
                     }
-                    premises
-                        .into_iter()
-                        .map(|p| (p, VariableMap::new()))
-                        .collect()
+                    premises.into_iter().zip(maps).collect()
                 } else if step.trace.is_some() {
                     self.reconstruct_step_ref(step, &map, choices)?
                 } else {
@@ -1329,6 +1339,29 @@ mod tests {
             });
         }
         assert!(proof.reconstruct_step(&wrong, map).is_err());
+    }
+
+    #[test]
+    fn ground_shared_rewrite_parameters_before_checking_the_chain() {
+        let n = Normalizer::new();
+        for (name, valid) in [("c3(x0) = c2", true), ("c4(x0) = c2", false)] {
+            let target = ProofStep::mock("c1 != c2");
+            let mut left = ProofStep::mock("c3(x0) = c1");
+            let mut right = ProofStep::mock(name);
+            for step in [&mut left, &mut right] {
+                let arg = &mut step.clause.literals[0].left.args[0];
+                *arg = crate::term::Term::atom(crate::term::BOOL, crate::atom::Atom::Variable(0));
+            }
+            let last = ProofStep::multiple_rewrite(0, vec![1, 2], vec![], target.truthiness, 0);
+            let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+            proof.add_step(ProofStepId::Active(0), &target);
+            proof.add_step(ProofStepId::Active(1), &left);
+            proof.add_step(ProofStepId::Active(2), &right);
+            proof.add_step(ProofStepId::Final, &last);
+            assert!(proof.reconstruct_instances().is_err());
+            let mut choices = ProofChoices(Some(std::borrow::Cow::Borrowed(&n)));
+            assert_eq!(proof.reconstruct_with(&mut choices).is_ok(), valid);
+        }
     }
 
     #[test]

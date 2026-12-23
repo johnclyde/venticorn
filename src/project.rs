@@ -94,7 +94,7 @@ impl Default for ProjectConfig {
         Self {
             cache_policy: CachePolicy::ReadWrite,
             check_hashes: true,
-            use_certs: false,
+            use_certs: true,
             verify: false,
         }
     }

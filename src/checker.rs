@@ -100,6 +100,7 @@ struct ReplayContext {
     bindings: BindingMap,
     symbols: crate::normalizer::Normalizer,
     negated: AcornValue,
+    explicit_false: bool,
 }
 
 impl ReplayContext {
@@ -116,8 +117,14 @@ impl ReplayContext {
     }
 
     fn check(&self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
-        self.checker
-            .replay(proof, project, &self.bindings, &self.symbols, &self.negated)
+        self.checker.replay(
+            proof,
+            project,
+            &self.bindings,
+            &self.symbols,
+            &self.negated,
+            self.explicit_false,
+        )
     }
 }
 
@@ -420,6 +427,7 @@ impl Checker {
             bindings,
             symbols,
             negated,
+            explicit_false: context.inconsistency_okay,
         })
     }
 
@@ -438,7 +446,7 @@ impl Checker {
                 "indirect proof steps require a separate branch".into(),
             ));
         }
-        self.replay(proof.into(), project, bindings, normalizer, negated)
+        self.replay(proof.into(), project, bindings, normalizer, negated, false)
             .map(|_| ())
     }
 
@@ -520,9 +528,8 @@ impl Checker {
                         code.to_owned(),
                     );
                 }
-                // Only conditions justified by the original premises may
-                // enter the graph. Neither a goal nor an earlier query can
-                // manufacture the existential that authorizes this step.
+                // Only premises in this phase may authorize a witness.
+                // Scratch symbols from earlier queries are never evidence.
                 let value = Self::evaluate_claim(&decl.condition, project, bindings)?;
                 let clauses = symbols
                     .clauses_from_value(&value)
@@ -558,10 +565,13 @@ impl Checker {
         bindings: &BindingMap,
         normalizer: &crate::normalizer::Normalizer,
         negated: &AcornValue,
+        explicit_false: bool,
     ) -> Result<usize, CheckError> {
-        // A local case split may already prove an explicit false goal.
+        // A branch that ends in explicit false can already be closed
+        // at an intermediate claim. Use the same lexical rule as search.
         // Still check every submitted line, even in a closed branch.
-        if self.has_contradiction() && !matches!(negated, AcornValue::Bool(true)) {
+        if self.has_contradiction() && !explicit_false && !matches!(negated, AcornValue::Bool(true))
+        {
             return Err(CheckError::Unsupported(
                 "inconsistent starting premises".into(),
             ));
@@ -584,6 +594,7 @@ impl Checker {
         let mut scope = Cow::Borrowed(bindings);
         let mut replay_lines = |graph: &mut Checker,
                                 symbols: &mut crate::normalizer::Normalizer,
+                                premises: &crate::normalizer::Normalizer,
                                 lines: &[String],
                                 phase: &str|
          -> Result<usize, CheckError> {
@@ -592,7 +603,7 @@ impl Checker {
                     return Ok(i);
                 }
                 graph
-                    .check_code(code, project, &mut scope, normalizer, symbols)
+                    .check_code(code, project, &mut scope, premises, symbols)
                     .map_err(|err| match err {
                         CheckError::Unproved(msg) => {
                             CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
@@ -603,7 +614,7 @@ impl Checker {
             Ok(lines.len())
         };
         if let Some(lines) = proof.direct {
-            replay_lines(&mut graph, &mut symbols, lines, "direct")?;
+            replay_lines(&mut graph, &mut symbols, normalizer, lines, "direct")?;
         }
         if proof.direct.is_some() && proof.indirect.is_empty() {
             let goal = negated.clone().pretty_negate();
@@ -641,7 +652,27 @@ impl Checker {
         for clause in counterexample {
             graph.insert_clause(&clause);
         }
-        let used = replay_lines(&mut graph, &mut symbols, proof.indirect, "indirect")?;
+        // A refutation may name witnesses for its counterexample. Index only
+        // that assumption on a clean copy of the original premises. The
+        // working symbol table may contain witnesses from earlier queries.
+        let mut premises = Cow::Borrowed(normalizer);
+        if proof
+            .indirect
+            .iter()
+            .any(|line| line.trim_start().starts_with("let "))
+        {
+            premises
+                .to_mut()
+                .normalize_value(negated, true)
+                .map_err(CheckError::Normalization)?;
+        }
+        let used = replay_lines(
+            &mut graph,
+            &mut symbols,
+            &premises,
+            proof.indirect,
+            "indirect",
+        )?;
         if graph.has_contradiction() {
             Ok(used)
         } else {
@@ -749,6 +780,78 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn closed_branches_require_lexical_permission_for_intermediate_goals() {
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/main.ac",
+            "let p: Bool = axiom\naxiom a { p }\naxiom b { not p }\ntheorem goal { true }",
+        );
+        let module = project.expect_ok("main");
+        let node = project
+            .get_env_by_id(module)
+            .unwrap()
+            .get_node_by_name("goal");
+        assert!(matches!(
+            Checker::check_refutation(&project, &node, &[]),
+            Err(CheckError::Unsupported(_))
+        ));
+    }
+    #[test]
+    fn a_joint_counterexample_must_cover_the_entire_negated_goal() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac","type Item: axiom\nlet p: Item -> Bool = axiom\nlet q: Item -> Bool = axiom\naxiom fp { forall(x: Item) { p(x) } }\naxiom fq { forall(x: Item) { q(x) } }\ntheorem goal { forall(x: Item) { p(x) } and forall(y: Item) { q(y) } }");
+        let module = project.expect_ok("main");
+        let node = project
+            .get_env_by_id(module)
+            .unwrap()
+            .get_node_by_name("goal");
+        let proof = |line: &str| {
+            Checker::check_refutation(
+                &project,
+                &node,
+                &[line.into(), "p(s0)".into(), "q(s1)".into()],
+            )
+        };
+        proof("let (s0: Item, s1: Item) satisfy { not p(s0) or not q(s1) }").unwrap();
+        assert!(proof("let (s0: Item, s1: Item) satisfy { not p(s0) and not q(s1) }").is_err());
+    }
+    #[test]
+    fn only_the_indirect_phase_can_name_a_universal_counterexample() {
+        for known in [true, false] {
+            let mut project = Project::new_mock();
+            let premise = if known {
+                "axiom premise { forall(x: Item) { p(x) } }"
+            } else {
+                ""
+            };
+            project.mock("/mock/main.ac", &format!("type Item: axiom\nlet p: Item -> Bool = axiom\n{premise}\ntheorem goal {{ forall(x: Item) {{ p(x) }} }}"));
+            let module = project.expect_ok("main");
+            let node = project
+                .get_env_by_id(module)
+                .unwrap()
+                .get_node_by_name("goal");
+            let declaration = String::from("let s0: Item satisfy { not p(s0) }");
+            let result =
+                Checker::check_refutation(&project, &node, &[declaration.clone(), "p(s0)".into()]);
+            if known {
+                result.unwrap();
+            } else {
+                assert!(result.is_err());
+            }
+            let direct = crate::proof::ConcreteProof {
+                direct: vec![declaration],
+                indirect: vec![],
+            };
+            assert!(Checker::check_proof(&project, &node, &direct).is_err());
+            assert!(Checker::check_refutation(
+                &project,
+                &node,
+                &["let s0: Item satisfy { p(s0) and not p(s0) }".into()]
+            )
+            .is_err());
+        }
+    }
     #[test]
     fn resolve_reversed_membership_with_the_original_universal_premises() {
         let mut c = evidence(&[

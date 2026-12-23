@@ -67,7 +67,7 @@ fn main() -> ExitCode {
             extension_root: Some(root),
         });
     }
-    let verifier = args.verification.verifier();
+    let verifier = args.verification.verifier_for_run(args.line.is_some());
     if let Some(line) = args.line {
         return verifier.with_line(line).with_verbose(true).run();
     }
