@@ -45,6 +45,8 @@ impl VerifierOutput {
     }
 }
 
+/// Configuration for one verification run. Each invocation discovers its
+/// project afresh and keeps the resulting evidence local to that run.
 pub struct Verifier {
     config: ProjectConfig,
     target: Option<String>,
