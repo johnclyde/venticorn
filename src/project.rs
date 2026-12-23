@@ -40,6 +40,7 @@ struct ModuleVerification<'a> {
     hints_enabled: bool,
     goal_index: usize,
     goals: &'a [Goal],
+    certificates: Option<&'a mut crate::certificate::CertificateSet>,
 }
 
 // One final attempt; recoverable hint misses are accounted before returning this.
@@ -824,6 +825,9 @@ impl Project {
             hash.cloned(),
             Some(ranges.len()),
         );
+        let mut certificates = self
+            .use_certs
+            .then(crate::certificate::CertificateSet::default);
         let reuse_requested = !self.use_certs
             && self.check_hashes
             && self.cache_policy != CachePolicy::Disabled
@@ -887,6 +891,7 @@ impl Project {
                     && builder.dataset.is_none(),
                 goal_index: 0,
                 goals: &goals,
+                certificates: certificates.as_mut(),
             };
             let mut node = NodeCursor::new(env, 0);
             let mut prover = self.prover_at_scope(&node, node.entry_scope(), None, false, false);
@@ -1391,7 +1396,7 @@ impl Project {
         mut guided: Option<Prover>,
         node: &NodeCursor,
         goal_context: Goal,
-        context: &ModuleVerification,
+        context: &mut ModuleVerification,
         builder: &mut Builder,
     ) -> bool {
         let target = context.target;
@@ -1414,13 +1419,20 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
-        let accepted = if self.use_certs {
+        let accepted = if let Some(output) = &mut context.certificates {
             builder.finish_search_with(
                 &search.prover,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
-                Some(&mut |prover| prover.check_concrete(self, node).map(|_| ())),
+                Some(&mut |prover| {
+                    let lines = prover.check_concrete(self, node)?;
+                    output.certs.push(crate::certificate::Certificate::new(
+                        goal_context.name.clone(),
+                        Some(lines),
+                    ));
+                    Ok(())
+                }),
             )
         } else {
             builder.finish_search(
