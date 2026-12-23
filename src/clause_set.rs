@@ -56,10 +56,21 @@ impl LiteralId {
 /// Each group index shares the same immutable literal storage.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClauseId(Arc<[LiteralId]>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Normalization {
+    True,
+    False,
+    Clause(ClauseId),
+}
+
 impl ClauseId {
-    pub fn new(mut literals: Vec<LiteralId>) -> Self {
+    pub fn new(mut literals: Vec<LiteralId>) -> Normalization {
         literals.sort_unstable();
-        Self(literals.into())
+        literals.dedup();
+        if literals.is_empty() {
+            return Normalization::False;
+        }
+        Normalization::Clause(Self(literals.into()))
     }
     pub fn literals(&self) -> &[LiteralId] {
         &self.0
@@ -98,6 +109,12 @@ impl GroundClauseSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reject_empty_and_collapse_repeated_alternatives() {
+        let x = LiteralId::new(GroupId(0), GroupId(1), true);
+        assert_eq!(ClauseId::new(vec![]), Normalization::False);
+        assert_eq!(ClauseId::new(vec![x, x]), ClauseId::new(vec![x]));
+    }
     use super::*;
     #[test]
     fn canonical_relations_do_not_lose_polarity() {
