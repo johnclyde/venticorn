@@ -902,9 +902,14 @@ impl Project {
     /// Run an existing builder against this project.
     pub fn build(&self, builder: &mut Builder) {
         builder.bind(self).run();
-        let reverify = self.verify || builder.reverify;
+        self.update_build_cache(builder);
+    }
+
+    // Publish a completed build once. A strict run can consume certificates
+    // but must never update them even on a writable project.
+    fn update_build_cache(&self, builder: &mut Builder) {
         if self.use_certs {
-            if !reverify {
+            if !self.verify && !builder.reverify {
                 self.persist_certificates(builder);
             }
         } else if self.cache_policy != CachePolicy::Disabled {
