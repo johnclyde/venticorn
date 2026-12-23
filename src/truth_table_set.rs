@@ -18,6 +18,22 @@ fn different_bit(a: &[bool], b: &[bool]) -> Option<usize> {
     differences.next().is_none().then_some(index)
 }
 
+fn eliminate(key: &Clause, signs: &[bool], pivot: usize) -> Clause {
+    let literals = key
+        .literals
+        .iter()
+        .zip(signs)
+        .enumerate()
+        .filter(|(i, _)| *i != pivot)
+        .map(|(_, (relation, &positive))| {
+            let mut literal = relation.clone();
+            literal.positive = positive;
+            literal
+        })
+        .collect();
+    Clause::new(literals)
+}
+
 impl TruthTableSet {
     pub fn new() -> Self {
         Self::default()
@@ -31,14 +47,19 @@ impl TruthTableSet {
         let (key, signs) = clause.extract_polarity();
         self.tables.entry(key).or_default().insert(signs)
     }
-    /// Positions where an existing row would allow elimination.
-    pub fn pivots(&self, clause: &Clause) -> Vec<usize> {
+    /// Consequences of resolving this ground clause against a stored row
+    /// with the same relations and exactly one complementary literal.
+    pub fn consequences(&self, clause: &Clause) -> Vec<Clause> {
+        if clause.has_any_variable() {
+            return vec![];
+        }
         let (key, signs) = clause.extract_polarity();
         self.tables
             .get(&key)
             .into_iter()
             .flatten()
             .filter_map(|row| different_bit(row, &signs))
+            .map(|pivot| eliminate(&key, &signs, pivot))
             .collect()
     }
 
@@ -55,6 +76,18 @@ impl TruthTableSet {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preserve_survivor_signs_after_eliminating_an_equality() {
+        let mut table = TruthTableSet::new();
+        table.insert(&Clause::parse("c0 or not c1 or c2 = c3"));
+        assert_eq!(
+            table.consequences(&Clause::parse("not c1 or c2 != c3 or c0")),
+            vec![Clause::parse("not c1 or c0")]
+        );
+        assert!(table
+            .consequences(&Clause::parse("not c0 or not c1 or c2 != c3"))
+            .is_empty());
+    }
     #[test]
     fn only_a_single_changed_sign_is_a_pivot() {
         assert_eq!(different_bit(&[], &[]), None);
