@@ -23,8 +23,6 @@ use crate::term::{Term, TypeId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-type Result<T> = std::result::Result<T, String>;
-
 pub use crate::normalization_map::NewConstantType;
 
 #[derive(Debug)]
@@ -38,7 +36,7 @@ pub enum Normalization {
 }
 
 // Check the first-order type boundary before assigning prover type IDs.
-fn check_normalized_type(acorn_type: &AcornType) -> Result<()> {
+fn check_normalized_type(acorn_type: &AcornType) -> Result<(), String> {
     match acorn_type {
         AcornType::Data(_, actuals) => {
             for actual in actuals {
@@ -71,14 +69,14 @@ fn check_normalized_type(acorn_type: &AcornType) -> Result<()> {
 
 impl Normalization {
     #[cfg(test)]
-    fn into_result(self) -> Result<Vec<Clause>> {
+    fn into_result(self) -> Result<Vec<Clause>, String> {
         match self {
             Self::Clauses(clauses) => Ok(clauses),
             Self::Error(error) => Err(error),
         }
     }
 
-    fn from_result(result: Result<Vec<Clause>>) -> Self {
+    fn from_result(result: Result<Vec<Clause>, String>) -> Self {
         match result {
             Ok(clauses) => Self::Clauses(clauses),
             Err(error) => Self::Error(error),
@@ -107,7 +105,10 @@ impl Normalization {
 
 // A known false left branch absorbs later conversion errors; an earlier error
 // still wins. Keep the same ordering for production and compatibility tests.
-fn combine_clauses(left: Result<Vec<Clause>>, right: Result<Vec<Clause>>) -> Result<Vec<Clause>> {
+fn combine_clauses(
+    left: Result<Vec<Clause>, String>,
+    right: Result<Vec<Clause>, String>,
+) -> Result<Vec<Clause>, String> {
     let mut clauses = left?;
     if clauses.iter().any(Clause::is_impossible) {
         return Ok(vec![Clause::impossible()]);
@@ -129,7 +130,7 @@ pub struct SkolemKey {
 }
 
 impl SkolemKey {
-    pub fn new(clauses: &[Clause], ids: &[AtomId], types: &[AcornType]) -> Result<Self> {
+    pub fn new(clauses: &[Clause], ids: &[AtomId], types: &[AcornType]) -> Result<Self, String> {
         if ids.is_empty() || ids.len() != types.len() {
             return Err("expected one type per witness".into());
         }
@@ -255,7 +256,7 @@ impl Normalizer {
         AcornValue::constant_named(name, vec![], ty)
     }
 
-    fn new_skolem_value(&mut self, acorn_type: AcornType) -> Result<AcornValue> {
+    fn new_skolem_value(&mut self, acorn_type: AcornType) -> Result<AcornValue, String> {
         let index = AtomId::try_from(self.skolem_types.len())
             .map_err(|_| "too many skolem constants".to_owned())?;
         self.skolem_types.push(acorn_type.clone());
@@ -270,7 +271,7 @@ impl Normalizer {
 
     /// Only use on a private rendering copy. A fresh local choice has a
     /// vacuous defining conjunction and must never enter the search state.
-    pub(crate) fn arbitrary_for_proof(&mut self, ty: TypeId) -> Result<Term> {
+    pub(crate) fn arbitrary_for_proof(&mut self, ty: TypeId) -> Result<Term, String> {
         let signature = self.denormalize_type(ty)?.clone();
         if matches!(signature, AcornType::Empty) {
             return Err("cannot introduce an arbitrary value of the empty type".into());
@@ -288,7 +289,7 @@ impl Normalizer {
     }
 
     /// Retrieve a term type without trusting an ID from a proof trace.
-    pub fn denormalize_type(&self, ty: TypeId) -> Result<&AcornType> {
+    pub fn denormalize_type(&self, ty: TypeId) -> Result<&AcornType, String> {
         self.map
             .try_get_type(ty)
             .ok_or_else(|| format!("unknown type ID {ty}"))
@@ -307,7 +308,10 @@ impl Normalizer {
     /// Match an existential declaration against a previously recorded group.
     /// Freshen the query on a scratch copy so lookup cannot add its own
     /// evidence or alter the identities of existing constants.
-    pub fn find_exact_skolem_info(&self, value: &AcornValue) -> Result<Option<&SkolemInfo>> {
+    pub fn find_exact_skolem_info(
+        &self,
+        value: &AcornValue,
+    ) -> Result<Option<&SkolemInfo>, String> {
         let AcornValue::Exists(types, _) = value else {
             return Ok(None);
         };
@@ -336,7 +340,7 @@ impl Normalizer {
     }
 
     /// Cover the requested witnesses once each, in order of first use.
-    pub fn find_covering_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
+    pub fn find_covering_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>, String> {
         let mut seen = std::collections::HashSet::new();
         let mut groups = Vec::new();
         for id in ids {
@@ -351,13 +355,13 @@ impl Normalizer {
     }
 
     /// Compatibility entry point for callers requesting a cover by ID.
-    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>> {
+    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>, String> {
         self.find_covering_skolem_info(ids)
     }
 
     /// Rebuild the defining conjunction while leaving its witness names
     /// internal. Each clause binds its own universal variables.
-    pub fn denormalize_skolems(&self, id: AtomId) -> Result<AcornValue> {
+    pub fn denormalize_skolems(&self, id: AtomId) -> Result<AcornValue, String> {
         let info = self
             .get_skolem_info(id)
             .ok_or_else(|| format!("no definition for witness {id}"))?;
@@ -392,7 +396,11 @@ impl Normalizer {
     /// But there's a redundant arg here. The simpler form is just
     ///   forall(x, f(x) & g(skolem()))
     /// which is what we get if we don't convert to prenex first.
-    pub fn skolemize(&mut self, stack: &Vec<AcornType>, value: AcornValue) -> Result<AcornValue> {
+    pub fn skolemize(
+        &mut self,
+        stack: &Vec<AcornType>,
+        value: AcornValue,
+    ) -> Result<AcornValue, String> {
         self.skolemize_with_ids(stack, value)
             .map(|(value, _)| value)
     }
@@ -403,7 +411,7 @@ impl Normalizer {
         &mut self,
         stack: &Vec<AcornType>,
         value: AcornValue,
-    ) -> Result<(AcornValue, std::ops::Range<usize>)> {
+    ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
         let checkpoint = self.skolem_types.len();
         match self.skolemize_inner(stack, value) {
             Ok(value) => Ok((value, checkpoint..self.skolem_types.len())),
@@ -415,7 +423,11 @@ impl Normalizer {
     }
 
     // Only the public entry owns rollback; recursive calls share its checkpoint.
-    fn skolemize_inner(&mut self, stack: &Vec<AcornType>, value: AcornValue) -> Result<AcornValue> {
+    fn skolemize_inner(
+        &mut self,
+        stack: &Vec<AcornType>,
+        value: AcornValue,
+    ) -> Result<AcornValue, String> {
         Ok(match value {
             AcornValue::ForAll(quants, subvalue) => {
                 let mut new_stack = stack.clone();
@@ -484,7 +496,7 @@ impl Normalizer {
         &mut self,
         application: &FunctionApplication,
         policy: NewConstantType,
-    ) -> Result<Term> {
+    ) -> Result<Term, String> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.add_type(&application_type);
@@ -505,7 +517,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: impl Into<NewConstantType>,
-    ) -> Result<Term> {
+    ) -> Result<Term, String> {
         let policy = policy.into();
         match value {
             AcornValue::Variable(i, var_type) => {
@@ -558,7 +570,7 @@ impl Normalizer {
         &mut self,
         mut value: &AcornValue,
         policy: NewConstantType,
-    ) -> Result<(Term, bool)> {
+    ) -> Result<(Term, bool), String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
@@ -578,7 +590,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: impl Into<NewConstantType>,
-    ) -> Result<Literal> {
+    ) -> Result<Literal, String> {
         let policy = policy.into();
         match value {
             AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
@@ -605,7 +617,7 @@ impl Normalizer {
 
     /// Read a universally quantified disjunction without allocating new names.
     /// Preserve source order, duplicate occurrences and bound variable slots.
-    pub fn clause_from_value(&mut self, value: &AcornValue) -> Result<Clause> {
+    pub fn clause_from_value(&mut self, value: &AcornValue) -> Result<Clause, String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("a clause must be Boolean".into());
@@ -615,7 +627,7 @@ impl Normalizer {
 
     /// Split a checked conjunction into source clauses without simplifying
     /// their literal positions. Each conjunct may bind its own variables.
-    pub fn clauses_from_value(&mut self, value: &AcornValue) -> Result<Vec<Clause>> {
+    pub fn clauses_from_value(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("expected a Boolean proof statement".into());
@@ -625,7 +637,11 @@ impl Normalizer {
         Ok(clauses)
     }
 
-    fn read_conjunction(&mut self, value: &AcornValue, output: &mut Vec<Clause>) -> Result<()> {
+    fn read_conjunction(
+        &mut self,
+        value: &AcornValue,
+        output: &mut Vec<Clause>,
+    ) -> Result<(), String> {
         match value {
             AcornValue::Binary(BinaryOp::And, a, b) => {
                 self.read_conjunction(a, output)?;
@@ -638,7 +654,7 @@ impl Normalizer {
         Ok(())
     }
 
-    fn read_clause(&mut self, mut value: &AcornValue) -> Result<Clause> {
+    fn read_clause(&mut self, mut value: &AcornValue) -> Result<Clause, String> {
         while let AcornValue::ForAll(_, body) = value {
             value = body;
         }
@@ -647,7 +663,11 @@ impl Normalizer {
         Ok(Clause { literals })
     }
 
-    fn read_disjunction(&mut self, value: &AcornValue, out: &mut Vec<Literal>) -> Result<()> {
+    fn read_disjunction(
+        &mut self,
+        value: &AcornValue,
+        out: &mut Vec<Literal>,
+    ) -> Result<(), String> {
         if let AcornValue::Binary(BinaryOp::Or, left, right) = value {
             self.read_disjunction(left, out)?;
             self.read_disjunction(right, out)
@@ -667,7 +687,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: NewConstantType,
-    ) -> Result<Option<Vec<Vec<Literal>>>> {
+    ) -> Result<Option<Vec<Vec<Literal>>>, String> {
         match value {
             AcornValue::Binary(BinaryOp::And, left, right) => {
                 let mut left = match self.into_literal_lists(left, policy)? {
@@ -714,7 +734,11 @@ impl Normalizer {
     }
 
     // Turns a value that is already in CNF into clauses.
-    fn normalize_cnf(&mut self, value: AcornValue, policy: NewConstantType) -> Result<Vec<Clause>> {
+    fn normalize_cnf(
+        &mut self,
+        value: AcornValue,
+        policy: NewConstantType,
+    ) -> Result<Vec<Clause>, String> {
         let mut universal = vec![];
         let value = value.remove_forall(&mut universal);
         match self.into_literal_lists(&value, policy) {
@@ -745,7 +769,7 @@ impl Normalizer {
 
     /// Reserve the existential prefix in allocation order. The remaining
     /// variables are universal within their respective clauses.
-    pub fn generalize_witnesses(clauses: &[Clause], ids: &[AtomId]) -> Result<Vec<Clause>> {
+    pub fn generalize_witnesses(clauses: &[Clause], ids: &[AtomId]) -> Result<Vec<Clause>, String> {
         let symbols: Vec<_> = ids.iter().copied().map(Atom::Skolem).collect();
         let prefix = crate::atom::VariablePrefix::new(&symbols)?;
         clauses
@@ -760,7 +784,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: NewConstantType,
-    ) -> Result<Vec<Clause>> {
+    ) -> Result<Vec<Clause>, String> {
         // println!("\nnormalizing: {}", value);
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
@@ -808,7 +832,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: impl Into<NewConstantType>,
-    ) -> Result<Vec<Clause>> {
+    ) -> Result<Vec<Clause>, String> {
         let policy = policy.into();
         // Validate every value before transformations inspect application or match types.
         if let Err(error) = value.validate() {
@@ -844,7 +868,7 @@ impl Normalizer {
     pub(crate) fn normalize_goal(
         &mut self,
         goal: &crate::goal::Goal,
-    ) -> Result<(NormalizedGoal, Vec<ProofStep>)> {
+    ) -> Result<(NormalizedGoal, Vec<ProofStep>), String> {
         if goal.has_generic() {
             return Err("cannot prove a goal with unresolved generic metadata".into());
         }
@@ -871,14 +895,18 @@ impl Normalizer {
     }
 
     /// Return a complete batch for this fact, including specializations it triggers.
-    pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>> {
+    pub fn normalize_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>, String> {
         let mut steps = Vec::new();
         self.append_fact(fact, &mut steps)?;
         Ok(steps)
     }
 
     /// Accumulate in caller-owned storage when lowering a sequence of facts.
-    pub(crate) fn append_fact(&mut self, fact: Fact, steps: &mut Vec<ProofStep>) -> Result<()> {
+    pub(crate) fn append_fact(
+        &mut self,
+        fact: Fact,
+        steps: &mut Vec<ProofStep>,
+    ) -> Result<(), String> {
         let propositions = if let Some(value) = self.register_definition_alias(&fact) {
             // The two terms now have the same atom. The concrete member can
             // still trigger specializations of generic laws already in scope.
@@ -902,9 +930,9 @@ impl Normalizer {
 
     fn append_propositions(
         &mut self,
-        propositions: impl IntoIterator<Item = Result<MonomorphicProposition>>,
+        propositions: impl IntoIterator<Item = Result<MonomorphicProposition, String>>,
         steps: &mut Vec<ProofStep>,
-    ) -> Result<()> {
+    ) -> Result<(), String> {
         for proposition in propositions {
             self.normalize_monomorphic_steps(proposition?, steps)?;
         }
@@ -918,7 +946,7 @@ impl Normalizer {
         &mut self,
         facts: impl IntoIterator<Item = Fact>,
         steps: &mut Vec<ProofStep>,
-    ) -> Result<()> {
+    ) -> Result<(), String> {
         self.append_propositions(
             facts.into_iter().filter_map(|fact| {
                 fact.into_proposition().map(|(proposition, _)| {
@@ -932,7 +960,7 @@ impl Normalizer {
     }
 
     // Compatibility wrapper for callers requesting a fresh collection.
-    pub fn normalize_monomorphic_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>> {
+    pub fn normalize_monomorphic_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>, String> {
         let mut steps = vec![];
         self.append_monomorphic_fact(fact, &mut steps)?;
         Ok(steps)
@@ -944,7 +972,7 @@ impl Normalizer {
         &mut self,
         fact: Fact,
         steps: &mut Vec<ProofStep>,
-    ) -> Result<()> {
+    ) -> Result<(), String> {
         if self.register_definition_alias(&fact).is_some() {
             return Ok(());
         }
@@ -962,7 +990,7 @@ impl Normalizer {
         &mut self,
         proposition: MonomorphicProposition,
         steps: &mut Vec<ProofStep>,
-    ) -> Result<()> {
+    ) -> Result<(), String> {
         let truthiness = proposition.truthiness();
         let local = truthiness != Truthiness::Factual;
         let defined = match &proposition.source().source_type {
