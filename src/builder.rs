@@ -24,6 +24,15 @@ pub(crate) struct BuildError {
     pub message: String,
 }
 
+impl BuildError {
+    pub(crate) fn goal(goal: &Goal, message: impl Into<String>) -> Self {
+        Self {
+            range: goal.range(),
+            message: format!("{} {}", goal.name, message.into()),
+        }
+    }
+}
+
 /// Mutable state for one verification run. Concurrent builds can read the same
 /// project while keeping their events, evidence and metrics separate.
 pub struct Builder<'a> {
@@ -558,9 +567,10 @@ impl<'a> Builder<'a> {
             Outcome::Success => {
                 if let Some(check) = replay {
                     if let Err(error) = check(prover) {
-                        self.log_build_error(
-                            goal_context.error(format!("proof certificate check failed: {error}")),
-                        );
+                        self.log_build_error(BuildError::goal(
+                            goal_context,
+                            format!("proof certificate check failed: {error}"),
+                        ));
                         return false;
                     }
                 } else if let Err(message) = self.check_presentation(prover) {
@@ -593,10 +603,13 @@ impl<'a> Builder<'a> {
                 ),
             ),
             Outcome::Interrupted => {
-                self.log_build_error(goal_context.error("was interrupted"));
+                self.log_build_error(BuildError::goal(goal_context, "was interrupted"));
             }
             Outcome::Error(error) => {
-                self.log_build_error(goal_context.error(format!("had an error: {}", error)));
+                self.log_build_error(BuildError::goal(
+                    goal_context,
+                    format!("had an error: {}", error),
+                ));
             }
             Outcome::Constrained => {
                 self.log_goal_warning(&goal_context, "could not be verified (constraints)")

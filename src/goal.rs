@@ -2,7 +2,6 @@
 use tower_lsp::lsp_types::Range;
 
 use crate::acorn_value::AcornValue;
-use crate::builder::BuildError;
 use crate::environment::Environment;
 use crate::module::ModuleId;
 use crate::proposition::Proposition;
@@ -42,13 +41,6 @@ pub struct Goal {
 }
 
 impl Goal {
-    pub(crate) fn error(&self, message: impl Into<String>) -> BuildError {
-        BuildError {
-            range: self.range(),
-            message: format!("{} {}", self.name, message.into()),
-        }
-    }
-
     pub fn value(&self) -> &AcornValue {
         &self.proposition.value
     }
