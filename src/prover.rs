@@ -34,6 +34,14 @@ pub struct Prover {
     // clauses that we can use internally.
     normalizer: Normalizer,
 
+    search: SearchState,
+    // Setting any of these flags to true externally will stop the prover.
+    pub stop_flags: Vec<Arc<AtomicBool>>,
+}
+
+/// Clause activation and contradiction search only consume normalized inputs.
+#[derive(Clone)]
+struct SearchState {
     // The "active" clauses are the ones we use for reasoning.
     active_set: ActiveSet,
 
@@ -47,9 +55,6 @@ pub struct Prover {
 
     // Clauses that we never activated, but we did use to find a contradiction.
     useful_passive: Vec<ProofStep>,
-
-    // Setting any of these flags to true externally will stop the prover.
-    pub stop_flags: Vec<Arc<AtomicBool>>,
 
     // Number of proof steps activated, not counting Factual ones.
     nonfactual_activations: i32,
@@ -92,193 +97,17 @@ impl fmt::Display for Outcome {
     }
 }
 
-impl Prover {
-    pub fn new(project: &Project, _verbose: bool) -> Prover {
-        let mut prover =
-            Self::with_scope(project, false, crate::proof_scope::ProofScope::default());
-        // Compatibility callers retain empty concrete membership authority forever.
-        prover.explicit_scope = false;
-        prover
-    }
-
-    pub fn with_scope(
-        project: &Project,
-        _verbose: bool,
-        scope: crate::proof_scope::ProofScope,
-    ) -> Self {
-        Prover {
-            scope: scope.clone(),
-            explicit_scope: true,
-            normalizer: Normalizer::with_scope(scope),
+impl SearchState {
+    fn new() -> Self {
+        Self {
             active_set: ActiveSet::new(),
             passive_set: PassiveSet::new(),
             final_step: None,
-            stop_flags: vec![project.build_stopped.clone()],
             useful_passive: vec![],
             nonfactual_activations: 0,
             setup: Ok(None),
         }
     }
-
-    /// Compatibility traversal still hands its callbacks a prover. Discard partial
-    /// input and make every search on a failed setup return the original error.
-    pub(crate) fn failed_setup(
-        project: &Project,
-        verbose: bool,
-        scope: crate::proof_scope::ProofScope,
-        error: BuildError,
-    ) -> Self {
-        let mut prover = Self::with_scope(project, verbose, scope);
-        prover.setup = Err(error.message);
-        prover
-    }
-
-    // Read-only compatibility access for diagnostic consumers.
-    pub fn error(&self) -> Option<&str> {
-        self.setup.as_ref().err().map(String::as_str)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_error_for_test(&mut self, message: &str) {
-        self.setup = Err(message.to_owned());
-    }
-
-    /// Check a candidate independently using the facts available at the goal.
-    /// The checker never imports this prover's learned clauses.
-    pub fn check_proof(
-        project: &Project,
-        node: &crate::block::NodeCursor<'_>,
-        proof: &crate::proof::ConcreteProof,
-    ) -> Result<(), crate::checker::CheckError> {
-        crate::checker::Checker::check_proof(project, node, proof)
-    }
-
-    /// Validate a saved proof against the selected source node. Rebuild the
-    /// checker from lexical facts so no search state leaks across candidates.
-    pub fn check_cert(
-        &self,
-        project: &Project,
-        node: &crate::block::NodeCursor<'_>,
-        certificate: &crate::certificate::Certificate,
-    ) -> Result<(), crate::checker::CheckError> {
-        if self.explicit_scope && &self.scope != node.bindings_for_codegen().proof_scope() {
-            return Err(crate::checker::CheckError::Unsupported(
-                "certificate scope mismatch".into(),
-            ));
-        }
-        if self
-            .setup
-            .as_ref()
-            .ok()
-            .and_then(Option::as_ref)
-            .is_some_and(|goal| goal.name != certificate.goal)
-        {
-            return Err(crate::checker::CheckError::Unsupported(
-                "certificate goal mismatch".into(),
-            ));
-        }
-        crate::checker::Checker::check_cert(project, node, certificate)
-    }
-
-    /// Generate and verify a refutation against the original goal environment.
-    pub fn check_concrete(
-        &self,
-        project: &Project,
-        node: &crate::block::NodeCursor<'_>,
-    ) -> Result<Vec<String>, crate::checker::CheckError> {
-        self.checked_certificate(project, node)?.into_proof()
-    }
-
-    /// Successful searches must produce replayable proof lines, including when
-    /// the refutation needs no intermediate steps.
-    pub(crate) fn checked_certificate(
-        &self,
-        project: &Project,
-        node: &crate::block::NodeCursor<'_>,
-    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
-        let cert = self.make_cert(project, node)?;
-        if !cert.has_proof() {
-            return Err(crate::checker::CheckError::Unproved(
-                "certificate has no proof".into(),
-            ));
-        }
-        Ok(cert)
-    }
-
-    /// Return a placeholder if search has no proof. Generation, setup and replay
-    /// errors remain errors. Call check_concrete when a verified proof is required.
-    pub fn make_cert(
-        &self,
-        project: &Project,
-        node: &crate::block::NodeCursor<'_>,
-    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
-        use crate::checker::CheckError;
-        let name = self
-            .setup
-            .as_ref()
-            .map_err(|e| CheckError::Unsupported(e.clone()))?
-            .as_ref()
-            .map(|goal| &goal.name)
-            .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
-        let context = node.goal().map_err(CheckError::Unsupported)?;
-        if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
-            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
-        }
-        let Some(proof) = self.get_uncondensed_proof(false) else {
-            return Ok(crate::certificate::Certificate::placeholder(name.clone()));
-        };
-        proof.checked_refutation(project, node, context)
-    }
-
-    pub fn get_final_step(&self) -> Option<&ProofStep> {
-        self.setup.as_ref().ok()?;
-        self.final_step.as_ref()
-    }
-
-    /// The symbol table belongs to this search. Rendering must use the same mapping.
-    pub fn normalizer(&self) -> &Normalizer {
-        &self.normalizer
-    }
-
-    pub fn proof_scope(&self) -> &crate::proof_scope::ProofScope {
-        &self.scope
-    }
-
-    // Add a fact to the prover.
-    // The fact can be either polymorphic or monomorphic.
-    pub fn add_fact(&mut self, fact: Fact) {
-        let _ = self.try_add_fact(fact);
-    }
-
-    /// Report setup errors before starting a search. A failed normalization
-    /// also leaves the prover in a terminal state for compatibility callers.
-    pub fn try_add_fact(&mut self, fact: Fact) -> Result<(), String> {
-        if let Err(error) = &self.setup {
-            return Err(error.clone());
-        }
-        self.ingest_fact(fact).map_err(|err| {
-            self.setup = Err(err.message.clone());
-            String::from(err)
-        })
-    }
-
-    /// Install the complete batch or stop the build at this fact's source range.
-    pub(crate) fn ingest_fact(&mut self, fact: Fact) -> Result<(), BuildError> {
-        let steps = self.normalizer.normalize_fact(fact)?;
-        self.add_steps(steps);
-        Ok(())
-    }
-
-    #[cfg(test)]
-    fn add_normalized_steps(&mut self, steps: Vec<ProofStep>, result: Result<(), String>) {
-        // Retain the successful prefix, but an error remains terminal even when
-        // that prefix contains a contradiction. Search checks the error first.
-        if let Err(error) = result {
-            self.setup = Err(error);
-        }
-        self.add_steps(steps);
-    }
-
     fn add_steps(&mut self, mut steps: Vec<ProofStep>) {
         // An empty clause is already a known outcome, before search or subset selection.
         // Preserve the last impossible fact's truthiness and source, as sequential
@@ -288,241 +117,6 @@ impl Prover {
             return;
         }
         self.passive_set.push_batch(steps);
-    }
-
-    pub fn set_goal(&mut self, goal: &Goal) {
-        let _ = self.try_set_goal(goal);
-    }
-
-    /// Report lowering failures to callers that can stop before search.
-    pub fn try_set_goal(&mut self, goal: &Goal) -> Result<(), String> {
-        if let Err(error) = &self.setup {
-            return Err(error.clone());
-        }
-        self.install_goal(goal).map_err(|error| {
-            self.setup = Err(error.message.clone());
-            error.message
-        })
-    }
-
-    /// Complete goal setup before allowing search or any fallback attempt.
-    pub(crate) fn install_goal(&mut self, goal: &Goal) -> Result<(), BuildError> {
-        if let Some(error) = self.error() {
-            return Err(BuildError::new(goal.range(), error));
-        }
-        if matches!(self.setup, Ok(Some(_))) {
-            return Err(BuildError::new(goal.range(), "a goal is already installed"));
-        }
-        if self.explicit_scope && self.scope != goal.proof_scope {
-            return Err(BuildError::new(
-                goal.range(),
-                "proof scope changed after fact ingestion",
-            ));
-        }
-        let (normalized, steps) = self.normalizer.normalize_goal(goal)?;
-        self.install_normalized_goal(normalized, steps);
-        Ok(())
-    }
-
-    // Keep the prepared goal and the steps that establish its counterfactual together.
-    fn install_normalized_goal(&mut self, goal: NormalizedGoal, steps: Vec<ProofStep>) {
-        self.add_steps(steps);
-        self.setup = Ok(Some(goal));
-    }
-
-    pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
-        self.active_set.iter_steps()
-    }
-
-    // (description, id) for every clause this rule depends on.
-    // Entries with an id are references to clauses we are using.
-    // An entry with no id is like a comment, it won't be linked to anything.
-    fn descriptive_dependencies(&self, step: &ProofStep) -> Vec<(String, ProofStepId)> {
-        let mut answer = vec![];
-        match &step.rule {
-            Rule::Assumption(_) => {}
-            Rule::Resolution(info) => {
-                answer.push((
-                    "long resolver".to_string(),
-                    ProofStepId::Active(info.long_id),
-                ));
-                answer.push((
-                    "short resolver".to_string(),
-                    ProofStepId::Active(info.short_id),
-                ));
-            }
-            Rule::Rewrite(info) => {
-                answer.push(("target".to_string(), ProofStepId::Active(info.target_id)));
-                answer.push(("pattern".to_string(), ProofStepId::Active(info.pattern_id)));
-            }
-            Rule::EqualityFactoring(source)
-            | Rule::EqualityResolution(source)
-            | Rule::FunctionElimination(source) => {
-                answer.push(("source".to_string(), ProofStepId::Active(source.id)));
-            }
-            Rule::Specialization(info) => {
-                answer.push(("pattern".to_string(), ProofStepId::Active(info.pattern_id)));
-            }
-            Rule::MultipleRewrite(info) => {
-                answer.push((
-                    "inequality".to_string(),
-                    ProofStepId::Active(info.inequality_id),
-                ));
-                for &id in &info.active_ids {
-                    answer.push(("equality".to_string(), ProofStepId::Active(id)));
-                }
-                for &id in &info.passive_ids {
-                    answer.push(("specialization".to_string(), ProofStepId::Passive(id)));
-                }
-            }
-            Rule::PassiveContradiction(n) => {
-                for id in 0..*n {
-                    answer.push(("clause".to_string(), ProofStepId::Passive(id)));
-                }
-            }
-        }
-
-        for rule in &step.simplification_rules {
-            answer.push(("simplification".to_string(), ProofStepId::Active(*rule)));
-        }
-        answer
-    }
-
-    pub fn num_activated(&self) -> usize {
-        self.active_set.len()
-    }
-
-    pub fn num_passive(&self) -> usize {
-        self.passive_set.len()
-    }
-
-    /// Print a completed proof using the same scoped clauses and premises as the editor.
-    pub fn print_proof_in_scope(&self, project: &Project, bindings: &BindingMap) -> Option<Proof> {
-        let proof = self.get_proof()?;
-        self.print_proof(project, bindings, &proof);
-        Some(proof)
-    }
-
-    /// Print a previously selected proof without changing its dependency graph.
-    pub fn print_proof(&self, project: &Project, bindings: &BindingMap, proof: &Proof) {
-        println!(
-            "Activated {} steps, including {} non-factual steps.",
-            self.num_activated(),
-            self.nonfactual_activations
-        );
-        println!("Proof uses {} steps.", proof.all_steps.len());
-        for info in self.proof_steps(proof, project, bindings) {
-            let display = |c: &ClauseInfo| match c.id {
-                Some(id) => format!("clause {id}: {}", c.text.as_deref().unwrap_or("false")),
-                None => c.text.as_deref().unwrap_or("false").to_owned(),
-            };
-            println!(
-                "{} (depth {}): {}",
-                info.rule,
-                info.depth,
-                display(&info.clause)
-            );
-            for (role, premise) in &info.premises {
-                println!("  using {role}: {}", display(premise));
-            }
-        }
-    }
-
-    /// Return the proof before presentation changes. Set include_inspiration to
-    /// retain clauses that guided specialization when collecting search advice.
-    pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof<'_>> {
-        self.extract_proof(self.normalizer(), include_inspiration)
-    }
-
-    fn extract_proof<'a>(
-        &'a self,
-        normalizer: &'a Normalizer,
-        include_inspiration: bool,
-    ) -> Option<Proof<'a>> {
-        self.setup.as_ref().ok()?;
-        let final_step = match &self.final_step {
-            Some(step) => step,
-            None => return None,
-        };
-        let mut useful_active = HashSet::new();
-        self.active_set.find_upstream_with_inspiration(
-            &final_step,
-            include_inspiration,
-            &mut useful_active,
-        );
-        for step in &self.useful_passive {
-            self.active_set.find_upstream_with_inspiration(
-                step,
-                include_inspiration,
-                &mut useful_active,
-            );
-        }
-        let negated_goal = match &self.setup {
-            Ok(Some(goal)) => &goal.counterfactual,
-            _ => return None,
-        };
-
-        let difficulty = if self.nonfactual_activations > Self::VERIFICATION_LIMIT {
-            // Verification mode won't find this proof, so we definitely need a shorter one
-            Difficulty::Complicated
-        } else if self.nonfactual_activations > 500 {
-            // Arbitrary heuristic
-            Difficulty::Intermediate
-        } else {
-            Difficulty::Simple
-        };
-
-        let mut proof = Proof::new(normalizer, negated_goal, difficulty);
-        let mut active_ids: Vec<_> = useful_active.into_iter().collect();
-        active_ids.sort_unstable();
-        for i in active_ids {
-            let step = self.active_set.get_step(i);
-            proof.add_step(ProofStepId::Active(i), step);
-        }
-        for (i, step) in self.useful_passive.iter().enumerate() {
-            proof.add_step(ProofStepId::Passive(i as u32), step);
-        }
-        proof.add_step(ProofStepId::Final, final_step);
-        Some(proof)
-    }
-
-    // Returns a condensed proof, if we have a proof.
-    pub fn get_condensed_proof(&self) -> Option<Proof<'_>> {
-        self.extract_proof(self.normalizer(), false)
-            .map(Proof::into_condensed)
-    }
-
-    // Compatibility entry point for callers that generate or inspect proof code.
-    pub fn get_proof(&self) -> Option<Proof> {
-        self.get_condensed_proof()
-    }
-
-    // Named assumptions reachable from the completed proof, before condensation.
-    // None means no proof is available; Some(empty) means it uses no named facts.
-    // Callers still decide whether the proof meets their acceptance policy.
-    pub fn get_useful_source_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
-        let proof = self.extract_proof(self.normalizer(), true)?;
-        Some(
-            proof
-                .all_steps
-                .iter()
-                // Local hypotheses are admitted by the block traversal, not advice.
-                // Simplification can mark a named factual assumption Counterfactual;
-                // its original source is still useful for finding the proof again.
-                .filter(|(_, step)| step.truthiness != Truthiness::Hypothetical)
-                .filter_map(|(_, step)| match &step.rule {
-                    Rule::Assumption(info) if info.source.importable => {
-                        info.source.qualified_name()
-                    }
-                    _ => None,
-                })
-                .collect(),
-        )
-    }
-
-    // Compatibility name for callers retaining proof premise advice.
-    pub fn get_useful_fact_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
-        self.get_useful_source_names()
     }
 
     fn report_term_graph_contradiction(&mut self, contradiction: TermGraphContradiction) {
@@ -596,7 +190,7 @@ impl Prover {
 
     // Activates the next clause from the queue, unless we're already done.
     // Returns whether the prover finished.
-    pub fn activate_next(&mut self) -> bool {
+    fn activate_next(&mut self) -> bool {
         if self.setup.is_err() || self.final_step.is_some() {
             return true;
         }
@@ -681,10 +275,488 @@ impl Prover {
         false
     }
 
+    fn search_for_contradiction(
+        &mut self,
+        activation_limit: i32,
+        seconds: f32,
+        shallow_only: bool,
+        stop_flags: &[Arc<AtomicBool>],
+    ) -> Outcome {
+        if let Err(error) = &self.setup {
+            return Outcome::Error(error.clone());
+        }
+        let start_time = std::time::Instant::now();
+        loop {
+            if shallow_only && !self.passive_set.all_shallow {
+                return Outcome::Exhausted;
+            }
+            if self.activate_next() {
+                // The prover terminated. Determine which outcome that is.
+                if let Some(final_step) = &self.final_step {
+                    if final_step.truthiness == Truthiness::Counterfactual {
+                        // The normal success case
+                        return Outcome::Success;
+                    }
+                    if self
+                        .setup
+                        .as_ref()
+                        .ok()
+                        .and_then(Option::as_ref)
+                        .is_some_and(|goal| goal.inconsistency_okay)
+                    {
+                        // We found an inconsistency in our assumptions, but it's okay
+                        return Outcome::Success;
+                    }
+                    // We found an inconsistency and it's not okay
+                    return Outcome::Inconsistent;
+                }
+                return Outcome::Exhausted;
+            }
+            for stop_flag in stop_flags {
+                if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Outcome::Interrupted;
+                }
+            }
+            if self.nonfactual_activations >= activation_limit {
+                return Outcome::Constrained;
+            }
+            let elapsed = start_time.elapsed().as_secs_f32();
+            if elapsed >= seconds {
+                return Outcome::Timeout;
+            }
+        }
+    }
+}
+
+impl Prover {
+    pub fn new(project: &Project, _verbose: bool) -> Prover {
+        let mut prover =
+            Self::with_scope(project, false, crate::proof_scope::ProofScope::default());
+        // Compatibility callers retain empty concrete membership authority forever.
+        prover.explicit_scope = false;
+        prover
+    }
+
+    pub fn with_scope(
+        project: &Project,
+        _verbose: bool,
+        scope: crate::proof_scope::ProofScope,
+    ) -> Self {
+        Prover {
+            scope: scope.clone(),
+            explicit_scope: true,
+            normalizer: Normalizer::with_scope(scope),
+            stop_flags: vec![project.build_stopped.clone()],
+            search: SearchState::new(),
+        }
+    }
+
+    /// Compatibility traversal still hands its callbacks a prover. Discard partial
+    /// input and make every search on a failed setup return the original error.
+    pub(crate) fn failed_setup(
+        project: &Project,
+        verbose: bool,
+        scope: crate::proof_scope::ProofScope,
+        error: BuildError,
+    ) -> Self {
+        let mut prover = Self::with_scope(project, verbose, scope);
+        prover.search.setup = Err(error.message);
+        prover
+    }
+
+    // Read-only compatibility access for diagnostic consumers.
+    pub fn error(&self) -> Option<&str> {
+        self.search.setup.as_ref().err().map(String::as_str)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_error_for_test(&mut self, message: &str) {
+        self.search.setup = Err(message.to_owned());
+    }
+
+    /// Check a candidate independently using the facts available at the goal.
+    /// The checker never imports this prover's learned clauses.
+    pub fn check_proof(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        proof: &crate::proof::ConcreteProof,
+    ) -> Result<(), crate::checker::CheckError> {
+        crate::checker::Checker::check_proof(project, node, proof)
+    }
+
+    /// Validate a saved proof against the selected source node. Rebuild the
+    /// checker from lexical facts so no search state leaks across candidates.
+    pub fn check_cert(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        certificate: &crate::certificate::Certificate,
+    ) -> Result<(), crate::checker::CheckError> {
+        if self.explicit_scope && &self.scope != node.bindings_for_codegen().proof_scope() {
+            return Err(crate::checker::CheckError::Unsupported(
+                "certificate scope mismatch".into(),
+            ));
+        }
+        if self
+            .search
+            .setup
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .is_some_and(|goal| goal.name != certificate.goal)
+        {
+            return Err(crate::checker::CheckError::Unsupported(
+                "certificate goal mismatch".into(),
+            ));
+        }
+        crate::checker::Checker::check_cert(project, node, certificate)
+    }
+
+    /// Generate and verify a refutation against the original goal environment.
+    pub fn check_concrete(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<Vec<String>, crate::checker::CheckError> {
+        self.checked_certificate(project, node)?.into_proof()
+    }
+
+    /// Successful searches must produce replayable proof lines, including when
+    /// the refutation needs no intermediate steps.
+    pub(crate) fn checked_certificate(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        let cert = self.make_cert(project, node)?;
+        if !cert.has_proof() {
+            return Err(crate::checker::CheckError::Unproved(
+                "certificate has no proof".into(),
+            ));
+        }
+        Ok(cert)
+    }
+
+    /// Return a placeholder if search has no proof. Generation, setup and replay
+    /// errors remain errors. Call check_concrete when a verified proof is required.
+    pub fn make_cert(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        use crate::checker::CheckError;
+        let name = self
+            .search
+            .setup
+            .as_ref()
+            .map_err(|e| CheckError::Unsupported(e.clone()))?
+            .as_ref()
+            .map(|goal| &goal.name)
+            .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
+        let context = node.goal().map_err(CheckError::Unsupported)?;
+        if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
+            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
+        }
+        let Some(proof) = self.get_uncondensed_proof(false) else {
+            return Ok(crate::certificate::Certificate::placeholder(name.clone()));
+        };
+        proof.checked_refutation(project, node, context)
+    }
+
+    pub fn get_final_step(&self) -> Option<&ProofStep> {
+        self.search.setup.as_ref().ok()?;
+        self.search.final_step.as_ref()
+    }
+
+    /// The symbol table belongs to this search. Rendering must use the same mapping.
+    pub fn normalizer(&self) -> &Normalizer {
+        &self.normalizer
+    }
+
+    pub fn proof_scope(&self) -> &crate::proof_scope::ProofScope {
+        &self.scope
+    }
+
+    // Add a fact to the prover.
+    // The fact can be either polymorphic or monomorphic.
+    pub fn add_fact(&mut self, fact: Fact) {
+        let _ = self.try_add_fact(fact);
+    }
+
+    /// Report setup errors before starting a search. A failed normalization
+    /// also leaves the prover in a terminal state for compatibility callers.
+    pub fn try_add_fact(&mut self, fact: Fact) -> Result<(), String> {
+        if let Err(error) = &self.search.setup {
+            return Err(error.clone());
+        }
+        self.ingest_fact(fact).map_err(|err| {
+            self.search.setup = Err(err.message.clone());
+            String::from(err)
+        })
+    }
+
+    /// Install the complete batch or stop the build at this fact's source range.
+    pub(crate) fn ingest_fact(&mut self, fact: Fact) -> Result<(), BuildError> {
+        let steps = self.normalizer.normalize_fact(fact)?;
+        self.search.add_steps(steps);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn add_normalized_steps(&mut self, steps: Vec<ProofStep>, result: Result<(), String>) {
+        // Retain the successful prefix, but an error remains terminal even when
+        // that prefix contains a contradiction. Search checks the error first.
+        if let Err(error) = result {
+            self.search.setup = Err(error);
+        }
+        self.search.add_steps(steps);
+    }
+
+    pub fn set_goal(&mut self, goal: &Goal) {
+        let _ = self.try_set_goal(goal);
+    }
+
+    /// Report lowering failures to callers that can stop before search.
+    pub fn try_set_goal(&mut self, goal: &Goal) -> Result<(), String> {
+        if let Err(error) = &self.search.setup {
+            return Err(error.clone());
+        }
+        self.install_goal(goal).map_err(|error| {
+            self.search.setup = Err(error.message.clone());
+            error.message
+        })
+    }
+
+    /// Complete goal setup before allowing search or any fallback attempt.
+    pub(crate) fn install_goal(&mut self, goal: &Goal) -> Result<(), BuildError> {
+        if let Some(error) = self.error() {
+            return Err(BuildError::new(goal.range(), error));
+        }
+        if matches!(self.search.setup, Ok(Some(_))) {
+            return Err(BuildError::new(goal.range(), "a goal is already installed"));
+        }
+        if self.explicit_scope && self.scope != goal.proof_scope {
+            return Err(BuildError::new(
+                goal.range(),
+                "proof scope changed after fact ingestion",
+            ));
+        }
+        let (normalized, steps) = self.normalizer.normalize_goal(goal)?;
+        self.install_normalized_goal(normalized, steps);
+        Ok(())
+    }
+
+    // Keep the prepared goal and the steps that establish its counterfactual together.
+    fn install_normalized_goal(&mut self, goal: NormalizedGoal, steps: Vec<ProofStep>) {
+        self.search.add_steps(steps);
+        self.search.setup = Ok(Some(goal));
+    }
+
+    pub fn iter_active_steps(&self) -> impl Iterator<Item = (usize, &ProofStep)> {
+        self.search.active_set.iter_steps()
+    }
+
+    // (description, id) for every clause this rule depends on.
+    // Entries with an id are references to clauses we are using.
+    // An entry with no id is like a comment, it won't be linked to anything.
+    fn descriptive_dependencies(&self, step: &ProofStep) -> Vec<(String, ProofStepId)> {
+        let mut answer = vec![];
+        match &step.rule {
+            Rule::Assumption(_) => {}
+            Rule::Resolution(info) => {
+                answer.push((
+                    "long resolver".to_string(),
+                    ProofStepId::Active(info.long_id),
+                ));
+                answer.push((
+                    "short resolver".to_string(),
+                    ProofStepId::Active(info.short_id),
+                ));
+            }
+            Rule::Rewrite(info) => {
+                answer.push(("target".to_string(), ProofStepId::Active(info.target_id)));
+                answer.push(("pattern".to_string(), ProofStepId::Active(info.pattern_id)));
+            }
+            Rule::EqualityFactoring(source)
+            | Rule::EqualityResolution(source)
+            | Rule::FunctionElimination(source) => {
+                answer.push(("source".to_string(), ProofStepId::Active(source.id)));
+            }
+            Rule::Specialization(info) => {
+                answer.push(("pattern".to_string(), ProofStepId::Active(info.pattern_id)));
+            }
+            Rule::MultipleRewrite(info) => {
+                answer.push((
+                    "inequality".to_string(),
+                    ProofStepId::Active(info.inequality_id),
+                ));
+                for &id in &info.active_ids {
+                    answer.push(("equality".to_string(), ProofStepId::Active(id)));
+                }
+                for &id in &info.passive_ids {
+                    answer.push(("specialization".to_string(), ProofStepId::Passive(id)));
+                }
+            }
+            Rule::PassiveContradiction(n) => {
+                for id in 0..*n {
+                    answer.push(("clause".to_string(), ProofStepId::Passive(id)));
+                }
+            }
+        }
+
+        for rule in &step.simplification_rules {
+            answer.push(("simplification".to_string(), ProofStepId::Active(*rule)));
+        }
+        answer
+    }
+
+    pub fn num_activated(&self) -> usize {
+        self.search.active_set.len()
+    }
+
+    pub fn num_passive(&self) -> usize {
+        self.search.passive_set.len()
+    }
+
+    /// Print a completed proof using the same scoped clauses and premises as the editor.
+    pub fn print_proof_in_scope(&self, project: &Project, bindings: &BindingMap) -> Option<Proof> {
+        let proof = self.get_proof()?;
+        self.print_proof(project, bindings, &proof);
+        Some(proof)
+    }
+
+    /// Print a previously selected proof without changing its dependency graph.
+    pub fn print_proof(&self, project: &Project, bindings: &BindingMap, proof: &Proof) {
+        println!(
+            "Activated {} steps, including {} non-factual steps.",
+            self.num_activated(),
+            self.search.nonfactual_activations
+        );
+        println!("Proof uses {} steps.", proof.all_steps.len());
+        for info in self.proof_steps(proof, project, bindings) {
+            let display = |c: &ClauseInfo| match c.id {
+                Some(id) => format!("clause {id}: {}", c.text.as_deref().unwrap_or("false")),
+                None => c.text.as_deref().unwrap_or("false").to_owned(),
+            };
+            println!(
+                "{} (depth {}): {}",
+                info.rule,
+                info.depth,
+                display(&info.clause)
+            );
+            for (role, premise) in &info.premises {
+                println!("  using {role}: {}", display(premise));
+            }
+        }
+    }
+
+    /// Return the proof before presentation changes. Set include_inspiration to
+    /// retain clauses that guided specialization when collecting search advice.
+    pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof<'_>> {
+        self.extract_proof(self.normalizer(), include_inspiration)
+    }
+
+    fn extract_proof<'a>(
+        &'a self,
+        normalizer: &'a Normalizer,
+        include_inspiration: bool,
+    ) -> Option<Proof<'a>> {
+        self.search.setup.as_ref().ok()?;
+        let final_step = match &self.search.final_step {
+            Some(step) => step,
+            None => return None,
+        };
+        let mut useful_active = HashSet::new();
+        self.search.active_set.find_upstream_with_inspiration(
+            &final_step,
+            include_inspiration,
+            &mut useful_active,
+        );
+        for step in &self.search.useful_passive {
+            self.search.active_set.find_upstream_with_inspiration(
+                step,
+                include_inspiration,
+                &mut useful_active,
+            );
+        }
+        let negated_goal = match &self.search.setup {
+            Ok(Some(goal)) => &goal.counterfactual,
+            _ => return None,
+        };
+
+        let difficulty = if self.search.nonfactual_activations > Self::VERIFICATION_LIMIT {
+            // Verification mode won't find this proof, so we definitely need a shorter one
+            Difficulty::Complicated
+        } else if self.search.nonfactual_activations > 500 {
+            // Arbitrary heuristic
+            Difficulty::Intermediate
+        } else {
+            Difficulty::Simple
+        };
+
+        let mut proof = Proof::new(normalizer, negated_goal, difficulty);
+        let mut active_ids: Vec<_> = useful_active.into_iter().collect();
+        active_ids.sort_unstable();
+        for i in active_ids {
+            let step = self.search.active_set.get_step(i);
+            proof.add_step(ProofStepId::Active(i), step);
+        }
+        for (i, step) in self.search.useful_passive.iter().enumerate() {
+            proof.add_step(ProofStepId::Passive(i as u32), step);
+        }
+        proof.add_step(ProofStepId::Final, final_step);
+        Some(proof)
+    }
+
+    // Returns a condensed proof, if we have a proof.
+    pub fn get_condensed_proof(&self) -> Option<Proof<'_>> {
+        self.extract_proof(self.normalizer(), false)
+            .map(Proof::into_condensed)
+    }
+
+    // Compatibility entry point for callers that generate or inspect proof code.
+    pub fn get_proof(&self) -> Option<Proof> {
+        self.get_condensed_proof()
+    }
+
+    // Named assumptions reachable from the completed proof, before condensation.
+    // None means no proof is available; Some(empty) means it uses no named facts.
+    // Callers still decide whether the proof meets their acceptance policy.
+    pub fn get_useful_source_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
+        let proof = self.extract_proof(self.normalizer(), true)?;
+        Some(
+            proof
+                .all_steps
+                .iter()
+                // Local hypotheses are admitted by the block traversal, not advice.
+                // Simplification can mark a named factual assumption Counterfactual;
+                // its original source is still useful for finding the proof again.
+                .filter(|(_, step)| step.truthiness != Truthiness::Hypothetical)
+                .filter_map(|(_, step)| match &step.rule {
+                    Rule::Assumption(info) if info.source.importable => {
+                        info.source.qualified_name()
+                    }
+                    _ => None,
+                })
+                .collect(),
+        )
+    }
+
+    // Compatibility name for callers retaining proof premise advice.
+    pub fn get_useful_fact_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
+        self.get_useful_source_names()
+    }
+
+    pub fn activate_next(&mut self) -> bool {
+        self.search.activate_next()
+    }
+
     // Preserve immediately known full-context outcomes when considering a subset.
     // This performs no search; set_goal can also establish an immediate result.
     pub(crate) fn has_immediate_outcome(&self) -> bool {
-        self.setup.is_err() || self.final_step.is_some() || self.passive_set.has_contradiction()
+        self.search.setup.is_err()
+            || self.search.final_step.is_some()
+            || self.search.passive_set.has_contradiction()
     }
 
     // The activation_limit to use for verification mode.
@@ -727,57 +799,20 @@ impl Prover {
         seconds: f32,
         shallow_only: bool,
     ) -> Outcome {
-        if let Err(error) = &self.setup {
-            return Outcome::Error(error.clone());
-        }
-        let start_time = std::time::Instant::now();
-        loop {
-            if shallow_only && !self.passive_set.all_shallow {
-                return Outcome::Exhausted;
-            }
-            if self.activate_next() {
-                // The prover terminated. Determine which outcome that is.
-                if let Some(final_step) = &self.final_step {
-                    if final_step.truthiness == Truthiness::Counterfactual {
-                        // The normal success case
-                        return Outcome::Success;
-                    }
-                    if self
-                        .setup
-                        .as_ref()
-                        .ok()
-                        .and_then(Option::as_ref)
-                        .is_some_and(|goal| goal.inconsistency_okay)
-                    {
-                        // We found an inconsistency in our assumptions, but it's okay
-                        return Outcome::Success;
-                    }
-                    // We found an inconsistency and it's not okay
-                    return Outcome::Inconsistent;
-                }
-                return Outcome::Exhausted;
-            }
-            for stop_flag in &self.stop_flags {
-                if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
-                    return Outcome::Interrupted;
-                }
-            }
-            if self.nonfactual_activations >= activation_limit {
-                return Outcome::Constrained;
-            }
-            let elapsed = start_time.elapsed().as_secs_f32();
-            if elapsed >= seconds {
-                return Outcome::Timeout;
-            }
-        }
+        self.search.search_for_contradiction(
+            activation_limit,
+            seconds,
+            shallow_only,
+            &self.stop_flags,
+        )
     }
 
     fn get_clause(&self, id: ProofStepId) -> &Clause {
         match id {
-            ProofStepId::Active(i) => self.active_set.get_clause(i),
-            ProofStepId::Passive(i) => &self.useful_passive[i as usize].clause,
+            ProofStepId::Active(i) => self.search.active_set.get_clause(i),
+            ProofStepId::Passive(i) => &self.search.useful_passive[i as usize].clause,
             ProofStepId::Final => {
-                let final_step = self.final_step.as_ref().unwrap();
+                let final_step = self.search.final_step.as_ref().unwrap();
                 &final_step.clause
             }
         }
@@ -881,7 +916,7 @@ impl Prover {
         bindings: &BindingMap,
     ) -> Option<InfoResult> {
         // Information for the step that proved this clause
-        if !self.active_set.has_step(id) {
+        if !self.search.active_set.has_step(id) {
             return None;
         }
         let step = self.to_proof_step_info(
@@ -889,14 +924,14 @@ impl Prover {
             project,
             bindings,
             Some(id),
-            self.active_set.get_step(id),
+            self.search.active_set.get_step(id),
         );
         let mut consequences = vec![];
         let mut num_consequences = 0;
         let limit = 100;
 
         // Check if the final step is a consequence of this clause
-        if let Some(final_step) = &self.final_step {
+        if let Some(final_step) = &self.search.final_step {
             if final_step.depends_on_active(id) {
                 consequences.push(self.to_proof_step_info(
                     self.normalizer(),
@@ -910,7 +945,7 @@ impl Prover {
         }
 
         // Check the active set for consequences
-        for (i, step) in self.active_set.find_consequences(id) {
+        for (i, step) in self.search.active_set.find_consequences(id) {
             if consequences.len() < limit {
                 consequences.push(self.to_proof_step_info(
                     self.normalizer(),
@@ -924,7 +959,7 @@ impl Prover {
         }
 
         // Check the passive set for consequences
-        for step in self.passive_set.find_consequences(id) {
+        for step in self.search.passive_set.find_consequences(id) {
             if consequences.len() < limit {
                 consequences.push(self.to_proof_step_info(
                     self.normalizer(),
@@ -1024,14 +1059,18 @@ mod inspiration_tests {
         let mut prover = Prover::new(&project, false);
         let mut target = ProofStep::mock("c1(c2) != c2");
         target.truthiness = Truthiness::Counterfactual;
-        let target_id = prover.active_set.activate(target).0;
-        let pattern_id = prover.active_set.activate(ProofStep::mock("c1(x0) = x0")).0;
-        let contradiction = prover.active_set.graph.get_contradiction().unwrap();
-        assert_eq!(prover.active_set.get_step(target_id).depth, 0);
-        prover.report_term_graph_contradiction(contradiction);
-        assert!(prover.final_step.as_ref().unwrap().finishes_proof());
-        assert_eq!(prover.useful_passive.len(), 1);
-        let step = &prover.useful_passive[0];
+        let target_id = prover.search.active_set.activate(target).0;
+        let pattern_id = prover
+            .search
+            .active_set
+            .activate(ProofStep::mock("c1(x0) = x0"))
+            .0;
+        let contradiction = prover.search.active_set.graph.get_contradiction().unwrap();
+        assert_eq!(prover.search.active_set.get_step(target_id).depth, 0);
+        prover.search.report_term_graph_contradiction(contradiction);
+        assert!(prover.search.final_step.as_ref().unwrap().finishes_proof());
+        assert_eq!(prover.search.useful_passive.len(), 1);
+        let step = &prover.search.useful_passive[0];
         let Rule::Specialization(info) = &step.rule else {
             panic!("missing concrete specialization")
         };
@@ -1048,7 +1087,7 @@ mod inspiration_tests {
         );
         proof.add_step(
             ProofStepId::Active(pattern_id),
-            prover.active_set.get_step(pattern_id),
+            prover.search.active_set.get_step(pattern_id),
         );
         let inputs = proof
             .reconstruct_step(step, crate::variable_map::VariableMap::new())
@@ -1057,7 +1096,7 @@ mod inspiration_tests {
         assert_eq!(
             inputs[0]
                 .1
-                .specialize_clause(&prover.active_set.get_step(pattern_id).clause),
+                .specialize_clause(&prover.search.active_set.get_step(pattern_id).clause),
             Some(step.clause.clone())
         );
         assert_eq!(
@@ -1143,7 +1182,7 @@ mod equality_provenance_tests {
                 truthiness,
             ));
             assert!(prover.error().is_none(), "{:?}", prover.error());
-            let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
+            let steps = prover.search.passive_set.iter_steps().collect::<Vec<_>>();
             assert_eq!(steps.len(), 1);
             let step = steps[0];
             assert_eq!(step.truthiness, truthiness);
@@ -1185,7 +1224,7 @@ mod normalization_boundary_tests {
                     truthiness,
                 ));
                 assert!(prover.has_immediate_outcome());
-                let step = prover.final_step.as_ref().unwrap();
+                let step = prover.search.final_step.as_ref().unwrap();
                 assert!(step.clause.is_impossible());
                 assert_eq!(step.truthiness, truthiness);
                 let Rule::Assumption(info) = &step.rule else {
@@ -1219,7 +1258,7 @@ mod normalization_boundary_tests {
         prover.set_goal(&node.goal().unwrap());
         assert!(prover.has_immediate_outcome());
         assert_eq!(
-            prover.final_step.as_ref().unwrap().truthiness,
+            prover.search.final_step.as_ref().unwrap().truthiness,
             Truthiness::Counterfactual
         );
         assert_eq!(prover.verification_search(), Outcome::Success);
@@ -1314,11 +1353,11 @@ mod goal_fact_demand_tests {
         for fact in definitions {
             prover.add_fact(fact);
         }
-        assert_eq!(prover.passive_set.iter_steps().count(), 0);
+        assert_eq!(prover.search.passive_set.iter_steps().count(), 0);
         prover.set_goal(&goal);
         assert!(prover.error().is_none(), "{:?}", prover.error());
-        assert!(matches!(prover.setup, Ok(Some(_))));
-        let steps = prover.passive_set.iter_steps().collect::<Vec<_>>();
+        assert!(matches!(prover.search.setup, Ok(Some(_))));
+        let steps = prover.search.passive_set.iter_steps().collect::<Vec<_>>();
         assert!(!steps.is_empty());
         assert!(steps
             .iter()
@@ -1385,7 +1424,7 @@ mod fact_batch_tests {
                 );
                 assert_eq!(prover.iter_active_steps().count(), 0);
                 if false_first {
-                    let step = prover.final_step.as_ref().unwrap();
+                    let step = prover.search.final_step.as_ref().unwrap();
                     assert!(step.clause.is_impossible());
                     assert_eq!(step.truthiness, truthiness);
                     let Rule::Assumption(info) = &step.rule else {
@@ -1394,7 +1433,7 @@ mod fact_batch_tests {
                     assert_eq!(info.source, source);
                     assert_eq!(info.defined_atom, None);
                 } else {
-                    assert!(prover.final_step.is_none());
+                    assert!(prover.search.final_step.is_none());
                 }
             }
         }
@@ -1422,7 +1461,7 @@ mod fact_batch_tests {
         let goal = node.goal().unwrap();
         prover.set_goal(&goal);
         assert!(prover.error().is_none());
-        let step = prover.final_step.as_ref().unwrap();
+        let step = prover.search.final_step.as_ref().unwrap();
         assert!(step.clause.is_impossible());
         assert_eq!(step.truthiness, Truthiness::Counterfactual);
         let Rule::Assumption(info) = &step.rule else {
@@ -1481,7 +1520,7 @@ mod contextual_goal_role_tests {
                 let mut prover = Prover::with_scope(&project, false, context.proof_scope.clone());
                 prover.set_goal(&context);
                 assert!(prover.error().is_none());
-                let steps: Vec<_> = prover.passive_set.iter_steps().collect();
+                let steps: Vec<_> = prover.search.passive_set.iter_steps().collect();
                 assert_eq!(steps.len(), 2);
                 assert_eq!(
                     steps
