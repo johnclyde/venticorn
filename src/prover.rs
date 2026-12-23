@@ -246,7 +246,7 @@ impl Prover {
     // The fact can be either polymorphic or monomorphic.
     pub fn add_fact(&mut self, fact: Fact) {
         let mut steps = vec![];
-        let result = self.normalizer.normalize_fact(fact, &mut steps);
+        let result = self.normalizer.append_fact(fact, &mut steps);
         self.add_normalized_steps(steps, result);
     }
 

@@ -340,7 +340,7 @@ impl Checker {
                 }
             }
             symbols
-                .normalize_fact(fact, &mut steps)
+                .append_fact(fact, &mut steps)
                 .map_err(CheckError::Normalization)?;
         }
         // The goal can be the first use of a concrete instance. Request
