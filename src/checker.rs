@@ -435,7 +435,14 @@ impl Checker {
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
             StatementInfo::VariableSatisfy(decl) => {
-                let names = Self::witness_declaration(&decl, project, bindings, premises)?;
+                let names = Self::witness_declaration(&decl, project, bindings, premises).map_err(
+                    |error| match error {
+                        CheckError::Unproved(reason) => {
+                            CheckError::Unproved(format!("{reason} for declaration {code:?}"))
+                        }
+                        other => other,
+                    },
+                )?;
                 for (name, ty) in names {
                     let witness = AcornValue::constant_named(
                         crate::names::GlobalName::unqualified(bindings.module_id(), name.clone()),
@@ -1114,15 +1121,18 @@ mod tests {
                 true,
             )
             .unwrap();
-        assert!(c
+        let error = c
             .check_code(
                 "let picked: Bool satisfy { picked }",
                 &p,
                 &mut scope,
                 &facts,
-                &mut scratch
+                &mut scratch,
             )
-            .is_err());
+            .unwrap_err();
+        assert!(
+            matches!(error,CheckError::Unproved(reason) if reason.contains("no matching existential premise") && reason.contains("let picked: Bool satisfy { picked }"))
+        );
         assert!(!scope.name_in_use("picked"));
         assert_eq!(c.next, 0);
     }
