@@ -1420,7 +1420,7 @@ impl Project {
                 &goal_context,
                 search.outcome,
                 search.elapsed,
-                Some(&|prover| prover.check_concrete(self, node).map(|_| ())),
+                Some(&mut |prover| prover.check_concrete(self, node).map(|_| ())),
             )
         } else {
             builder.finish_search(

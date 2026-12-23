@@ -18,6 +18,12 @@ impl Certificate {
         Self::new(goal, None)
     }
 
+    /// Extract lines without treating an absent proof as an empty proof.
+    pub(crate) fn into_proof(self) -> Result<Vec<String>, crate::checker::CheckError> {
+        self.proof
+            .ok_or_else(|| crate::checker::CheckError::Unproved("certificate has no proof".into()))
+    }
+
     /// A present proof still needs independent checking against its source.
     pub fn has_proof(&self) -> bool {
         self.proof.is_some()
