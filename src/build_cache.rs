@@ -92,9 +92,15 @@ impl CertificateCache {
                 continue;
             };
             let Some(hash) = source(module) else { continue };
-            Self::save_module(root, name, entries)?;
-            manifest.insert(name, hash)?;
-            changed = true;
+            // Match the actual stored proofs, including order and duplicates.
+            // A digest alone cannot tell us whether the file needs repair.
+            if Self::load_module(root, module).as_ref() != Some(entries) {
+                Self::save_module(root, name, entries)?;
+            }
+            if !manifest.matches_entry(name, hash) {
+                manifest.insert(name, hash)?;
+                changed = true;
+            }
         }
         if changed {
             manifest.save(root)?;

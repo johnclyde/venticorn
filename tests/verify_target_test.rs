@@ -1268,7 +1268,21 @@ fn adding_an_importer_reuses_only_the_matching_certificate_module() {
         ),
         (1, 0, 1)
     );
+    let path = lib.join(".venticorn-cache/certificates/base.jsonl");
+    let original = fs::File::open(&path).unwrap();
     let both = run(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(
+            original.metadata().unwrap().ino(),
+            fs::metadata(&path).unwrap().ino()
+        );
+    }
+    assert_eq!(
+        original.metadata().unwrap().modified().unwrap(),
+        fs::metadata(&path).unwrap().modified().unwrap()
+    );
     assert_eq!(
         (both.modules_total, both.modules_cached, both.certs_created),
         (2, 1, 1)
