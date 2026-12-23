@@ -410,7 +410,13 @@ impl Prover {
         );
         println!("Proof uses {} steps.", proof.all_steps.len());
         for (id, step) in &proof.all_steps {
-            let info = self.to_proof_step_info(project, bindings, id.active_id(), step);
+            let info = self.to_proof_step_info(
+                proof.normalizer(),
+                project,
+                bindings,
+                id.active_id(),
+                step,
+            );
             let display = |c: &ClauseInfo| match c.id {
                 Some(id) => format!("clause {id}: {}", c.text.as_deref().unwrap_or("false")),
                 None => c.text.as_deref().unwrap_or("false").to_owned(),
@@ -813,19 +819,13 @@ impl Prover {
         bindings: &BindingMap,
         clause: &Clause,
     ) -> Result<String, CodeGenError> {
-        bindings.value_to_code(&self.normalizer.denormalize(clause))
-    }
-
-    // Diagnostic views can still display a clause that has no source representation.
-    fn clause_to_code(&self, bindings: &BindingMap, clause: &Clause) -> String {
-        self.try_clause_to_code(bindings, clause)
-            .unwrap_or_else(|_| self.normalizer.display_clause(clause).to_string())
+        self.normalizer().clause_source(bindings, clause)
     }
 
     /// Only activated clauses have stable public IDs. A contradiction has no
     /// expression text. Other clauses retain a diagnostic fallback.
     fn to_clause_info(
-        &self,
+        normalizer: &Normalizer,
         bindings: &BindingMap,
         id: Option<usize>,
         clause: &Clause,
@@ -833,23 +833,28 @@ impl Prover {
         let text = if clause.is_impossible() {
             None
         } else {
-            Some(self.clause_to_code(bindings, clause))
+            Some(
+                normalizer
+                    .clause_source(bindings, clause)
+                    .unwrap_or_else(|_| normalizer.display_clause(clause).to_string()),
+            )
         };
         ClauseInfo { text, id }
     }
 
     fn to_proof_step_info(
         &self,
+        normalizer: &Normalizer,
         project: &Project,
         bindings: &BindingMap,
         active_id: Option<usize>,
         step: &ProofStep,
     ) -> ProofStepInfo {
-        let clause = self.to_clause_info(bindings, active_id, &step.clause);
+        let clause = Self::to_clause_info(normalizer, bindings, active_id, &step.clause);
         let mut premises = vec![];
         for (description, id) in self.descriptive_dependencies(&step) {
             let clause = self.get_clause(id);
-            let clause_info = self.to_clause_info(bindings, id.active_id(), clause);
+            let clause_info = Self::to_clause_info(normalizer, bindings, id.active_id(), clause);
             premises.push((description, clause_info));
         }
         let (rule, location) = match &step.rule {
@@ -884,7 +889,13 @@ impl Prover {
     ) -> Vec<ProofStepInfo> {
         let mut result = Vec::with_capacity(proof.all_steps.len());
         for (step_id, step) in &proof.all_steps {
-            result.push(self.to_proof_step_info(project, bindings, step_id.active_id(), step));
+            result.push(self.to_proof_step_info(
+                proof.normalizer(),
+                project,
+                bindings,
+                step_id.active_id(),
+                step,
+            ));
         }
         result
     }
@@ -901,8 +912,13 @@ impl Prover {
         if !self.active_set.has_step(id) {
             return None;
         }
-        let step =
-            self.to_proof_step_info(project, bindings, Some(id), self.active_set.get_step(id));
+        let step = self.to_proof_step_info(
+            self.normalizer(),
+            project,
+            bindings,
+            Some(id),
+            self.active_set.get_step(id),
+        );
         let mut consequences = vec![];
         let mut num_consequences = 0;
         let limit = 100;
@@ -910,7 +926,13 @@ impl Prover {
         // Check if the final step is a consequence of this clause
         if let Some(final_step) = &self.final_step {
             if final_step.depends_on_active(id) {
-                consequences.push(self.to_proof_step_info(project, bindings, None, &final_step));
+                consequences.push(self.to_proof_step_info(
+                    self.normalizer(),
+                    project,
+                    bindings,
+                    None,
+                    &final_step,
+                ));
                 num_consequences += 1;
             }
         }
@@ -918,7 +940,13 @@ impl Prover {
         // Check the active set for consequences
         for (i, step) in self.active_set.find_consequences(id) {
             if consequences.len() < limit {
-                consequences.push(self.to_proof_step_info(project, bindings, Some(i), step));
+                consequences.push(self.to_proof_step_info(
+                    self.normalizer(),
+                    project,
+                    bindings,
+                    Some(i),
+                    step,
+                ));
             }
             num_consequences += 1;
         }
@@ -926,7 +954,13 @@ impl Prover {
         // Check the passive set for consequences
         for step in self.passive_set.find_consequences(id) {
             if consequences.len() < limit {
-                consequences.push(self.to_proof_step_info(project, bindings, None, step));
+                consequences.push(self.to_proof_step_info(
+                    self.normalizer(),
+                    project,
+                    bindings,
+                    None,
+                    step,
+                ));
             }
             num_consequences += 1;
         }
@@ -976,10 +1010,11 @@ mod inspiration_tests {
         assert_eq!(clauses.len(), 1);
         assert!(matches!(prover.try_clause_to_code(bindings, &clauses[0]),
             Err(CodeGenError::Skolem(name)) if name == "s0"));
-        assert!(prover
-            .to_clause_info(bindings, None, &clauses[0])
-            .text
-            .is_some());
+        assert!(
+            Prover::to_clause_info(prover.normalizer(), bindings, None, &clauses[0])
+                .text
+                .is_some()
+        );
         bindings.expect_good_code("p(s0)");
     }
 
@@ -1004,10 +1039,11 @@ mod inspiration_tests {
         assert_eq!(prover.try_clause_to_code(owner, clause).unwrap(), "flag");
         assert!(matches!(prover.try_clause_to_code(unrelated, clause),
             Err(CodeGenError::UnimportedModule(id, _)) if id == hidden));
-        assert!(prover
-            .to_clause_info(unrelated, None, clause)
-            .text
-            .is_some());
+        assert!(
+            Prover::to_clause_info(prover.normalizer(), unrelated, None, clause)
+                .text
+                .is_some()
+        );
     }
 
     #[test]

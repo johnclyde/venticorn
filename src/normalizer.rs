@@ -222,6 +222,14 @@ impl Normalizer {
 
     /// Check every literal and term against this normalizer's type state.
     /// Panics if a clause contains an invalid or inconsistent type ID.
+    pub(crate) fn clause_source(
+        &self,
+        bindings: &crate::binding_map::BindingMap,
+        clause: &Clause,
+    ) -> std::result::Result<String, crate::code_gen_error::CodeGenError> {
+        bindings.value_to_code(&self.denormalize(clause))
+    }
+
     pub(crate) fn display_clause<'a>(&'a self, clause: &'a Clause) -> DisplayClause<'a> {
         DisplayClause {
             clause,
