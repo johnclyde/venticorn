@@ -64,6 +64,7 @@ pub struct Prover {
     // The goal of the prover.
     // If this is None, the goal hasn't been set yet.
     goal: Option<NormalizedGoal>,
+    goal_name: Option<String>,
 }
 
 #[derive(Clone)]
@@ -135,6 +136,7 @@ impl Prover {
             useful_passive: vec![],
             nonfactual_activations: 0,
             goal: None,
+            goal_name: None,
         }
     }
 
@@ -174,13 +176,22 @@ impl Prover {
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::{CheckError, Checker};
+        let name = self
+            .goal_name
+            .as_ref()
+            .ok_or_else(|| CheckError::Unsupported("no goal set".into()))?;
+        let context = node.goal_context().map_err(CheckError::Unsupported)?;
+        if *name != context.name || (self.explicit_scope && self.scope != context.proof_scope) {
+            return Err(CheckError::Unsupported("certificate goal mismatch".into()));
+        }
         let proof = self
             .get_uncondensed_proof(false)
             .ok_or_else(|| CheckError::Unsupported("missing proof".into()))?;
         let lines = proof
             .certificate_candidates(node)
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::finish_refutation(project, node, lines).map(crate::certificate::Certificate::new)
+        Checker::finish_refutation(project, node, lines)
+            .map(|proof| crate::certificate::Certificate::new(name.clone(), proof))
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {
@@ -237,6 +248,7 @@ impl Prover {
         let mut counter_proposition = prop.with_value(counter.clone());
         counter_proposition.source = prop.source.as_negated_goal();
         self.add_fact(Fact::new(counter_proposition, Truthiness::Counterfactual));
+        self.goal_name = Some(goal_context.name.clone());
         self.goal = Some(NormalizedGoal::ProveNegated(
             counter,
             goal_context.inconsistency_okay,
