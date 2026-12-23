@@ -22,7 +22,7 @@ use crate::token::Token;
 use chrono;
 use clap::Parser;
 use dashmap::DashMap;
-use tokio::sync::{mpsc, Mutex, RwLock, RwLockWriteGuard};
+use tokio::sync::{mpsc, Mutex, RwLock};
 use tower_lsp::jsonrpc;
 use tower_lsp::lsp_types::*;
 use tower_lsp::{Client, LanguageServer, LspService, Server};
@@ -117,6 +117,8 @@ fn log_with_doc(url: &Url, version: i32, message: &str) {
     log(&format!("{} v{}: {}", filename, version, message));
 }
 
+mod project_manager;
+use project_manager::ProjectManager;
 mod search_manager;
 use search_manager::SearchManager;
 
@@ -148,7 +150,7 @@ struct Workspace {
     client: Arc<dyn LspClient>,
 
     // The project we're working on
-    project: Arc<RwLock<Project>>,
+    project: ProjectManager,
 
     // Publication state is guarded independently of document lifecycle work.
     build: Arc<RwLock<BuildInfo>>,
@@ -166,7 +168,7 @@ struct Workspace {
 impl Workspace {
     fn new(client: Arc<dyn LspClient>, project: Project) -> Workspace {
         Workspace {
-            project: Arc::new(RwLock::new(project)),
+            project: ProjectManager::new(project),
             client,
             build: Arc::new(RwLock::new(BuildInfo::default())),
             documents: DashMap::new(),
@@ -201,16 +203,14 @@ impl Workspace {
                     .await;
             }
         }
-        // Release BuildInfo before obtaining project: event consumers hold a
-        // project read snapshot while waiting for the publication lock.
-        self.project.read().await.stop_builds();
+        // Drop the publication guard before waiting for any project readers.
     }
 
     async fn spawn_build(&self) {
         let start_time = chrono::Local::now();
         let versions = self.live_versions().await;
         // Producer and consumer share exactly one immutable project snapshot.
-        let project = Arc::new(self.project.clone().read_owned().await);
+        let project = Arc::new(self.project.read().await);
         let generation;
         {
             let mut build = self.build.write().await;
@@ -323,26 +323,16 @@ impl Workspace {
         };
         self.invalidate_build().await;
         self.searches.replace(None).await;
-        let mut project = self.stop_build_and_get_project().await;
         log_with_doc(&url, version, "updating saved text");
-        match project.update_file(path, &text, version) {
+        match self
+            .project
+            .mutate(|p| p.update_file(path, &text, version))
+            .await
+        {
             Ok(()) => {}
             Err(error) => log(&format!("update failed: {:?}", error)),
         }
-        drop(project);
         self.spawn_build().await;
-    }
-
-    // Cancel the old generation before waiting for exclusive access.
-    async fn stop_build_and_get_project(&self) -> RwLockWriteGuard<Project> {
-        {
-            let project = self.project.read().await;
-            project.stop_builds();
-        }
-        // Reallow the build once we acquire the write lock
-        let mut project = self.project.write().await;
-        project.allow_builds();
-        project
     }
 
     async fn handle_progress_request(
@@ -403,7 +393,7 @@ impl Workspace {
                 self.invalidate_build().await;
                 self.searches.replace(None).await;
                 // Retire canceled readers before giving new searches a fresh stop token.
-                drop(self.stop_build_and_get_project().await);
+                self.project.mutate(|_| ()).await;
             }
             Ok(()) => {}
             Err(error) => log(&format!("change ignored for {}: {}", url, error)),
@@ -422,12 +412,10 @@ impl Workspace {
         };
         self.invalidate_build().await;
         self.searches.replace(None).await;
-        let mut project = self.stop_build_and_get_project().await;
-        match project.close_file(path) {
+        match self.project.mutate(|p| p.close_file(path)).await {
             Ok(()) => {}
             Err(error) => log(&format!("close failed: {:?}", error)),
         }
-        drop(project);
         self.spawn_build().await;
     }
 
