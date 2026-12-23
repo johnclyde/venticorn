@@ -322,7 +322,7 @@ impl Workspace {
             None => return, // Untitled text has editor services, but no project or proof identity.
         };
         self.invalidate_build().await;
-        self.searches.replace(None).await;
+        self.searches.cancel().await;
         log_with_doc(&url, version, "updating saved text");
         match self
             .project
@@ -391,7 +391,7 @@ impl Workspace {
         match result {
             Ok(()) if url.scheme() == "file" => {
                 self.invalidate_build().await;
-                self.searches.replace(None).await;
+                self.searches.cancel().await;
                 // Retire canceled readers before giving new searches a fresh stop token.
                 self.project.mutate(|_| ()).await;
             }
@@ -411,7 +411,7 @@ impl Workspace {
             Err(_) => return,
         };
         self.invalidate_build().await;
-        self.searches.replace(None).await;
+        self.searches.cancel().await;
         match self.project.mutate(|p| p.close_file(path)).await {
             Ok(()) => {}
             Err(error) => log(&format!("close failed: {:?}", error)),

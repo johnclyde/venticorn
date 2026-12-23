@@ -3,8 +3,7 @@ use super::*;
 
 /// One editor proof search. Polls of the same saved goal reuse its original
 /// request ID, even if the cursor moves within that goal.
-pub(super) struct SearchJob {
-    project: ProjectManager,
+struct SearchJob {
     url: Url,
     version: i32,
 
@@ -62,10 +61,7 @@ impl SearchJob {
     }
 
     // Runs the search job.
-    async fn run(&self) {
-        // This holds a read lock on the project the whole time.
-        // It seems like we should be able to avoid this, but maybe it's just fine.
-        let project = self.project.read().await;
+    async fn run(&self, project: super::project_manager::ProjectView) {
         if self.superseded.is_cancelled() || project.build_stopped.is_cancelled() {
             return;
         }
@@ -133,23 +129,9 @@ pub(super) struct SearchManager {
 }
 
 impl SearchManager {
-    // Cancels any current search job.
-    // Runs the new task, if it is not None.
-    pub(super) async fn replace(&self, new_job: Option<Arc<SearchJob>>) {
-        // Replace the locked singleton task
-        {
-            let mut locked_job = self.current.write().await;
-            if let Some(old_job) = locked_job.as_ref() {
-                // Cancel the old task
-                old_job.superseded.cancel();
-            }
-            *locked_job = new_job.clone();
-        }
-
-        if let Some(new_job) = new_job {
-            tokio::spawn(async move {
-                new_job.run().await;
-            });
+    pub(super) async fn cancel(&self) {
+        if let Some(previous) = self.current.write().await.take() {
+            previous.superseded.cancel();
         }
     }
 
@@ -265,7 +247,6 @@ impl SearchManager {
 
         // Create a new search job
         let new_job = Arc::new(SearchJob {
-            project: workspace.project.clone(),
             url: params.uri.clone(),
             version,
             processor: RwLock::new(prover),
@@ -285,7 +266,14 @@ impl SearchManager {
         let mut response = new_job.response().await;
         response.loading = true;
 
-        self.replace(Some(new_job)).await;
+        if let Some(previous) = self.current.write().await.replace(new_job.clone()) {
+            previous.superseded.cancel();
+        }
+        // Move the exact read guard used for setup into the worker. Retaining
+        // a completed job for polling must never block the next project edit.
+        tokio::spawn(async move {
+            new_job.run(project).await;
+        });
 
         Ok(response)
     }
