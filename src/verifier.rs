@@ -58,8 +58,12 @@ pub struct Verifier {
 impl Verifier {
     /// A target may be a module or file. An absent target selects the entire library.
     pub fn new(mode: VerifierMode, target: Option<String>, dataset: bool) -> Self {
+        Self::with_config(mode.config(), target, dataset)
+    }
+
+    fn with_config(config: ProjectConfig, target: Option<String>, dataset: bool) -> Self {
         Self {
-            config: mode.config(),
+            config,
             target,
             named_module: false,
             append_to: None,
@@ -310,25 +314,16 @@ impl VerificationArgs {
         Ok(searcher.with_premise_hints(self.filtered))
     }
 
-    fn mode(&self) -> VerifierMode {
-        if self.filtered {
-            VerifierMode::Filtered
-        } else if self.cache {
-            VerifierMode::Standard
-        } else {
-            VerifierMode::Full
-        }
-    }
-
     pub fn verifier(self) -> Verifier {
-        let mode = self.mode();
-        let mut verifier = match self.module {
-            Some(module) => Verifier::for_module(mode, module, self.dataset),
-            None => Verifier {
-                append_to: self.append_to,
-                ..Verifier::new(mode, self.target, self.dataset)
-            },
-        };
+        let mut config = ProjectConfig::fresh();
+        if self.filtered || self.cache {
+            config.cache_policy = CachePolicy::ReadWrite;
+            config.check_hashes = self.cache;
+        }
+        let named_module = self.module.is_some();
+        let mut verifier = Verifier::with_config(config, self.module.or(self.target), self.dataset);
+        verifier.named_module = named_module;
+        verifier.append_to = self.append_to;
         verifier.certs = self.certs;
         verifier
     }
