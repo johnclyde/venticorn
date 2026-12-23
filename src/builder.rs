@@ -213,7 +213,6 @@ impl<'a> Builder<'a> {
         (self.event_handler)(event);
     }
 
-    // Logs an informational message that doesn't change build status.
     /// Command-line positions start at one. The environment indexes lines from zero.
     pub(crate) fn editor_line(source_line: u32) -> Result<u32, String> {
         source_line
@@ -233,6 +232,32 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Select a loaded module and a one-based source line. Validate the actual
+    /// proposition against the current source when the build starts.
+    pub fn set_single_goal(
+        &mut self,
+        project: &crate::project::Project,
+        target: &str,
+        line: u32,
+    ) -> Result<(), String> {
+        self.select_goal(project, ModuleRef::named(target), line)
+    }
+
+    pub(crate) fn select_goal(
+        &mut self,
+        project: &crate::project::Project,
+        target: ModuleRef,
+        line: u32,
+    ) -> Result<(), String> {
+        let line = Self::editor_line(line)?;
+        if project.get_env_by_ref(&target).is_none() {
+            return Err(format!("cannot load {target}"));
+        }
+        self.single_goal = Some((target, line));
+        Ok(())
+    }
+
+    /// Log an informational message without changing build status.
     pub fn log_info(&mut self, message: String) {
         let event = BuildEvent {
             log_message: Some(message),

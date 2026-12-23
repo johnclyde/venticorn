@@ -182,3 +182,28 @@ fn collecting_training_rows_cannot_silently_bypass_certificate_checks() {
     assert_eq!(builder.searches_total, 0);
     assert!(builder.certificates().is_none());
 }
+
+#[test]
+fn a_selected_goal_never_publishes_a_partial_cache() {
+    let mut project = Project::new_mock();
+    project.mock(
+        "/mock/main.ac",
+        "theorem first { true }\ntheorem later { false }",
+    );
+    let mut builder = project.builder(|_| {});
+    assert!(builder.set_single_goal(&project, "main", 0).is_err());
+    assert!(builder.set_single_goal(&project, "missing", 1).is_err());
+    builder.set_single_goal(&project, "main", 1).unwrap();
+    project.build(&mut builder);
+    assert!(builder.status.is_good());
+    assert_eq!(
+        (
+            builder.goals_total,
+            builder.goals_done,
+            builder.searches_total
+        ),
+        (1, 1, 1)
+    );
+    assert!(builder.cache().is_none());
+    assert!(builder.certificates().is_none());
+}
