@@ -67,11 +67,15 @@ fn normal_and_guided_imports_exclude_block_claims_but_keep_anonymous_declaration
         ["2".into()].into_iter().collect(),
     )]);
     assert!(
-        project.make_guided_prover(env, &node, &excluded).is_none(),
+        project
+            .make_guided_prover(env, &node, &excluded)
+            .unwrap()
+            .is_none(),
         "the direct dependency-node guidance path must not reintroduce excluded exports"
     );
     let mut guided = project
         .make_guided_prover(env, &node, &PremiseSet::new())
+        .unwrap()
         .unwrap();
     guided.set_goal(&goal);
     assert_eq!(guided.verification_search(), Outcome::Exhausted);
@@ -90,6 +94,7 @@ fn guidance_keeps_non_importable_current_module_claims_without_hint_names() {
     assert_eq!(full.verification_search(), Outcome::Success);
     let mut guided = project
         .make_guided_prover(env, &node, &PremiseSet::new())
+        .unwrap()
         .unwrap();
     guided.set_goal(&goal);
     assert_eq!(guided.verification_search(), Outcome::Success);
@@ -178,7 +183,10 @@ fn chosen_witness_exports_its_condition_after_a_real_existence_obligation() {
         ModuleRef::Name("owner".into()),
         ["3".into()].into_iter().collect(),
     )]);
-    let mut guided = project.make_guided_prover(env, &node, &premises).unwrap();
+    let mut guided = project
+        .make_guided_prover(env, &node, &premises)
+        .unwrap()
+        .unwrap();
     guided.set_goal(&node.goal_context().unwrap());
     assert_eq!(guided.verification_search(), Outcome::Success);
     assert_eq!(
@@ -217,7 +225,10 @@ fn exported_witness_condition_cannot_prove_a_false_importer_claim() {
         ModuleRef::Name("owner".into()),
         ["3".into()].into_iter().collect(),
     )]);
-    let mut guided = project.make_guided_prover(env, &node, &premises).unwrap();
+    let mut guided = project
+        .make_guided_prover(env, &node, &premises)
+        .unwrap()
+        .unwrap();
     guided.set_goal(&goal);
     assert_eq!(guided.verification_search(), Outcome::Exhausted);
     let report = project.sync_build_report();
