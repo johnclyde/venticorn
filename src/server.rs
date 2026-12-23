@@ -581,7 +581,7 @@ impl Backend {
         let cursor = NodeCursor::from_path(env, &path);
         let goal_context = cursor.goal()?;
         let superseded = Arc::new(AtomicBool::new(false));
-        let mut prover = project.prover_for_node(&cursor, false);
+        let mut prover = project.try_prover_for_node(&cursor, false)?;
         prover.try_set_goal(&goal_context)?;
         prover.stop_flags.push(superseded.clone());
         let status = SearchStatus::pending(&prover);

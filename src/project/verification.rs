@@ -182,7 +182,7 @@ impl Builder<'_> {
         {
             project.filtered_prover_for_node(target,&node).ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
         } else {
-            project.prover_for_node(&node, false)
+            project.try_prover_for_node(&node, false)?
         };
         self.module_proving_started(target);
         if self.verbose {
@@ -479,7 +479,7 @@ impl Builder<'_> {
         }
         let changed = prover.proof_scope() != node.entry_scope();
         let mut prover = if changed {
-            project.prover_at_scope(node, node.entry_scope(), None, false, false)
+            project.try_prover_at_scope(node, node.entry_scope(), None, false, false)?
         } else {
             prover.clone()
         };
@@ -529,7 +529,8 @@ impl Builder<'_> {
                 self.cached_goal_finished(&goal);
             } else {
                 if prover.proof_scope() != &goal.proof_scope {
-                    prover = project.prover_at_scope(node, &goal.proof_scope, None, true, false);
+                    prover =
+                        project.try_prover_at_scope(node, &goal.proof_scope, None, true, false)?;
                     guided = project.guided_at_scope(node, &goal.proof_scope, true, context, self);
                 }
                 if !self.prove(prover, guided, node, goal, context, project)? {
@@ -646,10 +647,17 @@ impl Builder<'_> {
                 certificates: &mut certificates,
             };
             let mut node = NodeCursor::new(env, 0);
-            let mut prover = project.prover_at_scope(&node, node.entry_scope(), None, false, false);
+            let mut prover =
+                project.try_prover_at_scope(&node, node.entry_scope(), None, false, false)?;
             loop {
                 if prover.proof_scope() != node.entry_scope() {
-                    prover = project.prover_at_scope(&node, node.entry_scope(), None, false, false);
+                    prover = project.try_prover_at_scope(
+                        &node,
+                        node.entry_scope(),
+                        None,
+                        false,
+                        false,
+                    )?;
                 }
                 let keep_going = match self.reuse_verified_block(&node, &mut context, project) {
                     Some(keep_going) => keep_going,
