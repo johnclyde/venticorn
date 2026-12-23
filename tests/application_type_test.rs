@@ -174,12 +174,7 @@ fn direct_and_qualified_generic_imports_preserve_resolved_types() {
     for module in ["direct", "qualified"] {
         let id = project.expect_ok(module);
         for node in project.get_env_by_id(id).unwrap().iter_goals() {
-            node.goal_context()
-                .unwrap()
-                .goal
-                .value()
-                .validate()
-                .unwrap();
+            node.goal_context().unwrap().value().validate().unwrap();
         }
     }
 }

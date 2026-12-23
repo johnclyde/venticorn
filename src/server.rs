@@ -614,7 +614,7 @@ impl Backend {
             selected_line: params.selected_line,
             path,
             goal_name: goal_context.description().to_owned(),
-            goal_range: goal_context.goal.range(),
+            goal_range: goal_context.range(),
             status: Arc::new(RwLock::new(status)),
             superseded,
             proof_insertion_line: goal_context.proof_insertion_line,

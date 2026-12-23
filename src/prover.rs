@@ -14,8 +14,6 @@ use crate::clause::Clause;
 use crate::code_gen_error::CodeGenError;
 use crate::display::DisplayClause;
 use crate::fact::Fact;
-#[cfg(test)]
-use crate::goal::Goal;
 use crate::goal::GoalContext;
 use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
 use crate::literal::Literal;
@@ -226,11 +224,11 @@ impl Prover {
 
         // Block goals already use concrete types from their local environment.
         // Use that same value for fact demand and for the counterfactual assumption.
-        if goal_context.goal.has_generic() {
+        if goal_context.has_generic() {
             self.error = Some("cannot prove a goal with unresolved generic metadata".into());
             return;
         }
-        let prop = &goal_context.goal.proposition;
+        let prop = &goal_context.proposition;
         // Negate the goal and add it as a counterfactual assumption.
         let (hypo, counter) = prop.value.clone().negate_goal();
         if let Some(hypo) = hypo {
@@ -1442,7 +1440,7 @@ mod fact_batch_tests {
             panic!("expected assumption")
         };
         assert_ne!(info.source, facts[0].as_proposition().unwrap().source);
-        assert_eq!(info.source.range, goal.goal.range());
+        assert_eq!(info.source.range, goal.range());
         assert_eq!(info.defined_atom, None);
         assert_eq!(prover.verification_search(), Outcome::Success);
     }
@@ -1467,9 +1465,9 @@ mod contextual_goal_role_tests {
         let mut baseline = node.goal_context().unwrap();
         // The theorem block has already split its premise. Exercise the direct
         // goal API with the complete admitted implication instead.
-        baseline.goal = Goal::new(node.current().proposition().unwrap().clone());
+        baseline.proposition = node.current().proposition().unwrap().clone();
         assert!(matches!(
-            baseline.goal.value(),
+            baseline.value(),
             AcornValue::Binary(crate::acorn_value::BinaryOp::Implies, _, _)
         ));
         let expected_policy =
@@ -1482,8 +1480,8 @@ mod contextual_goal_role_tests {
                 Truthiness::Counterfactual,
             ] {
                 let mut context = node.goal_context().unwrap();
-                context.goal = baseline.goal.clone();
-                let prop = &mut context.goal.proposition;
+                context.proposition = baseline.proposition.clone();
+                let prop = &mut context.proposition;
 
                 *prop = prop.clone().with_depth(depth).with_truthiness(role);
                 assert_eq!(

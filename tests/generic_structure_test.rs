@@ -18,7 +18,7 @@ fn prove(source: &str) -> (Outcome, Vec<String>) {
         prover.add_fact(fact);
     }
     let context = node.goal_context().unwrap();
-    context.goal.value().validate().unwrap();
+    context.value().validate().unwrap();
     prover.set_goal(&context);
     let outcome = prover.quick_search();
     let code = if outcome == Outcome::Success {

@@ -43,7 +43,7 @@ fn theorem_goal_ranges_end_at_the_claim_not_the_proof_body() {
     assert_eq!(range.end.line, 2);
     assert_eq!(range.end.character, 1);
     let context = env.iter_goals().last().unwrap().goal_context().unwrap();
-    assert_eq!(context.goal.proposition.source.range, range);
+    assert_eq!(context.proposition.source.range, range);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn anonymous_claim_selection_preserves_distinct_source_ranges() {
         assert_eq!((range.end.line, range.end.character), (last, 1));
         let cursor = venticorn::block::NodeCursor::from_path(&env, &path);
         assert_eq!(
-            cursor.goal_context().unwrap().goal.proposition.source.range,
+            cursor.goal_context().unwrap().proposition.source.range,
             range
         );
     }

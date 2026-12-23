@@ -117,7 +117,7 @@ fn checked_instance_alias_finishes_as_an_assumption_and_replays_at_its_goal() {
             assert_eq!(goals.len(), 2);
             let first = &goals[0];
             let context = first.goal_context().unwrap();
-            assert_eq!(context.goal.range().start.line, insertion as u32 + 1);
+            assert_eq!(context.range().start.line, insertion as u32 + 1);
             let mut ordinary = replay_project.prover_for_node(first, false);
             ordinary.set_goal(&context);
             let mut shallow = ordinary.clone();

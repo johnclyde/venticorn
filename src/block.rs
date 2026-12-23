@@ -12,7 +12,7 @@ use crate::atom::AtomId;
 use crate::compilation::{self, ErrorSource};
 use crate::environment::{Environment, LineType};
 use crate::fact::{DefinitionFact, Fact};
-use crate::goal::{Goal, GoalContext};
+use crate::goal::GoalContext;
 use crate::names::LocalName;
 use crate::project::{ImportFilter, Project};
 use crate::proof_step::Truthiness;
@@ -211,7 +211,7 @@ impl Block {
                     unbound_goal
                         .instantiate(&param_pairs)
                         .bind_values(0, 0, &internal_args);
-                Some(Goal::new(Proposition::new(
+                Some(Proposition::new(
                     bound_goal,
                     Source::theorem(
                         false,
@@ -220,7 +220,7 @@ impl Block {
                         goal_depth,
                         theorem_name.map(|s| s.to_string()),
                     ),
-                )))
+                ))
             }
             BlockParams::FunctionSatisfy(unbound_goal, return_type, range) => {
                 // In the block, we need to prove this goal in bound form, so bind args to it.
@@ -232,7 +232,7 @@ impl Block {
                     bound_goal,
                     Source::anonymous(env.module_id, range, goal_depth),
                 );
-                Some(Goal::new(prop))
+                Some(prop)
             }
             BlockParams::MatchCase(scrutinee, constructor, pattern_args, range) => {
                 // Each pattern variable is a local constant constrained by this case.
@@ -260,16 +260,16 @@ impl Block {
             BlockParams::Constraint(constraint, range)
             | BlockParams::Instance(constraint, range) => {
                 // The condition is a goal only, never an assumed theorem.
-                Some(Goal::new(Proposition::new(
+                Some(Proposition::new(
                     constraint,
                     Source::anonymous(env.module_id, range, goal_depth),
-                )))
+                ))
             }
             BlockParams::ForAll | BlockParams::Problem | BlockParams::Todo => None,
         };
 
         if let Some(goal) = &mut goal {
-            goal.proposition.source.depth = goal_depth;
+            goal.source.depth = goal_depth;
         }
 
         match body {

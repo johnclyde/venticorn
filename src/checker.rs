@@ -270,10 +270,10 @@ impl Checker {
     ) -> Result<usize, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
         let context = node.goal_context().map_err(CheckError::Unsupported)?;
-        if context.goal.has_generic() {
+        if context.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
         }
-        let prop = context.goal.proposition;
+        let prop = context.proposition;
         let env = node.goal_env().map_err(CheckError::Unsupported)?;
         let bindings = node.bindings_for_codegen();
         if env.bindings.module_id() != bindings.module_id()

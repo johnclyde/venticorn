@@ -11,7 +11,7 @@ fn prove(source: &str) -> Outcome {
     let env = project.get_env_by_id(id).unwrap();
     let node = env.get_node_by_name("goal");
     let context = node.goal_context().unwrap();
-    context.goal.value().validate().unwrap();
+    context.value().validate().unwrap();
     let mut prover = Prover::new(&project, false);
     for fact in node.usable_facts(&project) {
         fact.as_proposition().unwrap().value.validate().unwrap();

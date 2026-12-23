@@ -1,7 +1,5 @@
 // Modified for Venticorn: completed verification metadata with a read-only public API.
 use crate::acorn_value::AcornValue;
-#[cfg(test)]
-use crate::goal::Goal;
 use crate::goal::GoalContext;
 use crate::module::{ModuleHash, ModuleRef};
 use crate::project::ModuleFingerprint;
@@ -33,9 +31,9 @@ pub(crate) struct CachedGoal {
 impl CachedGoal {
     pub fn new(goal: &GoalContext) -> Self {
         Self {
-            fixed_metadata: !goal.goal.has_generic(),
-            value: goal.goal.value().clone(),
-            range: goal.goal.range(),
+            fixed_metadata: !goal.has_generic(),
+            value: goal.value().clone(),
+            range: goal.range(),
             full_range: (goal.first_line, goal.last_line),
             context_end: goal.cache_last_line,
             inconsistency_okay: goal.inconsistency_okay,
@@ -46,7 +44,7 @@ impl CachedGoal {
     }
 
     fn matches(&self, goal: &GoalContext) -> bool {
-        if !self.fixed_metadata || goal.goal.has_generic() {
+        if !self.fixed_metadata || goal.has_generic() {
             return false;
         }
         if self.canonical_context || goal.cache_modules.is_some() {
@@ -55,8 +53,8 @@ impl CachedGoal {
                 && self.canonical_policy.is_some()
                 && self.canonical_policy == goal.canonical_cache_policy();
         }
-        &self.value == goal.goal.value()
-            && self.range == goal.goal.range()
+        &self.value == goal.value()
+            && self.range == goal.range()
             && self.full_range == (goal.first_line, goal.last_line)
             && self.context_end == goal.cache_last_line
             && self.inconsistency_okay == goal.inconsistency_okay
@@ -245,7 +243,7 @@ mod tests {
         goal.inconsistency_okay = !goal.inconsistency_okay;
         assert!(!cache.matches_prefix(&module, hash, &goal, 0));
         goal.inconsistency_okay = !goal.inconsistency_okay;
-        goal.goal.proposition.value = AcornValue::Bool(false);
+        goal.proposition.value = AcornValue::Bool(false);
         assert!(!cache.matches_prefix(&module, hash, &goal, 0));
     }
 
@@ -379,11 +377,11 @@ mod tests {
                 }
             };
             let fixed = current();
-            assert!(!fixed.goal.has_generic());
+            assert!(!fixed.has_generic());
             let mut phantom = current();
-            let source = phantom.goal.proposition.source.clone();
-            phantom.goal = Goal::new(Proposition::generic(
-                phantom.goal.value().clone(),
+            let source = phantom.proposition.source.clone();
+            phantom.proposition = Proposition::generic(
+                phantom.value().clone(),
                 vec![TypeParam {
                     name: "Unused".into(),
                     typeclass: Some(Typeclass {
@@ -392,9 +390,9 @@ mod tests {
                     }),
                 }],
                 source,
-            ));
-            assert!(!phantom.goal.value().is_generic());
-            assert!(phantom.goal.has_generic());
+            );
+            assert!(!phantom.value().is_generic());
+            assert!(phantom.has_generic());
 
             let mut valid_cache = completed.clone();
             valid_cache.modules.get_mut(&module).unwrap().goals = vec![CachedGoal::new(&fixed)];
@@ -413,7 +411,7 @@ mod tests {
             assert_eq!(accepts(&invalid_cache, &fixed), (false, false, false));
             assert_eq!(accepts(&invalid_cache, &phantom), (false, false, false));
 
-            phantom.goal = fixed.goal.clone();
+            phantom.proposition = fixed.proposition.clone();
             assert_eq!(accepts(&valid_cache, &phantom), (true, true, true));
             assert_eq!(accepts(&invalid_cache, &phantom), (false, false, false));
         }

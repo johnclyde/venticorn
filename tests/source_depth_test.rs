@@ -50,13 +50,12 @@ fn lexical_depth_survives_same_scope_staging_and_real_children() {
         .goal
         .as_ref()
         .expect("real instance obligation")
-        .goal
         .proposition;
     assert_eq!(instance_goal.source.depth, 0);
     assert_ne!(instance_goal.value, AcornValue::Bool(true));
     let outer = env.get_node_by_name("outer");
     let block = outer.current().block().unwrap();
-    let goal = &block.goal.as_ref().expect("theorem goal").goal.proposition;
+    let goal = &block.goal.as_ref().expect("theorem goal").proposition;
     assert_eq!(goal.source.depth, 1);
     let inner = block
         .env
@@ -69,7 +68,6 @@ fn lexical_depth_survives_same_scope_staging_and_real_children() {
         .goal
         .as_ref()
         .expect("nested theorem goal")
-        .goal
         .proposition;
     assert_eq!(goal.source.depth, 2);
     assert!(block

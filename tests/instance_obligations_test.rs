@@ -259,7 +259,7 @@ fn lowering_preserves_legitimate_prior_membership_actuals() {
     assert_eq!(env.iter_goals().count(), 2);
     let goal = env.iter_goals().last().unwrap().goal_context().unwrap();
     let mut lowered = vec![];
-    goal.goal.value().find_constants(
+    goal.value().find_constants(
         &|c| c.name.local_name.to_string() == "Second.Marked.flag",
         &mut lowered,
     );

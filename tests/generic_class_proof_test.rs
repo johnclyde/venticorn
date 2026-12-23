@@ -14,7 +14,7 @@ fn verify(source: &str) -> Outcome {
             prover.add_fact(fact);
         }
         let context = node.goal_context().unwrap();
-        assert!(!context.goal.value().has_generic());
+        assert!(!context.value().has_generic());
         prover.set_goal(&context);
         let outcome = prover.quick_verification_search();
         assert!(

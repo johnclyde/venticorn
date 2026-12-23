@@ -133,7 +133,7 @@ fn stable_source_identifiers_are_separate_from_human_descriptions() {
     let old = env.get_node_by_name("named").goal_context().unwrap();
     let new = env.get_node_by_description("named").goal_context().unwrap();
     assert_eq!(new.description(), old.name);
-    assert_eq!(new.goal.value(), old.goal.value());
+    assert_eq!(new.value(), old.value());
 }
 
 #[test]
