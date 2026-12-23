@@ -185,6 +185,30 @@ impl Verifier {
         Ok((project, from_stdin, filtered))
     }
 
+    fn read_stdin(&self, start: &Path) -> Result<String, String> {
+        use std::io::{IsTerminal, Read};
+        let mut input = std::io::stdin().lock();
+        if input.is_terminal() {
+            return Err("pipe source into verify - to read standard input".into());
+        }
+        let mut text = match &self.append_to {
+            Some(path) => {
+                let mut base = std::fs::read_to_string(start.join(path)).map_err(|e| {
+                    format!("error reading --append-to file {}: {e}", path.display())
+                })?;
+                if !base.is_empty() && !base.ends_with('\n') {
+                    base.push('\n');
+                }
+                base
+            }
+            None => String::new(),
+        };
+        input
+            .read_to_string(&mut text)
+            .map_err(|e| format!("error reading standard input: {e}"))?;
+        Ok(text)
+    }
+
     fn verify_with(
         &self,
         start: &Path,
@@ -196,27 +220,7 @@ impl Verifier {
         let mut load_failure = None;
         if let Some(target) = &self.target {
             if from_stdin {
-                use std::io::{IsTerminal, Read};
-                let mut input = std::io::stdin().lock();
-                if input.is_terminal() {
-                    return Err("pipe source into verify - to read standard input".into());
-                }
-                let mut text = match &self.append_to {
-                    Some(path) => {
-                        let mut base = std::fs::read_to_string(start.join(path)).map_err(|e| {
-                            format!("error reading --append-to file {}: {e}", path.display())
-                        })?;
-                        if !base.is_empty() && !base.ends_with('\n') {
-                            base.push('\n');
-                        }
-                        base
-                    }
-                    None => String::new(),
-                };
-                input
-                    .read_to_string(&mut text)
-                    .map_err(|e| format!("error reading standard input: {e}"))?;
-                drop(input);
+                let text = self.read_stdin(start)?;
                 if let Err(error) = project.add_stdin_target(text) {
                     load_failure = Some(format!("error loading standard input: {error}"));
                 }
@@ -224,10 +228,8 @@ impl Verifier {
                 project
                     .add_target_by_path(&start.join(target))
                     .map_err(|error| format!("error loading file: {}", error))?;
-            } else {
-                if let Err(error) = project.try_add_target_by_name(target) {
-                    load_failure = Some(format!("error loading module {target}: {error}"));
-                }
+            } else if let Err(error) = project.try_add_target_by_name(target) {
+                load_failure = Some(format!("error loading module {target}: {error}"));
             }
         } else {
             project
