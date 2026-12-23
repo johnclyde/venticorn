@@ -107,40 +107,51 @@ impl CertificateStore {
 
     /// Flush a complete JSONL file beside the destination before replacing it.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let parent = path.parent().ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "expected a certificate filename",
-            )
-        })?;
-        let (temp, file) = loop {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let temp = parent.join(format!(".venticorn-cert-{}-{id}.tmp", std::process::id()));
-            if temp == path {
-                continue;
-            }
-            match File::options().create_new(true).write(true).open(&temp) {
-                Ok(file) => break (temp, file),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e),
-            }
-        };
-        let result = (|| {
-            let mut writer = BufWriter::new(file);
+        write_atomic(path, |writer| {
             for cert in &self.certs {
-                serde_json::to_writer(&mut writer, cert)?;
+                serde_json::to_writer(&mut *writer, cert)?;
                 writer.write_all(b"\n")?;
             }
-            writer.flush()?;
-            drop(writer);
-            fs::rename(&temp, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temp);
-        }
-        result
+            Ok(())
+        })
     }
+}
+
+/// Keep the old output intact if encoding or flushing the new file fails.
+pub(crate) fn write_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let parent = path.parent().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a build output filename",
+        )
+    })?;
+    let (temp, file) = loop {
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let temp = parent.join(format!(".venticorn-cert-{}-{id}.tmp", std::process::id()));
+        if temp == path {
+            continue;
+        }
+        match File::options().create_new(true).write(true).open(&temp) {
+            Ok(file) => break (temp, file),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
+    let result = (|| {
+        let mut writer = BufWriter::new(file);
+        write(&mut writer)?;
+        writer.flush()?;
+        drop(writer);
+        fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
 }
 
 /// One pass over a module's candidate proofs. Names are lookup hints only.
@@ -325,4 +336,21 @@ mod tests {
         assert_eq!(serde_json::from_value::<Certificate>(value).unwrap(), cert);
         assert!(serde_json::from_str::<Certificate>(r#"{"proof":[]}"#).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn failed_output_preserves_the_previous_file_and_cleans_up() {
+    let root = std::env::temp_dir().join(format!("venticorn_failed_output_{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let path = root.join("manifest.json");
+    fs::write(&path, b"previous").unwrap();
+    let err = write_atomic(&path, |out| {
+        out.write_all(b"partial")?;
+        Err(io::Error::other("incomplete"))
+    });
+    assert!(err.is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"previous");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    fs::remove_dir_all(root).unwrap();
 }
