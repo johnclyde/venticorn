@@ -411,23 +411,12 @@ impl Checker {
             return Ok(names.into_iter().zip(types).collect());
         }
         let exists = AcornValue::exists(types.clone(), condition);
-        let Some(group) = premises
-            .find_exact_skolem_info(&exists)
+        if !premises
+            .has_exact_skolem_info(&exists)
             .map_err(CheckError::Normalization)?
-        else {
-            return Err(CheckError::Unproved(
-                "no matching existential premise".into(),
-            ));
-        };
-        if group.ids().len() != types.len()
-            || group
-                .ids()
-                .iter()
-                .zip(&types)
-                .any(|(&id, ty)| premises.get_skolem_type(id) != Some(ty))
         {
             return Err(CheckError::Unproved(
-                "witness group has different types".into(),
+                "no matching existential premise".into(),
             ));
         }
         Ok(names.into_iter().zip(types).collect())
