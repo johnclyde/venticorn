@@ -3,6 +3,190 @@
 use super::*;
 
 impl Builder<'_> {
+    /// Verify the selected goal or all targets, recording status and evidence on this builder.
+    pub fn build(&mut self, project: &Project) {
+        if (project.verify && !project.use_certs) || (project.use_certs && self.dataset.is_some()) {
+            self.log_global("certificate verification cannot collect training data".into());
+            self.status = BuildStatus::Error;
+            self.finish_build(false);
+            return;
+        }
+        if let Some((module, line)) = self.single_goal.clone() {
+            if let Err(error) = self.build_selected_goal(&module, line, project) {
+                self.log_global(error);
+                self.status = BuildStatus::Error;
+            }
+            self.finish_build(true);
+            return;
+        }
+        // Build in alphabetical order by module name for consistency.
+        let mut targets = project.targets.iter().collect::<Vec<_>>();
+        targets.sort();
+
+        self.log_global(format!(
+            "verifying modules: {}",
+            targets
+                .iter()
+                .map(|target| target.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+
+        // The first phase is the "loading phase". We load modules and look for errors.
+        // If there are errors, we won't try to do proving.
+        let mut envs = vec![];
+        for target in &targets {
+            let module = project.get_module_by_ref(target);
+            match module {
+                Module::Ok(env) => {
+                    self.module_loaded(&env);
+                    envs.push((target, env));
+                }
+                Module::Error(e) => {
+                    if e.secondary {
+                        if self.log_secondary_errors {
+                            self.log_global(format!("import error: {}", e));
+                        }
+                        self.status = BuildStatus::Error;
+                    } else {
+                        self.log_loading_error(target, e);
+                    }
+                }
+                Module::None => {
+                    // Targets are supposed to be loaded already.
+                    self.log_global(format!("error: module {} is not loaded", target));
+                    self.status = BuildStatus::Error;
+                }
+                Module::Loading => {
+                    // Happens if there's a circular import. A more localized error should
+                    // show up elsewhere, so let's just log.
+                    self.log_global(format!("error: module {} stuck in loading", target));
+                    self.status = BuildStatus::Error;
+                }
+            }
+        }
+
+        if self.status.is_error() {
+            self.finish_build(false);
+            return;
+        }
+
+        if project.use_certs {
+            self.start_certificates();
+        } else {
+            project.seed_persistent_advice(self);
+        }
+        self.loading_phase_complete();
+
+        // The second pass is the "proving phase".
+        for (target, env) in envs {
+            self.verify_target(target, env, project);
+            if self.status.is_error() {
+                self.finish_build(false);
+                return;
+            }
+        }
+        self.finish_build(
+            !project
+                .build_stopped
+                .load(std::sync::atomic::Ordering::Relaxed)
+                && self.goals_done == self.goals_total,
+        );
+        if project.use_certs {
+            project.persist_certificates(self);
+        } else if project.cache_policy != CachePolicy::Disabled {
+            if let Some(completed) = self.cache() {
+                project
+                    .module_caches
+                    .lock()
+                    .unwrap()
+                    .merge_completed(completed);
+                if self.status.is_good() && self.dataset.is_none() {
+                    project.persist_completed(completed);
+                }
+            }
+        }
+    }
+
+    /// Resolve the selected source line on this build. Earlier and later goals
+    /// are not visited, so the result cannot stand in for a completed module.
+    fn build_selected_goal(
+        &mut self,
+        target: &ModuleRef,
+        line: u32,
+        project: &Project,
+    ) -> Result<(), String> {
+        let env = project
+            .get_env_by_ref(target)
+            .ok_or_else(|| format!("cannot load {target}"))?;
+        let path = env.path_for_line(line).map_err(|error| {
+            format!("no proposition for line {} in {target}: {error}", line + 1)
+        })?;
+        let node = NodeCursor::from_path(env, &path);
+        let mut goal = node.goal()?;
+        goal.cache_modules = Some(project.cache_modules.clone());
+        self.goals_total = 1;
+        self.loading_phase_complete();
+        if self.stop_if_requested(&project.build_stopped) {
+            return Ok(());
+        }
+        let mut certificates = project.use_certs.then(|| ModuleCertificates {
+            candidates: project.certificate_worklist(target),
+            output: CertificateStore::default(),
+        });
+        if project.verify {
+            if let Some(pending) = certificates.as_mut().and_then(|c| c.candidates.as_mut()) {
+                // Repeated display names are ordered by the same postorder traversal
+                // as a full build. Skip earlier entries without checking unrelated goals.
+                let mut occurrence = 0;
+                for earlier in env.iter_goals() {
+                    if earlier.path() == path {
+                        break;
+                    }
+                    if earlier.goal()?.name == goal.name {
+                        occurrence += 1;
+                    }
+                }
+                pending.skip_occurrences(&goal.name, occurrence);
+            }
+            self.module_proving_started(target);
+            self.require_certificate(
+                &node,
+                &goal,
+                certificates
+                    .as_mut()
+                    .expect("certificate mode checked at build start"),
+                project,
+            );
+            self.module_proving_complete(target);
+            return Ok(());
+        }
+        let mut context = ModuleVerification {
+            target,
+            hash: None,
+            reuse_enabled: false,
+            hints_enabled: false,
+            goal_index: 0,
+            goals: &[],
+            certificates: &mut certificates,
+        };
+        let prover = if !project.use_certs
+            && !project.check_hashes
+            && project.cache_policy != CachePolicy::Disabled
+        {
+            project.filtered_prover_for_node(target,&node).ok_or_else(||format!("no usable cached premises for {target} at line {}. Run verification with --cache first.",line+1))?
+        } else {
+            project.prover_for_node(&node, false)
+        };
+        self.module_proving_started(target);
+        if self.verbose {
+            self.log_global(format!("proving {} ...", goal.name));
+        }
+        self.prove(prover, None, &node, goal, &mut context, project);
+        self.module_proving_complete(target);
+        Ok(())
+    }
+
     // A short hinted attempt never mutates the full prover. Only bounded search
     // misses retry; errors, cancellation, inconsistency and unusable successes
     // remain terminal and are reported by the normal proof-acceptance path.
@@ -63,7 +247,7 @@ impl Builder<'_> {
         })
     }
 
-    pub(super) fn require_certificate(
+    fn require_certificate(
         &mut self,
         node: &NodeCursor,
         goal: &Goal,
@@ -117,7 +301,7 @@ impl Builder<'_> {
         true
     }
 
-    pub(super) fn prove(
+    fn prove(
         &mut self,
         mut prover: Prover,
         mut guided: Option<Prover>,
@@ -349,12 +533,7 @@ impl Builder<'_> {
         true
     }
     // Verifies all goals within this target.
-    pub(super) fn verify_target(
-        &mut self,
-        target: &ModuleRef,
-        env: &Environment,
-        project: &Project,
-    ) {
+    fn verify_target(&mut self, target: &ModuleRef, env: &Environment, project: &Project) {
         let dependencies = env
             .proof_dependencies()
             .into_iter()

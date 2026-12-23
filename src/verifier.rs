@@ -251,7 +251,7 @@ impl Verifier {
             builder.create_dataset();
         }
 
-        project.build(&mut builder);
+        builder.build(&project);
         if print_stats {
             builder.metrics.print_stats(builder.status);
         }
