@@ -135,7 +135,8 @@ impl ModuleHasher {
 pub(crate) struct ModuleRecord {
     pub descriptor: ModuleRef,
     pub state: Module,
-    pub hash: Option<ModuleHash>,
+    /// Fingerprint of this module and the full transitive import graph.
+    pub module_hash: Option<ModuleHash>,
 }
 
 impl ModuleRecord {
@@ -143,7 +144,7 @@ impl ModuleRecord {
         Self {
             descriptor: ModuleRef::Anonymous,
             state: Module::None,
-            hash: None,
+            module_hash: None,
         }
     }
 
@@ -151,12 +152,12 @@ impl ModuleRecord {
         Self {
             descriptor,
             state: Module::Loading,
-            hash: None,
+            module_hash: None,
         }
     }
 
     pub fn finish_loading(&mut self, state: Module, hash: Option<ModuleHash>) {
-        self.hash = if matches!(state, Module::Ok(_)) {
+        self.module_hash = if matches!(state, Module::Ok(_)) {
             hash
         } else {
             None

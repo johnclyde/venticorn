@@ -1047,12 +1047,13 @@ impl Project {
             .expect("mock file update failed");
     }
 
+    /// Combined fingerprint, including transitive proof dependencies.
     pub fn get_hash(&self, module_id: ModuleId) -> Option<ModuleFingerprint> {
         Some(self.get_module_hash(module_id)?.fingerprint())
     }
 
     pub fn get_module_hash(&self, module_id: ModuleId) -> Option<&ModuleHash> {
-        self.modules.get(module_id.index())?.hash.as_ref()
+        self.modules.get(module_id.index())?.module_hash.as_ref()
     }
 
     pub fn get_module_by_id(&self, module_id: ModuleId) -> &Module {
