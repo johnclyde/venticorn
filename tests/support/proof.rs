@@ -27,7 +27,6 @@ fn search<'a>(
         prover.add_fact(fact);
     }
     prover.set_goal(&goal_context);
-    prover.verbose = true;
     let outcome = prover.quick_search();
     if matches!(outcome, Outcome::Error(_)) {
         panic!("prover error: {}", prover.error().unwrap());
@@ -97,7 +96,6 @@ pub(super) fn verify(text: &str) -> Outcome {
             prover.add_fact(fact);
         }
         prover.set_goal(&goal_context);
-        prover.verbose = true;
         let outcome = prover.quick_verification_search();
         if outcome != Outcome::Success {
             if matches!(outcome, Outcome::Error(_)) {
