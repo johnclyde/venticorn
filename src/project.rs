@@ -34,6 +34,11 @@ use crate::token::{Token, TokenType};
 use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
 
+struct ModuleCertificates {
+    _candidates: Option<CertificateWorklist>,
+    output: CertificateStore,
+}
+
 // Per-module build state is separate from compatibility traversal callbacks.
 struct ModuleVerification<'a> {
     target: &'a ModuleRef,
@@ -42,7 +47,7 @@ struct ModuleVerification<'a> {
     hints_enabled: bool,
     goal_index: usize,
     goals: &'a [Goal],
-    certificates: &'a mut Option<CertificateStore>,
+    certificates: &'a mut Option<ModuleCertificates>,
 }
 
 // One final attempt; recoverable hint misses are accounted before returning this.
@@ -925,7 +930,10 @@ impl Project {
             hash.cloned(),
             Some(ranges.len()),
         );
-        let mut certificates = self.use_certs.then(CertificateStore::default);
+        let mut certificates = self.use_certs.then(|| ModuleCertificates {
+            _candidates: self.certificate_worklist(target),
+            output: CertificateStore::default(),
+        });
         let reuse_requested = !self.use_certs
             && self.check_hashes
             && self.cache_policy != CachePolicy::Disabled
@@ -1030,7 +1038,7 @@ impl Project {
 
         builder.module_proving_complete(target);
         if let Some(entries) = certificates {
-            builder.finish_certificates(target, entries);
+            builder.finish_certificates(target, entries.output);
         }
     }
 
@@ -1520,7 +1528,8 @@ impl Project {
                 goal_context.first_line + 1
             ));
         }
-        let accepted = if let Some(output) = context.certificates.as_mut() {
+        let accepted = if let Some(proofs) = context.certificates.as_mut() {
+            let output = &mut proofs.output;
             builder.finish_search_with(
                 &search.prover,
                 &goal_context,
