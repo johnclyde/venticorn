@@ -745,7 +745,19 @@ impl TermGraph {
             ) else {
                 return false;
             };
-            query.push(key(literal.positive, left, right));
+            // Stored clauses lose refuted alternatives as facts arrive.
+            // Compare the query against that same residual disjunction.
+            if self.literal_truth(&LiteralInfo {
+                positive: literal.positive,
+                left,
+                right,
+            }) != Some(false)
+            {
+                query.push(key(literal.positive, left, right));
+            }
+        }
+        if query.len() < 2 {
+            return false;
         }
         let candidates = query
             .iter()
@@ -1221,6 +1233,21 @@ impl TermGraph {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn eliminating_a_literal_survives_a_related_group_merge() {
+        let graph = TermGraph::with_clauses(&[
+            "m4(c4, c5) = c3",
+            "c4 != c0",
+            "m4(c4, c5) != c3 or m4(c4, m1(c5, c0)) = m1(c3, c0) or c4 = c0",
+            "not m0(m1(c5, c0), c1)",
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or m0(m1(c5, c0), c1) or c4 = c1",
+        ]);
+        graph.validate();
+        assert!(!graph.has_contradiction());
+        assert!(graph.check_clause(&Clause::parse(
+            "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or c4 = c1"
+        )));
+    }
     #[test]
     fn a_shortened_clause_replays_in_either_insertion_order() {
         let denial = "not g0(c2,c3)";
