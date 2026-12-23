@@ -205,6 +205,13 @@ fn move_sources_and_premises(nodes: &mut Vec<ProofNode>, from: NodeId, to: NodeI
 }
 
 impl<'a> Proof<'a> {
+    /// Condense only the presentation copy. The search graph and symbol
+    /// mapping remain available to certificate reconstruction.
+    pub(crate) fn into_condensed(mut self) -> Self {
+        self.condense();
+        self
+    }
+
     pub(crate) fn normalizer(&self) -> &'a Normalizer {
         self.normalizer
     }

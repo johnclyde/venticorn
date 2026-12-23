@@ -451,10 +451,9 @@ impl Prover {
     }
 
     // Returns a condensed proof, if we have a proof.
-    pub fn get_condensed_proof(&self) -> Option<Proof> {
-        let mut proof = self.get_uncondensed_proof(false)?;
-        proof.condense();
-        Some(proof)
+    pub fn get_condensed_proof(&self) -> Option<Proof<'_>> {
+        self.extract_proof(self.normalizer(), false)
+            .map(Proof::into_condensed)
     }
 
     // Compatibility entry point for callers that generate or inspect proof code.
