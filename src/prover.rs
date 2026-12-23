@@ -74,7 +74,7 @@ pub enum Outcome {
     Timeout,
     /// A deterministic search limit was reached.
     Constrained,
-    /// Normalization or proof construction failed with a diagnostic.
+    /// Legacy setup diagnostic for callers using the infallible setup methods.
     Error(String),
 }
 
