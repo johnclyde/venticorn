@@ -56,6 +56,22 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
     }
 }
 
+/// Immutable lexical inputs to a replay. Each candidate gets a fresh
+/// working graph and symbol table inside Checker::replay.
+pub(crate) struct ReplayContext {
+    checker: Checker,
+    bindings: BindingMap,
+    symbols: crate::normalizer::Normalizer,
+    negated: AcornValue,
+}
+
+impl ReplayContext {
+    fn check(&self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
+        self.checker
+            .replay(proof, project, &self.bindings, &self.symbols, &self.negated)
+    }
+}
+
 /// Premises for a single proof attempt. No search result or learned
 /// clause is admissible as an initial fact.
 #[derive(Clone)]
@@ -308,6 +324,14 @@ impl Checker {
         context: crate::goal::Goal,
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
+        Self::prepare_replay(project, node, context)?.check(project, proof)
+    }
+
+    fn prepare_replay(
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        context: crate::goal::Goal,
+    ) -> Result<ReplayContext, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
         if context.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
@@ -360,7 +384,12 @@ impl Checker {
                 checker.insert_clause(&clause);
             }
         }
-        checker.replay(proof, project, &bindings, &symbols, &negated)
+        Ok(ReplayContext {
+            checker,
+            bindings,
+            symbols,
+            negated,
+        })
     }
 
     /// Replay a direct proof in a private context. Only known premises
