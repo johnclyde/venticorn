@@ -274,3 +274,32 @@ fn cancellation_stops_before_replaying_the_next_goal() {
     project.build(&mut next);
     assert_eq!((next.goals_done, next.certs_created), (2, 2));
 }
+
+#[test]
+fn default_configured_mocks_check_every_build_and_do_not_read_from_disk() {
+    let mut project = Project::mock_with_config(Default::default());
+    project.mock("/mock/base.ac", "theorem one { true }");
+    project.mock("/mock/main.ac", "import base\ntheorem two { true }");
+    for count in [2, 2, 3] {
+        if count == 3 {
+            project.mock(
+                "/mock/main.ac",
+                "import base\ntheorem two { true }\ntheorem three { true }",
+            );
+        }
+        let mut build = project.builder(|_| {});
+        project.build(&mut build);
+        assert!(build.status.is_good());
+        assert_eq!(
+            (
+                build.num_success,
+                build.searches_total,
+                build.certs_created,
+                build.num_cached
+            ),
+            (count, count, count, 0)
+        );
+        assert!(build.certificates().is_some());
+    }
+    assert_eq!(project.cached_build().num_modules(), 0);
+}
