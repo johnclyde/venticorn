@@ -275,3 +275,41 @@ async fn repeated_searches_keep_the_original_id_until_an_edit() {
     assert!(info.failure.is_some());
     assert!(info.result.is_none());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_save_after_cancellation_completes_under_a_fresh_generation() {
+    let fx = Fixture::new("cancel_save");
+    let file = "main.ac";
+    fx.open(file, "theorem old { true }", 1).await;
+    let first = fx.finished().await;
+    let view = fx.workspace.project.read().await;
+    let token = view.build_stopped.clone();
+    // Model a slow proof worker by retaining a real reader until it receives
+    // cancellation. The edit must interrupt the reader before taking the lock.
+    let text = "theorem replacement { true }";
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(
+            async {
+                token.cancelled().await;
+                drop(view);
+            },
+            fx.change(file, text, 2)
+        );
+    })
+    .await
+    .expect("edit waited for a reader without cancelling it");
+    fs::write(fx.root.join(file), text).unwrap();
+    fx.save(file, text).await;
+    let saved = fx.finished().await;
+    assert_ne!(saved.build_id, first.build_id);
+    assert_eq!((saved.done, saved.total), (1, 1));
+    assert_eq!(saved.docs[&fx.url(file)].version, 2);
+    assert!(token.is_cancelled());
+    assert!(!fx
+        .workspace
+        .project
+        .read()
+        .await
+        .build_stopped
+        .is_cancelled());
+}
