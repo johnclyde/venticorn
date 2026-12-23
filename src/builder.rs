@@ -129,7 +129,7 @@ pub struct Builder<'a> {
     old_cache: BuildCache,
     new_cache: Option<BuildCache>,
     cache_ready: bool,
-    pub(crate) certificates: Option<crate::build_cache::CertificateCache>,
+    certificates: Option<crate::build_cache::CertificateCache>,
 
     // If dataset is not None, we are gathering data for training.
     pub dataset: Option<Dataset>,
@@ -371,6 +371,21 @@ impl<'a> Builder<'a> {
         if !self.cache_ready {
             self.new_cache = None;
         }
+    }
+
+    pub(crate) fn start_certificates(&mut self) {
+        self.certificates = Some(crate::build_cache::CertificateCache::default());
+    }
+
+    pub(crate) fn finish_certificates(
+        &mut self,
+        target: &ModuleRef,
+        entries: crate::certificate::CertificateStore,
+    ) {
+        self.certificates
+            .as_mut()
+            .expect("certificate build started")
+            .insert(target.clone(), entries);
     }
 
     /// Checked certificates are available only after a complete successful build.
