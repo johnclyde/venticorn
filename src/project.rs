@@ -29,6 +29,7 @@ use crate::module_cache_set::{CachedGoal, PremiseSet};
 use crate::named_entity::NamedEntity;
 use crate::names::LocalName;
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
+use crate::processor::Processor;
 use crate::prover::{Outcome, Prover};
 use crate::token::{Token, TokenType};
 use crate::token_map::TokenInfo;
@@ -909,17 +910,17 @@ impl Project {
 
     /// Only consult hints for the selected theorem. Never treat a cached
     /// success as evidence for the interactive goal.
-    pub(crate) fn filtered_prover_for_node(
+    pub(crate) fn filtered_processor_for_node(
         &self,
         target: &ModuleRef,
         node: &NodeCursor,
-    ) -> Result<Option<Prover>, BuildError> {
+    ) -> Result<Option<Processor>, BuildError> {
         let mut builder = Builder::with_cache(ModuleCacheSet::default(), |_| {});
         self.seed_persistent_advice(&mut builder);
         let Some(premises) = Self::cached_premises(&builder, target, node) else {
             return Ok(None);
         };
-        self.make_guided_prover_in_scope(node, premises, node.goal_scope(), true)
+        self.make_filtered_processor(node, premises, node.goal_scope(), true)
     }
 
     #[cfg(test)]
@@ -928,19 +929,19 @@ impl Project {
         _env: &Environment,
         node: &NodeCursor,
         premises: &PremiseSet,
-    ) -> Result<Option<Prover>, BuildError> {
-        self.make_guided_prover_in_scope(node, premises, node.entry_scope(), false)
+    ) -> Result<Option<Processor>, BuildError> {
+        self.make_filtered_processor(node, premises, node.entry_scope(), false)
     }
 
-    fn make_guided_prover_in_scope(
+    fn make_filtered_processor(
         &self,
         node: &NodeCursor,
         premises: &PremiseSet,
         scope: &crate::proof_scope::ProofScope,
         include_children: bool,
-    ) -> Result<Option<Prover>, BuildError> {
+    ) -> Result<Option<Processor>, BuildError> {
         let mut remaining = premises.clone();
-        let mut prover = Prover::with_scope(self, false, scope.clone());
+        let mut prover = Processor::with_scope(self, false, scope.clone());
         let imported = self.dependencies_in_scope(scope);
         let selected = imported
             .iter()

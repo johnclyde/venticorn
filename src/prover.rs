@@ -26,8 +26,9 @@ use crate::proof::{Difficulty, Proof};
 use crate::proof_step::{ProofStep, ProofStepId, Rule, Truthiness};
 use crate::term_graph::TermGraphContradiction;
 
+/// Coordinate normalization, clause search and proof extraction for one scope.
 #[derive(Clone)]
-pub struct Prover {
+pub struct Processor {
     scope: crate::proof_scope::ProofScope,
     explicit_scope: bool,
     // The normalizer is used when we are turning the facts and goals from the environment into
@@ -328,8 +329,11 @@ impl SearchState {
     }
 }
 
-impl Prover {
-    pub fn new(project: &Project, _verbose: bool) -> Prover {
+/// Source-compatible name for clients that construct a prover directly.
+pub use Processor as Prover;
+
+impl Processor {
+    pub fn new(project: &Project, _verbose: bool) -> Self {
         let mut prover =
             Self::with_scope(project, false, crate::proof_scope::ProofScope::default());
         // Compatibility callers retain empty concrete membership authority forever.
@@ -342,7 +346,7 @@ impl Prover {
         _verbose: bool,
         scope: crate::proof_scope::ProofScope,
     ) -> Self {
-        Prover {
+        Self {
             scope: scope.clone(),
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
