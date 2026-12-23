@@ -1235,3 +1235,57 @@ fn matching_source_digests_never_certify_a_missing_proof() {
     assert_eq!((repaired.cached_certs, repaired.searches_total), (1, 1));
     assert_eq!(run().cached_certs, 2);
 }
+
+#[test]
+fn adding_an_importer_reuses_only_the_matching_certificate_module() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let fixture = Fixture::new("reuse_dependency");
+    let lib = fixture.0.join("library");
+    fs::write(
+        lib.join("base.ac"),
+        "let item: Bool = axiom\ntheorem original { item = item }",
+    )
+    .unwrap();
+    let run = |include_main| {
+        let mut p = Project::from_library_root(lib.clone()).unwrap();
+        p.use_certs = true;
+        p.set_cache_policy(CachePolicy::ReadWrite);
+        assert!(p.add_target_by_name("base"));
+        if include_main {
+            assert!(p.add_target_by_name("main"));
+        }
+        let mut b = p.builder(|_| {});
+        p.build(&mut b);
+        assert!(b.status.is_good());
+        b.metrics
+    };
+    let initial = run(false);
+    assert_eq!(
+        (
+            initial.modules_total,
+            initial.modules_cached,
+            initial.certs_created
+        ),
+        (1, 0, 1)
+    );
+    let both = run(true);
+    assert_eq!(
+        (both.modules_total, both.modules_cached, both.certs_created),
+        (2, 1, 1)
+    );
+    assert_eq!(run(true).modules_cached, 2);
+    fs::write(
+        lib.join("base.ac"),
+        "let item: Bool = axiom\ntheorem renamed { item = item }",
+    )
+    .unwrap();
+    let changed = run(true);
+    assert_eq!(
+        (
+            changed.modules_cached,
+            changed.cached_certs,
+            changed.certs_created
+        ),
+        (0, 1, 1)
+    );
+}
