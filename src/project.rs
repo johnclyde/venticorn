@@ -1651,8 +1651,6 @@ impl Project {
         builder: &mut Builder,
     ) -> bool {
         let target = context.target;
-        let theorem_name = context.hints_enabled.then(|| node.top_block_name());
-        let theorem = theorem_name.as_deref();
         if let Some(proofs) = context.certificates.as_mut() {
             if self.replay_certificate(&prover, node, &goal_context, proofs, builder) {
                 return !builder.status.is_error();
@@ -1706,7 +1704,9 @@ impl Project {
         if accepted && search.hinted {
             builder.hinted_successes += 1;
         }
-        if let Some(theorem) = theorem {
+        if context.hints_enabled {
+            let theorem_name = node.top_block_name();
+            let theorem: &str = &theorem_name;
             let mut premises = if accepted {
                 self.collect_theorem_premises(&search.prover)
             } else {
