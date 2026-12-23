@@ -21,16 +21,14 @@ fn search<'a>(
     };
     let node = env.get_node_by_goal_name(goal_name);
     let facts = node.usable_facts(project);
-    let goal_context = node.goal_context().unwrap();
-    let mut prover = Prover::with_scope(project, false, goal_context.proof_scope.clone());
+    let goal = node.goal().unwrap();
+    let mut prover = Prover::with_scope(project, false, goal.proof_scope.clone());
     for fact in facts {
         prover
             .try_add_fact(fact)
             .expect("proof fact did not normalize");
     }
-    prover
-        .try_set_goal(&goal_context)
-        .expect("goal did not normalize");
+    prover.try_set_goal(&goal).expect("goal did not normalize");
     let outcome = prover.quick_search();
     if matches!(outcome, Outcome::Error(_)) {
         panic!("prover error: {}", prover.error().unwrap());
@@ -191,7 +189,7 @@ pub(super) fn check_proof_and_certificate(
         .make_cert(project, &node)
         .expect("independent refutation check failed");
 
-    assert_eq!(certificate.goal, node.goal_context().unwrap().name);
+    assert_eq!(certificate.goal, node.goal().unwrap().name);
     venticorn::checker::Checker::check_cert(project, &node, &certificate)
         .expect("returned lines must pass strict replay");
     Prover::check_proof(project, &node, &proof).expect("independent ground proof check failed");
