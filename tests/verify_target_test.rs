@@ -840,6 +840,8 @@ fn a_second_certificate_build_checks_the_proof_without_searching() {
     project.use_certs = true;
     project.set_cache_policy(CachePolicy::ReadWrite);
     assert!(project.add_target_by_name("main"));
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let mut first = None;
     for pass in 0..2 {
         let mut ranges = Vec::new();
         let metrics = {
@@ -853,6 +855,9 @@ fn a_second_certificate_build_checks_the_proof_without_searching() {
             assert!(builder.certificates().is_some());
             builder.metrics
         };
+        let content = fs::read_to_string(&file).unwrap();
+        assert_eq!(content.lines().count(), 1);
+        assert_eq!(first.get_or_insert_with(|| content.clone()), &content);
         assert_eq!(ranges.len(), 1);
         if pass == 1 {
             assert_eq!(metrics.search_time, 0.0);
