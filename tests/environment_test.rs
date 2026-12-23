@@ -1135,71 +1135,25 @@ fn test_non_default_numeric_literals() {
 }
 
 #[test]
-fn test_root_level_solve() {
-    let mut env = Environment::new_test();
-    env.add(
-        r#"
-            let b: Bool = true or false
-            solve b by {
-                b = true
-            }
-            "#,
-    );
-}
-
-#[test]
-fn test_nested_solve() {
-    let mut env = Environment::new_test();
-    env.add(
-        r#"
-            let b: Bool = true or false
-            if b or b {
-                solve b by {
-                    b = true
-                }
-            }
-            "#,
-    );
-}
-
-#[test]
-fn test_infix_solve() {
-    let mut env = Environment::new_test();
-    env.add(
-        r#"
-            let b: Bool = true or false
-            solve b or b by {
-                b or b = b
-            }
-            "#,
-    );
-}
-
-#[test]
-fn test_solve_block_has_a_goal_path() {
-    let mut env = Environment::new_test();
-    env.add(
-        r#"
-            let b: Bool = true or false
-            solve b by {
-            }
-            "#,
-    );
-    assert_eq!(env.iter_goals().count(), 1);
+fn reject_solve_in_all_statement_positions() {
+    for input in [
+        "solve b by {\n b = true\n}",
+        "if b or b {\n solve b by {}\n}",
+        "solve b or b by {}",
+        "problem {\n solve b by {}\n}",
+    ] {
+        let mut env = Environment::new_test();
+        env.add("let b: Bool = true or false");
+        env.bad(input);
+        assert_eq!(env.iter_goals().count(), 0);
+    }
 }
 
 #[test]
 fn test_basic_problem_statement() {
     let mut env = Environment::new_test();
-    env.add(
-        r#"
-            problem {
-                let b: Bool = true or false
-                solve b by {
-                }
-            }
-            "#,
-    );
+    env.add("problem {\n let b: Bool = true or false\n b = true\n}");
+    assert_eq!(env.iter_goals().count(), 1);
 }
 
 #[test]

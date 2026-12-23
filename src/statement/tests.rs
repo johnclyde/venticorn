@@ -473,19 +473,15 @@ fn test_from_statement() {
 }
 
 #[test]
-fn test_solve_statement() {
-    ok(indoc! {"
-        solve x by {
-            x = 2
-        }"});
-}
-
-#[test]
-fn test_solve_infix_expression() {
-    ok(indoc! {"
-        solve 1 - 1 by {
-            1 - 1 = 0
-        }"});
+fn reject_retired_solve_syntax_at_the_keyword() {
+    for input in [
+        "solve x by {\n x = 2\n}",
+        "solve 1 - 1 by {\n 1 - 1 = 0\n}",
+        "solve",
+        "problem {\n solve missing by {}\n}",
+    ] {
+        fail_with(input, "the 'solve' keyword is no longer supported");
+    }
 }
 
 #[test]
