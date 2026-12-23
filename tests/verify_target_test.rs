@@ -971,3 +971,47 @@ fn verify_reports_a_bad_occurrence_instead_of_substituting_a_later_proof() {
     );
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
 }
+
+#[test]
+fn replay_reconstructs_imports_after_a_dependency_changes() {
+    let fixture = Fixture::new("replay_import");
+    let root = fixture.0.join("library");
+    let base = root.join("base.ac");
+    fs::write(&base, "let flag: Bool = axiom\naxiom enabled { flag }").unwrap();
+    fs::write(
+        root.join("main.ac"),
+        "import base\ntheorem enabled { base.flag }",
+    )
+    .unwrap();
+    let cold = fixture.run(&["--certs", "main"]);
+    assert!(cold.status.success(), "{}", text(&cold));
+    let path = root.join(".venticorn-cache/certificates/main.jsonl");
+    let original = fs::read(&path).unwrap();
+    fs::write(base, "let flag: Bool = axiom").unwrap();
+    let stale = fixture.run(&["--verify", "main"]);
+    assert_eq!(stale.status.code(), Some(1), "{}", text(&stale));
+    let report = text(&stale);
+    assert!(
+        report.contains("saved certificate failed to verify")
+            && report.contains("no contradiction"),
+        "{report}"
+    );
+    assert_eq!(fs::read(path).unwrap(), original);
+    use venticorn::project::{Project, ProjectConfig};
+    fs::rename(&root, fixture.0.join("venticorn-library")).unwrap();
+    let mut project = Project::local_with_config(
+        &fixture.0,
+        ProjectConfig {
+            use_certs: true,
+            verify: true,
+            check_hashes: false,
+            ..ProjectConfig::default()
+        },
+    )
+    .unwrap();
+    project.try_add_target_by_name("main").unwrap();
+    let mut builder = project.builder(|_| {});
+    project.build(&mut builder);
+    assert!(builder.status.is_error());
+    assert_eq!(builder.searches_total, 0);
+}
