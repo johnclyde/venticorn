@@ -237,6 +237,11 @@ impl Prover {
         self.final_step.as_ref()
     }
 
+    /// The symbol table belongs to this search. Rendering must use the same mapping.
+    pub fn normalizer(&self) -> &Normalizer {
+        &self.normalizer
+    }
+
     pub fn proof_scope(&self) -> &crate::proof_scope::ProofScope {
         &self.scope
     }
@@ -878,11 +883,11 @@ impl Prover {
     /// Render steps and premises using the names visible at the selected goal.
     pub fn to_proof_info(
         &self,
+        proof: &Proof,
         project: &Project,
         bindings: &BindingMap,
-        proof: &Proof,
     ) -> Vec<ProofStepInfo> {
-        let mut result = vec![];
+        let mut result = Vec::with_capacity(proof.all_steps.len());
         for (step_id, step) in &proof.all_steps {
             result.push(self.to_proof_step_info(project, bindings, step_id.active_id(), step));
         }
@@ -893,9 +898,9 @@ impl Prover {
     // Returns None if we don't have any information about this clause.
     pub fn info_result(
         &self,
+        id: usize,
         project: &Project,
         bindings: &BindingMap,
-        id: usize,
     ) -> Option<InfoResult> {
         // Information for the step that proved this clause
         if !self.active_set.has_step(id) {
