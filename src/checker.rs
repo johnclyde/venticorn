@@ -71,7 +71,7 @@ pub struct Checker {
 impl Default for Checker {
     fn default() -> Self {
         Self {
-            graph: TermGraph::new(),
+            graph: TermGraph::for_checker(),
             tables: Default::default(),
             generalizations: GeneralizationSet::new(),
             indexed: Default::default(),
@@ -576,6 +576,7 @@ impl Checker {
                 }
                 pending.extend(current.function_eliminations());
                 self.graph.insert_clause(&current, StepId(self.next));
+                pending.extend(self.graph.take_shortened());
             }
             self.next += 1;
         }
@@ -614,6 +615,25 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn feed_ground_reductions_back_into_truth_tables() {
+        let facts = ["c0 or c1 or c2", "not c0 or c1", "not c2"];
+        for order in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let mut c = evidence(&order.map(|i| facts[i]));
+            c.check_line(&[Clause::parse("c1")]).unwrap();
+            assert!(c.check_line(&[Clause::parse("c0")]).is_err());
+            assert!(!c.has_contradiction());
+        }
+        let mut missing = evidence(&facts[..2]);
+        assert!(missing.check_line(&[Clause::parse("c1")]).is_err());
+    }
     #[test]
     fn adding_consistent_equalities_preserves_a_justified_reduction() {
         let premises = [
@@ -702,8 +722,6 @@ mod tests {
             "not m0(m1(c5, c0), c1)",
             "m4(c4, c5) != c3 or m4(c4, m1(c5, c0)) = m1(c3, c0) or c4 = c0",
             "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or m0(m1(c5, c0), c1) or c4 = c1",
-            "m4(c4, m1(c5, c0)) != m1(c3, c0) or m0(m1(c3, c0), c4)",
-            "m4(c4, m1(c5, c0)) != m1(c3, c0) or m0(m1(c3, c0), c4)",
         ]);
         assert!(!checker.has_contradiction());
         checker
@@ -711,6 +729,20 @@ mod tests {
                 "m4(c4, m1(c5, c0)) != m1(c3, c0) or not m0(m1(c3, c0), c1) or c4 = c1",
             )])
             .unwrap();
+        // With the first disjunct refuted, the remaining rows have
+        // signs (-,-), (+,+) and (-,+) on membership and c4 = c1.
+        // They force c4 = c1 and negative membership at c1.
+        for unit in ["c4 = c1", "not m0(m1(c3, c0), c1)"] {
+            assert_eq!(checker.evaluate_clause(&Clause::parse(unit)), Some(true));
+        }
+        // The last fact asserts membership at c4. Congruence closes the
+        // branch even before the repeated copy is inserted.
+        let last = Clause::parse("m4(c4, m1(c5, c0)) != m1(c3, c0) or m0(m1(c3, c0), c4)");
+        for _ in 0..2 {
+            checker.insert_clause(&last);
+            assert!(checker.has_contradiction());
+            assert!(checker.check_line(&[Clause::parse("c99")]).is_err());
+        }
     }
     fn evidence(clauses: &[&str]) -> Checker {
         let mut checker = Checker::new();
