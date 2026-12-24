@@ -711,3 +711,25 @@ fn invalid_application_shapes_return_errors_before_lowering() {
         .apply_terms(&app(head, vec![truth.clone(), truth]))
         .is_err());
 }
+
+#[cfg(test)]
+#[test]
+fn predicate_inequality_and_negated_equality_share_one_witness_tuple() {
+    let b = AcornType::Bool;
+    let ty = AcornType::functional(vec![b.clone(), b.clone()], b);
+    let f = |name: &str| AcornValue::constant(ModuleId(2), name.into(), vec![], ty.clone());
+    let neq = AcornValue::not_equals(f("f"), f("g"));
+    let negated = AcornValue::Not(Box::new(AcornValue::equals(f("f"), f("g"))));
+    let mut a = Normalizer::new();
+    let mut b = Normalizer::new();
+    let direct = a.normalize_value(&neq, false).unwrap();
+    assert_eq!(direct, b.normalize_value(&negated, false).unwrap());
+    assert_eq!(a.synthetic_types, b.synthetic_types);
+    assert_eq!(a.synthetic_types.len(), 2);
+    assert_eq!(direct.len(), 1);
+    let lit = &direct[0].literals[0];
+    assert!(!lit.positive);
+    assert_eq!(lit.left.args, lit.right.args);
+    assert_eq!(lit.left.args.len(), 2);
+    assert_ne!(lit.left.args[0], lit.left.args[1]);
+}
