@@ -2371,6 +2371,17 @@ impl BindingMap {
         self.name_to_module.get(name)
     }
 
+    /// Older sources qualified members after a selective import. Resolve
+    /// only unambiguous direct imports, without binding a new local alias.
+    pub(crate) fn legacy_qualifier(&self, name: &str) -> Option<ModuleId> {
+        let mut matches = self
+            .module_paths
+            .iter()
+            .filter_map(|(&id, paths)| (paths.get(&id)?.rsplit('.').next()? == name).then_some(id));
+        let id = matches.next()?;
+        matches.next().is_none().then_some(id)
+    }
+
     pub(crate) fn default_numerals(&self) -> Option<&Datatype> {
         self.numerals.as_ref()
     }

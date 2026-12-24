@@ -545,3 +545,35 @@ fn duplicate_value_and_typeclass_imports_are_diagnostics() {
         p.expect_ok("other");
     }
 }
+
+#[test]
+fn legacy_qualifiers_require_one_direct_import_and_yield_to_local_names() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/foo.ac", FOO_AC);
+    p.mock(
+        "/mock/direct.ac",
+        "from foo import Foo\nlet value: Foo = foo.foo",
+    );
+    p.expect_ok("direct");
+    p.mock(
+        "/mock/hidden.ac",
+        "from direct import value\nlet v = foo.foo",
+    );
+    p.expect_module_err("hidden");
+    p.mock(
+        "/mock/shadow.ac",
+        "from foo import Foo\nlet foo: Bool = true\nlet v: Foo = foo.foo",
+    );
+    p.expect_module_err("shadow");
+    p.mock("/mock/other/foo.ac", "type Bar: axiom");
+    p.mock(
+        "/mock/conflict.ac",
+        "from foo import Foo\nfrom other.foo import Bar\nlet v: Foo = foo.foo",
+    );
+    p.expect_module_err("conflict");
+    p.mock(
+        "/mock/explicit.ac",
+        "from foo import Foo\nfrom other.foo import Bar\nlet v: Foo = lib(foo).foo",
+    );
+    p.expect_ok("explicit");
+}
