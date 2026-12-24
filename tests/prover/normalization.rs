@@ -151,3 +151,26 @@ fn test_proving_with_anonymous_function() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn direct_implication_preserves_anonymous_function_identity() {
+    let text = r#"
+    type Nat: axiom
+    let z: Nat = axiom
+    let f1: (Nat -> Nat) -> Bool = axiom
+    let f2: (Nat -> Nat) -> Bool = axiom
+
+    axiom a1 {
+        f1(function(x: Nat) { z })
+    }
+
+    axiom a2(h: Nat -> Nat) {
+        f1(h) implies f2(h)
+    }
+
+    theorem goal {
+        f2(function(x: Nat) { z })
+    }
+    "#;
+    verify_succeeds(text);
+}
