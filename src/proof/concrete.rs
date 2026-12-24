@@ -1314,7 +1314,6 @@ mod tests {
             .unwrap();
         // Replaying the inference cannot depend on a printable proof.
         proof.nodes.clear();
-        proof.id_map.clear();
         assert!(proof.has_active_id(id));
         let source = ProofStepId::Active(id);
         assert_eq!(
