@@ -95,13 +95,22 @@ impl Term {
     /// Rebuild an application, appending arguments to any existing partial application.
     pub fn from_spine(spine: Vec<Term>, result: TypeId) -> Result<Term, String> {
         let mut parts = spine.into_iter();
-        let mut head = parts.next().ok_or("missing application head")?;
-        if parts.len() == 0 && head.term_type != result {
+        let head = parts.next().ok_or("missing application head")?;
+        head.apply_args(parts, result)
+    }
+
+    /// Append to a typed partial application without copying its existing arguments.
+    pub(crate) fn apply_args(
+        mut self,
+        parts: impl ExactSizeIterator<Item = Term>,
+        result: TypeId,
+    ) -> Result<Self, String> {
+        if parts.len() == 0 && self.term_type != result {
             return Err("wrong type for application head".into());
         }
-        head.args.extend(parts);
-        head.term_type = result;
-        Ok(head)
+        self.args.extend(parts);
+        self.term_type = result;
+        Ok(self)
     }
 
     pub fn get_term_type(&self) -> TypeId {
