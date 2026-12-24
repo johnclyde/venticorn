@@ -101,6 +101,14 @@ impl Literal {
         Literal::new(false, left, right)
     }
 
+    pub(crate) fn into_literal_lists(mut self, negate: bool) -> Vec<Vec<Literal>> {
+        self.positive ^= negate;
+        if self.left.is_true() && self.right.is_true() {
+            return if self.positive { vec![] } else { vec![vec![]] };
+        }
+        vec![vec![self]]
+    }
+
     /// Return the unsigned relation with its original sign.
     pub fn extract_polarity(&self) -> (Literal, bool) {
         let mut relation = self.clone();
