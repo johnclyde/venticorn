@@ -1662,6 +1662,23 @@ theorem goal {
         assert!(n.synthetic_types.is_empty());
     }
     #[test]
+    fn definitions_can_follow_an_unrecorded_witness() {
+        let mut n = Normalizer::new();
+        n.new_synthetic_value(AcornType::Bool).unwrap();
+        let v = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        for id in [1, 2] {
+            let clauses = n.normalize_value(&v, false).unwrap();
+            assert_eq!(clauses.len(), 1);
+            assert_eq!(n.get_synthetic_info(id).unwrap().ids(), [id]);
+        }
+        assert_eq!(n.witness_counts(), (1, 2));
+        assert!(n.get_synthetic_info(0).is_none());
+        assert_eq!(n.get_synthetic_info(1).unwrap().ids(), [1]);
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
