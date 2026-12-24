@@ -534,20 +534,16 @@ impl Normalizer {
 
     /// Constructs a new term from a function application
     /// Function applications that are nested like f(x)(y) are flattened to f(x, y)
-    fn term_from_application(
-        &mut self,
-        application: &FunctionApplication,
-        policy: NewConstantType,
-    ) -> Result<Term, String> {
+    fn term_from_application(&mut self, application: &FunctionApplication) -> Result<Term, String> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.add_type(&application_type);
-        let func_term = self.term_from_value(&application.function, policy)?;
+        let func_term = self.read_term(&application.function)?;
         let head = func_term.head;
         let head_type = func_term.head_type;
         let mut args = func_term.args;
         for arg in &application.args {
-            args.push(self.term_from_value(arg, policy)?);
+            args.push(self.read_term(arg)?);
         }
         Ok(Term::new(term_type, head_type, head, args))
     }
@@ -561,16 +557,20 @@ impl Normalizer {
         policy: impl Into<NewConstantType>,
     ) -> Result<Term, String> {
         let policy = policy.into();
+        self.add_constants(value, policy)?;
+        self.read_term(value)
+    }
+
+    /// Decode a term using only previously registered constant identities.
+    fn read_term(&mut self, value: &AcornValue) -> Result<Term, String> {
         match value {
             AcornValue::Variable(i, var_type) => {
                 check_normalized_type(var_type)?;
                 let type_id = self.map.add_type(var_type);
                 Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
             }
-            AcornValue::Application(application) => {
-                Ok(self.term_from_application(application, policy)?)
-            }
-            AcornValue::Constant(c) => self.constant_term(c, policy),
+            AcornValue::Application(application) => self.term_from_application(application),
+            AcornValue::Constant(c) => self.constant_term(c, NewConstantType::Disallowed),
             AcornValue::Bool(true) => Ok(Term::new_true()),
             _ => Err(format!("Cannot convert {} to term", value)),
         }
@@ -637,10 +637,7 @@ impl Normalizer {
         }
         match value {
             AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
-            _ => Ok((
-                self.term_from_value(value, NewConstantType::Disallowed)?,
-                negated,
-            )),
+            _ => Ok((self.read_term(value)?, negated)),
         }
     }
 
@@ -650,12 +647,10 @@ impl Normalizer {
     /// to do rewrite-type lookups, on the larger literal first.
     pub(crate) fn literal_from_value(&mut self, value: &AcornValue) -> Result<Literal, String> {
         match value {
-            AcornValue::Variable(_, _) | AcornValue::Constant(_) => Ok(Literal::positive(
-                self.term_from_value(value, NewConstantType::Disallowed)?,
-            )),
-            AcornValue::Application(app) => Ok(Literal::positive(
-                self.term_from_application(app, NewConstantType::Disallowed)?,
-            )),
+            AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
+                Ok(Literal::positive(self.read_term(value)?))
+            }
+            AcornValue::Application(app) => Ok(Literal::positive(self.term_from_application(app)?)),
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
                 let (a, neg_a) = self.comparison_term(left)?;
                 let (b, neg_b) = self.comparison_term(right)?;
@@ -665,9 +660,7 @@ impl Normalizer {
                     b,
                 ))
             }
-            AcornValue::Not(subvalue) => Ok(Literal::negative(
-                self.term_from_value(subvalue, NewConstantType::Disallowed)?,
-            )),
+            AcornValue::Not(subvalue) => Ok(Literal::negative(self.read_term(subvalue)?)),
             _ => Err(format!("Cannot convert {} to literal", value)),
         }
     }
@@ -1077,11 +1070,9 @@ impl Normalizer {
         let clauses = self.normalize_value(proposition.value(), local)?;
         let defined = match &proposition.source().source_type {
             _ if clauses.iter().all(Clause::is_impossible) => None,
-            SourceType::ConstantDefinition(value, _) => Some(
-                self.term_from_value(value, NewConstantType::Disallowed)?
-                    .get_head()
-                    .clone(),
-            ),
+            SourceType::ConstantDefinition(value, _) => {
+                Some(self.read_term(value)?.get_head().clone())
+            }
             _ => None,
         };
         steps.extend(clauses.into_iter().map(|clause| {
