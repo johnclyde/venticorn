@@ -412,19 +412,14 @@ fn test_rewrite_consistency() {
 }
 
 #[test]
-fn test_lambda_argument_reports_normalization_failure() {
-    let result = verify(
+fn identity_lambda_as_an_argument() {
+    verify_succeeds(
         r#"
             type Nat: axiom
             let zero: Nat = axiom
             define apply(f: Nat -> Nat, a: Nat) -> Nat { f(a) }
             theorem goal { apply(function(x: Nat) { x }, zero) = zero }
         "#,
-    );
-    let message = result.expect_err("unsupported lambda reached search");
-    assert!(
-        message.contains("Cannot convert function") && message.contains("to term"),
-        "{message}"
     );
 }
 
