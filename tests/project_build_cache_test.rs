@@ -325,7 +325,7 @@ fn diagnostics_stay_short_while_logs_include_the_source_position() {
 }
 
 #[test]
-fn search_start_is_verbose_and_never_marks_a_goal_as_verified() {
+fn builds_do_not_announce_every_search() {
     let mut project = Project::new_mock();
     project.set_cache_policy(venticorn::persistent_cache::CachePolicy::Disabled);
     project.mock("/mock/main.ac", "theorem simple { true }");
@@ -344,6 +344,6 @@ fn search_start_is_verbose_and_never_marks_a_goal_as_verified() {
         builder.verbose = verbose;
         project.build(&mut builder);
         drop(builder);
-        assert_eq!(starts, usize::from(verbose));
+        assert_eq!(starts, 0);
     }
 }
