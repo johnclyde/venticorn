@@ -115,11 +115,23 @@ impl<'a> Conversion<'a> {
                 }
                 Ok(out)
             }
-            AcornValue::Bool(true) => Ok(vec![]),
-            AcornValue::Bool(false) => Ok(vec![vec![]]),
+            AcornValue::Bool(b) => {
+                if *b ^ negate {
+                    Ok(vec![])
+                } else {
+                    Ok(vec![vec![]])
+                }
+            }
             _ => {
                 let mut literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
                 literal.positive ^= negate;
+                if literal.left.is_true() && literal.right.is_true() {
+                    return Ok(if literal.positive {
+                        vec![]
+                    } else {
+                        vec![vec![]]
+                    });
+                }
                 Ok(vec![vec![literal]])
             }
         }

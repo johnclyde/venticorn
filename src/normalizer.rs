@@ -1101,6 +1101,19 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn explicit_boolean_constants_use_the_empty_clause_conventions() {
+        let n = Normalizer::new();
+        let v = AcornValue::not_equals(AcornValue::Bool(true), AcornValue::Bool(true));
+        assert_eq!(n.proof_clauses(&v).unwrap(), [Clause::impossible()]);
+        assert!(n
+            .proof_clauses(&AcornValue::equals(
+                AcornValue::Bool(false),
+                AcornValue::Bool(false)
+            ))
+            .unwrap()
+            .is_empty());
+    }
+    #[test]
     fn proof_conditions_preserve_true_false_and_universal_bindings() {
         let n = Normalizer::new();
         assert!(n
