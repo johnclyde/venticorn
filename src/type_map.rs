@@ -59,6 +59,10 @@ impl TypeMap {
         id
     }
 
+    pub(crate) fn type_id(&self, ty: &AcornType) -> Option<TypeId> {
+        self.type_to_type_id.get(ty).copied()
+    }
+
     pub(crate) fn try_get_type(&self, type_id: TypeId) -> Option<&AcornType> {
         self.type_id_to_type.get(usize::from(type_id))
     }

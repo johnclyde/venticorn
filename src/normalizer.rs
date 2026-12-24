@@ -1169,6 +1169,16 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn type_lookup_never_reserves_an_identity() {
+        let mut n = Normalizer::new();
+        let ty = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+        assert!(n.map.get_type_id(&ty).is_err());
+        assert!(n.map.get_type_id(&ty).is_err());
+        let id = n.map.add_type(&ty);
+        assert_eq!(n.map.get_type_id(&ty).unwrap(), id);
+        assert_eq!(n.denormalize_type(id).unwrap(), &ty);
+    }
+    #[test]
     fn type_visit_includes_partial_results_and_phantom_arguments() {
         let flag = AcornType::Bool;
         let f = AcornType::functional(vec![flag.clone(), flag.clone()], flag.clone());
