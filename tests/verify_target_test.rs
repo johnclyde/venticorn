@@ -1563,3 +1563,31 @@ fn training_export_checks_each_proof_without_replacing_user_files() {
     assert!(!fixture.0.join("stale/proof_00000.txt").exists());
     assert_eq!(fs::read(cache).unwrap(), before);
 }
+
+#[test]
+fn named_commands_share_the_verifier_and_library_selection() {
+    let fixture = Fixture::new("commands");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fixture.0)
+            .env_remove("VENTICORN_LIBRARY")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["--lib", "library", "verify", "main", "--no-cache"][..],
+        &["verify", "--lib", "library", "--no-cache", "main"],
+        &["verify", "--lib", "library", "main", "--line", "2"],
+        &["serve", "--help"],
+        &["docs", "--help"],
+        &["training", "--help"],
+        &["reverify", "--help"],
+    ] {
+        let output = run(args);
+        assert!(output.status.success(), "{args:?} {output:?}");
+    }
+    assert!(!run(&["--lib", "library", "reverify"]).status.success());
+    assert!(!run(&["reverify", "--no-cache"]).status.success());
+    assert!(!run(&["training"]).status.success());
+}

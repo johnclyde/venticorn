@@ -328,14 +328,14 @@ impl PreparedVerification<'_> {
     }
 }
 
-#[derive(clap::Args)]
+#[derive(Default, clap::Args)]
 pub struct VerificationArgs {
     /// Replay saved certificates read-only and export each checked proof to a new file.
     #[clap(long,value_name="DIR",conflicts_with_all=["cache","filtered","no_cache","append_to"])]
     generate_training: Option<std::path::PathBuf>,
 
     /// Select the library root or source directory, overriding VENTICORN_LIBRARY.
-    #[clap(long = "lib", value_name = "DIR")]
+    #[clap(long = "lib", value_name = "DIR", global = true)]
     library: Option<std::path::PathBuf>,
 
     /// Verify a module, an .ac file or piped source (-). Omit to verify the library.
@@ -377,6 +377,21 @@ pub struct VerificationArgs {
 }
 
 impl VerificationArgs {
+    pub fn library(&self) -> Option<&std::path::Path> {
+        self.library.as_deref()
+    }
+
+    /// Construct a read-only replay without inheriting any search flags.
+    pub fn replay(self, target: Option<String>, training_dir: Option<std::path::PathBuf>) -> Self {
+        Self {
+            library: self.library,
+            target,
+            generate_training: training_dir,
+            verify: true,
+            ..Self::default()
+        }
+    }
+
     pub fn verifier(self) -> Verifier {
         self.verifier_for_run(false)
     }
