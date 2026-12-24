@@ -80,23 +80,30 @@ impl ExtendedTerm {
         }
     }
 
+    fn compare_term(self, term: Term, positive: bool) -> Cnf {
+        match self {
+            Self::Plain(t) => Cnf::from_literal(Literal::new(positive, t, term)),
+            Self::If(branch) => {
+                let (test, a, b) = *branch;
+                test.select(
+                    a.compare_term(term.clone(), positive),
+                    b.compare_term(term, positive),
+                )
+            }
+        }
+    }
+
     pub(super) fn compare(self, other: Self, positive: bool) -> Cnf {
         match (self, other) {
-            (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
-            (Self::If(branch), other) | (other, Self::If(branch)) => {
+            (tree, Self::Plain(term)) | (Self::Plain(term), tree) => {
+                tree.compare_term(term, positive)
+            }
+            (Self::If(branch), other) => {
                 let (test, a, b) = *branch;
-                match (test, a, b, other) {
-                    (Guard::Literal(test), Self::Plain(a), Self::Plain(b), Self::Plain(t)) => {
-                        Cnf::literal_if(
-                            test,
-                            Literal::new(positive, a, t.clone()),
-                            Literal::new(positive, b, t),
-                        )
-                    }
-                    (test, a, b, t) => {
-                        test.select(a.compare(t.clone(), positive), b.compare(t, positive))
-                    }
-                }
+                test.select(
+                    a.compare(other.clone(), positive),
+                    b.compare(other, positive),
+                )
             }
         }
     }
