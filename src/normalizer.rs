@@ -357,9 +357,8 @@ impl Normalizer {
         value
             .validate()
             .map_err(|error| format!("validation error: {} while normalizing: {}", error, value))?;
-        let (lowered, created) = scratch.lower_value(value)?;
+        let (lowered, created) = scratch.lower_value(value, NewConstantType::Local)?;
         let start = created.start;
-        scratch.add_constants(&lowered, NewConstantType::Local)?;
         let clauses = scratch.normalize_cnf(lowered)?;
         if &scratch.synthetic_types[start..] != types.as_slice() {
             return Ok(None);
@@ -840,6 +839,7 @@ impl Normalizer {
     fn lower_value(
         &mut self,
         value: &AcornValue,
+        policy: NewConstantType,
     ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
@@ -848,6 +848,7 @@ impl Normalizer {
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
+        self.add_constants(&value, policy)?;
         self.skolemize_with_ids(&vec![], value)
     }
 
@@ -888,10 +889,9 @@ impl Normalizer {
         value: &AcornValue,
         policy: NewConstantType,
     ) -> Result<Vec<Clause>, String> {
-        let (value, created) = self.lower_value(value)?;
+        let (value, created) = self.lower_value(value, policy)?;
         let start = created.start;
         let result = (|| {
-            self.add_constants(&value, policy)?;
             let clauses = self.normalize_cnf(value)?;
             if !created.is_empty() {
                 self.define_synthetic_atoms(created, &clauses)?;
@@ -1256,6 +1256,17 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn input_cannot_borrow_the_next_witness_identity() {
+        let mut n = Normalizer::new();
+        let value = AcornValue::exists(
+            vec![AcornType::Bool],
+            Normalizer::synthetic_value(0, AcornType::Bool),
+        );
+        assert!(n.normalize_value(&value, true).is_err());
+        assert!(n.get_synthetic_type(0).is_none());
+        assert_eq!(n.witness_counts(), (0, 0));
+    }
     #[test]
     fn lookup_failure_does_not_commit_pending_witnesses() {
         let mut n = Normalizer::new();
