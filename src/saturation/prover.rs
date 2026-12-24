@@ -524,7 +524,7 @@ impl Processor {
         {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
         }
-        let Some(proof) = self.get_uncondensed_proof(false) else {
+        let Some(proof) = self.collect_proof(false, false) else {
             return Ok(crate::certificate::Certificate::placeholder(name.clone()));
         };
         proof.checked_refutation(project, node, context, cache)
@@ -731,11 +731,12 @@ impl Processor {
     /// Return the proof before presentation changes. Set include_inspiration to
     /// retain clauses that guided specialization when collecting search advice.
     pub fn get_uncondensed_proof(&self, include_inspiration: bool) -> Option<Proof<'_>> {
-        self.search.setup.as_ref().ok()?;
-        let final_step = match &self.search.final_step {
-            Some(step) => step,
-            None => return None,
-        };
+        self.collect_proof(include_inspiration, true)
+    }
+
+    fn collect_proof(&self, include_inspiration: bool, presentation: bool) -> Option<Proof<'_>> {
+        let goal = self.search.setup.as_ref().ok()?.as_ref()?;
+        let final_step = self.search.final_step.as_ref()?;
         let mut useful_active = HashSet::new();
         self.search.active_set.find_upstream_with_inspiration(
             &final_step,
@@ -749,11 +750,6 @@ impl Processor {
                 &mut useful_active,
             );
         }
-        let negated_goal = match &self.search.setup {
-            Ok(Some(goal)) => &goal.counterfactual,
-            _ => return None,
-        };
-
         let difficulty =
             if self.search.nonfactual_activations > ProverParams::INTERACTIVE.activation_limit {
                 // The proof exceeds the interactive activation budget.
@@ -765,7 +761,11 @@ impl Processor {
                 Difficulty::Simple
             };
 
-        let mut proof = Proof::new(self.normalizer(), negated_goal, difficulty);
+        let mut proof = if presentation {
+            Proof::new(self.normalizer(), &goal.counterfactual, difficulty)
+        } else {
+            Proof::derivation(self.normalizer(), difficulty)
+        };
         let mut active_ids: Vec<_> = useful_active.into_iter().collect();
         active_ids.sort_unstable();
         for i in active_ids {
@@ -793,7 +793,7 @@ impl Processor {
     // None means no proof is available; Some(empty) means it uses no named facts.
     // Callers still decide whether the proof meets their acceptance policy.
     pub fn get_useful_source_names(&self) -> Option<BTreeSet<(ModuleId, String)>> {
-        let proof = self.get_uncondensed_proof(true)?;
+        let proof = self.collect_proof(true, false)?;
         Some(
             proof
                 .all_steps
