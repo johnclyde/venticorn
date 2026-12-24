@@ -857,15 +857,15 @@ impl Project {
             return;
         };
         let current = self.current_disk_hashes();
-        let selected = |module: &ModuleRef| {
-            self.module_map
-                .get(module)
-                .is_some_and(|id| current.contains_key(id))
+        let verified_source = |module: &ModuleRef| {
+            let id = *self.module_map.get(module)?;
+            current.get(&id)?;
+            self.get_module_content_hash(id)
         };
         if !self
             .targets
             .iter()
-            .any(|m| !matches!(m, ModuleRef::Anonymous) && selected(m))
+            .any(|m| !matches!(m, ModuleRef::Anonymous) && verified_source(m).is_some())
         {
             return;
         }
@@ -873,12 +873,7 @@ impl Project {
             builder.log_global("could not open certificate cache directory".into());
             return;
         };
-        if let Err(error) = cache.save_with_sources(&root, |module| {
-            if !selected(module) {
-                return None;
-            }
-            self.get_module_content_hash(*self.module_map.get(module)?)
-        }) {
+        if let Err(error) = cache.save_with_sources(&root, verified_source) {
             builder.log_global(format!("could not save certificates: {error}"));
         }
     }
