@@ -406,8 +406,10 @@ impl Checker {
                     }
                 }
             }
+            // Rebuild from the lexical facts alone. Resolve checked aliases before
+            // asking for specializations, just as when lowering the original goal.
             symbols
-                .append_fact(fact, &mut steps)
+                .append_search_fact(fact, &mut steps)
                 .map_err(|error| CheckError::Normalization(error.message))?;
         }
         // The goal can be the first use of a concrete instance. Request

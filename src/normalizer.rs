@@ -226,6 +226,7 @@ impl Normalizer {
     }
 
     // Return newly usable monomorphic facts without exposing mutable scope authority.
+    #[cfg(test)]
     pub(crate) fn monomorphize_fact(&mut self, fact: Fact) -> Vec<MonomorphicProposition> {
         self.monomorphizer.add_fact(fact);
         self.monomorphizer.take_monomorphic()
@@ -909,15 +910,44 @@ impl Normalizer {
         fact: Fact,
         steps: &mut Vec<ProofStep>,
     ) -> Result<(), BuildError> {
+        self.append_with_demand(fact, steps, true)
+    }
+
+    /// During project search, register library statements without using
+    /// their concrete mentions as seeds. Local hypotheses and goals still
+    /// request instances, including transitive dependencies of definitions.
+    pub(crate) fn search_fact(&mut self, fact: Fact) -> Result<Vec<ProofStep>, BuildError> {
+        let mut steps = Vec::new();
+        self.append_search_fact(fact, &mut steps)?;
+        Ok(steps)
+    }
+
+    pub(crate) fn append_search_fact(
+        &mut self,
+        fact: Fact,
+        steps: &mut Vec<ProofStep>,
+    ) -> Result<(), BuildError> {
+        let demand = fact.truthiness() != Some(Truthiness::Factual);
+        self.append_with_demand(fact, steps, demand)
+    }
+
+    fn append_with_demand(
+        &mut self,
+        fact: Fact,
+        steps: &mut Vec<ProofStep>,
+        demand: bool,
+    ) -> Result<(), BuildError> {
         let range = fact.source().range;
-        let propositions = if let Some(value) = self.register_definition_alias(&fact) {
+        if let Some(value) = self.register_definition_alias(&fact) {
             // The two terms now have the same atom. The concrete member can
             // still trigger specializations of generic laws already in scope.
-            self.monomorphizer.add_monomorphs(value);
-            self.monomorphizer.take_monomorphic()
+            if demand {
+                self.monomorphizer.add_monomorphs(value);
+            }
         } else {
-            self.monomorphize_fact(fact)
-        };
+            self.monomorphizer.insert_fact(fact, demand);
+        }
+        let propositions = self.monomorphizer.take_monomorphic();
         self.append_propositions(propositions.into_iter().map(Ok), steps)
             .map_err(|message| BuildError::new(range, message))
     }
@@ -3632,5 +3662,53 @@ mod skolemization_error_tests {
             panic!("generic actual must not enter fixed normalization")
         };
         assert!(error.contains("must be instantiated"), "{error}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn project_search_defers_global_demand_until_a_local_use() {
+    use crate::acorn_type::TypeParam;
+    use crate::proposition::Proposition;
+    use crate::source::Source;
+    let claim = |ty: AcornType, role| {
+        let pred = AcornValue::constant(
+            ModuleId(2),
+            "p".into(),
+            vec![ty.clone()],
+            AcornType::functional(vec![ty.clone()], AcornType::Bool),
+        );
+        let value = AcornValue::forall(
+            vec![ty.clone()],
+            AcornValue::apply(pred, vec![AcornValue::Variable(0, ty)]),
+        );
+        Fact::new(Proposition::new(value, Source::mock()), role)
+    };
+    for generic_first in [true, false] {
+        let mut n = Normalizer::new();
+        let mut facts = [
+            claim(
+                AcornType::Variable(TypeParam::unconstrained("T")),
+                Truthiness::Factual,
+            ),
+            claim(AcornType::Bool, Truthiness::Factual),
+        ];
+        if !generic_first {
+            facts.reverse();
+        }
+        let mut steps = vec![];
+        for f in facts {
+            steps.extend(n.search_fact(f).unwrap());
+        }
+        assert_eq!(steps.len(), 1);
+        let mut local = || {
+            n.search_fact(claim(AcornType::Bool, Truthiness::Hypothetical))
+                .unwrap()
+        };
+        let demanded = local();
+        assert_eq!(demanded.len(), 2);
+        assert_eq!(demanded[0].truthiness, Truthiness::Factual);
+        assert_eq!(demanded[1].truthiness, Truthiness::Hypothetical);
+        assert_eq!(local().len(), 1);
     }
 }

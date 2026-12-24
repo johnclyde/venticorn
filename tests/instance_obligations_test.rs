@@ -477,3 +477,29 @@ fn a_grandparent_law_proves_commutativity_for_a_derived_operator() {
     let without_comm = source.replacen("a + b = b + a", "a + b = a + b", 1);
     assert_rejected_goal(&without_comm);
 }
+
+#[test]
+fn instance_law_follows_a_chain_of_concrete_generic_definitions() {
+    let source = r#"
+        typeclass F: Reflexive {
+            op: (F, F) -> Bool
+            self_true(x: F) { x.op(x) }
+        }
+        define same<T>(x: T, y: T) -> Bool { x = y }
+        inductive Color {
+            red
+            blue
+        }
+        define compare(x: Color, y: Color) -> Bool { same(x, y) }
+        instance Color: Reflexive {
+            define op(self, y: Color) -> Bool { compare(self, y) }
+        } by {
+        }
+    "#;
+    assert_eq!(outcomes(source, false), [Outcome::Success]);
+    let wrong = source.replace("x = y", "x != y");
+    assert!(matches!(
+        outcomes(&wrong, true).as_slice(),
+        [Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout]
+    ));
+}

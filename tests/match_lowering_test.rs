@@ -437,3 +437,21 @@ fn boolean_matches_keep_the_whole_case_conjunction_under_negation() {
         }
     }
 }
+
+#[test]
+fn direct_boolean_match_comparisons_keep_one_guard_per_arm() {
+    use venticorn::normalizer::Normalizer;
+    let selected = payload(var(0, item_type()), 2);
+    for op in [BinaryOp::Equals, BinaryOp::NotEquals] {
+        let body = AcornValue::Binary(
+            op,
+            Box::new(var(1, AcornType::Bool)),
+            Box::new(selected.clone()),
+        );
+        let v = AcornValue::forall(vec![item_type(), AcornType::Bool], body);
+        check(v.clone());
+        let clauses = Normalizer::new().normalize(&v, true).expect_clauses();
+        assert_eq!(clauses.len(), 2);
+        assert!(clauses.iter().all(|clause| clause.len() == 2));
+    }
+}

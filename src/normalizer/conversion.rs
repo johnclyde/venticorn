@@ -133,8 +133,11 @@ impl<'a> Conversion<'a> {
             }
 
             AcornValue::Application(_) if value.contains_match() => self.match_cases(value, negate),
-            AcornValue::Binary(BinaryOp::Equals | BinaryOp::NotEquals, left, _)
-                if !left.is_bool_type() && value.contains_match() =>
+            // Compare each arm under its own guard. An exhaustive match
+            // selects one result, even when that result is Boolean.
+            AcornValue::Binary(BinaryOp::Equals | BinaryOp::NotEquals, left, right)
+                if AcornValue::compare_match_arms(left, right)
+                    || !left.is_bool_type() && value.contains_match() =>
             {
                 self.match_cases(value, negate)
             }
