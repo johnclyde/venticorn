@@ -2114,7 +2114,8 @@ impl Environment {
                     if let Some((definition @ AcornValue::Constant(c), [])) =
                         self.bindings.get_definition_and_params_named(&local)
                     {
-                        if !c.params.is_empty()
+                        if value.get_type().is_functional()
+                            && !c.params.is_empty()
                             && !c.is_generic()
                             && !c.has_arbitrary()
                             && definition.get_type() == value.get_type()
