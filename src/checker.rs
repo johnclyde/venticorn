@@ -186,8 +186,8 @@ pub struct Checker {
     // A graph stores only one verdict for a pair. Preserve explicit
     // signed facts as well when a later assertion closes the branch.
     units: std::collections::HashSet<crate::literal::Literal>,
-    // Opt in to reproduction data. Normal replay stores no formatted history.
-    insertions: Option<Vec<String>>,
+    // Explicit diagnostic mode preserves input order and duplicates. Format only on failure.
+    insertions: Option<Vec<Clause>>,
     // Only interactive explanations need source copies or a line history.
     reasons: Option<std::collections::HashMap<usize, StepReason>>,
     last_reason: Option<StepReason>,
@@ -288,7 +288,8 @@ impl Checker {
             {
                 let mut why = describe(clause);
                 if let Some(history) = &self.insertions {
-                    why.push_str(&format!(" after {history:?}"));
+                    let lines: Vec<_> = history.iter().map(ToString::to_string).collect();
+                    why.push_str(&format!(" after {lines:?}"));
                 }
                 return Err(CheckError::Unproved(why));
             }
@@ -917,7 +918,7 @@ impl Checker {
         // Factoring and Boolean reduction can feed each other. Expand a
         // clause only after its first insertion in the relevant evidence index.
         if let Some(history) = &mut self.insertions {
-            history.push(clause.to_string());
+            history.push(clause.clone());
         }
         let first = self.next;
         let mut pending = vec![clause.clone()];
