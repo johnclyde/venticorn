@@ -482,9 +482,16 @@ impl Clause {
         }
     }
 
-    /// Number variables by first occurrence across both sides of every literal.
-    /// Retain literal order and orientation after a caller has selected them.
+    /// Number variables by first occurrence and orient each literal.
     pub fn normalize_var_ids(&mut self) {
+        let mut ids = Vec::new();
+        for literal in &mut self.literals {
+            literal.normalize_var_ids(&mut ids);
+        }
+    }
+
+    /// Pattern keys have already chosen a direction for each equality.
+    pub fn normalize_var_ids_no_flip(&mut self) {
         let mut var_ids = Vec::new();
         for literal in &mut self.literals {
             literal.left.normalize_var_ids(&mut var_ids);
@@ -722,6 +729,20 @@ impl std::ops::Deref for ClauseTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn pattern_numbering_keeps_the_selected_direction() {
+        let mut pattern = Clause {
+            literals: vec![Literal::parse("not x0(x2)"), Literal::parse("x1 = x2")],
+        };
+        let mut ordinary = pattern.clone();
+        pattern.normalize_var_ids_no_flip();
+        ordinary.normalize_var_ids();
+        assert_eq!(pattern.literals[0], ordinary.literals[0]);
+        assert!(!pattern.literals[1].is_normalized());
+        pattern.literals[1].flip();
+        assert_eq!(pattern, ordinary);
+    }
+
     #[test]
     fn every_duplicate_follows_reorientation_and_sorting() {
         let row = |s: &str| s.split(" or ").map(Literal::parse).collect::<Vec<_>>();

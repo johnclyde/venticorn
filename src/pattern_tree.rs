@@ -648,7 +648,7 @@ impl<T> PatternTree<T> {
     /// Index one ordering of a well-typed clause. The caller chooses the
     /// order and direction of the literals before insertion.
     pub fn insert_clause(&mut self, mut clause: Clause, value: T) {
-        clause.normalize_var_ids();
+        clause.normalize_var_ids_no_flip();
         let mut key = clause_key_prefix(&clause);
         for term in clause_terms(&clause) {
             key_from_term_helper(term, &mut key);
