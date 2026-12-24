@@ -534,3 +534,8 @@ fn test_proving_with_destructuring() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn destructuring_with_a_proof() {
+    verify_succeeds("define id(b: Bool) -> Bool { b }\nlet id(a) = true by {\n id(true) = true\n}\ntheorem goal { a }");
+}

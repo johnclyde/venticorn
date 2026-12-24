@@ -730,3 +730,8 @@ fn destructure_a_qualified_constructor() {
     ok("let pairs.Pair.new(first, second) = p");
     fail("let Pair.(a, b) = p");
 }
+
+#[test]
+fn destructuring_proof_round_trip() {
+    ok("let f(a) = b by {\n    true\n}");
+}

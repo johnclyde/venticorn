@@ -293,6 +293,7 @@ impl ErrorSource for Statement {
 
 /// A pattern applied to fresh witnesses, as in let f(a, b) = x.
 pub struct DestructuringStatement {
+    pub body: Option<Body>,
     pub function: Expression,
     pub args: Vec<Token>,
     pub value: Expression,
@@ -413,6 +414,10 @@ fn parse_by_block(right_brace: Token, tokens: &mut TokenIter) -> Result<(Option<
     if !take_continuation(tokens, TokenType::By) {
         return Ok((None, right_brace));
     }
+    parse_proof_body(tokens)
+}
+
+fn parse_proof_body(tokens: &mut TokenIter) -> Result<(Option<Body>, Token)> {
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
     let (statements, right_brace) = parse_block(tokens)?;
     Ok((
@@ -508,11 +513,18 @@ fn parse_destructuring(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
     tokens.expect_type(TokenType::RightParen)?;
     tokens.expect_type(TokenType::Equals)?;
     tokens.skip_newlines();
-    let (value, last_token) = Expression::parse_value(tokens, Terminator::Is(TokenType::NewLine))?;
+    let (value, end) =
+        Expression::parse_value(tokens, Terminator::Or(TokenType::NewLine, TokenType::By))?;
+    let (body, last_token) = if end.token_type == TokenType::By {
+        parse_proof_body(tokens)?
+    } else {
+        parse_by_block(end, tokens)?
+    };
     Ok(Statement {
         first_token: keyword,
         last_token,
         statement: StatementInfo::Destructure(DestructuringStatement {
+            body,
             function,
             args,
             value,
@@ -1263,7 +1275,8 @@ impl Statement {
                 .append(s.function.layout(a))
                 .append(params(a, &s.args, "(", ")"))
                 .append(" = ")
-                .append(s.value.layout(a)),
+                .append(s.value.layout(a))
+                .append(proof(&s.body)),
             VariableSatisfy(s) => {
                 let names = match s.declarations.as_slice() {
                     [one] => a.as_string(one),
