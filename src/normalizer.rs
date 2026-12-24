@@ -418,31 +418,26 @@ impl Normalizer {
         value: AcornValue,
     ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
         let checkpoint = self.synthetic_types.len();
-        let mut types = Vec::new();
-        let value = Self::skolemize_inner(stack, value, checkpoint, &mut types)?;
-        for ty in &types {
-            check_normalized_type(ty)?;
+        match self.skolemize_inner(stack, value) {
+            Ok(value) => Ok((value, checkpoint..self.synthetic_types.len())),
+            Err(error) => {
+                self.synthetic_types.truncate(checkpoint);
+                Err(error)
+            }
         }
-        for ty in &types {
-            self.map.add_type(ty);
-        }
-        self.synthetic_types.extend(types);
-        Ok((value, checkpoint..self.synthetic_types.len()))
     }
 
-    /// The base and each offset in the pending type list determine the exact
-    /// synthetic ID. Publish the list only after all branches succeed.
+    /// Allocate at the binder so all callers use the same checked declaration path.
     fn skolemize_inner(
+        &mut self,
         stack: &[AcornType],
         value: AcornValue,
-        base: usize,
-        types: &mut Vec<AcornType>,
     ) -> Result<AcornValue, String> {
         Ok(match value {
             AcornValue::ForAll(quants, subvalue) => {
                 let mut new_stack = stack.to_vec();
                 new_stack.extend(quants.clone());
-                let new_subvalue = Self::skolemize_inner(&new_stack, *subvalue, base, types)?;
+                let new_subvalue = self.skolemize_inner(&new_stack, *subvalue)?;
                 AcornValue::ForAll(quants, Box::new(new_subvalue))
             }
 
@@ -460,33 +455,29 @@ impl Normalizer {
                 let mut replacements = vec![];
                 for quant in quants {
                     let skolem_type = AcornType::functional(stack.to_vec(), quant);
-                    let id = AtomId::try_from(base + types.len())
-                        .map_err(|_| "too many skolem constants")?;
-                    let skolem_fn = Self::synthetic_value(id, skolem_type.clone());
-                    types.push(skolem_type);
+                    let id = self.declare_synthetic_atom(skolem_type.clone())?;
+                    let skolem_fn = Self::synthetic_value(id, skolem_type);
                     let replacement = AcornValue::apply(skolem_fn, args.clone());
                     replacements.push(replacement);
                 }
 
                 // Replace references to the existential quantifiers
                 let stack_size = stack.len() as AtomId;
-                return Self::skolemize_inner(
+                return self.skolemize_inner(
                     stack,
                     subvalue.bind_values(stack_size, stack_size, &replacements),
-                    base,
-                    types,
                 );
             }
 
             AcornValue::Binary(BinaryOp::And, left, right) => {
-                let left = Self::skolemize_inner(stack, *left, base, types)?;
-                let right = Self::skolemize_inner(stack, *right, base, types)?;
+                let left = self.skolemize_inner(stack, *left)?;
+                let right = self.skolemize_inner(stack, *right)?;
                 AcornValue::Binary(BinaryOp::And, Box::new(left), Box::new(right))
             }
 
             AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let left = Self::skolemize_inner(stack, *left, base, types)?;
-                let right = Self::skolemize_inner(stack, *right, base, types)?;
+                let left = self.skolemize_inner(stack, *left)?;
+                let right = self.skolemize_inner(stack, *right)?;
                 AcornValue::Binary(BinaryOp::Or, Box::new(left), Box::new(right))
             }
 
