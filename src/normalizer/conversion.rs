@@ -657,3 +657,33 @@ fn compare_only_reachable_pairs_for_a_shared_literal_guard() {
         );
     }
 }
+
+#[cfg(test)]
+#[test]
+fn predicate_comparison_matches_explicit_expansion() {
+    let b = AcornType::Bool;
+    for arity in 1..=3 {
+        let signature = AcornType::functional(vec![b.clone(); arity], b.clone());
+        let fun = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], signature.clone());
+        for different in [false, true] {
+            let value = if different {
+                AcornValue::not_equals(fun("f"), fun("g"))
+            } else {
+                AcornValue::equals(fun("f"), fun("g"))
+            };
+            let expanded = value.replace_function_equality(0);
+            let mut direct = Normalizer::new();
+            let mut reference = Normalizer::new();
+            let actual = direct.convert_then_normalize(&value, false.into()).unwrap();
+            let expected = reference
+                .convert_then_normalize(&expanded, false.into())
+                .unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(direct.synthetic_types, reference.synthetic_types);
+            assert_eq!(
+                direct.synthetic_types.len(),
+                if different { arity } else { 0 }
+            );
+        }
+    }
+}
