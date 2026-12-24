@@ -1588,6 +1588,35 @@ impl Project {
         self.path_from_module_ref(&self.modules.get(module_id.index())?.descriptor)
     }
 
+    // Treat a present prelude as an ordinary proof dependency. Its own
+    // dependencies must load without inheriting the unfinished prelude.
+    fn prelude(&mut self) -> compilation::Result<Option<ModuleId>> {
+        use crate::compilation::ErrorSource;
+        let descriptor = ModuleRef::named("prelude");
+        if self
+            .module_map
+            .get(&descriptor)
+            .is_some_and(|id| matches!(self.get_module_by_id(*id), Module::Loading))
+        {
+            return Ok(None);
+        }
+        let token = Token::empty();
+        if !self.module_map.contains_key(&descriptor) {
+            let path = self
+                .resolve_module_path(&descriptor)
+                .map_err(|e| token.error(&e.to_string()))?;
+            if !self.open_files.contains_key(&path) && !(self.use_filesystem && path.is_file()) {
+                return Ok(None);
+            }
+        }
+        let id = self
+            .load_module_by_ref(&descriptor)
+            .map_err(|e| token.error(&format!("could not load prelude: {e:?}")))?;
+        self.get_bindings(id)
+            .ok_or_else(|| token.error("error in 'prelude' module"))?;
+        Ok(Some(id))
+    }
+
     // Loads a module from cache if possible, or else from the filesystem.
     // Module names are a .-separated list where each one must be [a-z_].
     // The last component can be a source file or a directory with a default.ac entry.
@@ -1611,6 +1640,17 @@ impl Project {
         let path = self.resolve_module_path(module_ref)?;
         let text = self.read_file(&path)?;
 
+        // Load first so the prelude may explicitly depend on this module
+        // regardless of the order in which targets were discovered.
+        let prelude = if module_ref.import_name() == Some("prelude") {
+            Ok(None)
+        } else {
+            self.prelude()
+        };
+        if let Some(id) = self.module_map.get(module_ref) {
+            return Ok(*id);
+        }
+
         // Give this module an id before parsing it, so that we can catch circular imports.
         let module_id = ModuleId::from_index(self.modules.len())
             .ok_or_else(|| LoadError("too many modules in project".into()))?;
@@ -1630,7 +1670,13 @@ impl Project {
         let module = if let Some(token) = forbidden {
             use crate::compilation::ErrorSource;
             Module::Error(token.error("axiom keyword is not allowed in strict mode"))
-        } else if let Err(e) = env.add_tokens(self, tokens) {
+        } else if let Err(e) = prelude.and_then(|id| {
+            if let Some(id) = id {
+                let owner = self.get_bindings(id).expect("loaded prelude");
+                env.bindings.import_prelude(self, owner)?;
+            }
+            env.add_tokens(self, tokens)
+        }) {
             Module::Error(e)
         } else {
             Module::Ok(env)
@@ -1938,3 +1984,32 @@ mod source_visibility_tests;
 
 #[cfg(test)]
 mod reference_tests;
+
+#[test]
+fn prelude_is_a_hashed_dependency_and_bad_preludes_are_errors() {
+    fn hash(value: &str) -> ModuleFingerprint {
+        let mut project = Project::new_mock();
+        project.mock(
+            "/mock/prelude.ac",
+            &format!("type Item: axiom\nlet item: Item = axiom\nlet flag: Bool = {value}"),
+        );
+        project.mock(
+            "/mock/main.ac",
+            "let other: Item = item\nlet bar: Bool = not flag",
+        );
+        let module = project.expect_ok("main");
+        project.get_hash(module).unwrap()
+    }
+    let mut dep = Project::new_mock();
+    dep.mock("/mock/base.ac", "let flag: Bool = true");
+    dep.mock("/mock/prelude.ac", "from base import flag");
+    dep.mock("/mock/client.ac", "let bar: Bool = flag");
+    dep.expect_ok("base");
+    dep.expect_ok("client");
+    assert_ne!(hash("true"), hash("false"));
+    let mut project = Project::new_mock();
+    project.mock("/mock/prelude.ac", "let flag: Bool = unknown");
+    project.mock("/mock/main.ac", "theorem easy { true }");
+    let id = project.load_module_by_name("main").unwrap();
+    assert!(project.get_env_by_id(id).is_none());
+}
