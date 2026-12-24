@@ -259,11 +259,16 @@ impl<'a> Conversion<'a> {
 
     /// The head has already been checked for a reducible lambda.
     fn apply_terms(&mut self, app: &FunctionApplication) -> Result<ExtendedTerm, String> {
-        let result = app.get_type();
+        let AcornType::Function(signature) = app.function.get_type() else {
+            return Err("expected a function in term application".into());
+        };
+        if app.args.is_empty() || app.args.len() > signature.arg_types.len() {
+            return Err("wrong argument count in term application".into());
+        }
+        let result = signature.applied_type(app.args.len());
         check_normalized_type(&result)?;
         let ty = self.symbols.get().map.get_type_id(&result)?;
         if matches!(app.function.as_ref(), AcornValue::IfThenElse(..))
-            && !app.args.is_empty()
             && app.args.iter().all(AcornValue::is_term)
         {
             let heads = self.branching_term(&app.function)?;
@@ -684,4 +689,25 @@ fn predicate_comparison_matches_explicit_expansion() {
             );
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn invalid_application_shapes_return_errors_before_lowering() {
+    let n = Normalizer::new();
+    let mut c = Conversion::proof(&n);
+    let truth = AcornValue::Bool(true);
+    let ty = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+    let head = AcornValue::Variable(0, ty);
+    let app = |f, args| FunctionApplication {
+        function: Box::new(f),
+        args,
+    };
+    assert!(c
+        .apply_terms(&app(truth.clone(), vec![truth.clone()]))
+        .is_err());
+    assert!(c.apply_terms(&app(head.clone(), vec![])).is_err());
+    assert!(c
+        .apply_terms(&app(head, vec![truth.clone(), truth]))
+        .is_err());
 }
