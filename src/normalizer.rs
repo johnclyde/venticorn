@@ -570,14 +570,11 @@ impl Normalizer {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.get_type_id(&application_type)?;
-        let func_term = self.bound_term(&application.function, bindings)?;
-        let head = func_term.head;
-        let head_type = func_term.head_type;
-        let mut args = func_term.args;
-        for arg in &application.args {
-            args.push(self.bound_term(arg, bindings)?);
-        }
-        Ok(Term::new(term_type, head_type, head, args))
+        let parts = application
+            .iter_spine()
+            .map(|part| self.bound_term(part, bindings))
+            .collect::<Result<Vec<_>, _>>()?;
+        Term::from_spine(parts, term_type)
     }
 
     /// Constructs a new term from an AcornValue
