@@ -539,3 +539,16 @@ fn test_proving_with_destructuring() {
 fn destructuring_with_a_proof() {
     verify_succeeds("define id(b: Bool) -> Bool { b }\nlet id(a) = true by {\n id(true) = true\n}\ntheorem goal { a }");
 }
+
+#[test]
+fn test_proving_can_fail_with_destructuring() {
+    let text = r#"
+    inductive Nat {
+        zero
+        suc(Nat)
+    }
+
+    let Nat.suc(negative_one) = Nat.zero
+    "#;
+    verify_fails(text);
+}
