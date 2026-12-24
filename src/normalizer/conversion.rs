@@ -327,7 +327,7 @@ impl<'a> Conversion<'a> {
         head.apply_branches(arguments, ty)
     }
 
-    fn closed_function(&self, value: &AcornValue) -> Option<&Term> {
+    fn closed_function(&self, value: &AcornValue) -> Option<Term> {
         if !self.stack.is_empty() || !self.external_vars.is_empty() {
             return None;
         }
@@ -335,7 +335,18 @@ impl<'a> Conversion<'a> {
             .get()
             .closed_lambdas
             .iter()
-            .find_map(|(v, term)| (v == value).then_some(term))
+            .find_map(|(v, term)| (v == value).then(|| term.clone()))
+            .or_else(|| {
+                self.symbols
+                    .get()
+                    .lifted_lambdas
+                    .iter()
+                    .find_map(|(v, term)| {
+                        // The renderer prints the entire abstraction followed by
+                        // its captures. Use the unapplied head before lowering them.
+                        (v == value).then(|| Term::atom(term.head_type, term.head))
+                    })
+            })
     }
 
     /// Name a function in argument position and constrain it at arbitrary
@@ -350,7 +361,7 @@ impl<'a> Conversion<'a> {
         // facts, even if it is only ever passed to opaque predicates.
         let closed = self.stack.is_empty() && self.external_vars.is_empty();
         if let Some(term) = self.closed_function(value) {
-            return Ok(Branching::Plain(term.clone()));
+            return Ok(Branching::Plain(term));
         }
         if let Some((_, _, term)) = self
             .lambdas
@@ -358,6 +369,28 @@ impl<'a> Conversion<'a> {
             .find(|(v, scope, _)| v == value && scope == &self.stack)
         {
             return Ok(Branching::Plain(term.clone()));
+        }
+        // An existing universal abstraction can be applied to any typed
+        // arguments, including local aliases supplied by proof replay.
+        // Only publish a fresh abstraction if all captures are universal.
+        let lifted = (!closed && self.external_vars.is_empty()).then(|| {
+            let types = self
+                .stack
+                .iter()
+                .map(|t| self.symbols.get().map.get_type(t.term_type).clone())
+                .collect();
+            AcornValue::lambda(types, value.clone())
+        });
+        if let Some(key) = &lifted {
+            if let Some((_, term)) = self
+                .symbols
+                .get()
+                .lifted_lambdas
+                .iter()
+                .find(|(v, _)| v == key)
+            {
+                return Ok(Branching::Plain(term.replace_args(self.stack.clone())));
+            }
         }
         let function = self.make_witness(&value.get_type())?;
         let start = self.stack.len();
@@ -383,6 +416,10 @@ impl<'a> Conversion<'a> {
         if closed {
             if let Symbols::Facts(n) = &mut self.symbols {
                 n.closed_lambdas.push((value.clone(), function.clone()));
+            }
+        } else if let Some(key) = lifted.filter(|_| self.universals.len() == self.stack.len()) {
+            if let Symbols::Facts(n) = &mut self.symbols {
+                n.lifted_lambdas.push((key, function.clone()));
             }
         } else {
             self.lambdas
