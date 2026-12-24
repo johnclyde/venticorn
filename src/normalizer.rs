@@ -1101,6 +1101,23 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn negated_quantifiers_exchange_roles_without_leaking_binders() {
+        let mut n = Normalizer::new();
+        let v = AcornValue::Variable(0, AcornType::Bool);
+        let neg = |v| AcornValue::Not(Box::new(v));
+        let exists = neg(AcornValue::exists(vec![AcornType::Bool], v.clone()));
+        let forall = neg(AcornValue::forall(vec![AcornType::Bool], v));
+        let clauses = n.proof_condition(&exists).unwrap();
+        let lit = &clauses[0].literals[0];
+        assert!(!lit.positive);
+        assert_eq!(lit.left.head, Atom::Variable(0));
+        assert!(n.proof_condition(&forall).is_err());
+        let clauses = Conversion::new(&mut n).clauses(&forall).unwrap();
+        let lit = &clauses[0].literals[0];
+        assert!(!lit.positive);
+        assert_eq!(lit.left.head, Atom::Synthetic(0));
+    }
+    #[test]
     fn explicit_boolean_constants_use_the_empty_clause_conventions() {
         let n = Normalizer::new();
         let v = AcornValue::not_equals(AcornValue::Bool(true), AcornValue::Bool(true));

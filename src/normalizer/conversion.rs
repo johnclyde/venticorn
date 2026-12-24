@@ -63,6 +63,7 @@ impl<'a> Conversion<'a> {
     }
     fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
+            AcornValue::Not(body) => self.signed_lists(body, !negate),
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();
                 if matches!(value, AcornValue::ForAll(..)) ^ negate {
