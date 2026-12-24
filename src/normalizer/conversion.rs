@@ -59,19 +59,14 @@ impl<'a> Conversion<'a> {
     }
 
     pub(super) fn lists(&mut self, value: &AcornValue) -> Result<Lists, String> {
+        self.signed_lists(value, false)
+    }
+    fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();
                 if matches!(value, AcornValue::ForAll(..)) {
-                    for ty in types {
-                        let id = AtomId::try_from(self.next_variable)
-                            .map_err(|_| "too many bound variables")?;
-                        self.next_variable += 1;
-                        self.stack.push(Term::atom(
-                            self.symbols.get().map.get_type_id(ty)?,
-                            Atom::Variable(id),
-                        ));
-                    }
+                    self.push_universals(types)?;
                 } else {
                     // A witness depends only on the universal variables in scope.
                     let args: Vec<_> = self
@@ -122,10 +117,25 @@ impl<'a> Conversion<'a> {
             }
             AcornValue::Bool(true) => Ok(vec![]),
             AcornValue::Bool(false) => Ok(vec![vec![]]),
-            _ => Ok(vec![vec![self
-                .symbols
-                .get()
-                .bound_literal(value, Some(&self.stack))?]]),
+            _ => {
+                let mut literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
+                literal.positive ^= negate;
+                Ok(vec![vec![literal]])
+            }
         }
+    }
+
+    fn push_universals(&mut self, types: &[AcornType]) -> Result<(), String> {
+        for ty in types {
+            let id =
+                AtomId::try_from(self.next_variable).map_err(|_| "too many bound variables")?;
+            self.next_variable += 1;
+            self.stack.push(Term::atom(
+                self.symbols.get().map.get_type_id(ty)?,
+                Atom::Variable(id),
+            ));
+        }
+
+        Ok(())
     }
 }
