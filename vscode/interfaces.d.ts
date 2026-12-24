@@ -40,12 +40,7 @@ interface SelectionResponse {
   id: number;
 }
 
-interface SearchParams {
-  uri: string;
-  version: number;
-  selectedLine: number;
-  id: number;
-}
+type SearchParams = SelectionParams;
 
 interface Position {
   line: number;

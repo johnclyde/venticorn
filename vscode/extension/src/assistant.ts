@@ -15,7 +15,7 @@ export class Assistant implements Disposable {
   panel: WebviewPanel;
   listener: Disposable;
   disposables: Disposable[];
-  currentParams: SearchParams;
+  currentParams: SelectionParams;
   private currentDocument: TextDocument | undefined;
   distPath: string;
   currentSearchId: number;
@@ -163,7 +163,7 @@ export class Assistant implements Disposable {
 
       this.chooseHelp();
       let id = this.currentSearchId + 1;
-      let params: SearchParams = { uri, selectedLine, version, id };
+      const params: SelectionParams = { uri, selectedLine, version, id };
 
       // This view column is probably the one the user is actively writing in.
       // When in doubt, we can use this view column to do code-writing operations.
@@ -175,7 +175,7 @@ export class Assistant implements Disposable {
     }
   }
 
-  private matchesEditor(params: SearchParams): boolean {
+  private matchesEditor(params: SelectionParams): boolean {
     const document = this.selectedEditor()?.document;
     return !!document && document === this.currentDocument && document.languageId === "acorn" &&
       document.uri.scheme === "file" && !document.isDirty &&
