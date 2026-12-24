@@ -103,6 +103,20 @@ impl<'a> Conversion<'a> {
     }
     fn signed_cnf(&mut self, value: &AcornValue, negate: bool) -> Result<Cnf, String> {
         match value {
+            AcornValue::Match(..) => {
+                // Boolean matches are conjunctions of guarded cases. Keep
+                // the entire conjunction under the requested polarity.
+                let depth =
+                    AtomId::try_from(self.stack.len()).map_err(|_| "too many match binders")?;
+                let expanded = value.clone().replace_match(depth)?.expand_lambdas(depth);
+                self.signed_cnf(&expanded, negate)
+            }
+            AcornValue::Application(_) if value.contains_match() => self.match_cases(value, negate),
+            AcornValue::Binary(BinaryOp::Equals | BinaryOp::NotEquals, left, _)
+                if !left.is_bool_type() && value.contains_match() =>
+            {
+                self.match_cases(value, negate)
+            }
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
                 self.comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
             }
@@ -202,6 +216,34 @@ impl<'a> Conversion<'a> {
             self.branching_term(yes)?,
             self.branching_term(no)?,
         ))))
+    }
+
+    /// An exhaustive match contributes one guarded consequence per case.
+    /// Keep the constructor guard fixed when negating the surrounding claim.
+    fn match_cases(&mut self, value: &AcornValue, negate: bool) -> Result<Cnf, String> {
+        let start = self.stack.len();
+        let depth = AtomId::try_from(start).map_err(|_| "too many match binders")?;
+        let (scrutinee, cases) = value
+            .extract_one_match(depth)
+            .ok_or("match inside a higher-order function cannot be normalized yet")?;
+        if cases.is_empty() {
+            return Err("match must contain at least one case".into());
+        }
+        let mut answer = Cnf::true_value();
+        for (vars, pattern, result) in cases {
+            let count = AtomId::try_from(vars.len()).map_err(|_| "too many pattern variables")?;
+            let inner = depth.checked_add(count).ok_or("too many match binders")?;
+            let test = AcornValue::equals(scrutinee.clone().insert_stack(depth, count), pattern)
+                .expand_lambdas(inner);
+            let result = result.expand_lambdas(inner);
+            let row = self.push_universals(&vars).and_then(|()| {
+                let guard = self.signed_cnf(&test, true)?;
+                Ok::<_, String>(guard.or(self.signed_cnf(&result, negate)?))
+            });
+            self.stack.truncate(start);
+            answer = answer.and(row?);
+        }
+        Ok(answer)
     }
 
     fn quantified(

@@ -777,8 +777,7 @@ impl Normalizer {
         self.register_value(value, policy)?;
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
-        // Conditionals remain intact until their surrounding binders are in scope.
-        let value = value.replace_match(0)?.expand_lambdas(0);
+        // Lower choices only once their surrounding binders are in scope.
         let start = self.synthetic_types.len();
         let result = Conversion::new(self).clauses(&value);
         match result {
