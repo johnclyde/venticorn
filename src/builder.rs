@@ -877,6 +877,19 @@ impl BuildMetrics {
             .expect("could not print build statistics");
     }
 
+    /// Use the CLI counters in server logs without writing to the protocol stream.
+    pub(crate) fn summary(&self, status: BuildStatus) -> String {
+        let mut output = Vec::new();
+        self.write_stats(status, &mut output)
+            .expect("writing to memory");
+        String::from_utf8(output)
+            .expect("formatted metrics are UTF-8")
+            .lines()
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+
     fn write_stats(
         &self,
         status: BuildStatus,
@@ -1050,6 +1063,15 @@ mod tests {
         assert_eq!(interrupted.searches_total, 1);
         let incomplete = simulate_result(Outcome::Success, 2);
         assert_eq!(incomplete.cache().unwrap().num_modules(), 0);
+    }
+
+    #[test]
+    fn log_summary_includes_retries_and_the_final_result_on_one_line() {
+        let b = simulate_result_with_retry(Outcome::Success, 1, true);
+        let line = b.metrics.summary(b.status);
+        assert!(!line.contains('\n'));
+        assert!(line.contains("2 searches performed"));
+        assert!(line.contains("1/1 OK"));
     }
 
     fn statistics(builder: &Builder) -> String {
