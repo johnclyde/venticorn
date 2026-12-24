@@ -3,7 +3,7 @@ use venticorn::environment::Environment;
 use venticorn::expression::Expression;
 use venticorn::project::Project;
 use venticorn::prover::{Outcome, Prover};
-use venticorn::statement::{Statement, StatementInfo};
+use venticorn::statement::Statement;
 
 const CLASSES: &str =
     "typeclass M: Magma {\n mul: (M, M) -> M\n}\ntypeclass O: Other {\n item: O\n}\n";
@@ -310,7 +310,7 @@ fn bounded_structure_and_explicit_member_scope_are_admitted() {
 }
 
 #[test]
-fn unbounded_structure_reopening_cannot_add_a_class_bound() {
+fn extra_class_bounds_apply_to_the_member_only() {
     let mut env = Environment::new_test();
     env.add(
         r#"
@@ -324,39 +324,46 @@ fn unbounded_structure_reopening_cannot_add_a_class_bound() {
             }
             "#,
     );
-    let nodes = env.nodes.len();
-    let last_line = env.last_line();
-    env.bad(
+    env.add("class MagmaPair<T: Magma> { define prod(self) -> T { self.first.mul(self.second) } }");
+    assert!(!env.bindings.name_in_use("T"));
+    env.add("let pair: MagmaPair[Bool] = MagmaPair.new(true, false)");
+    env.bad("let bad = pair.prod");
+    env.bad("let bad = MagmaPair[Bool].prod(pair)");
+    env.add("class MagmaPair<Again> { define keep(self) -> Again { self.first } }");
+    env.add("let ok: Bool = pair.keep");
+    assert!(!env.bindings.name_in_use("Again"));
+}
+
+#[test]
+fn test_attribute_with_typeclass_parameter() {
+    let mut env = Environment::new_test();
+    env.add(
         r#"
-            class MagmaPair<T: Magma> {
-                define prod(self) -> T {
-                    self.first.mul(self.second)
+        inductive Color {
+            red
+            blue
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+
+        typeclass T: Twosome {
+            has_two {
+                exists(a: T, b: T) {
+                    a != b
                 }
             }
-            "#,
-    );
-    assert_eq!(env.nodes.len(), nodes);
-    assert_eq!(env.last_line(), last_line);
-    assert!(!env.bindings.name_in_use("T"));
-    assert!(!env.bindings.name_in_use("MagmaPair.prod"));
+        }
 
-    let statement = Statement::parse_str(
-        "class MagmaPair<Again: Magma> { define prod(self) -> Again { self.first.mul(self.second) } }",
-    ).unwrap();
-    let StatementInfo::Attributes(class) = &statement.statement else {
-        panic!()
-    };
-    let bound_range = class.type_params[0].typeclass.as_ref().unwrap().range();
-    let error = env
-        .add_statement(&mut Project::new_mock(), &statement)
-        .unwrap_err();
-    assert!(error.message().contains("bound conflicts"), "{error}");
-    assert_eq!(error.range(), bound_range);
-    assert_eq!(env.nodes.len(), nodes);
-    assert_eq!(env.last_line(), last_line);
-    assert!(!env.bindings.name_in_use("Again"));
-    assert!(!env.bindings.name_in_use("MagmaPair.prod"));
-    env.add("class MagmaPair<Again> { define keep(self) -> Again { self.first } }");
-    assert!(env.bindings.name_in_use("MagmaPair.keep"));
-    assert!(!env.bindings.name_in_use("Again"));
+        instance Color: Twosome
+
+        attributes Set[T: Twosome] {
+            define splits(self) -> Bool {
+                exists(a: T, b: T) {
+                    self.contains(a) and not self.contains(b)
+                }
+            }
+        }
+        "#,
+    );
 }

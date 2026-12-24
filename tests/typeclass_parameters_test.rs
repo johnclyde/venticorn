@@ -80,15 +80,10 @@ fn declaration_parameter_lists_retain_bounds_at_family_consumers() {
         env.add_statement(&mut Project::new_mock(), &statement)
             .unwrap();
     }
-    let error = env
-        .add_statement(
-            &mut Project::new_mock(),
-            &Statement::parse_str("class Pair<T: Magma> {\n define same(self) -> Bool { true }\n}")
-                .unwrap(),
-        )
-        .unwrap_err();
-    assert!(error.message().contains("bound conflicts"), "{error}");
-    for name in ["T", "Renamed", "Pair.same"] {
+    env.add("class Pair<T: Magma> {\n define same(self) -> Bool { true }\n}");
+    env.add("let plain: Pair[Bool] = axiom");
+    env.bad("let impossible: Bool = plain.same");
+    for name in ["T", "Renamed"] {
         assert!(!env.bindings.name_in_use(name));
     }
 }
