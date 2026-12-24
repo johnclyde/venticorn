@@ -170,9 +170,6 @@ pub struct Proof<'a> {
     // Whether we have called condense().
     condensed: bool,
 
-    // Only graph construction needs the presentation node for each step.
-    id_map: HashMap<ProofStepId, NodeId>,
-
     // The difficulty of finding this proof.
     difficulty: Difficulty,
 }
@@ -244,7 +241,6 @@ impl<'a> Proof<'a> {
             positions: HashMap::new(),
             nodes: vec![],
             condensed: false,
-            id_map: HashMap::new(),
             difficulty,
         }
     }
@@ -261,7 +257,7 @@ impl<'a> Proof<'a> {
             ProofStepId::Active(_) | ProofStepId::Passive(_) => NodeValue::Clause(&step.clause),
         };
 
-        let node_id = self.nodes.len() as NodeId;
+        let node_id = NodeId::try_from(self.nodes.len()).expect("too many proof steps");
         self.nodes.push(ProofNode {
             value,
             negated: false,
@@ -281,10 +277,11 @@ impl<'a> Proof<'a> {
         }
 
         for i in step.dependencies() {
-            insert_edge(&mut self.nodes, self.id_map[&i], node_id);
+            // Presentation node zero is reserved for the negated goal.
+            let premise = NodeId::try_from(self.positions[&i] + 1).expect("too many proof steps");
+            insert_edge(&mut self.nodes, premise, node_id);
         }
 
-        self.id_map.insert(id.clone(), node_id);
         self.positions.insert(id, self.all_steps.len());
         self.all_steps.push((id, step));
     }
