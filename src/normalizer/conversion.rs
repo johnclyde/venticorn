@@ -1,0 +1,101 @@
+// Modified for Venticorn.
+use super::*;
+
+type Lists = Vec<Vec<Literal>>;
+
+/// One stack slot per source binder. Variable IDs remain fresh across sibling
+/// branches because distribution may put both branches in the same clause.
+pub(super) struct Conversion<'a> {
+    symbols: &'a mut Normalizer,
+    stack: Vec<Term>,
+    next_variable: usize,
+}
+
+impl<'a> Conversion<'a> {
+    pub(super) fn new(symbols: &'a mut Normalizer) -> Self {
+        Self {
+            symbols,
+            stack: vec![],
+            next_variable: 0,
+        }
+    }
+
+    pub(super) fn clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+        Ok(self
+            .lists(value)?
+            .into_iter()
+            .filter(|ls| !ls.iter().any(Literal::is_tautology))
+            .map(Clause::new)
+            .collect())
+    }
+
+    fn lists(&mut self, value: &AcornValue) -> Result<Lists, String> {
+        match value {
+            AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
+                let start = self.stack.len();
+                if matches!(value, AcornValue::ForAll(..)) {
+                    for ty in types {
+                        let id = AtomId::try_from(self.next_variable)
+                            .map_err(|_| "too many bound variables")?;
+                        self.next_variable += 1;
+                        self.stack.push(Term::atom(
+                            self.symbols.map.get_type_id(ty)?,
+                            Atom::Variable(id),
+                        ));
+                    }
+                } else {
+                    // A witness depends only on the universal variables in scope.
+                    let args: Vec<_> = self
+                        .stack
+                        .iter()
+                        .filter(|t| t.is_variable())
+                        .cloned()
+                        .collect();
+                    let params: Vec<_> = args
+                        .iter()
+                        .map(|arg| self.symbols.map.get_type(arg.term_type).clone())
+                        .collect();
+                    for ty in types {
+                        let signature = AcornType::functional(params.clone(), ty.clone());
+                        let atom = self.symbols.declare_synthetic_atom(signature.clone())?;
+                        let head = self.symbols.map.get_type_id(&signature)?;
+                        let result = self.symbols.map.get_type_id(ty)?;
+                        self.stack.push(Term::new(
+                            result,
+                            head,
+                            Atom::Synthetic(atom),
+                            args.clone(),
+                        ));
+                    }
+                }
+                let result = self.lists(body);
+                self.stack.truncate(start);
+                result
+            }
+            AcornValue::Binary(BinaryOp::And, left, right) => {
+                let mut a = self.lists(left)?;
+                a.extend(self.lists(right)?);
+                Ok(a)
+            }
+            AcornValue::Binary(BinaryOp::Or, left, right) => {
+                let a = self.lists(left)?;
+                let b = self.lists(right)?;
+                let mut out = vec![];
+                for row in &a {
+                    for other in &b {
+                        let mut merged = Vec::with_capacity(row.len() + other.len());
+                        merged.extend_from_slice(row);
+                        merged.extend_from_slice(other);
+                        out.push(merged);
+                    }
+                }
+                Ok(out)
+            }
+            AcornValue::Bool(true) => Ok(vec![]),
+            AcornValue::Bool(false) => Ok(vec![vec![]]),
+            _ => Ok(vec![vec![self
+                .symbols
+                .bound_literal(value, Some(&self.stack))?]]),
+        }
+    }
+}
