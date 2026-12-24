@@ -2,7 +2,7 @@
 // Builder methods live beside the project so the module graph and cache stay private.
 use super::*;
 use crate::builder::BuildError;
-use crate::prover::ProverParams;
+use crate::saturation::ProverParams;
 use std::rc::Rc;
 
 /// Bind one build to its project without extending the lifetime of the handler.

@@ -33,7 +33,7 @@ impl ProjectManager {
 mod tests {
     use super::*;
     use crate::processor::Processor;
-    use crate::prover::{Outcome, ProverParams};
+    use crate::saturation::{Outcome, ProverParams};
 
     #[tokio::test]
     async fn cancel_precedes_waiting_for_the_writer_and_restarts_get_fresh_tokens() {

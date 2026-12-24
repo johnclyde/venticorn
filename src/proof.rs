@@ -146,7 +146,7 @@ impl<'a> ProofNode<'a> {
 /// for replay in the original goal scope under the negated claim. A
 /// [ConcreteProof] can also contain a direct phase before that assumption.
 /// Successful search alone does not guarantee that every witness can be
-/// printed or checked. See [crate::prover::Prover::make_cert].
+/// printed or checked. See [crate::saturation::Prover::make_cert].
 pub struct Proof<'a> {
     normalizer: &'a Normalizer,
 

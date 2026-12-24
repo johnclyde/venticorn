@@ -30,7 +30,7 @@ use crate::named_entity::NamedEntity;
 use crate::names::LocalName;
 use crate::persistent_cache::{CachePolicy, HintModule, PersistentCache};
 use crate::processor::Processor;
-use crate::prover::{Outcome, Prover};
+use crate::saturation::{Outcome, Prover};
 use crate::token::{Token, TokenType};
 use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
