@@ -674,6 +674,19 @@ impl std::ops::Deref for ClauseTrace {
 #[cfg(test)]
 mod trace_tests {
     #[test]
+    fn earlier_literals_can_reverse_a_later_variable_equality() {
+        let mut ids = Vec::new();
+        let mut first = Literal::parse("not x0(x2)");
+        let mut next = Literal::parse("c0(x0, x1, x2)");
+        let mut last = Literal::parse("x1 = x2");
+        assert!(!first.normalize_var_ids(&mut ids));
+        assert!(!next.normalize_var_ids(&mut ids));
+        assert!(last.normalize_var_ids(&mut ids));
+        assert_eq!(last, Literal::parse("x1 = x2"));
+        assert_eq!(ids, [0, 2, 1]);
+    }
+
+    #[test]
     fn normalization_traces_cover_every_output_and_preserve_sign() {
         let inputs = vec![
             Literal::parse("c1 = c2"),
