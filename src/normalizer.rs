@@ -1156,6 +1156,17 @@ impl Normalizer {
             .validate()
             .expect("denormalized clause should validate");
         let renormalized = self.normalize(&denormalized, true).expect_clauses();
+        if let AcornValue::Binary(BinaryOp::Equals, left, right) = &denormalized {
+            if left.get_type().is_functional() && left.is_term() && right.is_term() {
+                // The typed equality supplements the pointwise clauses. Require
+                // the original literal as well as its independent expansion.
+                let expanded = denormalized.replace_function_equality(0);
+                let mut expected = self.normalize(&expanded, true).expect_clauses();
+                expected.push(clause.clone());
+                assert_eq!(renormalized, expected, "after converting {denormalized}");
+                return;
+            }
+        }
         if renormalized.len() != 1 {
             println!("original clause: {}", clause);
             println!("denormalized: {}", denormalized);
@@ -1522,6 +1533,46 @@ mod tests {
                 "g(h(x0, x1)) != z or f(x0, x1)",
             ],
         );
+    }
+    #[test]
+    fn test_normalizing_function_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: Nat -> Nat = axiom
+            let g: (Nat, Nat) -> Nat = axiom
+            let a: Nat = axiom
+
+            theorem goal {
+                f = g(a)
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        // We need to add the expanded version here because we don't have the types
+        // in the prover.
+        norm.check(&env, "goal", &["g(a, x0) = f(x0)", "g(a) = f"]);
+    }
+    #[test]
+    fn test_normalizing_function_inequality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: Nat -> Nat = axiom
+            let g: (Nat, Nat) -> Nat = axiom
+            let a: Nat = axiom
+
+            theorem goal {
+                f != g(a)
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["g(a, s0) != f(s0)"]);
     }
     #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
