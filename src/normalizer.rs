@@ -1194,6 +1194,30 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn proof_conditions_propagate_negation_only_to_the_arms() {
+        let n = Normalizer::new();
+        let v = |i| AcornValue::Variable(i, AcornType::Bool);
+        let branch = AcornValue::IfThenElse(
+            Box::new(v(0)),
+            Box::new(AcornValue::and(v(1), v(2))),
+            Box::new(v(3)),
+        );
+        for neg in [false, true] {
+            let body = if neg {
+                AcornValue::Not(Box::new(branch.clone()))
+            } else {
+                branch.clone()
+            };
+            let formula = AcornValue::forall(vec![AcornType::Bool; 4], body);
+            let rows = n.clauses_from_value(&formula).unwrap();
+            assert_eq!(rows.len(), if neg { 2 } else { 3 });
+            for (i, row) in rows.iter().enumerate() {
+                assert_eq!(row.literals[0].positive, i + 1 == rows.len());
+                assert!(row.literals[1..].iter().all(|l| l.positive != neg));
+            }
+        }
+    }
+    #[test]
     fn compound_guard_in_a_predicate_argument() {
         let mut n = Normalizer::new();
         let b = AcornType::Bool;

@@ -13,14 +13,10 @@ pub(super) enum Guard {
 
 impl Guard {
     fn select(self, yes: Cnf, no: Cnf) -> Cnf {
-        let (positive, negative) = match self {
-            Self::Literal(test) => (
-                Cnf::from_literal(test.clone()),
-                Cnf::from_literal(test.negate()),
-            ),
-            Self::Formula { positive, negative } => (positive, negative),
-        };
-        negative.or(yes).and(positive.or(no))
+        match self {
+            Self::Literal(test) => Cnf::cnf_if(test, yes, no),
+            Self::Formula { positive, negative } => negative.or(yes).and(positive.or(no)),
+        }
     }
 }
 
@@ -118,6 +114,12 @@ impl<'a> Conversion<'a> {
                 } else {
                     a.or(b)
                 })
+            }
+            AcornValue::IfThenElse(test, yes, no) => {
+                let guard = self.guard(test)?;
+                let a = self.signed_cnf(yes, negate)?;
+                let b = self.signed_cnf(no, negate)?;
+                Ok(guard.select(a, b))
             }
             AcornValue::Not(body) => self.signed_cnf(body, !negate),
             AcornValue::ForAll(types, body) => self.quantified(types, body, !negate, negate),

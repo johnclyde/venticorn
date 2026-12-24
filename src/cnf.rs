@@ -28,9 +28,14 @@ impl Cnf {
     }
     /// Both implications share the same literal guard.
     pub fn literal_if(test: Literal, yes: Literal, no: Literal) -> Self {
+        Self::cnf_if(test, Self::from_literal(yes), Self::from_literal(no))
+    }
+
+    /// The condition is shared. Each branch may itself be a conjunction.
+    pub fn cnf_if(test: Literal, yes: Self, no: Self) -> Self {
         Self::from_literal(test.negate())
-            .or(Self::from_literal(yes))
-            .and(Self::from_literal(test).or(Self::from_literal(no)))
+            .or(yes)
+            .and(Self::from_literal(test).or(no))
     }
 
     /// Extract a guard without losing the distinction between true and false.
