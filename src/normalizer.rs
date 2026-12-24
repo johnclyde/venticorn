@@ -1735,6 +1735,19 @@ theorem goal {
         assert_eq!(clauses.len(), 4);
         assert_eq!(n.witness_counts(), (1, 1));
         assert_eq!(n.get_synthetic_info(0).unwrap().clauses(), clauses);
+        let rendered: Vec<_> = clauses
+            .iter()
+            .map(|c| n.display_clause(c).to_string())
+            .collect();
+        assert_eq!(
+            rendered,
+            [
+                "not s0(x0, x1) or BoxedBool.value(x0)",
+                "not s0(x0, x1) or BoxedBool.value(x1)",
+                "not BoxedBool.value(x0) or not BoxedBool.value(x1) or s0(x0, x1)",
+                "BoxedBool.new(s0(x0, x1)) = f(x0, x1)",
+            ]
+        );
         assert!(n.proof_clauses(goal).is_err());
         assert_eq!(n.witness_counts(), (1, 1));
     }
