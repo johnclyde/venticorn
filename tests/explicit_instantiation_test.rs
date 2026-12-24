@@ -178,7 +178,7 @@ fn qualified_generic_heads_do_not_resolve_to_same_named_local_arguments() {
 }
 
 #[test]
-fn class_qualified_generics_support_explicit_arguments_and_keep_instance_limits() {
+fn class_and_instance_methods_support_inferred_and_explicit_arguments() {
     let definitions = r#"
         type Thing: axiom
         let thing: Thing = axiom
@@ -202,8 +202,10 @@ fn class_qualified_generics_support_explicit_arguments_and_keep_instance_limits(
     }
     let mut env = Environment::new_test();
     env.add(definitions);
-    env.bad("let bad: Bool = thing.keep(true)");
-    env.bad("let bad: Bool = thing.keep<Bool>(true)");
+    env.add("let inferred: Bool = thing.keep(true)");
+    env.add("let explicit: Bool = thing.keep[Bool](true)");
+    env.bad("let bad: Bool = thing.keep[Bool](thing)");
+    env.bad("let wrong: Thing = thing.keep(true)");
 }
 
 fn verify_all(source: &str) -> Outcome {

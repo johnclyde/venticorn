@@ -346,3 +346,13 @@ fn member_formals_follow_the_receiver_in_declaration_order() {
     env.add("theorem goal[A,B,C](p: Pair[A,B], f: A -> C) { Pair.map_first(p,f) = f(p.first) }");
     assert!(!env.bindings.has_type_name("V"));
 }
+
+#[test]
+fn a_generic_method_can_infer_its_result_after_binding_self() {
+    let mut env = Environment::new_test();
+    env.add(PAIR);
+    env.add(
+        "attributes Pair[T,U] {\n define map_first[V](self, f: T -> V) -> V { f(self.first) }\n}",
+    );
+    env.add("theorem applies[A,B,C](p: Pair[A,B], f: A -> C) { p.map_first(f) = f(p.first) }");
+}
