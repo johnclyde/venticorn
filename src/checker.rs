@@ -59,6 +59,9 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
     }
 }
 
+mod prefix;
+pub(crate) use prefix::ReplayCache;
+
 /// Each candidate consumes fresh lexical inputs. A failed candidate cannot
 /// leave graph edges, declarations or counterexamples for the next one.
 pub(crate) struct CertificateReplay<'a, 'env> {
@@ -72,7 +75,15 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
     }
 
     pub(crate) fn check(&mut self, certificate: &Certificate) -> Result<(), CheckError> {
-        self.run(certificate, None)
+        self.run(certificate, None, None)
+    }
+
+    pub(crate) fn check_cached(
+        &self,
+        certificate: &Certificate,
+        cache: &mut ReplayCache<'_>,
+    ) -> Result<(), CheckError> {
+        self.run(certificate, None, Some(cache))
     }
 
     pub(crate) fn explain(
@@ -80,7 +91,7 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
         certificate: &Certificate,
     ) -> Result<Vec<CertificateStep>, CheckError> {
         let mut steps = Vec::new();
-        self.run(certificate, Some(&mut steps))?;
+        self.run(certificate, Some(&mut steps), None)?;
         Ok(steps)
     }
 
@@ -88,6 +99,7 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
         &self,
         certificate: &Certificate,
         trace: Option<&mut Vec<CertificateStep>>,
+        cache: Option<&mut ReplayCache<'_>>,
     ) -> Result<(), CheckError> {
         let goal = self.node.goal().map_err(CheckError::Unsupported)?;
         if goal.name != certificate.goal {
@@ -97,7 +109,7 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
             .proof
             .as_deref()
             .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
-        Checker::prepare_replay(self.project, self.node, goal, trace.is_some())?
+        Checker::prepare_replay(self.project, self.node, goal, trace.is_some(), cache)?
             .check(
                 self.project,
                 Replay {
@@ -397,17 +409,17 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         goal: crate::goal::Goal,
         mut candidates: Vec<String>,
+        cache: Option<&mut ReplayCache<'_>>,
     ) -> Result<crate::certificate::Certificate, CheckError> {
         let name = goal.name.clone();
-        let used = Self::check_in_context(
+        let used = Self::prepare_replay(project, node, goal, false, cache)?.check(
             project,
-            node,
-            goal,
             Replay {
                 direct: None,
                 indirect: &candidates,
                 generated: true,
             },
+            None,
         )?;
         candidates.truncate(used);
         Ok(crate::certificate::Certificate::new(name, Some(candidates)))
@@ -428,7 +440,7 @@ impl Checker {
         context: crate::goal::Goal,
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
-        Self::prepare_replay(project, node, context, false)?.check(project, proof, None)
+        Self::prepare_replay(project, node, context, false, None)?.check(project, proof, None)
     }
 
     fn prepare_replay(
@@ -436,6 +448,7 @@ impl Checker {
         node: &crate::block::NodeCursor<'_>,
         context: crate::goal::Goal,
         explain: bool,
+        cache: Option<&mut ReplayCache<'_>>,
     ) -> Result<ReplayContext, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
         if context.has_generic() {
@@ -449,9 +462,32 @@ impl Checker {
         {
             return Err(CheckError::Unsupported("wrong goal scope".into()));
         }
-        let mut symbols = Normalizer::with_scope(context.proof_scope);
+        let prepared = match cache {
+            Some(cache) if !explain => {
+                cache.prepare(project, node, &context.proof_scope, &prop.source)?
+            }
+            _ => None,
+        };
+        let (mut symbols, mut checker, facts) = match prepared {
+            Some((symbols, checker, end)) => {
+                // local_nodes starts with the module prefix, one entry per
+                // node, including declarations that produce no logical fact.
+                let rest = node
+                    .local_nodes(true)
+                    .into_iter()
+                    .skip(end)
+                    .filter_map(|(node, role)| node.get_fact_with_truthiness(role))
+                    .collect();
+                (symbols, checker, rest)
+            }
+            None => (
+                Normalizer::with_scope(context.proof_scope),
+                Self::seed(&[], explain),
+                node.usable_facts(project),
+            ),
+        };
         let mut steps = Vec::new();
-        for fact in node.usable_facts(project) {
+        for fact in facts {
             let source = fact.source();
             if matches!(source.source_type, SourceType::NegatedGoal) {
                 continue;
@@ -482,7 +518,7 @@ impl Checker {
                 .map_err(CheckError::Normalization)?;
         }
         let (hypothesis, negated) = prop.value.negate_goal();
-        let mut checker = Self::seed(&steps, explain);
+        checker.seed_more(&steps);
         if let Some(value) = hypothesis {
             let clauses = symbols
                 .normalize_value(&value, true)
@@ -832,33 +868,36 @@ impl Checker {
     }
 
     fn seed(steps: &[crate::proof_step::ProofStep], explain: bool) -> Self {
-        use crate::proof_step::Truthiness;
         let mut checker = Self::new();
         checker.sources = explain.then(Default::default);
+        checker.seed_more(steps);
+        checker
+    }
+
+    fn seed_more(&mut self, steps: &[crate::proof_step::ProofStep]) {
+        use crate::proof_step::Truthiness;
         for step in steps {
             if step.rule.is_assumption()
                 && !step.rule.is_negated_goal()
                 && step.truthiness != Truthiness::Counterfactual
                 && step.simplification_rules.is_empty()
             {
-                let id = checker.next;
-                checker.insert_clause(&step.clause);
+                let id = self.next;
+                self.insert_clause(&step.clause);
                 if let (Some(sources), crate::proof_step::Rule::Assumption(info)) =
-                    (&mut checker.sources, &step.rule)
+                    (&mut self.sources, &step.rule)
                 {
                     for atom in step.clause.find_synthetics() {
-                        checker
-                            .witness_sources
+                        self.witness_sources
                             .entry(atom)
                             .or_insert_with(|| info.source.clone());
                     }
-                    if checker.next > id && step.clause.has_any_variable() {
+                    if self.next > id && step.clause.has_any_variable() {
                         sources.insert(id, info.source.clone());
                     }
                 }
             }
         }
-        checker
     }
 
     /// Keep patterns out of the ground congruence graph. Both indexes use

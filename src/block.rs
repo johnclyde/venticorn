@@ -777,6 +777,10 @@ impl<'a> NodeCursor<'a> {
         self.node()
     }
 
+    pub(crate) fn module_position(&self) -> (&'a Environment, usize) {
+        self.annotated_path[0]
+    }
+
     pub(crate) fn root_node(&self) -> &Node {
         let (env, index) = self.annotated_path[0];
         &env.nodes[index]

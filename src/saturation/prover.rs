@@ -467,7 +467,7 @@ impl Processor {
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
     ) -> Result<Vec<String>, crate::checker::CheckError> {
-        self.checked_certificate(project, node)?.into_proof()
+        self.checked_certificate(project, node, None)?.into_proof()
     }
 
     /// Successful searches must produce replayable proof lines, including when
@@ -476,8 +476,9 @@ impl Processor {
         &self,
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
+        cache: Option<&mut crate::checker::ReplayCache<'_>>,
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
-        let cert = self.make_cert(project, node)?;
+        let cert = self.make_cert_in(project, node, cache)?;
         if !cert.has_proof() {
             return Err(crate::checker::CheckError::Unproved(
                 "certificate has no proof".into(),
@@ -492,6 +493,15 @@ impl Processor {
         &self,
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        self.make_cert_in(project, node, None)
+    }
+
+    fn make_cert_in(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+        cache: Option<&mut crate::checker::ReplayCache<'_>>,
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::CheckError;
         let name = self
@@ -511,7 +521,7 @@ impl Processor {
         let Some(proof) = self.get_uncondensed_proof(false) else {
             return Ok(crate::certificate::Certificate::placeholder(name.clone()));
         };
-        proof.checked_refutation(project, node, context)
+        proof.checked_refutation(project, node, context, cache)
     }
 
     pub fn get_final_step(&self) -> Option<&ProofStep> {
