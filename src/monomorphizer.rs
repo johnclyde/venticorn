@@ -118,6 +118,19 @@ pub struct Monomorphizer {
     dependencies: HashMap<GlobalName, Vec<ConstantInstance>>,
 }
 
+fn exceeds_nesting(ty: &AcornType, remaining: usize) -> bool {
+    match ty {
+        AcornType::Data(_, args) if !args.is_empty() => {
+            remaining == 0 || args.iter().any(|t| exceeds_nesting(t, remaining - 1))
+        }
+        AcornType::Function(f) => {
+            f.arg_types.iter().any(|t| exceeds_nesting(t, remaining))
+                || exceeds_nesting(&f.return_type, remaining)
+        }
+        _ => false,
+    }
+}
+
 impl Monomorphizer {
     pub fn new() -> Monomorphizer {
         Self::with_scope(crate::proof_scope::ProofScope::default())
@@ -377,24 +390,33 @@ impl Monomorphizer {
         self.prop_info[prop_id].instantiations.push(prop_params);
         // Definitions can introduce concrete generic calls needed by the current proof.
         // Record this substitution before following those calls to break repeated demand.
-        self.add_monomorphs(monomorphic_prop.value());
+        self.expand(monomorphic_prop.value(), true);
         self.output.push(monomorphic_prop);
     }
 
     /// Make sure that we are generating any monomorphizations that are used in this value.
     pub fn add_monomorphs(&mut self, value: &AcornValue) {
-        value.for_each_constant(&mut |c| self.demand_constant(c));
+        self.expand(value, false);
     }
 
-    fn demand_constant(&mut self, c: &ConstantInstance) {
+    fn expand(&mut self, value: &AcornValue, derived: bool) {
+        value.for_each_constant(&mut |c| self.demand_constant(c, derived));
+    }
+
+    fn demand_constant(&mut self, c: &ConstantInstance, derived: bool) {
         if c.params.is_empty() {
             // Consume before descending, so even recursive definitions are visited once.
             if let Some(uses) = self.dependencies.remove(c.global_name()) {
                 for dep in uses {
-                    self.demand_constant(&dep);
+                    self.demand_constant(&dep, derived);
                 }
             }
         } else if !c.is_generic() {
+            // A recursive generic law can produce larger types indefinitely.
+            // Limit inferred dependencies only. An explicit request still runs.
+            if derived && c.type_arguments().any(|ty| exceeds_nesting(ty, 3)) {
+                return;
+            }
             self.monomorphize_matching_props(
                 c.global_name(),
                 &ConstantParams::new(c.type_arguments().cloned().collect()),
