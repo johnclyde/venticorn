@@ -159,16 +159,17 @@ pub struct CertificateStep {
     pub reason: StepReason,
 }
 
-/// The checker owns the complete starting scope for one attempt.
-struct ReplayContext {
+/// Delay building the filtered lexical scope until a step needs parsing.
+/// The checker and symbol tables still belong to a single attempt.
+struct ReplayContext<'a, 'env> {
     checker: Checker,
-    bindings: BindingMap,
+    node: &'a NodeCursor<'env>,
     symbols: crate::normalizer::Normalizer,
     negated: AcornValue,
     explicit_false: bool,
 }
 
-impl ReplayContext {
+impl ReplayContext<'_, '_> {
     fn check(
         self,
         project: &Project,
@@ -178,7 +179,7 @@ impl ReplayContext {
         self.checker.replay(
             proof,
             project,
-            &self.bindings,
+            || Cow::Owned(self.node.bindings_for_codegen()),
             self.symbols,
             &self.negated,
             self.explicit_false,
@@ -473,22 +474,21 @@ impl Checker {
         Self::prepare_replay(project, node, context, false, None)?.check(project, proof, None)
     }
 
-    fn prepare_replay(
+    fn prepare_replay<'a, 'env>(
         project: &Project,
-        node: &crate::block::NodeCursor<'_>,
+        node: &'a NodeCursor<'env>,
         context: crate::goal::Goal,
         explain: bool,
         cache: Option<&mut ReplayCache<'_>>,
-    ) -> Result<ReplayContext, CheckError> {
+    ) -> Result<ReplayContext<'a, 'env>, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
         if context.has_generic() {
             return Err(CheckError::Unsupported("unresolved generic goal".into()));
         }
         let prop = context.proposition;
         let env = node.goal_env().map_err(CheckError::Unsupported)?;
-        let bindings = node.bindings_for_codegen();
-        if env.bindings.module_id() != bindings.module_id()
-            || bindings.proof_scope() != &context.proof_scope
+        if env.bindings.module_id() != node.env().bindings.module_id()
+            || node.goal_scope() != &context.proof_scope
         {
             return Err(CheckError::Unsupported("wrong goal scope".into()));
         }
@@ -559,7 +559,7 @@ impl Checker {
         }
         Ok(ReplayContext {
             checker,
-            bindings,
+            node,
             symbols,
             negated,
             explicit_false: context.inconsistency_okay,
@@ -585,7 +585,7 @@ impl Checker {
             .replay(
                 proof.into(),
                 project,
-                bindings,
+                || Cow::Borrowed(bindings),
                 normalizer.clone(),
                 negated,
                 false,
@@ -759,11 +759,11 @@ impl Checker {
         Ok(evaluator.evaluate_value(expr, Some(&AcornType::Bool))?)
     }
 
-    fn replay(
+    fn replay<'a>(
         self,
         proof: Replay<'_>,
         project: &Project,
-        bindings: &BindingMap,
+        make_scope: impl FnOnce() -> Cow<'a, BindingMap>,
         normalizer: crate::normalizer::Normalizer,
         negated: &AcornValue,
         explicit_false: bool,
@@ -818,7 +818,8 @@ impl Checker {
                 )
                 .map_err(CheckError::Normalization)?;
         }
-        let mut scope = Cow::Borrowed(bindings);
+        let mut make_scope = Some(make_scope);
+        let mut lexical_scope = None;
         let mut submitted = std::collections::HashSet::new();
         let mut replay_lines = |graph: &mut Checker,
                                 symbols: &mut crate::normalizer::Normalizer,
@@ -830,8 +831,12 @@ impl Checker {
                 if proof.generated && graph.has_contradiction() {
                     return Ok(i);
                 }
+                let scope = lexical_scope.get_or_insert_with(|| {
+                    let init = make_scope.take().expect("initialize lexical scope once");
+                    init()
+                });
                 graph
-                    .check_statement(code, project, &mut scope, premises, symbols)
+                    .check_statement(code, project, scope, premises, symbols)
                     .map_err(|err| match err {
                         CheckError::Unproved(msg) => {
                             CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
@@ -849,7 +854,7 @@ impl Checker {
                             .take()
                             .unwrap_or(StepReason::Simplification)
                     };
-                    graph.append_explanation(history, code, reason, symbols, &scope);
+                    graph.append_explanation(history, code, reason, symbols, scope);
                 }
             }
             Ok(lines.len())
