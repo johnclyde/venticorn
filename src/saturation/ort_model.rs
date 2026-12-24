@@ -4,8 +4,8 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use crate::ort_utils::initialize_runtime;
 use ndarray::{Axis, IxDyn};
-use ort::execution_providers::CPUExecutionProvider;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 
@@ -32,30 +32,14 @@ pub struct OrtModel {
     session: Arc<Session>,
 }
 
-static ORT_INIT: OnceLock<Result<(), String>> = OnceLock::new();
 static BUNDLED: OnceLock<Result<Arc<Session>, String>> = OnceLock::new();
 
 const MODEL_BYTES: &[u8] = include_bytes!("../../files/models/model-2024-09-25-15-33-10.onnx");
 
 impl OrtModel {
-    fn initialize_runtime() -> Result<(), Box<dyn Error>> {
-        ORT_INIT
-            .get_or_init(|| {
-                ort::init()
-                    .with_execution_providers([CPUExecutionProvider::default()
-                        .build()
-                        .error_on_failure()])
-                    .commit()
-                    .map(|_| ())
-                    .map_err(|e| e.to_string())
-            })
-            .clone()
-            .map_err(Into::into)
-    }
-
     // Loads a model from a specific file, for scorer experiments.
     pub fn load_file(p: impl AsRef<Path>) -> Result<Self, Box<dyn Error>> {
-        Self::initialize_runtime()?;
+        initialize_runtime()?;
         let session = Session::builder()?
             .with_optimization_level(GraphOptimizationLevel::Level3)?
             .commit_from_file(p)?;
@@ -77,7 +61,7 @@ impl OrtModel {
     }
 
     fn load_bundled() -> Result<Self, Box<dyn Error>> {
-        Self::initialize_runtime()?;
+        initialize_runtime()?;
         // A verifier may run many searches at once. Keep the small scoring
         // batches on the calling thread instead of creating worker pools.
         let session = Session::builder()?

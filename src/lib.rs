@@ -45,6 +45,8 @@ pub mod normalization_map;
 pub mod normalizer;
 #[cfg(feature = "onnx")]
 pub use saturation::ort_model;
+#[cfg(feature = "onnx")]
+mod ort_utils;
 pub use saturation::passive_set;
 pub mod pattern_tree;
 pub mod persistent_cache;
