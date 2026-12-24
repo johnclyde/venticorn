@@ -566,19 +566,22 @@ impl Normalizer {
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
-    fn comparison_term(
+    fn try_comparison_term(
         &self,
         mut value: &AcornValue,
         bindings: Option<&[Term]>,
-    ) -> Result<(Term, bool), String> {
+    ) -> Result<Option<(Term, bool)>, String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
             value = inner;
         }
         match value {
-            AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
-            _ => Ok((self.bound_term(value, bindings)?, negated)),
+            AcornValue::Bool(b) => Ok(Some((Term::new_true(), negated ^ !b))),
+            AcornValue::Variable(..) | AcornValue::Constant(_) | AcornValue::Application(_) => {
+                Ok(Some((self.bound_term(value, bindings)?, negated)))
+            }
+            _ => Ok(None),
         }
     }
 
@@ -593,8 +596,12 @@ impl Normalizer {
                 Ok(Literal::positive(self.bound_term(value, bindings)?))
             }
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let (a, neg_a) = self.comparison_term(left, bindings)?;
-                let (b, neg_b) = self.comparison_term(right, bindings)?;
+                let (a, neg_a) = self
+                    .try_comparison_term(left, bindings)?
+                    .ok_or("expected a comparison term")?;
+                let (b, neg_b) = self
+                    .try_comparison_term(right, bindings)?
+                    .ok_or("expected a comparison term")?;
                 Ok(Literal::new(
                     matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
                     a,
@@ -1100,6 +1107,14 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn compound_comparisons_are_distinct_from_failed_lookups() {
+        let n = Normalizer::new();
+        let flag = AcornValue::constant(ModuleId(2), "unknown".into(), vec![], AcornType::Bool);
+        let pair = AcornValue::and(AcornValue::Bool(true), flag.clone());
+        assert!(n.try_comparison_term(&flag, None).is_err());
+        assert_eq!(n.try_comparison_term(&pair, None).unwrap(), None);
+    }
     #[test]
     fn negating_an_implication_requires_a_true_antecedent_and_a_false_consequent() {
         let n = Normalizer::new();
