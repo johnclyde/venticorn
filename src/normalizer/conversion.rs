@@ -789,20 +789,37 @@ fn external_arguments_contribute_distinct_typed_variable_heads() {
 
 #[cfg(test)]
 #[test]
-fn a_negated_predicate_lambda_compares_at_one_shared_input() {
+fn predicate_lambdas_compare_at_one_shared_input() {
     let b = AcornType::Bool;
     let ty = AcornType::functional(vec![b.clone()], b.clone());
     let pred = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], ty.clone());
     let body = AcornValue::apply(pred("f"), vec![AcornValue::Variable(0, b.clone())]);
-    let lam = AcornValue::lambda(vec![b], AcornValue::Not(Box::new(body)));
-    let value = AcornValue::not_equals(lam, pred("g"));
-    let mut n = Normalizer::new();
-    let clauses = n.normalize_value(&value, false).unwrap();
-    assert_eq!(clauses.len(), 1);
-    assert_eq!(clauses[0].literals.len(), 1);
-    let lit = &clauses[0].literals[0];
-    assert!(lit.positive);
-    assert_eq!(lit.left.args, lit.right.args);
-    assert_eq!(lit.left.args.len(), 1);
-    assert_eq!(n.synthetic_types.len(), 1);
+    for negated in [false, true] {
+        let result = if negated {
+            AcornValue::Not(Box::new(body.clone()))
+        } else {
+            body.clone()
+        };
+        let lam = AcornValue::lambda(vec![b.clone()], result);
+        for different in [false, true] {
+            let value = if different {
+                AcornValue::not_equals(lam.clone(), pred("g"))
+            } else {
+                AcornValue::equals(lam.clone(), pred("g"))
+            };
+            let mut n = Normalizer::new();
+            let clauses = n.normalize_value(&value, false).unwrap();
+            let [clause] = clauses.as_slice() else {
+                panic!("{clauses:?}")
+            };
+            let [lit] = clause.literals.as_slice() else {
+                panic!("{clause:?}")
+            };
+            assert_eq!(lit.positive, negated == different);
+            assert_eq!(lit.left.args, lit.right.args);
+            assert_eq!(lit.left.args.len(), 1);
+            assert_eq!(lit.left.args[0].head.is_variable(), !different);
+            assert_eq!(n.synthetic_types.len(), usize::from(different));
+        }
+    }
 }
