@@ -196,6 +196,8 @@ pub struct Checker {
     insertions: Option<Vec<Clause>>,
     // Only interactive explanations need source copies or a line history.
     reasons: Option<Vec<StepReason>>,
+    // The same dense index as reasons. Only requested for explanations.
+    clauses: Option<Vec<Clause>>,
     last_reason: Option<StepReason>,
     witness_sources: std::collections::HashMap<crate::atom::AtomId, crate::source::Source>,
     next: usize,
@@ -212,6 +214,7 @@ impl Default for Checker {
             units: Default::default(),
             insertions: None,
             reasons: None,
+            clauses: None,
             last_reason: None,
             witness_sources: Default::default(),
             next: 0,
@@ -889,6 +892,7 @@ impl Checker {
     fn seed(steps: &[crate::proof_step::ProofStep], explain: bool) -> Self {
         let mut checker = Self::new();
         checker.reasons = explain.then(Default::default);
+        checker.clauses = explain.then(Default::default);
         checker.seed_more(steps);
         checker
     }
@@ -925,6 +929,13 @@ impl Checker {
         true
     }
 
+    fn record_clause(&mut self, clause: &Clause) {
+        if let Some(clauses) = &mut self.clauses {
+            debug_assert_eq!(clauses.len(), self.next);
+            clauses.push(clause.clone());
+        }
+    }
+
     fn insert_with_reason(&mut self, clause: &Clause, reason: Option<StepReason>) {
         // Factoring and Boolean reduction can feed each other. Expand a
         // clause only after its first insertion in the relevant evidence index.
@@ -950,6 +961,7 @@ impl Checker {
                 pending.extend(current.equality_factorings());
                 pending.extend(current.injectivities());
                 current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
+                self.record_clause(&current);
                 Arc::make_mut(&mut self.generalizations).insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
@@ -964,6 +976,7 @@ impl Checker {
                 }
                 pending.extend(current.injectivities());
                 current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
+                self.record_clause(&current);
                 self.graph.insert_clause(&current, StepId(self.next));
                 pending.extend(self.graph.take_shortened());
             }
@@ -1956,7 +1969,12 @@ mod tests {
             checker.reasons.as_deref().unwrap(),
             [StepReason::PreviousClaim, StepReason::Simplification]
         );
+        assert_eq!(
+            checker.clauses.as_deref().unwrap(),
+            [premise, Clause::parse("c1")]
+        );
         assert!(Checker::new().reasons.is_none());
+        assert!(Checker::new().clauses.is_none());
     }
 
     #[test]
