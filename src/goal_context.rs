@@ -7,11 +7,10 @@ use crate::project::Project;
 /// Contains relevant code snippets and goal information.
 #[derive(Clone, Debug)]
 pub struct GoalContext {
-    /// Everything before first_line in the document
-    pub prefix_lines: String,
-
-    /// Lines from first_line through last_line (the goal itself)
-    pub goal_lines: String,
+    /// Source within the enclosing block before the claim, when present.
+    pub theorem_prefix_lines: Option<Vec<String>>,
+    /// Inclusive source lines of the goal, without line terminators.
+    pub goal_lines: Vec<String>,
 
     /// Stringified version of the hypothesis from negate_goal.
     /// Empty string if there is none.
@@ -26,20 +25,32 @@ impl GoalContext {
     /// Returns None if we can't read the file or generate the context.
     pub fn from_project_and_goal(project: &Project, goal: &Goal) -> Option<Self> {
         let source = project.module_source(goal.module_id)?;
-        let lines: Vec<_> = source.lines().collect();
-        let (first, last) = (goal.first_line as usize, goal.last_line as usize);
-        if last < first {
-            return None;
-        }
-        let prefix_lines = lines.get(..first)?.join("\n");
-        let goal_lines = lines.get(first..=last)?.join("\n");
-        let env = project
-            .get_env_by_id(goal.module_id)?
-            .env_for_line(goal.first_line);
+        let root = project.get_env_by_id(goal.module_id)?;
+        let env = root.env_for_line(goal.first_line);
+        let start = if std::ptr::eq(root, env) {
+            goal.first_line
+        } else {
+            env.first_line()
+        };
+        let mut lines = source.lines().skip(start as usize);
+        let mut collect = |count: u32| {
+            let values: Vec<_> = lines
+                .by_ref()
+                .take(count as usize)
+                .map(str::to_owned)
+                .collect();
+            (values.len() == count as usize).then_some(values)
+        };
+        let prefix = collect(goal.first_line.checked_sub(start)?)?;
+        let goal_lines = collect(
+            goal.last_line
+                .checked_sub(goal.first_line)?
+                .checked_add(1)?,
+        )?;
         let (hypothesis, counterfactual) = goal.proposition.value.clone().negate_goal();
         let render = |v| CodeGenerator::new(&env.bindings).value_to_code(v);
         Some(Self {
-            prefix_lines,
+            theorem_prefix_lines: (!prefix.is_empty()).then_some(prefix),
             goal_lines,
             hypothesis: hypothesis
                 .as_ref()
