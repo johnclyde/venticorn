@@ -1881,6 +1881,30 @@ theorem goal {
         );
     }
     #[test]
+    fn test_normalizing_lambda_applied_to_lambda() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Foo: axiom
+            let a: Foo = axiom
+            let g: Foo -> Bool = axiom
+
+            theorem goal {
+                function(f: Foo -> Bool) {
+                    f(a)
+                }
+                (
+                    function(x: Foo) {
+                        g(x)
+                    }
+                )
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["g(a)"]);
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
