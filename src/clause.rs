@@ -589,8 +589,11 @@ impl ClauseTrace {
     pub fn into_inner(self) -> Vec<LiteralTrace> {
         self.0
     }
+    pub(crate) fn advance(&mut self, changes: &[LiteralTrace]) {
+        Self::compose_entries(&mut self.0, changes)
+    }
     pub fn compose(&mut self, next: &Self) {
-        ClauseTrace::compose_entries(&mut self.0, next.as_slice());
+        self.advance(next.as_slice());
     }
 }
 
