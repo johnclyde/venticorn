@@ -6,6 +6,26 @@ use crate::literal::Literal;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Cnf(Vec<Vec<Literal>>);
 
+impl std::fmt::Display for Cnf {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(b) = self.to_bool() {
+            return write!(f, "{b}");
+        }
+        for (i, row) in self.0.iter().enumerate() {
+            if i > 0 {
+                f.write_str(" and ")?;
+            }
+            for (j, lit) in row.iter().enumerate() {
+                if j > 0 {
+                    f.write_str(" or ")?;
+                }
+                write!(f, "{lit}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Cnf {
     /// Rows keep source order until conversion to standalone clauses.
     pub fn validate(&self) {
@@ -321,4 +341,22 @@ fn comparison_respects_signs_and_constant_operands() {
         Cnf::parse("x0 = x1").equals(Cnf::false_value()),
         Cnf::parse("x0 != x1")
     );
+}
+
+#[cfg(test)]
+#[test]
+fn comparisons_of_equations_keep_both_sides() {
+    let a = Cnf::parse("x0 = x1");
+    let b = Cnf::parse("x2 = x3");
+    assert_eq!(
+        a.clone().equals(b.clone()).to_string(),
+        "x0 != x1 or x2 = x3 and x2 != x3 or x0 = x1"
+    );
+    assert_eq!(
+        a.not_equals(b).to_string(),
+        "x0 != x1 or x2 != x3 and x0 = x1 or x2 = x3"
+    );
+    for s in ["true", "false", "not x0 or x1 and x2"] {
+        assert_eq!(Cnf::parse(s).to_string(), s);
+    }
 }
