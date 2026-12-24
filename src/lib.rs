@@ -53,6 +53,7 @@ pub mod proof_scope;
 pub mod proof_step;
 pub mod proposition;
 pub mod prover;
+pub mod qcf;
 pub mod rewrite_tree;
 pub mod score;
 pub mod scorer;
