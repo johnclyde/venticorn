@@ -1188,6 +1188,39 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_normalizing_not_or_exists() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: Nat -> Bool = axiom
+            let g: Nat -> Bool = axiom
+
+            theorem goal {
+                not (exists(x: Nat) {
+                    f(x)
+                } or exists(y: Nat) {
+                    g(y)
+                })
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["not f(x0)", "not g(x0)"]);
+        assert!(norm.synthetic_types.is_empty());
+        let value = env
+            .nodes
+            .iter()
+            .find_map(|node| node.as_theorem().map(|(_, v)| v))
+            .unwrap();
+        let raw = norm.clauses_from_value(value).unwrap();
+        assert_eq!(raw.len(), 2);
+        assert_eq!(raw[0].literals[0].left.args[0].atomic_variable(), Some(0));
+        assert_eq!(raw[1].literals[0].left.args[0].atomic_variable(), Some(1));
+        assert!(norm.synthetic_types.is_empty());
+    }
+    #[test]
     fn test_normalizing_equals_exists() {
         let mut env = Environment::test();
         env.add(
