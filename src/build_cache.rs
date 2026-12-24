@@ -94,6 +94,30 @@ impl CertificateCache {
         Ok(())
     }
 
+    /// Keep incomplete builds out of both the manifest and strict replay.
+    /// Save only newly checked candidates and leave the last good files alone.
+    pub(crate) fn save_partial(
+        &self,
+        root: &Path,
+        selected: impl Fn(&ModuleRef) -> bool,
+    ) -> io::Result<()> {
+        let partial = root.join(".partial");
+        for (module, entries) in &self.modules {
+            if entries.certs.is_empty() || !selected(module) {
+                continue;
+            }
+            let Some((dir, key)) = Self::location(&partial, module) else {
+                continue;
+            };
+            ensure_directory(root)?;
+            ensure_directory(&partial)?;
+            if Self::load_module(&partial, module).as_ref() != Some(entries) {
+                Self::save_module(&dir, &key, entries)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Publish the advisory inventory last, after the selected proof files.
     pub(crate) fn save_with_sources(
         &self,
@@ -123,6 +147,19 @@ impl CertificateCache {
         }
         if changed {
             manifest.save(root)?;
+        }
+        // Clear only our staged records for successfully published modules.
+        // Other modules may still have pending work.
+        let partial = root.join(".partial");
+        if partial.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            for module in self.modules.keys() {
+                if source(module).is_none() || Self::load_module(&partial, module).is_none() {
+                    continue;
+                }
+                if let Some((dir, key)) = Self::location(&partial, module) {
+                    std::fs::remove_file(Self::module_path(&dir, &key)?)?;
+                }
+            }
         }
         Ok(())
     }

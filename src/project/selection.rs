@@ -29,7 +29,7 @@ impl Project {
         let Ok(goal) = cursor.goal() else {
             return Ok(None);
         };
-        let steps = self.saved_certificates(module).and_then(|store| {
+        let steps = self.selection_candidates(module).and_then(|store| {
             let replay = CertificateReplay::new(self, &cursor);
             store
                 .certs

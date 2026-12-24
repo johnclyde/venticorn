@@ -551,10 +551,8 @@ impl<'a> Builder<'a> {
             && self.single_goal.is_none()
             && !self.status.is_error()
             && self.current_module.is_none();
-        if !self.cache_ready || !self.status.is_good() {
-            self.certificates = None;
-        }
         if !self.cache_ready {
+            self.certificates = None;
             self.new_cache = None;
         }
     }
@@ -575,6 +573,14 @@ impl<'a> Builder<'a> {
             .as_mut()
             .expect("certificate build started")
             .insert(target.clone(), entries);
+    }
+
+    /// A completed traversal can contain useful checked steps even when
+    /// other goals remain open. Never expose these as a complete build.
+    pub(crate) fn partial_certificates(&self) -> Option<&crate::build_cache::CertificateCache> {
+        self.certificates
+            .as_ref()
+            .filter(|_| self.cache_ready && self.status == BuildStatus::Warning)
     }
 
     /// Checked certificates are available only after a complete successful build.

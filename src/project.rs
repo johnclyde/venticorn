@@ -853,6 +853,32 @@ impl Project {
         crate::build_cache::CertificateCache::load_module(&root, module)
     }
 
+    /// Candidates from unfinished work are never authoritative. Strict
+    /// verification only reads the last complete certificate store.
+    fn selection_candidates(&self, module: &ModuleRef) -> Option<CertificateStore> {
+        let mut saved = self.saved_certificates(module);
+        if self.use_certs && !self.verify {
+            if let Some(root) = self
+                .persistent_cache
+                .as_ref()
+                .and_then(|p| p.certificate_root(false))
+            {
+                if root.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+                    if let Some(mut partial) = crate::build_cache::CertificateCache::load_module(
+                        &root.join(".partial"),
+                        module,
+                    ) {
+                        saved
+                            .get_or_insert_with(Default::default)
+                            .certs
+                            .append(&mut partial.certs);
+                    }
+                }
+            }
+        }
+        saved
+    }
+
     /// Start a fresh replay pass for the selected module.
     pub fn certificate_worklist(&self, module: &ModuleRef) -> Option<CertificateWorklist> {
         self.saved_certificates(module)
@@ -863,7 +889,10 @@ impl Project {
         if self.verify || self.cache_policy != CachePolicy::ReadWrite {
             return;
         }
-        let Some(cache) = builder.certificates() else {
+        let Some(cache) = builder
+            .certificates()
+            .or_else(|| builder.partial_certificates())
+        else {
             return;
         };
         let Some(storage) = &self.persistent_cache else {
@@ -886,7 +915,12 @@ impl Project {
             builder.log_global("could not open certificate cache directory".into());
             return;
         };
-        if let Err(error) = cache.save_with_sources(&root, verified_source) {
+        let result = if builder.status.is_good() {
+            cache.save_with_sources(&root, verified_source)
+        } else {
+            cache.save_partial(&root, |module| verified_source(module).is_some())
+        };
+        if let Err(error) = result {
             builder.log_global(format!("could not save certificates: {error}"));
         }
     }

@@ -555,3 +555,27 @@ async fn selection_checks_imported_premises_in_the_goal_environment() {
         .filter_map(|s| s.location.as_ref())
         .any(|loc| loc.uri == fx.url("base.ac")));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn select_a_checked_step_inside_an_unfinished_proof() {
+    let fx = Fixture::new("partial_proof");
+    let text = "type T: axiom\ntheorem unfinished(a: T, b: T) {\n a = b\n} by {\n a = a\n}";
+    fs::write(fx.root.join("main.ac"), text).unwrap();
+    fx.open("main.ac", text, 1).await;
+    let report = fx.finished().await;
+    assert!(report.done >= 2);
+    let select = |selected_line| {
+        fx.workspace.handle_selection_request(SelectionParams {
+            uri: fx.url("main.ac"),
+            version: 1,
+            selected_line,
+            id: 1,
+        })
+    };
+    let step = select(4).await.unwrap();
+    assert!(step.has_cached_proof && step.steps.is_some());
+    assert!(!select(1).await.unwrap().has_cached_proof);
+    let cache = fx.root.join(".venticorn-cache/certificates");
+    assert!(!cache.join("manifest.json").exists());
+    assert!(!cache.join("main.jsonl").exists());
+}
