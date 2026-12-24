@@ -380,7 +380,13 @@ impl Monomorphizer {
             .instantiations
             .iter()
             .position(|(params, _)| *params == prop_params);
-        if previous.is_some_and(|i| self.prop_info[prop_id].instantiations[i].1 <= generation) {
+        // Expand a checked instance at most once indirectly. A leaf that hit
+        // the generation limit has not yet expanded. An explicit request can
+        // also reopen an earlier indirect match with the full budget.
+        if previous.is_some_and(|i| {
+            let prior = self.prop_info[prop_id].instantiations[i].1;
+            prior <= generation || (generation != 0 && prior < MAX_GENERATION)
+        }) {
             return;
         }
 
@@ -396,7 +402,7 @@ impl Monomorphizer {
             // Do not emit or remember an incomplete substitution.
             return;
         };
-        // A shorter path can reveal new dependencies. Never emit the same
+        // A direct request can reveal new dependencies. Never emit the same
         // checked proposition twice, even after output has been consumed.
         let seen = &mut self.prop_info[prop_id].instantiations;
         if let Some(i) = previous {
