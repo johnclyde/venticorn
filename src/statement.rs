@@ -425,7 +425,9 @@ fn parse_theorem_statement(
     axiomatic: bool,
 ) -> Result<Statement> {
     let name_token = match tokens.peek_type() {
-        Some(TokenType::LeftParen) | Some(TokenType::LeftBrace) | Some(TokenType::LessThan) => None,
+        Some(TokenType::LeftParen)
+        | Some(TokenType::LeftBrace)
+        | Some(TokenType::LessThan | TokenType::LeftBracket) => None,
         _ => Some(tokens.expect_variable_name(false)?),
     };
     let type_params = TypeParamExpr::parse_list(tokens)?;
@@ -1041,7 +1043,7 @@ fn parse_typeclass_statement(keyword: Token, tokens: &mut TokenIter) -> Result<S
                         claim,
                     });
                 }
-                Some(TokenType::LessThan) => {
+                Some(TokenType::LessThan | TokenType::LeftBracket) => {
                     return Err(
                         token.error("typeclass condition type parameters are not supported")
                     );

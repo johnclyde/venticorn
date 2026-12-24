@@ -13,6 +13,8 @@ pub enum TokenType {
     Invalid,
     LeftParen,
     RightParen,
+    LeftBracket,
+    RightBracket,
     LeftBrace,
     RightBrace,
     /// A standalone line beginning with three slashes.
@@ -153,6 +155,14 @@ const INFIX_MAGIC_METHODS: &[(&str, TokenType)] = &[
 const PREFIX_MAGIC_METHODS: &[(&str, TokenType)] = &[("neg", TokenType::Minus)];
 
 impl TokenType {
+    /// Keep the delimiter pair explicit so mixed lists cannot close each other.
+    pub(crate) fn type_argument_end(self) -> Option<Self> {
+        match self {
+            Self::LeftBracket => Some(Self::RightBracket),
+            Self::LessThan => Some(Self::GreaterThan),
+            _ => None,
+        }
+    }
     pub fn is_unary(&self) -> bool {
         match self {
             TokenType::Not | TokenType::Minus => true,
@@ -307,6 +317,8 @@ impl TokenType {
             TokenType::Invalid => "<invalid>",
             TokenType::LeftParen => "(",
             TokenType::RightParen => ")",
+            TokenType::LeftBracket => "[",
+            TokenType::RightBracket => "]",
             TokenType::LeftBrace => "{",
             TokenType::RightBrace => "}",
             TokenType::DocComment => "///",
@@ -573,6 +585,8 @@ impl Token {
             | TokenType::Invalid
             | TokenType::LeftParen
             | TokenType::RightParen
+            | TokenType::LeftBracket
+            | TokenType::RightBracket
             | TokenType::LeftBrace
             | TokenType::RightBrace
             | TokenType::Colon
@@ -611,6 +625,8 @@ impl Token {
                     '\t' => continue,
                     '(' => TokenType::LeftParen,
                     ')' => TokenType::RightParen,
+                    '[' => TokenType::LeftBracket,
+                    ']' => TokenType::RightBracket,
                     '{' => TokenType::LeftBrace,
                     '}' => TokenType::RightBrace,
                     '\n' => TokenType::NewLine,

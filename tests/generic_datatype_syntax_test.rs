@@ -64,3 +64,13 @@ fn generic_class_syntax_round_trips() {
     );
     assert!(formatted.contains("Pair<T, U>"));
 }
+
+#[test]
+fn square_type_arguments_resolve_in_declarations_and_explicit_calls() {
+    let mut env = venticorn::environment::Environment::new_test();
+    env.add("define id[T](x: T) -> T { x }");
+    env.add("let answer: Bool = id[Bool](true)");
+    env.add("theorem refl[T](x:T) { id[T](x) = x }");
+    env.bad("let bad: Bool = id[Bool, Bool](true)");
+    env.bad("define bad[T>(x:T) -> T { x }");
+}

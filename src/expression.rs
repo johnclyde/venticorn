@@ -270,28 +270,29 @@ impl ErrorSource for TypeParamExpr {
 
 impl TypeParamExpr {
     pub fn parse_list(tokens: &mut TokenIter) -> Result<Vec<Self>> {
-        if tokens.peek_type() != Some(TokenType::LessThan) {
+        let Some(close) = tokens.peek_type().and_then(TokenType::type_argument_end) else {
             return Ok(vec![]);
-        }
+        };
         tokens.next();
         let mut params = vec![];
         loop {
             let name = tokens.expect_type(TokenType::Identifier)?;
             let terminator = tokens.expect_token()?;
             let (typeclass, terminator) = if terminator.token_type == TokenType::Colon {
-                let (class, terminator) = Expression::parse_type(
-                    tokens,
-                    Terminator::Or(TokenType::Comma, TokenType::GreaterThan),
-                )?;
+                let (class, terminator) =
+                    Expression::parse_type(tokens, Terminator::Or(TokenType::Comma, close))?;
                 (Some(class), terminator)
             } else {
                 (None, terminator)
             };
             params.push(Self { name, typeclass });
             match terminator.token_type {
-                TokenType::GreaterThan => return Ok(params),
+                end if end == close => return Ok(params),
                 TokenType::Comma => {}
-                _ => return Err(terminator.error("expected '>' or ',' in type parameters")),
+                _ => {
+                    return Err(terminator
+                        .error("expected a comma or matching delimiter in type parameters"))
+                }
             }
         }
     }
@@ -470,9 +471,9 @@ impl Expression {
         Self::generate_delimited(exprs, TokenType::LeftParen, TokenType::RightParen)
     }
 
-    /// Angle brackets specialize a head without supplying value arguments.
+    /// Type arguments specialize a head without supplying value arguments.
     pub fn is_type_argument_list(&self) -> bool {
-        matches!(self, Expression::Grouping(left, _, _) if left.token_type == TokenType::LessThan)
+        matches!(self, Expression::Grouping(left, _, _) if left.token_type.type_argument_end().is_some())
     }
 
     // Generates a complete ordered type-argument list.
@@ -810,6 +811,20 @@ fn parse_partial_expressions(
     while let Some(token) = tokens.next() {
         if termination.matches(&token.token_type) {
             return Ok((partials, token));
+        }
+        if token.token_type == TokenType::LeftBracket {
+            if !matches!(partials.back(), Some(PartialExpression::Expression(_))) {
+                return Err(token.error("expected a name before type arguments"));
+            }
+            let (args, end) =
+                Expression::parse_type(tokens, Terminator::Is(TokenType::RightBracket))?;
+            partials.push_back(PartialExpression::ImplicitApply(token.clone()));
+            partials.push_back(PartialExpression::Expression(Expression::Grouping(
+                token,
+                Box::new(args),
+                end,
+            )));
+            continue;
         }
         // In values, adjacency distinguishes canonical generic application from
         // a comparison chain such as `a < b > (c)`.
@@ -1222,6 +1237,16 @@ mod tests {
         check_value("exists(f: (Nat, Nat) -> Nat) { (f(0, 0) = 0) }");
     }
 
+    #[test]
+    fn square_type_arguments_keep_type_and_value_grouping_distinct() {
+        check_type("List[List[T]]");
+        check_type("Pair[Foo, (Foo, Bar) -> Baz[Qux]]");
+        check_value("List[Pair[T1, T2]].new(nil)");
+        check_value("map(add[Int], myList)");
+        check_not_value("f[]");
+        check_not_value("f[T>");
+        check_not_type("List[T>");
+    }
     #[test]
     fn test_type_parsing() {
         check_type("Bool");
