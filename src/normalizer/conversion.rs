@@ -65,34 +65,12 @@ impl<'a> Conversion<'a> {
         match value {
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();
-                if matches!(value, AcornValue::ForAll(..)) {
+                if matches!(value, AcornValue::ForAll(..)) ^ negate {
                     self.push_universals(types)?;
                 } else {
-                    // A witness depends only on the universal variables in scope.
-                    let args: Vec<_> = self
-                        .stack
-                        .iter()
-                        .filter(|t| t.is_variable())
-                        .cloned()
-                        .collect();
-                    let params: Vec<_> = args
-                        .iter()
-                        .map(|arg| self.symbols.get().map.get_type(arg.term_type).clone())
-                        .collect();
-                    for ty in types {
-                        let signature = AcornType::functional(params.clone(), ty.clone());
-                        let atom = self.symbols.declare(signature.clone())?;
-                        let head = self.symbols.get().map.get_type_id(&signature)?;
-                        let result = self.symbols.get().map.get_type_id(ty)?;
-                        self.stack.push(Term::new(
-                            result,
-                            head,
-                            Atom::Synthetic(atom),
-                            args.clone(),
-                        ));
-                    }
+                    self.push_witnesses(types)?;
                 }
-                let result = self.lists(body);
+                let result = self.signed_lists(body, negate);
                 self.stack.truncate(start);
                 result
             }
@@ -146,6 +124,30 @@ impl<'a> Conversion<'a> {
                 self.symbols.get().map.get_type_id(ty)?,
                 Atom::Variable(id),
             ));
+        }
+
+        Ok(())
+    }
+
+    fn push_witnesses(&mut self, types: &[AcornType]) -> Result<(), String> {
+        // A witness depends only on the universal variables in scope.
+        let args: Vec<_> = self
+            .stack
+            .iter()
+            .filter(|t| t.is_variable())
+            .cloned()
+            .collect();
+        let params: Vec<_> = args
+            .iter()
+            .map(|arg| self.symbols.get().map.get_type(arg.term_type).clone())
+            .collect();
+        for ty in types {
+            let signature = AcornType::functional(params.clone(), ty.clone());
+            let atom = self.symbols.declare(signature.clone())?;
+            let head = self.symbols.get().map.get_type_id(&signature)?;
+            let result = self.symbols.get().map.get_type_id(ty)?;
+            self.stack
+                .push(Term::new(result, head, Atom::Synthetic(atom), args.clone()));
         }
 
         Ok(())
