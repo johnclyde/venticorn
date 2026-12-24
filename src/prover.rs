@@ -2,6 +2,13 @@
 
 pub mod active_set;
 
+pub mod dataset;
+#[cfg(feature = "onnx")]
+pub mod ort_model;
+pub mod passive_set;
+pub mod score;
+pub mod scorer;
+
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use tokio_util::sync::CancellationToken;
@@ -9,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use tower_lsp::lsp_types::Url;
 
 use self::active_set::ActiveSet;
+use self::passive_set::PassiveSet;
 #[cfg(test)]
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
@@ -21,7 +29,6 @@ use crate::interfaces::{ClauseInfo, InfoResult, Location, ProofStepInfo};
 use crate::literal::Literal;
 use crate::module::ModuleId;
 use crate::normalizer::{NormalizedGoal, Normalizer};
-use crate::passive_set::PassiveSet;
 use crate::project::Project;
 use crate::proof::{Difficulty, Proof};
 use crate::proof_step::{ProofStep, ProofStepId, Rule, Truthiness};
