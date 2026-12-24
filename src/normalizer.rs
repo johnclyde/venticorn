@@ -1209,6 +1209,25 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn pointwise_expansion_and_function_equality_have_distinct_uses() {
+        let ty = AcornType::Data(
+            crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
+            vec![],
+        );
+        let signature = AcornType::functional(vec![ty.clone()], ty);
+        let term =
+            |name: &str| AcornValue::constant(ModuleId(2), name.into(), vec![], signature.clone());
+        let value = AcornValue::equals(term("f"), term("g"));
+        let mut n = Normalizer::new();
+        let direct = n.normalize_cnf(value.clone(), false.into()).unwrap();
+        let expanded = n.convert_then_normalize(&value, false.into()).unwrap();
+        assert_eq!((direct.len(), expanded.len()), (1, 1));
+        assert!(!direct[0].has_any_variable());
+        assert!(expanded[0].has_any_variable());
+        let normal = n.normalize_value(&value, false).unwrap();
+        assert!(normal.contains(&direct[0]) && normal.contains(&expanded[0]));
+    }
+    #[test]
     fn reordered_conjuncts_match_only_with_the_same_witness_slots() {
         let mut n = Normalizer::new();
         let var = |i| AcornValue::Variable(i, AcornType::Bool);
