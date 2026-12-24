@@ -334,10 +334,11 @@ impl Step {
         project: &crate::project::Project,
     ) -> Self {
         use crate::checker::StepReason;
+        let witness = matches!(step.reason, StepReason::Skolemization(_));
         let (reason, location) = match step.reason {
             StepReason::Simplification => ("simplification".into(), None),
             StepReason::Witness => ("witness introduction".into(), None),
-            StepReason::Specialization(source) => {
+            StepReason::Specialization(source) | StepReason::Skolemization(source) => {
                 let location = project
                     .path_from_module_id(source.module_id())
                     .and_then(|p| Url::from_file_path(p).ok())
@@ -345,7 +346,12 @@ impl Step {
                         uri,
                         range: source.range,
                     });
-                (source.description(), location)
+                let label = if witness {
+                    format!("witness from {}", source.description())
+                } else {
+                    source.description()
+                };
+                (label, location)
             }
         };
         Self {
