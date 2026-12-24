@@ -227,6 +227,7 @@ impl SearchManager {
             goal_name: None,
             goal_range: None,
             has_cached_proof: false,
+            steps: None,
         };
         match Self::saved_snapshot(workspace, &params).await {
             Err(error) => response.failure = Some(error),
@@ -241,14 +242,23 @@ impl SearchManager {
                     if let Ok(goal) = cursor.goal() {
                         response.goal_range = Some(goal.range());
                         response.goal_name = Some(goal.name.clone());
-                        if let Some(mut candidates) = project.certificate_worklist(&module_ref) {
-                            let mut replay =
+                        if let Some(store) = project.saved_certificates(&module_ref) {
+                            let replay =
                                 crate::processor::CertificateReplay::new(&project, &cursor);
-                            response.has_cached_proof = candidates
-                                .take_matching(&goal.name, |candidate| {
-                                    replay.check(candidate).is_ok()
-                                })
-                                .is_some();
+                            response.steps = store
+                                .certs
+                                .iter()
+                                .filter(|cert| cert.goal == goal.name && cert.has_proof())
+                                .find_map(|cert| replay.explain(cert).ok())
+                                .map(|steps| {
+                                    steps
+                                        .into_iter()
+                                        .map(|step| {
+                                            crate::interfaces::Step::checked(step, &project)
+                                        })
+                                        .collect()
+                                });
+                            response.has_cached_proof = response.steps.is_some();
                         }
                     }
                 }

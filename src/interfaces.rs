@@ -318,4 +318,40 @@ pub struct SelectionResponse {
     pub goal_name: Option<String>,
     pub goal_range: Option<Range>,
     pub has_cached_proof: bool,
+    pub steps: Option<Vec<Step>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+    pub statement: String,
+    pub reason: String,
+    pub location: Option<Location>,
+}
+
+impl Step {
+    pub(crate) fn checked(
+        step: crate::checker::CertificateStep,
+        project: &crate::project::Project,
+    ) -> Self {
+        use crate::checker::StepReason;
+        let (reason, location) = match step.reason {
+            StepReason::Simplification => ("simplification".into(), None),
+            StepReason::Witness => ("witness introduction".into(), None),
+            StepReason::Specialization(source) => {
+                let location = project
+                    .path_from_module_id(source.module_id())
+                    .and_then(|p| Url::from_file_path(p).ok())
+                    .map(|uri| Location {
+                        uri,
+                        range: source.range,
+                    });
+                (source.description(), location)
+            }
+        };
+        Self {
+            statement: step.statement,
+            reason,
+            location,
+        }
+    }
 }
