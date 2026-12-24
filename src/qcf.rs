@@ -2,7 +2,7 @@
 use crate::acorn_type::AcornType;
 use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::literal::Literal;
-use crate::normalizer::{NewConstantType, Normalizer};
+use crate::normalizer::Normalizer;
 
 /// A quantified formula over clauses: a tree of and/or/forall/exists whose leaves are clauses
 /// (disjunctions of literals), with negations only at literals.
@@ -46,7 +46,7 @@ impl QCF {
             AcornValue::Bool(true) => Self::cnf(vec![]),
             AcornValue::Bool(false) => Self::False,
             _ => {
-                let literal = n.literal_from_value(value, NewConstantType::Disallowed)?;
+                let literal = n.literal_from_value(value)?;
                 if literal.is_tautology() {
                     Self::cnf(vec![])
                 } else if literal.is_impossible() {
@@ -87,6 +87,7 @@ impl QCF {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::normalizer::NewConstantType;
 
     #[test]
     fn nested_literals_cannot_register_their_own_constants() {

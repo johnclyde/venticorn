@@ -629,11 +629,7 @@ impl Normalizer {
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
-    fn comparison_term(
-        &mut self,
-        mut value: &AcornValue,
-        policy: NewConstantType,
-    ) -> Result<(Term, bool), String> {
+    fn comparison_term(&mut self, mut value: &AcornValue) -> Result<(Term, bool), String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
@@ -641,7 +637,10 @@ impl Normalizer {
         }
         match value {
             AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
-            _ => Ok((self.term_from_value(value, policy)?, negated)),
+            _ => Ok((
+                self.term_from_value(value, NewConstantType::Disallowed)?,
+                negated,
+            )),
         }
     }
 
@@ -649,31 +648,26 @@ impl Normalizer {
     /// Swaps left and right if needed, to sort.
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
     /// to do rewrite-type lookups, on the larger literal first.
-    pub(crate) fn literal_from_value(
-        &mut self,
-        value: &AcornValue,
-        policy: impl Into<NewConstantType>,
-    ) -> Result<Literal, String> {
-        let policy = policy.into();
+    pub(crate) fn literal_from_value(&mut self, value: &AcornValue) -> Result<Literal, String> {
         match value {
-            AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
-                Ok(Literal::positive(self.term_from_value(value, policy)?))
-            }
-            AcornValue::Application(app) => {
-                Ok(Literal::positive(self.term_from_application(app, policy)?))
-            }
+            AcornValue::Variable(_, _) | AcornValue::Constant(_) => Ok(Literal::positive(
+                self.term_from_value(value, NewConstantType::Disallowed)?,
+            )),
+            AcornValue::Application(app) => Ok(Literal::positive(
+                self.term_from_application(app, NewConstantType::Disallowed)?,
+            )),
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let (a, neg_a) = self.comparison_term(left, policy)?;
-                let (b, neg_b) = self.comparison_term(right, policy)?;
+                let (a, neg_a) = self.comparison_term(left)?;
+                let (b, neg_b) = self.comparison_term(right)?;
                 Ok(Literal::new(
                     matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
                     a,
                     b,
                 ))
             }
-            AcornValue::Not(subvalue) => {
-                Ok(Literal::negative(self.term_from_value(subvalue, policy)?))
-            }
+            AcornValue::Not(subvalue) => Ok(Literal::negative(
+                self.term_from_value(subvalue, NewConstantType::Disallowed)?,
+            )),
             _ => Err(format!("Cannot convert {} to literal", value)),
         }
     }
@@ -735,7 +729,7 @@ impl Normalizer {
             self.read_disjunction(left, out)?;
             self.read_disjunction(right, out)
         } else {
-            out.push(self.literal_from_value(value, NewConstantType::Disallowed)?);
+            out.push(self.literal_from_value(value)?);
             Ok(())
         }
     }
@@ -785,7 +779,7 @@ impl Normalizer {
             AcornValue::Bool(true) => Ok(Some(vec![])),
             AcornValue::Bool(false) => Ok(None),
             _ => {
-                let literal = self.literal_from_value(value, NewConstantType::Disallowed)?;
+                let literal = self.literal_from_value(value)?;
                 if literal.is_tautology() {
                     Ok(Some(vec![]))
                 } else {
@@ -936,7 +930,7 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                let literal = self.literal_from_value(value, NewConstantType::Disallowed)?;
+                let literal = self.literal_from_value(value)?;
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
                 }
@@ -1617,12 +1611,9 @@ mod tests {
                     } else {
                         t.clone()
                     };
-                    let lit = n
-                        .literal_from_value(
-                            &AcornValue::Binary(op.clone(), Box::new(a), Box::new(b)),
-                            true,
-                        )
-                        .unwrap();
+                    let value = AcornValue::Binary(op.clone(), Box::new(a), Box::new(b));
+                    n.add_constants(&value, NewConstantType::Local).unwrap();
+                    let lit = n.literal_from_value(&value).unwrap();
                     assert_eq!(lit.positive, (op == BinaryOp::Equals) ^ left ^ right);
                     assert!(lit.right.is_true());
                 }
@@ -2587,7 +2578,10 @@ mod prepared_instance_normalization_tests {
         // Inspect canonical identity before the normalizer eliminates tautologies.
         let mut quantifiers = vec![];
         let body = value.clone().remove_forall(&mut quantifiers);
-        let literal = normalizer.literal_from_value(&body, true).unwrap();
+        normalizer
+            .add_constants(&body, NewConstantType::Local)
+            .unwrap();
+        let literal = normalizer.literal_from_value(&body).unwrap();
         assert!(literal.is_tautology());
         let clause = Clause::new(vec![literal]);
         assert_eq!(
@@ -2605,9 +2599,7 @@ mod prepared_instance_normalization_tests {
         let mut roundtrip_quantifiers = vec![];
         let roundtrip_body = denormalized.remove_forall(&mut roundtrip_quantifiers);
         assert_eq!(roundtrip_quantifiers, quantifiers);
-        let roundtrip = normalizer
-            .literal_from_value(&roundtrip_body, true)
-            .unwrap();
+        let roundtrip = normalizer.literal_from_value(&roundtrip_body).unwrap();
         assert_eq!(Clause::new(vec![roundtrip]), clause);
         assert!(normalizer
             .normalize(value, true)
