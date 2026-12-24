@@ -338,7 +338,7 @@ impl Clause {
     /// Canonicalize a standalone clause after traces have consumed the raw positions.
     pub fn normalize(&mut self) {
         self.clean_literals();
-        self.normalize_var_ids();
+        self.finish_normalization(None);
     }
 
     pub fn new(literals: Vec<Literal>) -> Clause {
@@ -433,8 +433,53 @@ impl Clause {
         let mut c = Clause {
             literals: output_literals,
         };
-        c.normalize_var_ids();
+        c.finish_normalization(Some(&mut trace));
         (c, ClauseTrace::new(trace))
+    }
+
+    /// Renaming can reverse an equality or change the order of two
+    /// otherwise identical shapes. Only a changed order needs another pass.
+    /// Each pass decreases the lexicographic sequence of literals: first-use
+    /// numbering minimizes the variable names, then orientation and sorting
+    /// choose the smaller representation from a finite set of permutations.
+    fn finish_normalization(&mut self, mut trace: Option<&mut [LiteralTrace]>) {
+        let mut ids = Vec::new();
+        loop {
+            ids.clear();
+            let mut flips = Vec::new();
+            for (i, lit) in self.literals.iter_mut().enumerate() {
+                if lit.normalize_var_ids(&mut ids) && trace.is_some() {
+                    flips.resize(i + 1, false);
+                    flips[i] = true;
+                }
+            }
+            if !flips.is_empty() {
+                for entry in trace.as_deref_mut().unwrap() {
+                    if let LiteralTrace::Output { index, flipped } = entry {
+                        *flipped ^= flips.get(*index).copied().unwrap_or(false);
+                    }
+                }
+            }
+            if self.literals.windows(2).all(|p| p[0] <= p[1]) {
+                break;
+            }
+            if let Some(entries) = trace.as_deref_mut() {
+                let mut indexed: Vec<_> = self.literals.drain(..).enumerate().collect();
+                indexed.sort_unstable_by(|a, b| a.1.cmp(&b.1));
+                let mut positions = vec![0; indexed.len()];
+                for (old, lit) in indexed {
+                    positions[old] = self.literals.len();
+                    self.literals.push(lit);
+                }
+                for entry in entries {
+                    if let LiteralTrace::Output { index, .. } = entry {
+                        *index = positions[*index];
+                    }
+                }
+            } else {
+                self.literals.sort_unstable();
+            }
+        }
     }
 
     /// Number variables by first occurrence across both sides of every literal.
@@ -677,6 +722,34 @@ impl std::ops::Deref for ClauseTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn every_duplicate_follows_reorientation_and_sorting() {
+        let row = |s: &str| s.split(" or ").map(Literal::parse).collect::<Vec<_>>();
+        let inputs = row("not x0(x2) or c0(x0,x1,x2) or x1 = x2 or x1 = x2");
+        let (clause, trace) = Clause::normalize_with_trace(inputs.clone());
+        assert_eq!(trace[2], trace[3]);
+        assert!(matches!(
+            trace[2],
+            LiteralTrace::Output { flipped: true, .. }
+        ));
+        trace.validate(&inputs, &clause);
+        assert_eq!(clause, Clause::new(inputs));
+        assert_eq!(clause, Clause::new(clause.literals.clone()));
+
+        let inputs = row("not c3(x2) or c1(x0) or c1(x2) or c1(x1)");
+        let (clause, trace) = Clause::normalize_with_trace(inputs.clone());
+        trace.validate(&inputs, &clause);
+        assert_eq!(clause, Clause::new(inputs));
+        assert_eq!(clause, Clause::new(clause.literals.clone()));
+        assert_eq!(
+            trace[2],
+            LiteralTrace::Output {
+                index: 1,
+                flipped: false
+            }
+        );
+    }
+
     #[test]
     fn earlier_literals_can_reverse_a_later_variable_equality() {
         let mut ids = Vec::new();
