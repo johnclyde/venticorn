@@ -1277,8 +1277,8 @@ mod tests {
         );
         let mut signatures = vec![];
         for clause in &clauses {
-            let value = n.denormalize(clause);
-            value.validate().unwrap();
+            clause.validate();
+            n.check_denormalize_renormalize(clause);
             signatures.push(
                 clause
                     .literals
