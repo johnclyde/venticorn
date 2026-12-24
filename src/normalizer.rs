@@ -1191,6 +1191,25 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn nested_signs_survive_a_predicate_result_but_not_an_argument() {
+        let b = AcornType::Bool;
+        let x = AcornValue::Variable(0, b.clone());
+        let not = |v| AcornValue::Not(Box::new(v));
+        let f = AcornValue::constant(
+            ModuleId(2),
+            "f".into(),
+            vec![],
+            AcornType::functional(vec![b.clone()], b.clone()),
+        );
+        let scope = |v| AcornValue::forall(vec![b.clone()], v);
+        let good = scope(not(not(AcornValue::apply(f.clone(), vec![x.clone()]))));
+        let bad = scope(AcornValue::apply(f, vec![not(x)]));
+        let mut n = Normalizer::new();
+        n.register_value(&good, NewConstantType::Local).unwrap();
+        assert!(n.clause_from_value(&good).unwrap().literals[0].positive);
+        assert!(n.clause_from_value(&bad).is_err());
+    }
+    #[test]
     fn a_partial_lambda_keeps_its_remaining_parameter_in_scope() {
         let b = AcornType::Bool;
         let v = |i| AcornValue::Variable(i, b.clone());
