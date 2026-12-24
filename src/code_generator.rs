@@ -54,7 +54,15 @@ impl<'a> ProofRenderer<'a> {
         lines: &mut Vec<String>,
     ) -> Result<(), Error> {
         self.witnesses(step, lines)?;
-        let value = self.normalizer.denormalize(&step.clause);
+        let mut value = self.normalizer.denormalize(&step.clause);
+        if step.clause.has_synthetic() {
+            value = value.replace_constants(0, &|c, depth| {
+                let lambda = self
+                    .normalizer
+                    .closed_lambda(c.global_name().synthetic_id()?)?;
+                Some(lambda.clone().insert_stack(0, depth))
+            });
+        }
         let signed = if positive {
             value
         } else {
@@ -305,7 +313,9 @@ impl<'a> CodeGenerator<'a> {
         normalizer: &crate::normalizer::Normalizer,
         lines: &mut Vec<String>,
     ) -> Result<(), Error> {
-        self.define_witnesses(&clause.find_synthetics(), normalizer, lines)
+        let mut ids = clause.find_synthetics();
+        ids.retain(|id| normalizer.closed_lambda(*id).is_none());
+        self.define_witnesses(&ids, normalizer, lines)
     }
 
     /// Always leave a clean binder stack after success or failure. Bound

@@ -202,6 +202,9 @@ pub struct Normalizer {
     /// Some of them are just constants, so we store an AcornType rather than a FunctionType
     synthetic_types: Vec<AcornType>,
     witnesses: WitnessIndex,
+    // Closed functions can recur in a later fact or in the goal itself.
+    // Keys and identities never cross this normalizer's lexical scope.
+    closed_lambdas: Vec<(AcornValue, Term)>,
 
     map: NormalizationMap,
 }
@@ -216,6 +219,7 @@ impl Normalizer {
             monomorphizer: Monomorphizer::with_scope(scope),
             synthetic_types: vec![],
             witnesses: WitnessIndex::default(),
+            closed_lambdas: Vec::new(),
             map: NormalizationMap::new(),
         }
     }
@@ -402,6 +406,14 @@ impl Normalizer {
             .unwrap_or(AcornValue::Bool(true));
         value.validate()?;
         Ok(value)
+    }
+
+    /// Recover an anonymous function exactly, without introducing a choice
+    /// of another extensionally equal function in a higher-order claim.
+    pub(crate) fn closed_lambda(&self, id: AtomId) -> Option<&AcornValue> {
+        self.closed_lambdas
+            .iter()
+            .find_map(|(value, term)| (term.head == Atom::Synthetic(id)).then_some(value))
     }
 
     pub fn is_synthetic(&self, atom: &Atom) -> bool {
@@ -743,6 +755,13 @@ impl Normalizer {
             .collect()
     }
 
+    fn rollback_synthetics(&mut self, start: usize) {
+        self.synthetic_types.truncate(start);
+        self.closed_lambdas.retain(
+            |(_, term)| matches!(term.head, Atom::Synthetic(id) if usize::from(id) < start),
+        );
+    }
+
     /// Use the same lowering and witness allocation order for facts and queries.
     fn lower_value(
         &mut self,
@@ -767,7 +786,7 @@ impl Normalizer {
         match result {
             Ok(clauses) => Ok((clauses, start..self.synthetic_types.len())),
             Err(error) => {
-                self.synthetic_types.truncate(start);
+                self.rollback_synthetics(start);
                 Err(error)
             }
         }
@@ -814,7 +833,7 @@ impl Normalizer {
         if !created.is_empty() {
             let start = created.start;
             if let Err(error) = self.define_synthetic_atoms(created, &clauses) {
-                self.synthetic_types.truncate(start);
+                self.rollback_synthetics(start);
                 return Err(error);
             }
         }

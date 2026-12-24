@@ -148,7 +148,7 @@ impl<'a> Conversion<'a> {
                 let expanded = value.clone().replace_match(depth)?.expand_lambdas(depth);
                 self.signed_cnf(&expanded, negate)
             }
-            AcornValue::Application(app) if Self::has_lambda_head(app) => {
+            AcornValue::Application(app) if self.reduce_lambda_head(app) => {
                 if let Some(cnf) = self.apply_lambda(app, |c, body| c.signed_cnf(body, negate))? {
                     return Ok(cnf);
                 }
@@ -254,12 +254,14 @@ impl<'a> Conversion<'a> {
         self.branching_term(value)
     }
 
-    fn has_lambda_head(app: &FunctionApplication) -> bool {
+    fn reduce_lambda_head(&self, app: &FunctionApplication) -> bool {
         let mut head = app.function.as_ref();
         while let AcornValue::Application(inner) = head {
             head = &inner.function;
         }
-        head.is_lambda()
+        // Generated proof lines must match the instantiated clause before
+        // beta reduction. Use only a definition already present in this scope.
+        head.is_lambda() && self.closed_function(head).is_none()
     }
 
     /// Bind a saturated lambda without copying its body. Arguments are
@@ -325,6 +327,17 @@ impl<'a> Conversion<'a> {
         head.apply_branches(arguments, ty)
     }
 
+    fn closed_function(&self, value: &AcornValue) -> Option<&Term> {
+        if !self.stack.is_empty() || !self.external_vars.is_empty() {
+            return None;
+        }
+        self.symbols
+            .get()
+            .closed_lambdas
+            .iter()
+            .find_map(|(v, term)| (v == value).then_some(term))
+    }
+
     /// Name a function in argument position and constrain it at arbitrary
     /// inputs. The definition is independent of the polarity of its use.
     fn lambda_term(
@@ -333,6 +346,12 @@ impl<'a> Conversion<'a> {
         params: &[AcornType],
         body: &AcornValue,
     ) -> Result<ExtendedTerm, String> {
+        // The same closed function must denote the same object across
+        // facts, even if it is only ever passed to opaque predicates.
+        let closed = self.stack.is_empty() && self.external_vars.is_empty();
+        if let Some(term) = self.closed_function(value) {
+            return Ok(Branching::Plain(term.clone()));
+        }
         if let Some((_, _, term)) = self
             .lambdas
             .iter()
@@ -361,8 +380,14 @@ impl<'a> Conversion<'a> {
         })();
         self.restore_scope(start);
         self.definitions.extend(definition?.into_clauses());
-        self.lambdas
-            .push((value.clone(), self.stack.clone(), function.clone()));
+        if closed {
+            if let Symbols::Facts(n) = &mut self.symbols {
+                n.closed_lambdas.push((value.clone(), function.clone()));
+            }
+        } else {
+            self.lambdas
+                .push((value.clone(), self.stack.clone(), function.clone()));
+        }
         Ok(Branching::Plain(function))
     }
 
@@ -371,7 +396,7 @@ impl<'a> Conversion<'a> {
             return self.lambda_term(value, params, body);
         }
         if let AcornValue::Application(app) = value {
-            if Self::has_lambda_head(app) {
+            if self.reduce_lambda_head(app) {
                 if let Some(term) = self.apply_lambda(app, Self::branching_term)? {
                     return Ok(term);
                 }

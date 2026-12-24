@@ -890,7 +890,13 @@ impl Proof<'_> {
             .filter_map(|(id, step)| match &step.rule {
                 Rule::Assumption(info)
                     if matches!(&info.source.source_type, SourceType::ConstantDefinition(value, _) if !value.get_type().is_functional())
-                        && goal_sources.contains(&(info.source.module, info.source.range)) =>
+                        && goal_sources.contains(&(info.source.module, info.source.range))
+                        // The same source also supplies the auxiliary equations
+                        // for anonymous functions. Replay their specializations.
+                        && info.defined_atom.is_none_or(|atom| {
+                            step.initial_assumption().unwrap_or(&step.clause)
+                                .iter_atoms().any(|a| a == &atom)
+                        }) =>
                 {
                     Some(*id)
                 }
