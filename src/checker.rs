@@ -731,7 +731,7 @@ impl Checker {
                 }
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
-                pending.extend(current.function_eliminations());
+                pending.extend(current.injectivities());
                 Arc::make_mut(&mut self.generalizations).insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
@@ -744,7 +744,7 @@ impl Checker {
                     }
                     pending.extend(current.equality_factorings());
                 }
-                pending.extend(current.function_eliminations());
+                pending.extend(current.injectivities());
                 self.graph.insert_clause(&current, StepId(self.next));
                 pending.extend(self.graph.take_shortened());
             }
@@ -1165,7 +1165,7 @@ mod tests {
         assert!(checker.check_clause(&Clause::new(vec![a])));
     }
     #[test]
-    fn function_elimination_preserves_the_other_alternatives() {
+    fn injectivity_preserves_the_other_alternatives() {
         let mut checker = Checker::new();
         checker.insert_clause(&Clause::parse("c4(c1) != c4(c2) or c3"));
         assert!(!checker.check_clause(&Clause::parse("c1 != c2")));

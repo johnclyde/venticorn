@@ -158,7 +158,7 @@ pub enum Rule {
     // Rules with only one source clause
     EqualityFactoring(DirectInfo),
     EqualityResolution(DirectInfo),
-    FunctionElimination(DirectInfo),
+    Injectivity(DirectInfo),
     Specialization(SpecializationInfo),
 
     // A contradiction found by repeatedly rewriting identical terms.
@@ -175,7 +175,7 @@ impl Rule {
             Rule::Resolution(info) => Some(info.long_id),
             Rule::Specialization(info) => Some(info.pattern_id),
             Rule::Rewrite(info) => Some(info.target_id),
-            Rule::FunctionElimination(info)
+            Rule::Injectivity(info)
             | Rule::EqualityResolution(info)
             | Rule::EqualityFactoring(info) => Some(info.id),
             _ => None,
@@ -196,7 +196,7 @@ impl Rule {
             ],
             Rule::EqualityFactoring(rewritten)
             | Rule::EqualityResolution(rewritten)
-            | Rule::FunctionElimination(rewritten) => vec![ProofStepId::Active(rewritten.id)],
+            | Rule::Injectivity(rewritten) => vec![ProofStepId::Active(rewritten.id)],
             Rule::Specialization(info) => vec![ProofStepId::Active(info.pattern_id)],
             Rule::MultipleRewrite(multi_rewrite_info) => {
                 let mut answer = vec![ProofStepId::Active(multi_rewrite_info.inequality_id)];
@@ -220,7 +220,7 @@ impl Rule {
             Rule::Rewrite(_) => "Rewrite",
             Rule::EqualityFactoring(_) => "Equality Factoring",
             Rule::EqualityResolution(_) => "Equality Resolution",
-            Rule::FunctionElimination(_) => "Function Elimination",
+            Rule::Injectivity(_) => "Injectivity",
             Rule::Specialization(_) => "Specialization",
             Rule::MultipleRewrite(..) => "Multiple Rewrite",
             Rule::PassiveContradiction(..) => "Passive Contradiction",
