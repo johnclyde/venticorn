@@ -71,3 +71,35 @@ fn different_lambda_bodies_stay_distinct() {
     "#,
     );
 }
+
+#[test]
+fn test_anonymous_const_false() {
+    let text = r#"
+    type Thing: axiom
+    let u: Thing = axiom
+    define not_apply_u(t: Thing -> Bool) -> Bool {
+        not t(u)
+    }
+
+    theorem goal {
+        not_apply_u(function(t: Thing) { false })
+    }
+    "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn test_anonymous_const_true() {
+    let text = r#"
+    type Thing: axiom
+    let u: Thing = axiom
+    define not_apply_u(t: Thing -> Bool) -> Bool {
+        not t(u)
+    }
+
+    theorem goal {
+        not not_apply_u(function(t: Thing) { true })
+    }
+    "#;
+    verify_succeeds(text);
+}
