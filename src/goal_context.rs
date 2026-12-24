@@ -13,8 +13,8 @@ pub struct GoalContext {
     pub goal_lines: Vec<String>,
 
     /// Stringified version of the hypothesis from negate_goal.
-    /// Empty string if there is none.
-    pub hypothesis: String,
+    /// Absent for goals without an antecedent.
+    pub hypothesis: Option<String>,
 
     /// Stringified version of the counterfactual from negate_goal
     pub counterfactual: String,
@@ -52,12 +52,7 @@ impl GoalContext {
         Some(Self {
             theorem_prefix_lines: (!prefix.is_empty()).then_some(prefix),
             goal_lines,
-            hypothesis: hypothesis
-                .as_ref()
-                .map(render)
-                .transpose()
-                .ok()?
-                .unwrap_or_default(),
+            hypothesis: hypothesis.as_ref().map(render).transpose().ok()?,
             counterfactual: render(&counterfactual).ok()?,
         })
     }
