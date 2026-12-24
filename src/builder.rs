@@ -624,7 +624,7 @@ impl<'a> Builder<'a> {
     }
 
     fn check_presentation(&mut self, prover: &Prover) -> Result<(), &'static str> {
-        let Some(proof) = prover.get_condensed_proof() else {
+        let Some(proof) = prover.get_proof() else {
             return Err("had a missing proof");
         };
         // Retain training examples even when the proof is too complex to present.

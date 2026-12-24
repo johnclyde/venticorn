@@ -210,7 +210,7 @@ fn imported_generic_guided_proofs_emit_nonempty_replayable_code() {
     let env = project.get_env_by_ref(&named("main")).unwrap();
     let code = search
         .processor
-        .get_condensed_proof()
+        .get_proof()
         .unwrap()
         .to_code(&env.bindings)
         .unwrap();
