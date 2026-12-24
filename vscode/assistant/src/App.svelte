@@ -169,10 +169,14 @@
     {/if}
   {:else if selection !== null}
     <Goal goal={selection} {showLocation} />
+    {#if selection.building}
+      <p role="status">Checking proof…</p>
+    {:else}
     <p>No checked proof is available.</p>
     <button type="button" on:click={() => {
       if (selection) vscode.postMessage({ command: "searchSelection", id: selection.id });
     }}>Search for a proof</button>
+    {/if}
   {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
