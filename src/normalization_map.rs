@@ -290,6 +290,13 @@ impl NormalizationMap {
         self.types.add_type(acorn_type)
     }
 
+    /// Resolve a type without assigning a new identity.
+    pub fn get_type_id(&self, ty: &AcornType) -> Result<TypeId, String> {
+        self.types
+            .type_id(ty)
+            .ok_or_else(|| format!("unregistered type: {ty}"))
+    }
+
     pub(crate) fn try_get_type(&self, id: TypeId) -> Option<&AcornType> {
         self.types.try_get_type(id)
     }
