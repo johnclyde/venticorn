@@ -213,6 +213,10 @@ export class Assistant implements Disposable {
         this.chooseHelp();
       } else if (response.hasCachedProof && response.steps !== null) {
         this.panel?.webview.postMessage({ type: "selection", response });
+      } else if (response.building) {
+        this.panel?.webview.postMessage({ type: "selection", response });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        continue;
       } else {
         this.availableSearch = params;
         this.panel?.webview.postMessage({ type: "selection", response });

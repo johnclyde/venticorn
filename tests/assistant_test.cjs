@@ -318,3 +318,14 @@ test("selecting a saved goal starts search only on a current, explicit request",
   await f.view.handleWebviewMessage({ command: "searchSelection", id });
   assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/search"]);
 });
+
+test("a pending goal refreshes until checked even while other goals are building", async () => {
+  let polls = 0;
+  const f = searchFixture({ selection: true, sendRequest: (method, params) => ({
+    ...params, goalName: "goal", building: true, hasCachedProof: ++polls > 1,
+    steps: polls === 1 ? null : [],
+  }) });
+  await f.view.searchOnSelection(true);
+  assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
+  assert.deepEqual(f.messages.at(-1).response.steps, []);
+});
