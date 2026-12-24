@@ -369,3 +369,22 @@ fn a_single_nested_argument_can_complete_a_two_parameter_demand() {
     mono.add_monomorphs(&complete);
     assert!(mono.take_monomorphic().is_empty());
 }
+
+#[test]
+fn expanding_product_types_stop_but_deep_explicit_demands_remain_valid() {
+    let wrap = |t| AcornType::Data(Datatype::new(ModuleId(8), "List".into()), vec![t]);
+    let t = variable("T");
+    let mut mono = Monomorphizer::new();
+    mono.add_fact(fact(
+        AcornValue::new_and(claim("grow", vec![t.clone()]), claim("grow", vec![wrap(t)])),
+        Truthiness::Factual,
+    ));
+    mono.add_monomorphs(&predicate("grow", vec![AcornType::Bool]));
+    let initial = mono.take_facts();
+    assert!(!initial.is_empty() && initial.len() <= 12);
+    let deep = (0..14).fold(AcornType::Bool, |t, _| wrap(t));
+    mono.add_monomorphs(&predicate("grow", vec![deep.clone()]));
+    assert!(!mono.take_facts().is_empty());
+    mono.add_monomorphs(&predicate("grow", vec![deep]));
+    assert!(mono.take_facts().is_empty());
+}

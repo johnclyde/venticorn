@@ -198,3 +198,29 @@ fn receiver_and_method_actuals_keep_their_distinct_positions() {
     let source = format!("{PAIR}attributes Pair[T, U] {{\n define map_first[V](self, f: T -> V) -> V {{ f(self.first) }}\n}}\ntheorem goal[A,B,C](p: Pair[A,B], f: A -> C) {{ p.map_first(f) = f(p.first) }}");
     assert_eq!(verify(&source), Outcome::Success);
 }
+
+#[test]
+fn nested_set_products_use_a_finite_set_of_specializations() {
+    let source = r#"
+
+        structure Set[K] {
+            contains: K -> Bool
+        }
+        structure Pair[K1, K2] {
+            first: K1
+            second: K2
+        }
+        define elem_in_product[K1,K2](a1: Set[K1], a2: Set[K2], p: Pair[K1,K2]) -> Bool {
+            a1.contains(p.first) and a2.contains(p.second)
+        }
+        attributes Set[K1] {
+            define mul[K2](self, a: Set[K2]) -> Set[Pair[K1,K2]] {
+                Set[Pair[K1,K2]].new(elem_in_product(self, a))
+            }
+        }
+        theorem nested[K,L](a: Set[K], b: Set[L], c: Set[L]) {
+            a.mul(b).mul(c) = (a * b) * c
+        }
+    "#;
+    assert_eq!(verify(source), Outcome::Success);
+}
