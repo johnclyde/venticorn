@@ -33,7 +33,15 @@ pub enum QCF {
 impl QCF {
     /// Build a formula from a lowered expression in negation normal form.
     pub fn from_value(value: &AcornValue, n: &mut Normalizer) -> Result<Self, String> {
-        let visit = |v: &AcornValue, n: &mut Normalizer| Self::from_value(v, n);
+        Self::from_value_with_policy(value, n, NewConstantType::Disallowed)
+    }
+
+    fn from_value_with_policy(
+        value: &AcornValue,
+        n: &mut Normalizer,
+        policy: NewConstantType,
+    ) -> Result<Self, String> {
+        let visit = |v: &AcornValue, n: &mut Normalizer| Self::from_value_with_policy(v, n, policy);
         Ok(match value {
             AcornValue::ForAll(t, v) => Self::forall(t.clone(), visit(v, n)?),
             AcornValue::Exists(t, v) => Self::exists(t.clone(), visit(v, n)?),
@@ -42,7 +50,7 @@ impl QCF {
             AcornValue::Bool(true) => Self::cnf(vec![]),
             AcornValue::Bool(false) => Self::False,
             _ => {
-                let literal = n.literal_from_value(value, NewConstantType::Disallowed)?;
+                let literal = n.literal_from_value(value, policy)?;
                 if literal.is_tautology() {
                     Self::cnf(vec![])
                 } else if literal.is_impossible() {
@@ -82,6 +90,24 @@ impl QCF {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn registration_policy_reaches_nested_literals() {
+        let c = AcornValue::constant(
+            crate::module::ModuleId(2),
+            "flag".into(),
+            vec![],
+            AcornType::Bool,
+        );
+        let value = AcornValue::and(
+            AcornValue::Bool(true),
+            AcornValue::forall(vec![AcornType::Bool], c),
+        );
+        let mut n = Normalizer::new();
+        assert!(QCF::from_value(&value, &mut n).is_err());
+        let first = QCF::from_value_with_policy(&value, &mut n, NewConstantType::Local).unwrap();
+        assert_eq!(first, QCF::from_value(&value, &mut n).unwrap());
+    }
+
     #[test]
     fn compare_formula_and_value_clausification() {
         let var = |i| AcornValue::Variable(i, AcornType::Bool);
