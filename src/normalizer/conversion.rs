@@ -396,10 +396,11 @@ impl<'a> Conversion<'a> {
         different: bool,
     ) -> Result<Cnf, String> {
         let n = self.symbols.get();
-        if left.is_bool_type() != right.is_bool_type() {
+        let boolean = left.is_bool_type();
+        if boolean != right.is_bool_type() {
             return Err("expected terms of the same type in a comparison".into());
         }
-        if !left.is_bool_type() {
+        if !boolean {
             let a = self.comparison_operand(left)?;
             let b = self.comparison_operand(right)?;
             return Ok(a.compare(b, !different));
@@ -410,16 +411,15 @@ impl<'a> Conversion<'a> {
             }
         }
 
-        // Each occurrence gets an independent binder scope and witness set.
-        let forward = Cnf::or(
-            self.signed_cnf(left, true)?,
-            self.signed_cnf(right, different)?,
-        );
-        let backward = Cnf::or(
-            self.signed_cnf(left, false)?,
-            self.signed_cnf(right, !different)?,
-        );
-        Ok(Cnf::and(forward, backward))
+        // Compare left with the complement of right for disequality.
+        // Lower the two directions separately so quantified occurrences
+        // never inherit the opposite polarity's witnesses.
+        let left_negative = self.signed_cnf(left, true)?;
+        let right_match = self.signed_cnf(right, different)?;
+        let forward = left_negative.or(right_match);
+        let left_positive = self.signed_cnf(left, false)?;
+        let right_mismatch = self.signed_cnf(right, !different)?;
+        Ok(forward.and(left_positive.or(right_mismatch)))
     }
 
     fn push_universals(&mut self, types: &[AcornType]) -> Result<(), String> {
