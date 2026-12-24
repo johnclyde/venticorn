@@ -1747,3 +1747,15 @@ fn a_complete_build_retires_deleted_modules_from_the_inventory() {
     assert!(!inventory().contains("broken"));
     assert!(inventory().contains("main"));
 }
+
+#[test]
+fn strict_verification_accepts_generated_inductive_rules() {
+    let fixture = Fixture::new("strict_inductive");
+    fs::write(
+        fixture.0.join("library/natural.ac"),
+        "inductive Nat {\n    zero\n    suc(Nat)\n}\ntheorem reflexive(x: Nat) { x = x }",
+    )
+    .unwrap();
+    let result = fixture.run(&["--strict", "natural"]);
+    assert!(result.status.success(), "{}", text(&result));
+}
