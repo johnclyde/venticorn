@@ -523,3 +523,25 @@ fn duplicate_type_imports_are_diagnostics() {
         project.expect_module_err("main");
     }
 }
+
+#[test]
+fn duplicate_value_and_typeclass_imports_are_diagnostics() {
+    for name in ["Magma", "flag"] {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/foo.ac",
+            "typeclass M: Magma {\n mul: (M, M) -> M\n}\nlet flag: Bool = true",
+        );
+        p.mock(
+            "/mock/main.ac",
+            &format!("from foo import {name}\nfrom foo import {name}"),
+        );
+        p.expect_ok("foo");
+        p.expect_module_err("main");
+        p.mock(
+            "/mock/other.ac",
+            "from foo import Magma\nfrom foo import flag",
+        );
+        p.expect_ok("other");
+    }
+}
