@@ -616,6 +616,11 @@ impl Environment {
             all.extend(param_names);
             all
         };
+        if let Some(body) = &definition {
+            self.bindings
+                .validate_references(body)
+                .map_err(|message| ds.name_token.error(&message))?;
+        }
         self.define_constant(
             project,
             constant_name,
@@ -677,6 +682,9 @@ impl Environment {
         // Externally we use the theorem in unnamed, "forall" form
         let external_claim = AcornValue::forall(arg_types.clone(), unbound_claim.clone());
 
+        self.bindings
+            .validate_references(&external_claim)
+            .map_err(|message| ts.claim.error(&message))?;
         let (premise, goal) = match &unbound_claim {
             AcornValue::Binary(BinaryOp::Implies, left, right) => {
                 let premise_range = match ts.claim.premise() {
