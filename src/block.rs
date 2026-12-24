@@ -295,7 +295,10 @@ impl Block {
             }
         };
         // Capture the scope and inconsistency policy only after processing the body.
-        let goal = goal.map(|g| Goal::block(&subenv, g));
+        let goal = goal
+            .map(|g| Goal::block(&subenv, g))
+            .transpose()
+            .map_err(|message| first_token.error(&message))?;
         Ok(Block {
             is_todo,
             advisory_name: None,
@@ -971,7 +974,7 @@ impl<'a> NodeCursor<'a> {
             let proposition = node
                 .proposition()
                 .ok_or_else(|| format!("node {} has no proposition", self))?;
-            Goal::interior(self.env(), proposition, &node.proof_scope)
+            Goal::interior(self.env(), proposition, &node.proof_scope)?
         };
         for (env, _) in &self.annotated_path {
             if !env.top_level {

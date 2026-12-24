@@ -554,7 +554,8 @@ mod membership_fact_tests {
                     0,
                     0,
                     0,
-                );
+                )
+                .unwrap();
                 context.proof_scope = scope.clone();
                 prover.set_goal(&context);
                 let mut shallow = prover.clone();

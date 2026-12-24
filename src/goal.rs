@@ -55,7 +55,7 @@ impl Goal {
         env: &Environment,
         prop: &Proposition,
         scope: &crate::proof_scope::ProofScope,
-    ) -> Self {
+    ) -> Result<Self, String> {
         let range = prop.source.range;
         let mut context = Self::new(
             env,
@@ -63,12 +63,12 @@ impl Goal {
             range.start.line,
             range.start.line,
             range.end.line,
-        );
+        )?;
         context.proof_scope = scope.clone();
-        context
+        Ok(context)
     }
     /// A block proof is inserted immediately before its closing line.
-    pub fn block(env: &Environment, goal: Proposition) -> Self {
+    pub fn block(env: &Environment, goal: Proposition) -> Result<Self, String> {
         Self::new(
             env,
             goal,
@@ -95,17 +95,21 @@ impl Goal {
         proof_insertion_line: u32,
         first_line: u32,
         last_line: u32,
-    ) -> Goal {
+    ) -> Result<Goal, String> {
+        use crate::code_generator::Error;
         let name = match proposition.theorem_name() {
             Some(name) => name.to_string(),
-            None => env
-                .bindings
-                .value_to_code(&proposition.value)
-                .unwrap_or_else(|_| {
-                    format!("claim at line {}", proposition.source.range.start.line + 1)
-                }),
+            None => match env.bindings.value_to_code(&proposition.value) {
+                Ok(code) => code,
+                // A typed expression may refer to an inaccessible module or
+                // a construct without source rendering. Keep its obligation.
+                Err(
+                    Error::UnnamedType(_) | Error::UnimportedModule(..) | Error::UnhandledValue(_),
+                ) => format!("claim at line {}", proposition.source.range.start.line + 1),
+                Err(error) => return Err(error.to_string()),
+            },
         };
-        Goal {
+        Ok(Goal {
             cache_modules: None,
             proof_scope: env.bindings.proof_scope().clone(),
             module_id: env.module_id,
@@ -117,7 +121,7 @@ impl Goal {
             first_line,
             last_line,
             cache_last_line: last_line,
-        }
+        })
     }
 }
 
