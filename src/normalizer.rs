@@ -106,6 +106,7 @@ impl Normalization {
 
 // A known false left branch absorbs later conversion errors; an earlier error
 // still wins. Keep the same ordering for production and compatibility tests.
+#[cfg(test)]
 fn combine_clauses(
     left: Result<Vec<Clause>, String>,
     right: Result<Vec<Clause>, String>,
@@ -882,20 +883,15 @@ impl Normalizer {
                 value.get_type()
             ));
         }
-        if let AcornValue::Binary(BinaryOp::Equals, left, right) = &value {
-            // Check for the sort of functional equality that can be represented as a literal.
+        let mut clauses = self.convert_then_normalize(value, policy)?;
+        if let AcornValue::Binary(BinaryOp::Equals, left, right) = value {
+            // In f(a, x) = g(b, x), neither side records the residual type of
+            // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                // We want to represent this two ways.
-                // One as an equality between functions, another as an equality between
-                // primitive types, after applying the functions.
-                // If we handled functional types better in unification we might not need this.
-                let functional = self.normalize_cnf(value.clone(), policy);
-                let primitive = self.convert_then_normalize(value, policy);
-                return combine_clauses(functional, primitive);
+                clauses.extend(self.normalize_cnf(value.clone(), policy)?);
             }
         }
-
-        self.convert_then_normalize(value, policy)
+        Ok(clauses)
     }
 
     /// Lower hypotheses before the negated conclusion so both participate
@@ -1208,6 +1204,25 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn two_partial_applications_retain_their_typed_equality() {
+        let ty = AcornType::Data(
+            crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
+            vec![],
+        );
+        let binary = AcornType::functional(vec![ty.clone(), ty.clone()], ty.clone());
+        let term = |name: &str, t: &AcornType| {
+            AcornValue::constant(ModuleId(2), name.into(), vec![], t.clone())
+        };
+        let partial = |f, x| AcornValue::apply(term(f, &binary), vec![term(x, &ty)]);
+        let value = AcornValue::equals(partial("f", "a"), partial("g", "b"));
+        let mut n = Normalizer::new();
+        let result = n.normalize_value(&value, false).unwrap();
+        assert_eq!(result.len(), 2);
+        assert!(result[0].has_any_variable());
+        assert!(!result[1].has_any_variable());
+        assert_eq!(result[1..], n.normalize_cnf(value, false.into()).unwrap());
+    }
     #[test]
     fn pointwise_expansion_and_function_equality_have_distinct_uses() {
         let ty = AcornType::Data(
