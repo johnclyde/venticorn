@@ -362,3 +362,11 @@ fn receiver_and_qualified_calls_share_the_reexported_interface() {
     assert_eq!(b.get_definition("qualified").unwrap(), expected);
     assert_eq!(b.get_definition("associated").unwrap(), expected);
 }
+
+#[test]
+fn rejected_members_report_their_name() {
+    let mut env = Environment::test();
+    env.add("type Item: axiom\nlet item: Item = axiom");
+    let diagnostic = env.bad("let result = item.missing");
+    assert!(diagnostic.contains("missing"), "{diagnostic}");
+}
