@@ -827,6 +827,36 @@ impl Normalizer {
         self.skolemize_with_ids(&vec![], value)
     }
 
+    /// Publish only a complete group of newly declared witnesses. A bare
+    /// skolemization may have allocated older identities without definitions.
+    fn define_synthetic_atoms(
+        &mut self,
+        created: std::ops::Range<usize>,
+        clauses: &[Clause],
+    ) -> Result<(), String> {
+        if created.is_empty() || created.end != self.synthetic_types.len() {
+            return Err("expected the latest synthetic declarations".into());
+        }
+        let ids = created
+            .clone()
+            .map(AtomId::try_from)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "witness index overflow")?;
+        if ids.iter().any(|id| self.witnesses.by_id.contains_key(id)) {
+            return Err("synthetic atom already defined".into());
+        }
+        let key = SyntheticKey::new(clauses, &ids, &self.synthetic_types[created])?;
+        let info = Arc::new(SyntheticDefinition {
+            ids,
+            clauses: clauses.to_vec(),
+        });
+        for id in info.ids() {
+            self.witnesses.by_id.insert(*id, Arc::clone(&info));
+        }
+        self.witnesses.by_shape.entry(key).or_insert(info);
+        Ok(())
+    }
+
     /// Converts a value to CNF, then to clauses.
     /// Does not handle the "definition" sorts of values.
     fn convert_then_normalize(
@@ -841,20 +871,7 @@ impl Normalizer {
         let start = created.start;
         let result = (|| {
             let clauses = self.normalize_cnf(value, policy)?;
-            let ids = created
-                .clone()
-                .map(AtomId::try_from)
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(|_| "witness index overflow")?;
-            let key = SyntheticKey::new(&clauses, &ids, &self.synthetic_types[created])?;
-            let info = Arc::new(SyntheticDefinition {
-                ids,
-                clauses: clauses.clone(),
-            });
-            for id in info.ids() {
-                self.witnesses.by_id.insert(*id, Arc::clone(&info));
-            }
-            self.witnesses.by_shape.entry(key).or_insert(info);
+            self.define_synthetic_atoms(created, &clauses)?;
             Ok(clauses)
         })();
         if result.is_err() {
@@ -1214,6 +1231,22 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn invalid_declaration_groups_cannot_partially_publish() {
+        let mut n = Normalizer::new();
+        for _ in 0..2 {
+            n.declare_synthetic_atom(AcornType::Bool).unwrap();
+        }
+        for range in [0..1, 0..3, 2..2] {
+            assert!(n.define_synthetic_atoms(range, &[]).is_err());
+        }
+        assert_eq!(n.witness_counts(), (0, 0));
+        n.define_synthetic_atoms(1..2, &[]).unwrap();
+        assert!(n.define_synthetic_atoms(0..2, &[]).is_err());
+        assert_eq!(n.witness_counts(), (1, 1));
+        assert!(n.get_synthetic_info(0).is_none());
+        assert_eq!(n.get_synthetic_info(1).unwrap().ids(), &[1]);
+    }
     #[test]
     fn two_partial_applications_retain_their_typed_equality() {
         let ty = AcornType::Data(
