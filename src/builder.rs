@@ -67,6 +67,8 @@ pub struct Builder<'a> {
 
     /// Require saved certificates for this run, even on a writable project.
     pub reverify: bool,
+    /// Stop a speculative build when a proof fails. Never publish partial results.
+    pub(crate) exit_on_warning: bool,
 
     /// Allow this run to reuse matching proof results when the project permits it.
     pub check_hashes: bool,
@@ -237,6 +239,7 @@ impl<'a> Builder<'a> {
             log_when_slow: false,
             verbose: false,
             reverify: false,
+            exit_on_warning: false,
             check_hashes: true,
             single_goal: None,
             include_declarations: false,
