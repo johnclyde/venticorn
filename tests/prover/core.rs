@@ -2538,3 +2538,17 @@ fn implied_boolean_equality_supports_substitution() {
 
     check_proof_and_certificate(&mut p, "main", "goal");
 }
+
+#[test]
+fn a_shared_argument_eliminated_from_a_disequality_has_a_concrete_instance() {
+    verify_succeeds(
+        r#"
+        type T: axiom
+        let a: T = axiom
+        let b: T = axiom
+        let f: (T, T) -> T = axiom
+        axiom separated(x: T) { f(x, a) != f(x, b) }
+        theorem distinct { a != b }
+    "#,
+    );
+}

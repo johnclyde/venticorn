@@ -72,19 +72,23 @@ impl VariableMap {
             return self.match_var(i, special);
         }
 
-        if partial && special.args.len() > 1 {
-            if let (Atom::Variable(i), [arg]) = (general.head, general.args.as_slice()) {
-                let (last, prefix) = special.args.split_last().unwrap();
-                if !self.match_term(arg, last, true) {
-                    return false;
-                }
+        if partial && !general.args.is_empty() && special.args.len() > general.args.len() {
+            if let Atom::Variable(i) = general.head {
+                let (prefix, suffix) = special
+                    .args
+                    .split_at(special.args.len() - general.args.len());
                 let bound = Term::new(
                     general.head_type,
                     special.head_type,
                     special.head,
                     prefix.to_vec(),
                 );
-                return self.match_var(i, &bound);
+                return self.match_var(i, &bound)
+                    && general
+                        .args
+                        .iter()
+                        .zip(suffix)
+                        .all(|(a, b)| self.match_term(a, b, true));
             }
         }
         if general.head_type != special.head_type {

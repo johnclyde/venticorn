@@ -202,3 +202,25 @@ fn prove_conjunction_inside_a_constructor_argument() {
     "#,
     );
 }
+
+#[test]
+fn verify_reflexivity_of_a_partially_applied_relation() {
+    verify_succeeds(
+        r#"
+        define is_reflexive[T](f: (T, T) -> Bool) -> Bool {
+            forall(t: T) { f(t, t) }
+        }
+        define lte_from[T](lt: (T, T) -> Bool, x: T, y: T) -> Bool {
+            lt(x, y) or x = y
+        }
+        theorem lte_is_reflexive[T](lt: (T, T) -> Bool) {
+            is_reflexive(lte_from(lt))
+        } by {
+            forall(x: T) {
+                x = x
+                lte_from(lt)(x, x)
+            }
+        }
+    "#,
+    );
+}
