@@ -390,3 +390,27 @@ fn specialize_a_single_captured_argument() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn apply_a_closure_lemma_explicitly() {
+    let text = r#"
+    type Nat: axiom
+    let foo: (Nat -> Nat) -> Bool = axiom
+    let bar: (Nat, Nat) -> Nat = axiom
+
+    axiom ax(a: Nat) {
+        foo(function(b: Nat) {
+            bar(b, a)
+        })
+    }
+
+    theorem goal(a: Nat) {
+        foo(function(b: Nat) {
+            bar(b, a)
+        })
+    } by {
+        ax(a)
+    }
+    "#;
+    verify_succeeds(text);
+}
