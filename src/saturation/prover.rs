@@ -100,10 +100,11 @@ impl ProverParams {
         seconds: 0.3,
         shallow_only: false,
     };
-    pub const SHALLOW: Self = Self {
+    pub const TEST: Self = Self {
         shallow_only: true,
         ..Self::QUICK
     };
+    pub const SHALLOW: Self = Self::TEST;
     pub const GUIDED: Self = Self {
         seconds: 0.1,
         ..Self::QUICK
@@ -857,7 +858,7 @@ impl Processor {
 
     // A fast search that only uses shallow steps, for testing.
     pub fn quick_shallow_search(&mut self) -> Outcome {
-        self.search(ProverParams::SHALLOW)
+        self.search(ProverParams::TEST)
     }
 
     // Stop at the nonfactual activation budget (Constrained), time limit (Timeout),
