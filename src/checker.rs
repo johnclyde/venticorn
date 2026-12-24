@@ -59,21 +59,16 @@ impl<'a> From<&'a crate::proof::ConcreteProof> for Replay<'a> {
     }
 }
 
-/// A single node may have several saved candidates with the same label.
-/// Delay preparing its lexical facts until a real proof is available.
+/// Each candidate consumes fresh lexical inputs. A failed candidate cannot
+/// leave graph edges, declarations or counterexamples for the next one.
 pub(crate) struct CertificateReplay<'a, 'env> {
     project: &'a Project,
     node: &'a NodeCursor<'env>,
-    prepared: Option<ReplayContext>,
 }
 
 impl<'a, 'env> CertificateReplay<'a, 'env> {
     pub(crate) fn new(project: &'a Project, node: &'a NodeCursor<'env>) -> Self {
-        Self {
-            project,
-            node,
-            prepared: None,
-        }
+        Self { project, node }
     }
 
     pub(crate) fn check(&mut self, certificate: &Certificate) -> Result<(), CheckError> {
@@ -85,16 +80,21 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
             .proof
             .as_deref()
             .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
-        let context = match &mut self.prepared {
-            Some(context) => context,
-            slot => slot.insert(Checker::prepare_replay(self.project, self.node, goal)?),
-        };
-        context.check_saved(self.project, lines)
+        Checker::check_in_context(
+            self.project,
+            self.node,
+            goal,
+            Replay {
+                direct: None,
+                indirect: lines,
+                generated: false,
+            },
+        )
+        .map(|_| ())
     }
 }
 
-/// Immutable lexical inputs to a replay. Each candidate gets a fresh
-/// working graph and symbol table inside Checker::replay.
+/// The checker owns the complete starting scope for one attempt.
 struct ReplayContext {
     checker: Checker,
     bindings: BindingMap,
@@ -104,24 +104,12 @@ struct ReplayContext {
 }
 
 impl ReplayContext {
-    fn check_saved(&self, project: &Project, lines: &[String]) -> Result<(), CheckError> {
-        self.check(
-            project,
-            Replay {
-                direct: None,
-                indirect: lines,
-                generated: false,
-            },
-        )
-        .map(|_| ())
-    }
-
-    fn check(&self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
+    fn check(self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
         self.checker.replay(
             proof,
             project,
             &self.bindings,
-            &self.symbols,
+            self.symbols,
             &self.negated,
             self.explicit_false,
         )
@@ -453,7 +441,15 @@ impl Checker {
                 "indirect proof steps require a separate branch".into(),
             ));
         }
-        self.replay(proof.into(), project, bindings, normalizer, negated, false)
+        self.clone()
+            .replay(
+                proof.into(),
+                project,
+                bindings,
+                normalizer.clone(),
+                negated,
+                false,
+            )
             .map(|_| ())
     }
 
@@ -497,6 +493,7 @@ impl Checker {
         Ok(names.into_iter().zip(types).collect())
     }
 
+    #[cfg(test)]
     fn check_code(
         &mut self,
         code: &str,
@@ -505,19 +502,34 @@ impl Checker {
         premises: &crate::normalizer::Normalizer,
         symbols: &mut crate::normalizer::Normalizer,
     ) -> Result<(), CheckError> {
+        self.check_statement(code, project, bindings, Some(premises), symbols)
+    }
+
+    fn check_statement(
+        &mut self,
+        code: &str,
+        project: &Project,
+        bindings: &mut Cow<'_, BindingMap>,
+        premises: Option<&crate::normalizer::Normalizer>,
+        symbols: &mut crate::normalizer::Normalizer,
+    ) -> Result<(), CheckError> {
         use crate::statement::{Statement, StatementInfo};
         let statement = Statement::parse_str_with_options(code, true)?;
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
             StatementInfo::VariableSatisfy(decl) => {
-                let names = Self::witness_declaration(&decl, project, bindings, premises).map_err(
-                    |error| match error {
-                        CheckError::Unproved(reason) => {
-                            CheckError::Unproved(format!("{reason} for declaration {code:?}"))
-                        }
-                        other => other,
-                    },
-                )?;
+                let names = Self::witness_declaration(
+                    &decl,
+                    project,
+                    bindings,
+                    premises.unwrap_or(symbols),
+                )
+                .map_err(|error| match error {
+                    CheckError::Unproved(reason) => {
+                        CheckError::Unproved(format!("{reason} for declaration {code:?}"))
+                    }
+                    other => other,
+                })?;
                 for (name, ty) in names {
                     let witness = AcornValue::constant_named(
                         crate::names::GlobalName::unqualified(bindings.module_id(), name.clone()),
@@ -570,11 +582,11 @@ impl Checker {
     }
 
     fn replay(
-        &self,
+        self,
         proof: Replay<'_>,
         project: &Project,
         bindings: &BindingMap,
-        normalizer: &crate::normalizer::Normalizer,
+        normalizer: crate::normalizer::Normalizer,
         negated: &AcornValue,
         explicit_false: bool,
     ) -> Result<usize, CheckError> {
@@ -587,8 +599,29 @@ impl Checker {
                 "inconsistent starting premises".into(),
             ));
         }
-        let mut graph = self.clone();
-        let mut symbols = normalizer.clone();
+        // A direct proof may only reuse witnesses supported by the original
+        // premises. Freeze that evidence before inserting any direct lines.
+        let original = if proof.direct.is_some() && proof.indirect.is_empty() {
+            let goal = negated.clone().pretty_negate();
+            normalizer
+                .find_exact_synthetic_info(&goal)
+                .map_err(CheckError::Normalization)?
+                .is_some_and(|group| {
+                    group.clauses().iter().all(|clause| {
+                        if clause.has_any_variable() {
+                            self.indexed.contains(clause)
+                        } else if let [unit] = clause.literals.as_slice() {
+                            self.units.contains(unit)
+                        } else {
+                            self.disjunctions.contains(clause)
+                        }
+                    })
+                })
+        } else {
+            false
+        };
+        let mut graph = self;
+        let mut symbols = normalizer;
         // A direct step may mention a parameter that occurs only in the
         // goal. Make its identity available without assuming its truth or
         // allocating any of the goal's existential witnesses.
@@ -605,7 +638,7 @@ impl Checker {
         let mut scope = Cow::Borrowed(bindings);
         let mut replay_lines = |graph: &mut Checker,
                                 symbols: &mut crate::normalizer::Normalizer,
-                                premises: &crate::normalizer::Normalizer,
+                                premises: Option<&crate::normalizer::Normalizer>,
                                 lines: &[String],
                                 phase: &str|
          -> Result<usize, CheckError> {
@@ -614,7 +647,7 @@ impl Checker {
                     return Ok(i);
                 }
                 graph
-                    .check_code(code, project, &mut scope, premises, symbols)
+                    .check_statement(code, project, &mut scope, premises, symbols)
                     .map_err(|err| match err {
                         CheckError::Unproved(msg) => {
                             CheckError::Unproved(format!("{phase} line {}: {msg}", i + 1))
@@ -625,27 +658,12 @@ impl Checker {
             Ok(lines.len())
         };
         if let Some(lines) = proof.direct {
-            replay_lines(&mut graph, &mut symbols, normalizer, lines, "direct")?;
+            replay_lines(&mut graph, &mut symbols, None, lines, "direct")?;
         }
         if proof.direct.is_some() && proof.indirect.is_empty() {
             let goal = negated.clone().pretty_negate();
-            // Normalizing the goal allocates fresh witnesses. Reuse an
-            // existing group only when all its clauses were premises.
-            if let Some(group) = normalizer
-                .find_exact_synthetic_info(&goal)
-                .map_err(CheckError::Normalization)?
-            {
-                if group.clauses().iter().all(|clause| {
-                    if clause.has_any_variable() {
-                        self.indexed.contains(clause)
-                    } else if let [unit] = clause.literals.as_slice() {
-                        self.units.contains(unit)
-                    } else {
-                        self.disjunctions.contains(clause)
-                    }
-                }) {
-                    return Ok(0);
-                }
+            if original {
+                return Ok(0);
             }
             let clauses = symbols
                 .clone()
@@ -663,27 +681,9 @@ impl Checker {
         for clause in counterexample {
             graph.insert_clause(&clause);
         }
-        // A refutation may name witnesses for its counterexample. Index only
-        // that assumption on a clean copy of the original premises. The
-        // working symbol table may contain witnesses from earlier queries.
-        let mut premises = Cow::Borrowed(normalizer);
-        if proof
-            .indirect
-            .iter()
-            .any(|line| line.trim_start().starts_with("let "))
-        {
-            premises
-                .to_mut()
-                .normalize_value(negated, true)
-                .map_err(CheckError::Normalization)?;
-        }
-        let used = replay_lines(
-            &mut graph,
-            &mut symbols,
-            &premises,
-            proof.indirect,
-            "indirect",
-        )?;
+        // Only the premise and counterexample lowering above can allocate
+        // synthetic definitions. Checking a line uses read-only proof lowering.
+        let used = replay_lines(&mut graph, &mut symbols, None, proof.indirect, "indirect")?;
         if graph.has_contradiction() {
             Ok(used)
         } else {
