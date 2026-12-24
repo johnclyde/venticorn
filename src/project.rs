@@ -156,6 +156,8 @@ pub struct Project {
 
     // The module references that we want to build.
     targets: HashSet<ModuleRef>,
+    // Only a complete source walk can replace the certificate inventory.
+    scanned_library: bool,
     // Named targets owned by the workspace survive closing an editor tab.
     workspace_targets: HashSet<ModuleRef>,
 
@@ -319,6 +321,7 @@ impl Project {
             cache_modules: Arc::new(vec![ModuleRef::Anonymous; FIRST_NORMAL.index()]),
             module_map: HashMap::new(),
             targets: HashSet::new(),
+            scanned_library: false,
             workspace_targets: HashSet::new(),
             module_caches: Arc::new(Mutex::new(ModuleCacheSet::default())),
             cache_policy: CachePolicy::MemoryOnly,
@@ -581,6 +584,7 @@ impl Project {
 
     /// Register source modules below the selected library, excluding exercises.
     pub fn add_src_targets(&mut self) -> Result<(), LoadError> {
+        self.scanned_library = false;
         if !self.use_filesystem {
             panic!("cannot add all targets without filesystem access")
         }
@@ -600,6 +604,7 @@ impl Project {
                 }
             }
         }
+        self.scanned_library = true;
         Ok(())
     }
 
@@ -918,7 +923,14 @@ impl Project {
             return;
         };
         let result = if builder.status.is_good() {
-            cache.save_with_sources(&root, verified_source)
+            let complete = self.scanned_library
+                && builder.single_goal.is_none()
+                && self.open_files.is_empty()
+                && self
+                    .targets
+                    .iter()
+                    .all(|m| verified_source(m).is_some() && cache.get(m).is_some());
+            cache.save_with_sources(&root, verified_source, complete)
         } else {
             cache.save_partial(&root, |module| verified_source(module).is_some())
         };

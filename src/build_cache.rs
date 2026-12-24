@@ -123,10 +123,15 @@ impl CertificateCache {
         &self,
         root: &Path,
         source: impl Fn(&ModuleRef) -> Option<blake3::Hash>,
+        complete: bool,
     ) -> io::Result<()> {
         ensure_directory(root)?;
-        let mut manifest = crate::manifest::Manifest::load(root).unwrap_or_default();
-        let mut changed = false;
+        let saved = crate::manifest::Manifest::load(root).unwrap_or_default();
+        let mut manifest = if complete {
+            crate::manifest::Manifest::new()
+        } else {
+            saved.clone()
+        };
         for (module, entries) in &self.modules {
             let Some(hash) = source(module) else { continue };
             let Some((dir, key)) = Self::location(root, module) else {
@@ -140,12 +145,9 @@ impl CertificateCache {
             let ModuleRef::Name(name) = module else {
                 continue;
             };
-            if !manifest.matches_entry(name, hash) {
-                manifest.insert(name, hash)?;
-                changed = true;
-            }
+            manifest.insert(name, hash)?;
         }
-        if changed {
+        if manifest != saved {
             manifest.save(root)?;
         }
         // Clear only our staged records for successfully published modules.
