@@ -111,7 +111,7 @@ impl<'a> Conversion<'a> {
                 let expanded = value.clone().replace_match(depth)?.expand_lambdas(depth);
                 self.signed_cnf(&expanded, negate)
             }
-            AcornValue::Application(app) if matches!(&*app.function, AcornValue::Lambda(..)) => {
+            AcornValue::Application(app) if Self::has_lambda_head(app) => {
                 // Substitution keeps lambda arguments out of the universal
                 // prefix used for fresh witnesses. The caller checks types.
                 let reduced = self.reduce_application(value)?;
@@ -199,6 +199,14 @@ impl<'a> Conversion<'a> {
         self.branching_term(value)
     }
 
+    fn has_lambda_head(app: &FunctionApplication) -> bool {
+        let mut head = app.function.as_ref();
+        while let AcornValue::Application(inner) = head {
+            head = &inner.function;
+        }
+        head.is_lambda()
+    }
+
     fn reduce_application(&self, value: &AcornValue) -> Result<AcornValue, String> {
         let depth = AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda binders")?;
         Ok(value.clone().expand_lambdas(depth))
@@ -206,7 +214,7 @@ impl<'a> Conversion<'a> {
 
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
         if let AcornValue::Application(app) = value {
-            if app.function.is_lambda() {
+            if Self::has_lambda_head(app) {
                 let reduced = self.reduce_application(value)?;
                 return self.branching_term(&reduced);
             }
@@ -439,4 +447,22 @@ fn lambda_in_a_term_position_preserves_the_outer_binding() {
             Branching::Plain(Term::new_true())
         )
     );
+}
+
+#[cfg(test)]
+#[test]
+fn curried_application_reduces_before_term_assembly() {
+    let n = Normalizer::new();
+    let b = AcornType::Bool;
+    let first = AcornValue::lambda(
+        vec![b.clone(), b.clone()],
+        AcornValue::Variable(0, b.clone()),
+    );
+    let pick = AcornValue::apply(first, vec![AcornValue::Variable(0, b)]);
+    let app = AcornValue::apply(pick, vec![AcornValue::Bool(true)]);
+    let x = Term::atom(Term::new_true().term_type, Atom::Variable(2));
+    let term = Conversion::proof(&n)
+        .term_with_bindings(&app, std::slice::from_ref(&x))
+        .unwrap();
+    assert_eq!(term, Branching::Plain(x));
 }
