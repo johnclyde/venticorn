@@ -35,6 +35,22 @@ impl fmt::Display for Literal {
 }
 
 impl Literal {
+    fn needs_flip(left: &Term, right: &Term) -> bool {
+        left.extended_kbo_cmp(right) == Ordering::Less
+    }
+
+    /// Renumber across both sides in encounter order. The caller must
+    /// propagate a reversal to every trace pointing at this literal.
+    pub fn normalize_var_ids(&mut self, var_ids: &mut Vec<crate::atom::AtomId>) -> bool {
+        self.left.normalize_var_ids(var_ids);
+        self.right.normalize_var_ids(var_ids);
+        let flipped = Self::needs_flip(&self.left, &self.right);
+        if flipped {
+            self.flip();
+        }
+        flipped
+    }
+
     /// Reverse an equation or disequation without changing its sign.
     pub fn flip(&mut self) {
         std::mem::swap(&mut self.left, &mut self.right);
@@ -48,7 +64,7 @@ impl Literal {
 
     /// Return the normalized literal and whether the input sides changed places.
     pub fn new_with_flip(positive: bool, left: Term, right: Term) -> (Literal, bool) {
-        let flipped = left.extended_kbo_cmp(&right) == Ordering::Less;
+        let flipped = Self::needs_flip(&left, &right);
         let mut literal = Literal {
             positive,
             left,
@@ -262,9 +278,8 @@ impl Literal {
     /// Check the local invariants without constructing a second literal.
     pub fn validate(&self) {
         self.validate_type();
-        assert_ne!(
-            self.left.extended_kbo_cmp(&self.right),
-            Ordering::Less,
+        assert!(
+            !Self::needs_flip(&self.left, &self.right),
             "reversed literal {self}"
         );
     }
