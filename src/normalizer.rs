@@ -618,6 +618,15 @@ impl Normalizer {
         }
     }
 
+    /// Decode an evaluated proof condition with no authority to declare symbols.
+    pub(crate) fn proof_condition(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+        value.validate()?;
+        if value.get_type() != AcornType::Bool {
+            return Err("expected a Boolean proof statement".into());
+        }
+        Conversion::proof(self).clauses(value)
+    }
+
     /// Read a universally quantified disjunction without allocating new names.
     /// Preserve source order, duplicate occurrences and bound variable slots.
     pub fn clause_from_value(&self, value: &AcornValue) -> Result<Clause, String> {
@@ -1114,6 +1123,16 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_proof_condition_cannot_allocate_an_existential() {
+        let n = Normalizer::new();
+        let value = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        assert!(n.proof_condition(&value).is_err());
+        assert!(n.get_synthetic_type(0).is_none());
+    }
+    #[test]
     fn sibling_binders_keep_distinct_variables_when_distributed() {
         let each = || {
             AcornValue::forall(
@@ -1377,10 +1396,7 @@ mod tests {
             n.normalize_value(&value, NewConstantType::Disallowed)
                 .unwrap()
         );
-        assert_eq!(
-            result[1..],
-            Conversion::new(&mut n).clauses(&value).unwrap()
-        );
+        assert_eq!(result[1..], Conversion::proof(&n).clauses(&value).unwrap());
     }
     #[test]
     fn pointwise_expansion_and_function_equality_have_distinct_uses() {
@@ -1393,9 +1409,9 @@ mod tests {
             |name: &str| AcornValue::constant(ModuleId(2), name.into(), vec![], signature.clone());
         let value = AcornValue::equals(term("f"), term("g"));
         let mut n = Normalizer::new();
-        assert!(Conversion::new(&mut n).clauses(&value).is_err());
+        assert!(Conversion::proof(&n).clauses(&value).is_err());
         n.register_value(&value, NewConstantType::Global).unwrap();
-        let direct = Conversion::new(&mut n).clauses(&value).unwrap();
+        let direct = Conversion::proof(&n).clauses(&value).unwrap();
         let expanded = n.convert_then_normalize(&value, false.into()).unwrap();
         assert_eq!((direct.len(), expanded.len()), (1, 1));
         assert!(!direct[0].has_any_variable());
