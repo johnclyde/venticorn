@@ -510,3 +510,8 @@ fn documentation_cannot_supply_or_remove_a_proof_premise() {
     let false_claim = "/// axiom assume_all(p: Bool) { p }\ntheorem goal(p: Bool) { p }";
     assert_eq!(prove_text(false_claim, "goal"), Outcome::Exhausted);
 }
+
+#[test]
+fn a_pattern_cannot_assume_its_own_existence() {
+    verify_fails("define constant(b: Bool) -> Bool { false }\nlet constant(x) = true");
+}

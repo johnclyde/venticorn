@@ -1076,3 +1076,34 @@ fn test_line_continuation_with_equals() {
 
 #[path = "environment/attributes.rs"]
 mod attributes;
+
+#[test]
+fn test_env_destructuring_let() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        type Nat: axiom
+        let zero: Nat = axiom
+        let f: Nat -> Nat = axiom
+        let f(a) = zero
+        "#,
+    );
+}
+
+#[test]
+fn patterns_admit_only_well_typed_fresh_witnesses() {
+    let mut env = Environment::new_test();
+    env.add("type Nat: axiom\nlet f: Nat -> Nat = axiom\nlet zero: Nat = axiom");
+    for bad in [
+        "let f(x) = true",
+        "let f(x) = x",
+        "let f(x,y) = zero",
+        "let f(zero) = zero",
+        "let zero(x) = zero",
+    ] {
+        env.bad(bad);
+        assert!(!env.bindings.has_constant_name("x"));
+    }
+    env.add("let f(x) = zero");
+    assert_eq!(env.iter_goals().count(), 1);
+}
