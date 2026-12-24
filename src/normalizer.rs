@@ -1169,6 +1169,16 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn type_visit_includes_partial_results_and_phantom_arguments() {
+        let flag = AcornType::Bool;
+        let f = AcornType::functional(vec![flag.clone(), flag.clone()], flag.clone());
+        let term = AcornValue::constant(ModuleId(2), "f".into(), vec![AcornType::Empty], f.clone());
+        let partial = AcornValue::apply(term, vec![AcornValue::Bool(true)]);
+        let mut types = vec![];
+        partial.for_each_type(&mut |ty| types.push(ty.clone()));
+        assert_eq!(types, vec![f, AcornType::Empty, partial.get_type()]);
+    }
+    #[test]
     fn input_cannot_borrow_the_next_witness_identity() {
         let mut n = Normalizer::new();
         let value = AcornValue::exists(

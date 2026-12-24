@@ -158,6 +158,16 @@ impl NormalizationMap {
                 result = self.register_constant(synthetics, c, policy);
             }
         });
+        if result.is_err() {
+            return result;
+        }
+        value.for_each_type(&mut |ty| {
+            if result.is_ok() {
+                result = check_normalized_type(ty).map(|()| {
+                    self.add_type(ty);
+                });
+            }
+        });
         result
     }
 
