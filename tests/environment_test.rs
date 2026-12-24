@@ -1357,3 +1357,26 @@ fn declaration_lists_can_continue_after_a_comma() {
             .is_err()
     );
 }
+
+#[test]
+fn nested_binders_reject_reused_names_but_siblings_can_share_one() {
+    for statement in [
+        "let p: Bool = exists(a: Bool) { exists(a: Bool) { a } }",
+        "let p: Bool = forall(a: Bool) { forall(a: Bool) { a } }",
+        "let p: Bool -> (Bool -> Bool) = function(a: Bool) { function(a: Bool) { a } }",
+    ] {
+        let err = Environment::test()
+            .add_tokens(
+                &mut Project::new_mock(),
+                venticorn::token::Token::scan(statement),
+            )
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("name 'a' is already bound"),
+            "{err}"
+        );
+    }
+    let mut env = Environment::test();
+    env.add("let p: Bool = exists(a: Bool) { a } or exists(a: Bool) { not a }");
+    env.bad("forall(a: Bool) {\n forall(a: Bool) {\n a = a\n }\n}");
+}
