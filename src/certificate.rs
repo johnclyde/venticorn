@@ -13,6 +13,19 @@ pub struct Certificate {
     pub proof: Option<Vec<String>>,
 }
 impl Certificate {
+    /// Write the proof to a writer in flat format.
+    /// Uses @P as a marker followed by the proof lines.
+    /// If the proof is None, nothing is written.
+    pub fn write_proof_to<W: Write>(&self, mut w: W) -> io::Result<()> {
+        if let Some(proof_lines) = &self.proof {
+            writeln!(w, "@P")?;
+            for line in proof_lines {
+                writeln!(w, "{}", line)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Record the goal without claiming that it has been proved.
     pub fn placeholder(goal: String) -> Self {
         Self::new(goal, None)
