@@ -93,7 +93,7 @@ impl<'p> ReplayCache<'p> {
         }
         prefix.checker.seed_more(&steps);
         prefix.end = end;
-        let prepared = (prefix.symbols.clone(), prefix.checker.clone(), end);
+        let prepared = (prefix.symbols.clone(), prefix.checker.fork_for_goal(), end);
         self.prefix = Some(prefix);
         Ok(Some(prepared))
     }
