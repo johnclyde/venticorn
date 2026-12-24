@@ -370,3 +370,15 @@ fn rejected_members_report_their_name() {
     let diagnostic = env.bad("let result = item.missing");
     assert!(diagnostic.contains("missing"), "{diagnostic}");
 }
+
+#[test]
+fn static_typeclass_attributes_suggest_the_visible_type_parameter() {
+    let mut env = Environment::test();
+    env.add("type Nat: axiom\ntypeclass F: FiniteField {\n n: Nat\n}");
+    env.add("define size[T: FiniteField](f: T) -> Nat { T.n }");
+    let diagnostic = env.bad("define wrong[K: FiniteField](f: K) -> Nat { f.n }");
+    assert!(
+        diagnostic.contains("type-level attribute") && diagnostic.contains("K.n"),
+        "{diagnostic}"
+    );
+}
