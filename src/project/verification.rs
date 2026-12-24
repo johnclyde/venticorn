@@ -149,7 +149,9 @@ impl ProjectBuild<'_, '_, '_> {
                 self.builder.log_build_error(error);
                 self.builder.module_proving_complete(target);
             }
-            if self.builder.status.is_error() {
+            if self.builder.status.is_error()
+                || (self.builder.exit_on_warning && !self.builder.status.is_good())
+            {
                 self.builder.finish_build(false);
                 return;
             }
@@ -512,7 +514,8 @@ impl ProjectBuild<'_, '_, '_> {
             }
             self.builder.record_theorem_premises(theorem, premises);
         }
-        Ok(!self.builder.status.is_error())
+        Ok(!self.builder.status.is_error()
+            && (!self.builder.exit_on_warning || self.builder.status.is_good()))
     }
     // Skip prover construction only if every current obligation in the block
     // matches completed typed evidence, including its complete enclosing scope.

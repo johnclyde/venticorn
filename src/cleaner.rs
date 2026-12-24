@@ -126,6 +126,7 @@ impl ModuleCleaner {
             return Ok(false);
         }
         let mut builder = project.builder(|_| {});
+        builder.exit_on_warning = true;
         project.build(&mut builder);
         if builder.status.is_error() {
             return Err("verification could not complete".into());
@@ -229,4 +230,21 @@ fn cleaning_rejects_overwriting_a_newer_edit() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "// edit\n");
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn failed_candidate_stops_early_but_full_build_keeps_reporting() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        "theorem bad { false }\ntheorem more { true }",
+    );
+    assert!(p.add_target_by_name("main"));
+    for (early, count) in [(true, 1), (false, 2)] {
+        let mut b = p.builder(|_| {});
+        b.exit_on_warning = early;
+        p.build(&mut b);
+        assert!(!b.status.is_good());
+        assert_eq!(b.metrics.goals_done, count);
+    }
 }
