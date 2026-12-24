@@ -122,7 +122,7 @@ fn test_load_file_reference_and_anonymous_reference() {
 fn test_basic_import() {
     let mut p = Project::new_mock();
     p.mock("/mock/foo.ac", FOO_AC);
-    p.mock("/mock/main.ac", "import foo");
+    p.mock("/mock/main.ac", "from foo import Foo");
     p.expect_ok("main");
 }
 
@@ -192,7 +192,7 @@ fn test_self_import() {
 fn test_import_from_subdir() {
     let mut p = Project::new_mock();
     p.mock("/mock/stuff/foo.ac", FOO_AC);
-    p.mock("/mock/main.ac", "import stuff.foo");
+    p.mock("/mock/main.ac", "from stuff.foo import Foo");
     p.expect_ok("main");
 }
 
@@ -203,9 +203,9 @@ fn test_good_imported_types() {
     p.mock(
         "/mock/main.ac",
         r#"
-        import foo
-        type MyFoo: foo.AlsoFoo
-        let x: foo.Foo = axiom
+        from foo import Foo, AlsoFoo
+        type MyFoo: AlsoFoo
+        let x: Foo = axiom
         let y: MyFoo = axiom
         let z: Bool = (x = y)
     "#,
