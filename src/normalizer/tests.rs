@@ -2014,3 +2014,27 @@ fn nested_arguments_expand_before_parameters_are_duplicated() {
     let output = AcornValue::apply(twice, vec![input]).expand_lambdas(1);
     assert_eq!(output, AcornValue::and(v(0), v(0)));
 }
+
+#[test]
+fn witness_replay_distinguishes_closed_lifted_functions_from_captured_variables() {
+    let mut env = Environment::test();
+    env.add(
+        r#"
+        type T: axiom
+        let f: (T, T) -> T = axiom
+        let a: T = axiom
+        let r: (T -> T, T) -> Bool = axiom
+    "#,
+    );
+    let project = crate::project::Project::new_mock();
+    let eval = |s| crate::checker::Checker::evaluate_source(s, &project, &env.bindings).unwrap();
+    let mut n = Normalizer::new();
+    let lifted = eval("forall(z: T) { r(function(i: T) { f(z, i) }, z) }");
+    n.normalize_value(&lifted, true).unwrap();
+    let premise = eval("exists(x: T) { r(function(i: T) { f(a, i) }, x) }");
+    n.normalize_value(&premise, true).unwrap();
+    let query = eval("exists(x: T) { r(function(z: T) { function(i: T) { f(z, i) } }(a), x) }");
+    assert!(n.find_exact_synthetic_info(&query).unwrap().is_some());
+    let changed = eval("exists(x: T) { r(function(i: T) { f(a, x) }, x) }");
+    assert!(n.find_exact_synthetic_info(&changed).unwrap().is_none());
+}

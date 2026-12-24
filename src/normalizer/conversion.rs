@@ -354,9 +354,10 @@ impl<'a> Conversion<'a> {
     // Check the whole substituted expression, including nested binders,
     // before using the existing symbol in search or replay.
     fn instantiated_lambda(&self, value: &AcornValue) -> Option<Term> {
-        if !self.stack.is_empty() || !self.external_vars.is_empty() {
+        if !self.external_vars.is_empty() {
             return None;
         }
+        let depth = AtomId::try_from(self.stack.len()).ok()?;
         let n = self.symbols.get();
         for (key, term) in &n.lifted_lambdas {
             if term.num_args() == 0 {
@@ -373,7 +374,21 @@ impl<'a> Conversion<'a> {
             let Some(arguments) = captures.into_iter().collect::<Option<Vec<_>>>() else {
                 continue;
             };
-            if body.as_ref().clone().bind_values(0, 0, &arguments) != *value {
+            // A rendered application may sit inside a witness condition.
+            // Shift the closed instance's own binders past every outer
+            // slot. A reference to any of those slots must fail this test.
+            let mut instance = body.as_ref().clone().bind_values(0, 0, &arguments);
+            let mut overflow = false;
+            if depth != 0 {
+                visit_variables(&mut instance, &mut |slot| {
+                    if let Some(shifted) = slot.checked_add(depth) {
+                        *slot = shifted;
+                    } else {
+                        overflow = true;
+                    }
+                });
+            }
+            if overflow || instance != *value {
                 continue;
             }
             let terms = arguments
