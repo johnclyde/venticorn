@@ -168,7 +168,7 @@ export class Assistant implements Disposable {
       // When in doubt, we can use this view column to do code-writing operations.
       this.requestViewColumn = editor.viewColumn;
 
-      await this.sendSearchRequest(params);
+      await this.requestSelection(params);
     } catch (e) {
       console.error("error during update:", e);
     }
@@ -179,6 +179,44 @@ export class Assistant implements Disposable {
     return !!document && document === this.currentDocument && document.languageId === "acorn" &&
       document.uri.scheme === "file" && !document.isDirty &&
       document.uri.toString() === params.uri && document.version === params.version;
+  }
+
+  // A checked saved proof needs no interactive search. Poll only while the
+  // server is loading this version, and discard replies after an edit or move.
+  private async requestSelection(params: SelectionParams) {
+    this.currentSearchId = params.id;
+    this.currentParams = params;
+    this.currentDocument = this.selectedEditor()?.document;
+    const current = () => this.panel && this.currentSearchId === params.id &&
+      this.client?.isRunning() && this.matchesEditor(params);
+    while (current()) {
+      let response: SelectionResponse;
+      try {
+        response = await this.client.sendRequest("acorn/selection", params);
+      } catch (error) {
+        // Older servers may only support interactive search.
+        if (current()) await this.sendSearchRequest(params);
+        return;
+      }
+      if (!current()) return;
+      if (response.failure || response.id !== params.id || response.uri !== params.uri ||
+          response.version !== params.version) {
+        this.chooseHelp();
+        return;
+      }
+      if (response.loading) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        continue;
+      }
+      if (response.goalName === null) {
+        this.chooseHelp();
+      } else if (response.hasCachedProof && response.steps !== null) {
+        this.panel?.webview.postMessage({ type: "selection", response });
+      } else {
+        await this.sendSearchRequest(params);
+      }
+      return;
+    }
   }
 
   // Sends a search request to the language server, passing the response on to the webview.

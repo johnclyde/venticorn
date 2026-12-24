@@ -117,6 +117,7 @@ function loadExtension({ failInitialization = false, serverPath = "/server", pla
     async sendRequest(method, params) {
       state.requests++;
       state.requestCalls.push({ method, params });
+      if (method === "acorn/selection") return { ...params, goalName: "goal", hasCachedProof: false, steps: null, loading: false };
       if (method === "acorn/search") return { loading: false, status: { outcome: "Success" } };
       return undefined;
     }
@@ -339,7 +340,7 @@ test("untitled documents open the Assistant once without proof requests", async 
   assert.equal(extension.state.panels.length, 1);
   assert.equal(extension.state.panels[0].args[2].preserveFocus, true);
   assert.ok(extension.state.requestCalls.some((call) => call.method === "acorn/progress"));
-  assert.ok(extension.state.requestCalls.some((call) => call.method === "acorn/search" && call.params.uri === "file:///proof.ac"));
+  assert.ok(extension.state.requestCalls.some((call) => call.method === "acorn/selection" && call.params.uri === "file:///proof.ac"));
   extension.state.panels[0].dispose();
   for (const handler of extension.state.activeEditorChanges) handler(saved);
   for (const handler of extension.state.save) await handler(saved.document);
@@ -364,7 +365,7 @@ test("startup finds a visible saved proof even when the first Acorn document is 
   const extension = loadExtension({ textDocuments: [hidden.document, visible.document], visibleEditors: [visible] });
   await extension.activate(extension.context);
   assert.equal(extension.state.panels.length, 1);
-  assert.ok(extension.state.requestCalls.some((call) => call.method === "acorn/search" && call.params.uri === "file:///visible.ac"));
+  assert.ok(extension.state.requestCalls.some((call) => call.method === "acorn/selection" && call.params.uri === "file:///visible.ac"));
 });
 
 test("startup opens guidance for an active untitled Acorn document", async () => {

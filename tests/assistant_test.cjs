@@ -64,7 +64,7 @@ test("the Assistant keeps legacy display and toggle command aliases", () => {
   assert.equal(toggled, 3);
 });
 
-function searchFixture({ dirty = false, scheme = "file", sendRequest } = {}) {
+function searchFixture({ dirty = false, scheme = "file", selection = false, sendRequest } = {}) {
   const registrations = new Map();
   const messages = [];
   const events = {};
@@ -83,6 +83,9 @@ function searchFixture({ dirty = false, scheme = "file", sendRequest } = {}) {
   const calls = [];
   const { Assistant } = loadEditorModule("assistant", { vscode: api, "vscode-languageclient/node": {} });
   const view = new Assistant({ isRunning: () => true, sendRequest: async (...args) => {
+    if (args[0] === "acorn/selection" && !selection) {
+      return { ...args[1], goalName: "goal", hasCachedProof: false, steps: null, loading: false };
+    }
     calls.push(args);
     return sendRequest ? sendRequest(...args) : { loading: false, status: { outcome: "Success" } };
   } }, "/assistant");
@@ -102,6 +105,7 @@ test("a proof response cannot be displayed after its document is edited", async 
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise((resolve) => { finish = resolve; }) });
   const pending = f.view.searchOnSelection(true);
+  await new Promise(setImmediate);
   f.document.isDirty = true;
   finish({ loading: false, status: { outcome: "Success" } });
   await pending;
@@ -120,6 +124,7 @@ test("a pending proof remains valid when focus moves into the Assistant", async 
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise(resolve => { finish = resolve; }) });
   const pending = f.view.searchOnSelection(true);
+  await new Promise(setImmediate);
   f.api.window.activeTextEditor = undefined;
   finish({ loading: false, status: { outcome: "Success" } });
   await pending;
@@ -130,6 +135,7 @@ test("a pending proof follows another split editor of the same document", async 
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise(resolve => { finish = resolve; }) });
   const pending = f.view.searchOnSelection(true);
+  await new Promise(setImmediate);
   f.api.window.activeTextEditor = { ...f.editor };
   await f.view.searchOnSelection(false);
   finish({ loading: false, status: { outcome: "Success" } });
@@ -274,4 +280,26 @@ test("a failed selection clears its identity so selecting again can retry", asyn
   assert.equal(f.messages.at(-1).help.state, "noSelection");
   await f.view.searchOnSelection(false);
   assert.equal(f.calls.length, 2);
+});
+
+test("a checked selection stops polling and never starts search", async () => {
+  let polls = 0;
+  const f = searchFixture({ selection: true, sendRequest: (method, params) => ({
+    ...params, goalName: "goal", loading: ++polls === 1, hasCachedProof: true, steps: [],
+  }) });
+  await f.view.searchOnSelection(true);
+  assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
+  assert.equal(f.messages.at(-1).type, "selection");
+});
+
+test("a changed document rejects a delayed selection before fallback", async () => {
+  let finish;
+  const f = searchFixture({ selection: true, sendRequest: (method, params) =>
+    new Promise(resolve => { finish = () => resolve({ ...params, goalName: "old", steps: null }); }) });
+  const pending = f.view.searchOnSelection(true);
+  f.document.version++;
+  finish();
+  await pending;
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.messages.at(-1).type, "help");
 });
