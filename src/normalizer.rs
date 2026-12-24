@@ -26,10 +26,43 @@ use std::sync::Arc;
 
 pub use crate::normalization_map::NewConstantType;
 /// A conditional can occur in either argument of another application.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Branching<T> {
     Plain(T),
     If(Box<(Literal, Self, Self)>),
+}
+impl<T> Branching<T> {
+    fn try_map<U>(self, f: &impl Fn(T) -> Result<U, String>) -> Result<Branching<U>, String> {
+        Ok(match self {
+            Self::Plain(x) => Branching::Plain(f(x)?),
+            Self::If(branch) => {
+                let (test, a, b) = *branch;
+                Branching::If(Box::new((test, a.try_map(f)?, b.try_map(f)?)))
+            }
+        })
+    }
+}
+impl<T: Clone> Branching<Vec<T>> {
+    fn append(self, arg: Branching<T>) -> Self {
+        match (self, arg) {
+            (Self::Plain(mut row), Branching::Plain(x)) => {
+                row.push(x);
+                Self::Plain(row)
+            }
+            (Self::Plain(row), Branching::If(branch)) => {
+                let (test, a, b) = *branch;
+                Self::If(Box::new((
+                    test,
+                    Self::Plain(row.clone()).append(a),
+                    Self::Plain(row).append(b),
+                )))
+            }
+            (Self::If(branch), arg) => {
+                let (test, a, b) = *branch;
+                Self::If(Box::new((test, a.append(arg.clone()), b.append(arg))))
+            }
+        }
+    }
 }
 mod conversion;
 use conversion::Conversion;
@@ -593,6 +626,14 @@ impl Normalizer {
         value: &AcornValue,
         stack: &[Term],
     ) -> Result<Branching<Term>, String> {
+        if let AcornValue::Application(app) = value {
+            let ty = self.map.get_type_id(&app.get_type())?;
+            let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
+            for part in app.iter_spine() {
+                parts = parts.append(self.branching_term(part, stack)?);
+            }
+            return parts.try_map(&|args| Term::from_spine(args, ty));
+        }
         let AcornValue::IfThenElse(test, yes, no) = value else {
             return self.bound_term(value, Some(stack)).map(Branching::Plain);
         };
@@ -1156,6 +1197,48 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn conditional_head_and_argument_are_independent() {
+        let mut n = Normalizer::new();
+        let boolean = AcornType::Bool;
+        let ftype = AcornType::functional(vec![boolean.clone()], boolean.clone());
+        let name = |s: &str, ty| AcornValue::constant(ModuleId(2), s.into(), vec![], ty);
+        let choose = |test, a, b| AcornValue::IfThenElse(Box::new(test), Box::new(a), Box::new(b));
+        let head = choose(
+            name("p", boolean.clone()),
+            name("f", ftype.clone()),
+            name("g", ftype),
+        );
+        let arg = choose(
+            name("q", boolean.clone()),
+            name("a", boolean.clone()),
+            name("b", boolean),
+        );
+        let app = AcornValue::apply(head, vec![arg]);
+        n.register_value(&app, NewConstantType::Global).unwrap();
+        let Branching::If(heads) = n.branching_term(&app, &[]).unwrap() else {
+            panic!()
+        };
+        let (Branching::If(left), Branching::If(right)) = (heads.1, heads.2) else {
+            panic!()
+        };
+        assert_eq!(left.0, right.0);
+        assert_ne!(heads.0, left.0);
+        let leaf = |b| {
+            if let Branching::Plain(t) = b {
+                t
+            } else {
+                panic!()
+            }
+        };
+        let (fa, fb, ga, gb) = (leaf(left.1), leaf(left.2), leaf(right.1), leaf(right.2));
+        assert_ne!(fa.head, ga.head);
+        assert_eq!(fa.head, fb.head);
+        assert_eq!(ga.head, gb.head);
+        assert_ne!(fa.args, fb.args);
+        assert_eq!(fa.args, ga.args);
+        assert_eq!(fb.args, gb.args);
+    }
     #[test]
     fn nested_term_branches_keep_their_own_guards() {
         let n = Normalizer::new();
