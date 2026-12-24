@@ -1096,91 +1096,6 @@ impl AcornValue {
         }
     }
 
-    /// The general idea is that these expressions are equivalent:
-    ///
-    ///   foo(if a then b else c)
-    ///   if a then foo(b) else foo(c)
-    ///
-    /// extract_one_if tries to use this equivalence to extract one "if" statement, and return
-    /// Some((condition, if_value, else_value))
-    ///
-    /// Lift a conditional through applications or the operands of a comparison.
-    /// Boolean connectives are handled recursively by replace_if.
-    fn extract_one_if(&self) -> Option<(AcornValue, AcornValue, AcornValue)> {
-        match self {
-            AcornValue::Application(app) => {
-                if let Some((a, b, c)) = app.function.extract_one_if() {
-                    // We can extract the if from the function
-                    Some((
-                        a,
-                        AcornValue::Application(FunctionApplication {
-                            function: Box::new(b),
-                            args: app.args.clone(),
-                        }),
-                        AcornValue::Application(FunctionApplication {
-                            function: Box::new(c),
-                            args: app.args.clone(),
-                        }),
-                    ))
-                } else {
-                    // We can't extract the if from the function, but we can extract it from the args
-                    for (i, arg) in app.args.iter().enumerate() {
-                        if let Some((a, b, c)) = arg.extract_one_if() {
-                            // We can extract the if from this arg
-                            let mut new_args = app.args.clone();
-                            new_args[i] = b;
-                            let b_args = new_args.clone();
-                            new_args[i] = c;
-                            let c_args = new_args;
-                            return Some((
-                                a,
-                                AcornValue::Application(FunctionApplication {
-                                    function: app.function.clone(),
-                                    args: b_args,
-                                }),
-                                AcornValue::Application(FunctionApplication {
-                                    function: app.function.clone(),
-                                    args: c_args,
-                                }),
-                            ));
-                        }
-                    }
-                    None
-                }
-            }
-
-            AcornValue::IfThenElse(a, b, c) => Some((*a.clone(), *b.clone(), *c.clone())),
-
-            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                if let Some((a, b, c)) = left.extract_one_if() {
-                    Some((
-                        a,
-                        AcornValue::Binary(*op, Box::new(b), right.clone()),
-                        AcornValue::Binary(*op, Box::new(c), right.clone()),
-                    ))
-                } else if let Some((a, b, c)) = right.extract_one_if() {
-                    Some((
-                        a,
-                        AcornValue::Binary(*op, left.clone(), Box::new(b)),
-                        AcornValue::Binary(*op, left.clone(), Box::new(c)),
-                    ))
-                } else {
-                    None
-                }
-            }
-
-            AcornValue::Binary(_, _, _)
-            | AcornValue::Not(_)
-            | AcornValue::ForAll(_, _)
-            | AcornValue::Exists(_, _)
-            | AcornValue::Bool(_)
-            | AcornValue::Lambda(_, _)
-            | AcornValue::Variable(_, _)
-            | AcornValue::Constant(_)
-            | AcornValue::Match(..) => None,
-        }
-    }
-
     /// For an "if" among three boolean values, replace it with an equivalent value that
     /// doesn't use if-then-else nodes.
     fn if_replacement(a: AcornValue, b: AcornValue, c: AcornValue) -> AcornValue {
@@ -1202,12 +1117,6 @@ impl AcornValue {
                 let new_right = right.replace_if();
                 return AcornValue::Binary(op, Box::new(new_left), Box::new(new_right));
             }
-
-            AcornValue::Binary(_, _, _) | AcornValue::Application(_) => match self.extract_one_if()
-            {
-                Some((a, b, c)) => AcornValue::if_replacement(a, b, c),
-                None => self,
-            },
 
             AcornValue::IfThenElse(a, b, c) => AcornValue::if_replacement(*a, *b, *c),
 
@@ -2163,39 +2072,6 @@ impl AcornValue {
     pub fn as_simple_constant(&self) -> Option<(ModuleId, String)> {
         self.simple_constant_name()
             .map(|name| (name.module_id, name.local_name.to_string()))
-    }
-}
-
-#[cfg(test)]
-mod conditional_tests {
-    use super::*;
-
-    #[test]
-    fn lift_conditions_through_comparisons_only() {
-        let v = AcornValue::IfThenElse(
-            Box::new(AcornValue::Bool(true)),
-            Box::new(AcornValue::Bool(false)),
-            Box::new(AcornValue::Bool(true)),
-        );
-        for op in [
-            BinaryOp::Equals,
-            BinaryOp::NotEquals,
-            BinaryOp::And,
-            BinaryOp::Or,
-            BinaryOp::Implies,
-        ] {
-            for (left, right) in [
-                (v.clone(), AcornValue::Bool(true)),
-                (AcornValue::Bool(true), v.clone()),
-            ] {
-                let binary = AcornValue::Binary(op, Box::new(left), Box::new(right));
-                assert_eq!(
-                    binary.extract_one_if().is_some(),
-                    matches!(op, BinaryOp::Equals | BinaryOp::NotEquals)
-                );
-                binary.replace_if().validate().unwrap();
-            }
-        }
     }
 }
 

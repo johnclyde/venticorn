@@ -29,7 +29,7 @@ pub use crate::normalization_map::NewConstantType;
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Branching<T> {
     Plain(T),
-    If(Box<(Literal, Self, Self)>),
+    If(Box<(conversion::Guard, Self, Self)>),
 }
 /// A term with its outstanding choices. The same tree holds partially
 /// assembled application spines while their arguments are converted.
@@ -634,44 +634,16 @@ impl Normalizer {
         if !matches!(value, AcornValue::IfThenElse(..)) {
             return Ok(None);
         }
-        let Branching::If(branch) = self.branching_term(value, stack)? else {
+        let mut conversion = Conversion::proof(self);
+        let Branching::If(branch) = conversion.term_with_bindings(value, stack)? else {
             return Ok(None);
         };
         match *branch {
-            (test, Branching::Plain(a), Branching::Plain(b)) => Ok(Some((test, a, b))),
+            (conversion::Guard::Literal(test), Branching::Plain(a), Branching::Plain(b)) => {
+                Ok(Some((test, a, b)))
+            }
             _ => Err("expected two plain branches".into()),
         }
-    }
-
-    fn branching_term(&self, value: &AcornValue, stack: &[Term]) -> Result<ExtendedTerm, String> {
-        if let AcornValue::Application(app) = value {
-            let result = app.get_type();
-            check_normalized_type(&result)?;
-            let ty = self.map.get_type_id(&result)?;
-            let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
-            for part in app.iter_spine() {
-                parts = parts.append(self.branching_term(part, stack)?);
-            }
-            return parts.try_map(&|args| Term::from_spine(args, ty));
-        }
-        let AcornValue::IfThenElse(test, yes, no) = value else {
-            return self.bound_term(value, Some(stack)).map(Branching::Plain);
-        };
-        if !test.is_bool_type() {
-            return Err("expected a Boolean condition".into());
-        }
-        let guard = match test.as_ref() {
-            AcornValue::Bool(b) => Literal::new(*b, Term::new_true(), Term::new_true()),
-            _ => self.bound_literal(test, Some(stack))?,
-        };
-        if !yes.is_type(&no.get_type()) {
-            return Err("conditional branches have different types".into());
-        }
-        Ok(Branching::If(Box::new((
-            guard,
-            self.branching_term(yes, stack)?,
-            self.branching_term(no, stack)?,
-        ))))
     }
 
     /// At a Boolean equality boundary a negation flips the sign of
@@ -688,6 +660,7 @@ impl Normalizer {
             value = inner;
         }
         match value {
+            AcornValue::Application(_) if !value.is_term() => Ok(None),
             AcornValue::Bool(b) => Ok(Some(SignedTerm {
                 term: Term::new_true(),
                 negated: negated ^ !b,
@@ -1221,6 +1194,35 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn compound_guard_in_a_predicate_argument() {
+        let mut n = Normalizer::new();
+        let b = AcornType::Bool;
+        let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], b.clone());
+        let f = AcornValue::constant(
+            ModuleId(2),
+            "f".into(),
+            vec![],
+            AcornType::functional(vec![b.clone()], b.clone()),
+        );
+        let arg = AcornValue::IfThenElse(
+            Box::new(AcornValue::and(flag("p"), flag("q"))),
+            Box::new(flag("a")),
+            Box::new(flag("b")),
+        );
+        let value = AcornValue::apply(f, vec![arg]);
+        n.register_value(&value, NewConstantType::Global).unwrap();
+        let rows = n.clauses_from_value(&value).unwrap();
+        assert_eq!(rows.iter().map(Clause::len).collect::<Vec<_>>(), [3, 2, 2]);
+        let neg = n
+            .clauses_from_value(&AcornValue::Not(Box::new(value)))
+            .unwrap();
+        for (a, b) in rows.iter().zip(&neg) {
+            let last = a.len() - 1;
+            assert_eq!(a.literals[..last], b.literals[..last]);
+            assert_eq!(a.literals[last].negate(), b.literals[last]);
+        }
+    }
+    #[test]
     fn conditional_head_and_argument_are_independent() {
         let mut n = Normalizer::new();
         let boolean = AcornType::Bool;
@@ -1239,7 +1241,8 @@ mod tests {
         );
         let app = AcornValue::apply(head, vec![arg]);
         n.register_value(&app, NewConstantType::Global).unwrap();
-        let Branching::If(heads) = n.branching_term(&app, &[]).unwrap() else {
+        let Branching::If(heads) = Conversion::proof(&n).term_with_bindings(&app, &[]).unwrap()
+        else {
             panic!()
         };
         let (Branching::If(left), Branching::If(right)) = (heads.1, heads.2) else {
@@ -1269,7 +1272,10 @@ mod tests {
         let choose =
             |b| AcornValue::IfThenElse(Box::new(x.clone()), Box::new(b), Box::new(x.clone()));
         let nested = choose(choose(x.clone()));
-        let Branching::If(branch) = n.branching_term(&nested, &[]).unwrap() else {
+        let Branching::If(branch) = Conversion::proof(&n)
+            .term_with_bindings(&nested, &[])
+            .unwrap()
+        else {
             panic!()
         };
         assert!(matches!(branch.1, Branching::If(_)));

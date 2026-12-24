@@ -3,21 +3,44 @@ use super::*;
 
 use crate::cnf::Cnf;
 
+/// A quantified guard must be converted in both polarities before
+/// distribution. Complementing a witness would change its meaning.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Guard {
+    Literal(Literal),
+    Formula { positive: Cnf, negative: Cnf },
+}
+
+impl Guard {
+    fn select(self, yes: Cnf, no: Cnf) -> Cnf {
+        let (positive, negative) = match self {
+            Self::Literal(test) => (
+                Cnf::from_literal(test.clone()),
+                Cnf::from_literal(test.negate()),
+            ),
+            Self::Formula { positive, negative } => (positive, negative),
+        };
+        negative.or(yes).and(positive.or(no))
+    }
+}
+
 impl ExtendedTerm {
     fn compare(self, other: Self, positive: bool) -> Cnf {
         match (self, other) {
             (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
             (Self::If(branch), other) | (other, Self::If(branch)) => {
                 let (test, a, b) = *branch;
-                match (a, b, other) {
-                    (Self::Plain(a), Self::Plain(b), Self::Plain(t)) => Cnf::literal_if(
-                        test,
-                        Literal::new(positive, a, t.clone()),
-                        Literal::new(positive, b, t),
-                    ),
-                    (a, b, t) => Cnf::from_literal(test.negate())
-                        .or(a.compare(t.clone(), positive))
-                        .and(Cnf::from_literal(test).or(b.compare(t, positive))),
+                match (test, a, b, other) {
+                    (Guard::Literal(test), Self::Plain(a), Self::Plain(b), Self::Plain(t)) => {
+                        Cnf::literal_if(
+                            test,
+                            Literal::new(positive, a, t.clone()),
+                            Literal::new(positive, b, t),
+                        )
+                    }
+                    (test, a, b, t) => {
+                        test.select(a.compare(t.clone(), positive), b.compare(t, positive))
+                    }
                 }
             }
         }
@@ -106,11 +129,77 @@ impl<'a> Conversion<'a> {
                     Ok(Cnf::false_value())
                 }
             }
+            AcornValue::Application(_) if !value.is_term() => {
+                let predicate = self.branching_term(value)?;
+                Ok(predicate.compare(Branching::Plain(Term::new_true()), !negate))
+            }
             _ => {
                 let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
                 Ok(Cnf::signed_literal(literal, negate))
             }
         }
+    }
+
+    fn guard(&mut self, value: &AcornValue) -> Result<Guard, String> {
+        if !value.is_bool_type() {
+            return Err("expected a Boolean condition".into());
+        }
+        if let AcornValue::Bool(b) = value {
+            return Ok(Guard::Literal(if *b {
+                Literal::true_value()
+            } else {
+                Literal::false_value()
+            }));
+        }
+        if let Ok(literal) = self.symbols.get().bound_literal(value, Some(&self.stack)) {
+            return Ok(Guard::Literal(literal));
+        }
+        Ok(Guard::Formula {
+            negative: self.signed_cnf(value, true)?,
+            positive: self.signed_cnf(value, false)?,
+        })
+    }
+
+    pub(super) fn term_with_bindings(
+        &mut self,
+        value: &AcornValue,
+        stack: &[Term],
+    ) -> Result<ExtendedTerm, String> {
+        self.next_variable = stack
+            .iter()
+            .filter_map(Term::max_variable)
+            .max()
+            .map_or(0, |i| usize::from(i) + 1);
+        self.stack = stack.to_vec();
+        self.branching_term(value)
+    }
+
+    fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
+        if let AcornValue::Application(app) = value {
+            let result = app.get_type();
+            check_normalized_type(&result)?;
+            let ty = self.symbols.get().map.get_type_id(&result)?;
+            let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
+            for part in app.iter_spine() {
+                parts = parts.append(self.branching_term(part)?);
+            }
+            return parts.try_map(&|args| Term::from_spine(args, ty));
+        }
+        let AcornValue::IfThenElse(test, yes, no) = value else {
+            return self
+                .symbols
+                .get()
+                .bound_term(value, Some(&self.stack))
+                .map(Branching::Plain);
+        };
+        if !yes.is_type(&no.get_type()) {
+            return Err("conditional branches have different types".into());
+        }
+        Ok(Branching::If(Box::new((
+            self.guard(test)?,
+            self.branching_term(yes)?,
+            self.branching_term(no)?,
+        ))))
     }
 
     fn quantified(
@@ -144,8 +233,8 @@ impl<'a> Conversion<'a> {
                 let b = n.bound_term(right, Some(&self.stack))?;
                 return Ok(Cnf::from_literal(Literal::new(!different, a, b)));
             }
-            let a = n.branching_term(left, &self.stack)?;
-            let b = n.branching_term(right, &self.stack)?;
+            let a = self.branching_term(left)?;
+            let b = self.branching_term(right)?;
             return Ok(a.compare(b, !different));
         }
         if let Some(a) = n.try_comparison_term(left, Some(&self.stack))? {
@@ -226,7 +315,7 @@ fn failed_quantifiers_restore_the_binding_stack() {
 fn independent_term_conditions_cover_all_pairs() {
     let branch = |test, x, y| {
         Branching::If(Box::new((
-            Literal::parse(test),
+            Guard::Literal(Literal::parse(test)),
             Branching::Plain(Term::parse(x)),
             Branching::Plain(Term::parse(y)),
         )))
