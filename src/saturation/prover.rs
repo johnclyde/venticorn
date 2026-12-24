@@ -87,11 +87,14 @@ impl ProverParams {
         seconds: 10.0,
         shallow_only: false,
     };
-    pub const PARTIAL: Self = Self {
+    /// One cancellable slice of an explicit editor search.
+    pub const EDITOR_SLICE: Self = Self {
         activation_limit: 5000,
         seconds: 0.1,
         shallow_only: false,
     };
+    /// Compatibility name for a resumable search slice.
+    pub const PARTIAL: Self = Self::EDITOR_SLICE;
     pub const QUICK: Self = Self {
         activation_limit: 500,
         seconds: 0.3,
@@ -834,7 +837,7 @@ impl Processor {
     // Designed to be called multiple times in succession.
     // The time-based limit is set low, so that it feels interactive.
     pub fn partial_search(&mut self) -> Outcome {
-        self.search(ProverParams::PARTIAL)
+        self.search(ProverParams::EDITOR_SLICE)
     }
 
     /// Allow deeper verification attempts with a separate wall-clock backstop.
