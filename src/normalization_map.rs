@@ -140,7 +140,7 @@ impl NormalizationMap {
         if c.params.is_empty() {
             self.term_from_constant(c, policy == NewConstantType::Local)?;
         } else {
-            self.term_from_monomorph(c);
+            self.types.register_monomorph(c)?;
         }
         Ok(())
     }

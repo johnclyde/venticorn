@@ -122,24 +122,26 @@ impl TypeMap {
 
     // The supplied instance must be fully monomorphic.
     pub fn term_from_monomorph(&mut self, instance: &ConstantInstance) -> Term {
-        let (atom, type_id) = if let Some(mapping) = self.monomorph_to_id.get(instance) {
-            *mapping
-        } else {
-            let type_id = self.add_type(&instance.instance_type);
-            let id = self.id_to_monomorph.len() as AtomId;
-            let atom = Atom::Monomorph(id);
-            self.id_to_monomorph.push(instance.clone());
-            self.monomorph_to_id
-                .insert(instance.clone(), (atom, type_id));
-            (atom, type_id)
-        };
+        let (atom, ty) = self
+            .register_monomorph(instance)
+            .expect("too many monomorphic instances");
+        Term::atom(ty, atom)
+    }
 
-        Term {
-            term_type: type_id,
-            head_type: type_id,
-            head: atom,
-            args: vec![],
+    /// Reuse explicit aliases and retain the complete parameter list in the key.
+    pub(crate) fn register_monomorph(
+        &mut self,
+        instance: &ConstantInstance,
+    ) -> Result<(Atom, TypeId), String> {
+        if let Some(mapping) = self.monomorph_mapping(instance) {
+            return Ok(mapping);
         }
+        let id = AtomId::try_from(self.id_to_monomorph.len())
+            .map_err(|_| "too many monomorphic instances")?;
+        let mapping = (Atom::Monomorph(id), self.add_type(&instance.instance_type));
+        self.id_to_monomorph.push(instance.clone());
+        self.monomorph_to_id.insert(instance.clone(), mapping);
+        Ok(mapping)
     }
 
     pub(crate) fn monomorph_mapping(&self, instance: &ConstantInstance) -> Option<(Atom, TypeId)> {
