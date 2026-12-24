@@ -90,7 +90,7 @@ pub struct Builder<'a> {
 
     // If dataset is not None, we are gathering data for training.
     pub dataset: Option<Dataset>,
-    pub(crate) training_output: Option<Box<dyn std::io::Write + Send + 'a>>,
+    pub(crate) training_output: Option<TrainingSink<'a>>,
 }
 
 /// One update from loading or verifying a project.
@@ -195,6 +195,15 @@ impl BuildEvent {
     }
 }
 
+type TrainingSink<'a> = Box<
+    dyn FnMut(
+            &crate::goal_context::GoalContext,
+            &crate::certificate::Certificate,
+        ) -> std::io::Result<()>
+        + Send
+        + 'a,
+>;
+
 impl<'a> Builder<'a> {
     /// Seed a single verification from the project's completed evidence.
     pub fn for_project(
@@ -291,10 +300,28 @@ impl<'a> Builder<'a> {
     }
 
     /// Emit records only after successful replay. This disables whole-module shortcuts.
-    pub fn set_training_output(&mut self, writer: impl std::io::Write + Send + 'a) {
-        self.training_output = Some(Box::new(writer));
+    pub fn set_training_output(&mut self, mut writer: impl std::io::Write + Send + 'a) {
+        self.training_output = Some(Box::new(move |context, cert| {
+            context.write_to(&mut writer)?;
+            cert.write_proof_to(&mut writer)?;
+            writer.flush()
+        }));
         self.reverify = true;
         self.check_hashes = false;
+    }
+
+    /// Write each checked proof to a new file in the selected directory.
+    pub fn set_training_output_dir(
+        &mut self,
+        dir: impl AsRef<std::path::Path>,
+    ) -> std::io::Result<()> {
+        let mut output = crate::training_data_writer::TrainingDataWriter::new(dir)?;
+        self.training_output = Some(Box::new(move |context, cert| {
+            output.write_proof(context, cert).map(|_| ())
+        }));
+        self.reverify = true;
+        self.check_hashes = false;
+        Ok(())
     }
 
     pub(crate) fn log_certificate(&mut self, certificate: &crate::certificate::Certificate) {

@@ -1526,3 +1526,40 @@ fn training_sink_cannot_fall_back_to_search_or_ignore_output_errors() {
     assert!(!builder.status.is_good());
     assert_eq!(builder.searches_total, 0);
 }
+
+#[test]
+fn training_export_checks_each_proof_without_replacing_user_files() {
+    let fixture = Fixture::new("training_directory");
+    let export = |dir: &str| fixture.run(&["--generate-training", dir, "main"]);
+    let output = fixture.0.join("records");
+    fs::create_dir(&output).unwrap();
+    fs::write(output.join("notes.txt"), "keep").unwrap();
+    let first = output.join("proof_00000.txt");
+    assert!(!export("records").status.success());
+    assert!(!first.exists());
+    assert!(fixture.run(&["--certs", "main"]).status.success());
+    let cache = fixture
+        .0
+        .join("library/.venticorn-cache/certificates/main.jsonl");
+    let before = fs::read(&cache).unwrap();
+    let result = export("records");
+    assert!(result.status.success(), "{}", text(&result));
+    assert!(text(&result).contains("0 searches performed"));
+    let record = fs::read_to_string(&first).unwrap();
+    assert!(record.starts_with("@G\ntheorem identity"));
+    assert!(record.contains("\n@C\n") && record.contains("\n@P\n"));
+    assert!(!export("records").status.success());
+    assert_eq!(fs::read_to_string(&first).unwrap(), record);
+    assert_eq!(
+        fs::read_to_string(output.join("notes.txt")).unwrap(),
+        "keep"
+    );
+    fs::write(
+        fixture.0.join("library/main.ac"),
+        "theorem identity { false }",
+    )
+    .unwrap();
+    assert!(!export("stale").status.success());
+    assert!(!fixture.0.join("stale/proof_00000.txt").exists());
+    assert_eq!(fs::read(cache).unwrap(), before);
+}

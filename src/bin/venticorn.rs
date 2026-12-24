@@ -21,7 +21,7 @@ struct Args {
     version: bool,
 
     /// Start the language server with the installed extension directory.
-    #[arg(long, hide = true, conflicts_with_all = ["target", "module", "library", "cache", "no_cache", "filtered", "certs", "verify"])]
+    #[arg(long, hide = true, conflicts_with_all = ["target", "module", "library", "generate_training", "cache", "no_cache", "filtered", "certs", "verify"])]
     extension_root: Option<PathBuf>,
 
     /// Workspace directory for language server discovery.
@@ -33,7 +33,7 @@ struct Args {
     line: Option<u32>,
 
     /// Write Markdown reference pages into a directory containing _category_.json.
-    #[arg(long, value_name = "DIR", conflicts_with_all = ["version", "target", "module", "line", "library", "cache", "no_cache", "filtered", "certs", "verify", "extension_root", "workspace_root"])]
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["version", "target", "module", "line", "library", "generate_training", "cache", "no_cache", "filtered", "certs", "verify", "extension_root", "workspace_root"])]
     doc_root: Option<PathBuf>,
 
     #[command(flatten)]

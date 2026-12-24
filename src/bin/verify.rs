@@ -8,7 +8,7 @@ struct Args {
     verification: VerificationArgs,
 
     /// Collect training data from fresh proof searches.
-    #[arg(long, conflicts_with_all = ["certs","verify"])]
+    #[arg(long, conflicts_with_all = ["certs","verify","generate_training"])]
     dataset: bool,
 }
 
