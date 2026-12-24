@@ -797,7 +797,7 @@ fn test_prove_with_imported_skolem() {
             }
         "#,
     );
-    let (outcome, _) = prove_condensed(&mut p, "main", "goal");
+    let (outcome, _) = prove_with_concrete(&mut p, "main", "goal");
     assert_eq!(outcome, Outcome::Success);
 }
 #[test]
