@@ -573,7 +573,7 @@ impl Normalizer {
         let AcornValue::IfThenElse(test, yes, no) = value else {
             return Ok(None);
         };
-        if test.get_type() != AcornType::Bool {
+        if !test.is_bool_type() {
             return Err("expected a Boolean condition".into());
         }
         let condition = match test.as_ref() {
@@ -642,7 +642,7 @@ impl Normalizer {
 
     fn validate_statement(value: &AcornValue) -> Result<(), String> {
         value.validate()?;
-        if value.get_type() != AcornType::Bool {
+        if !value.is_bool_type() {
             return Err("expected a Boolean proof statement".into());
         }
         Ok(())
@@ -671,7 +671,7 @@ impl Normalizer {
     /// Preserve source order, duplicate occurrences and bound variable slots.
     pub fn clause_from_value(&self, value: &AcornValue) -> Result<Clause, String> {
         value.validate()?;
-        if value.get_type() != AcornType::Bool {
+        if !value.is_bool_type() {
             return Err("a clause must be Boolean".into());
         }
         let mut clauses = Conversion::proof(self).lists(value)?;
@@ -800,7 +800,7 @@ impl Normalizer {
                 error, value
             ));
         }
-        if value.get_type() != AcornType::Bool {
+        if !value.is_bool_type() {
             return Err(format!(
                 "normalization requires a Boolean value, got {}",
                 value.get_type()

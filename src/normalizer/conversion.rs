@@ -64,7 +64,7 @@ impl<'a> Conversion<'a> {
     fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right)
-                if left.get_type() == AcornType::Bool =>
+                if left.is_bool_type() =>
             {
                 self.boolean_comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
             }
