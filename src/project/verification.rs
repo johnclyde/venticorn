@@ -273,10 +273,7 @@ impl ProjectBuild<'_, '_, '_> {
                     self.builder.search_attempt_finished(&guided, elapsed);
                     return Ok(None);
                 }
-                if matches!(
-                    outcome,
-                    Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout
-                ) {
+                if outcome.allows_full_retry() {
                     self.builder.search_attempt_finished(&guided, elapsed);
                     fallback = true;
                 } else {
