@@ -1707,3 +1707,26 @@ fn strict_verification_checks_sources_before_reusing_cached_proofs() {
         );
     }
 }
+
+#[test]
+fn a_targeted_rebuild_preserves_the_rest_of_a_full_inventory() {
+    let fixture = Fixture::new("full_then_selected");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("broken.ac"), "theorem fine { true }").unwrap();
+    let root = lib.join(".venticorn-cache/certificates");
+    let build = fixture.run(&["--certs"]);
+    assert!(build.status.success(), "{}", text(&build));
+    let original = fs::read(root.join("broken.jsonl")).unwrap();
+    fs::write(lib.join("main.ac"), "theorem changed { true }").unwrap();
+    let result = fixture.run(&["--certs", "main"]);
+    assert!(result.status.success(), "{}", text(&result));
+    let inventory = venticorn::manifest::Manifest::load(&root).unwrap();
+    for name in ["broken", "main"] {
+        assert!(inventory.matches_entry(
+            name,
+            blake3::hash(&fs::read(lib.join(format!("{name}.ac"))).unwrap())
+        ));
+    }
+    assert_eq!(original, fs::read(root.join("broken.jsonl")).unwrap());
+    assert!(fixture.run(&["--reverify", "broken"]).status.success());
+}
