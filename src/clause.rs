@@ -296,13 +296,31 @@ impl Clause {
         clause
     }
 
+    pub fn iter_atoms(&self) -> impl Iterator<Item = &Atom> {
+        self.literals.iter().flat_map(Literal::iter_atoms)
+    }
+
     /// Check a normalized clause, not an intermediate proof row.
     pub fn validate(&self) {
         for literal in &self.literals {
             literal.validate();
+            assert!(
+                !literal.is_impossible() && !literal.is_tautology(),
+                "redundant literal in {self}"
+            );
+        }
+        let mut next = 0usize;
+        for atom in self.iter_atoms() {
+            if let Atom::Variable(id) = atom {
+                let id = usize::from(*id);
+                assert!(id <= next, "skipped variable in {self}");
+                if id == next {
+                    next += 1;
+                }
+            }
         }
         assert!(
-            self.literals.windows(2).all(|p| p[0] <= p[1]),
+            self.literals.windows(2).all(|p| p[0] < p[1]),
             "unsorted clause {self}"
         );
     }
@@ -606,6 +624,18 @@ impl std::ops::Deref for ClauseTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn atom_order_includes_nested_heads_and_both_sides() {
+        let clause = Clause::parse("c1(x4,c2(x3)) = x3");
+        let atoms: Vec<_> = clause.iter_atoms().map(ToString::to_string).collect();
+        assert_eq!(atoms, ["c1", "x0", "c2", "x1", "x1"]);
+        clause.validate();
+        let gap = Clause {
+            literals: vec![Literal::parse("c1(x1) = x1")],
+        };
+        assert!(std::panic::catch_unwind(|| gap.validate()).is_err());
+    }
+
     #[test]
     fn composing_traces_accumulates_each_reversal_once() {
         use LiteralTrace::*;

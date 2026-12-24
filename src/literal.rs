@@ -269,6 +269,10 @@ impl Literal {
         (right, left)
     }
 
+    pub fn iter_atoms(&self) -> impl Iterator<Item = &Atom> {
+        self.left.iter_atoms().chain(self.right.iter_atoms())
+    }
+
     pub fn least_unused_variable(&self) -> AtomId {
         self.left
             .least_unused_variable()
