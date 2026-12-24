@@ -127,6 +127,7 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
 /// single source, so only report a location for an unambiguous instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepReason {
+    EqualityResolution(usize),
     Simplification,
     PreviousClaim,
     Specialization(crate::source::Source),
@@ -937,14 +938,22 @@ impl Checker {
     }
 
     fn insert_with_reason(&mut self, clause: &Clause, reason: Option<StepReason>) {
+        // Keep the work list compact even when the premise has a large source.
+        #[derive(Clone, Copy)]
+        enum Origin {
+            Input,
+            Simplified,
+            Resolution(usize),
+        }
+        use Origin::*;
         // Factoring and Boolean reduction can feed each other. Expand a
         // clause only after its first insertion in the relevant evidence index.
         if let Some(history) = &mut self.insertions {
             history.push(clause.clone());
         }
-        let first = self.next;
-        let mut pending = vec![clause.clone()];
-        while let Some(current) = pending.pop() {
+        let mut pending = vec![(clause.clone(), Input)];
+        while let Some((current, origin)) = pending.pop() {
+            let parent = self.next;
             if current.has_any_variable() {
                 if self
                     .inherited
@@ -955,12 +964,24 @@ impl Checker {
                     continue;
                 }
                 if let Some(literal) = current.extensionality() {
-                    pending.push(Clause::new(vec![literal]));
+                    pending.push((Clause::new(vec![literal]), Simplified));
                 }
-                pending.extend(current.equality_resolutions());
-                pending.extend(current.equality_factorings());
-                pending.extend(current.injectivities());
-                current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
+                pending.extend(
+                    current
+                        .equality_resolutions()
+                        .into_iter()
+                        .map(|c| (c, Resolution(parent))),
+                );
+                pending.extend(
+                    current
+                        .equality_factorings()
+                        .into_iter()
+                        .map(|c| (c, Simplified)),
+                );
+                pending.extend(current.injectivities().into_iter().map(|c| (c, Simplified)));
+                current.visit_boolean_reductions(|_, _, row| {
+                    pending.push((Clause::new(row), Simplified))
+                });
                 self.record_clause(&current);
                 Arc::make_mut(&mut self.generalizations).insert(current, self.next);
             } else {
@@ -972,22 +993,34 @@ impl Checker {
                     if !self.disjunctions.insert(current.clone()) {
                         continue;
                     }
-                    pending.extend(current.equality_factorings());
+                    pending.extend(
+                        current
+                            .equality_factorings()
+                            .into_iter()
+                            .map(|c| (c, Simplified)),
+                    );
                 }
-                pending.extend(current.injectivities());
-                current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
+                pending.extend(current.injectivities().into_iter().map(|c| (c, Simplified)));
+                current.visit_boolean_reductions(|_, _, row| {
+                    pending.push((Clause::new(row), Simplified))
+                });
                 self.record_clause(&current);
                 self.graph.insert_clause(&current, StepId(self.next));
-                pending.extend(self.graph.take_shortened());
+                pending.extend(
+                    self.graph
+                        .take_shortened()
+                        .into_iter()
+                        .map(|c| (c, Simplified)),
+                );
             }
             if let Some(reasons) = &mut self.reasons {
-                let reason = if self.next == first {
-                    reason.clone()
-                } else {
-                    None
+                let reason = match origin {
+                    Input => reason.clone().unwrap_or(StepReason::Simplification),
+                    Simplified => StepReason::Simplification,
+                    Resolution(id) => StepReason::EqualityResolution(id),
                 };
                 debug_assert_eq!(reasons.len(), self.next);
-                reasons.push(reason.unwrap_or(StepReason::Simplification));
+                reasons.push(reason);
             }
             self.next += 1;
         }
@@ -1803,6 +1836,13 @@ mod tests {
             .unwrap();
         assert!(matches!(scope, Cow::Borrowed(_)));
         assert_eq!(c.next, 0);
+    }
+    #[test]
+    fn resolution_records_its_own_parent() {
+        let mut checker = Checker::seed(&[], true);
+        checker.insert_clause(&Clause::parse("x0 != x1 or c2(x0,x1)"));
+        checker.check_line(&[Clause::parse("c2(c3,c3)")]).unwrap();
+        assert_eq!(checker.last_reason, Some(StepReason::EqualityResolution(0)));
     }
     #[test]
     fn resolution_accepts_only_instances_of_the_unified_diagonal() {
