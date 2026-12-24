@@ -561,6 +561,30 @@ impl<'a> CodeGenerator<'a> {
                 Ok(Expression::generate_identifier(name))
             }
             AcornValue::Application(fa) => {
+                // Field predicates and bound methods apply the receiver first.
+                // Print membership with the element first, retaining argument grouping.
+                if let AcornValue::Application(bound) = fa.function.as_ref() {
+                    if let ([receiver], [element], AcornValue::Constant(c)) = (
+                        bound.args.as_slice(),
+                        fa.args.as_slice(),
+                        bound.function.as_ref(),
+                    ) {
+                        if let AcornType::Data(data, actuals) = receiver.get_type() {
+                            if c.params == actuals && value.is_bool_type() {
+                                let op = match self.bindings.data_member(&data, c.global_name()) {
+                                    Some("contains") => Some(TokenType::ElemOf),
+                                    Some("not_contains") => Some(TokenType::NotElemOf),
+                                    _ => None,
+                                };
+                                if let Some(op) = op {
+                                    let set = self.value_to_expr(receiver)?;
+                                    let item = self.value_to_expr(element)?;
+                                    return Ok(Expression::generate_binary(item, op, set));
+                                }
+                            }
+                        }
+                    }
+                }
                 let mut args = vec![];
                 for arg in &fa.args {
                     args.push(self.value_to_expr(arg)?);
