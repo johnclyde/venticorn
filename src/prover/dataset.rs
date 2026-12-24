@@ -7,7 +7,7 @@ use ndarray::Array1;
 use ndarray_npy::NpzWriter;
 
 use crate::common;
-use crate::features::Features;
+use crate::prover::features::Features;
 
 // Training data from a verification run: each feature vector describes an activated proof step,
 // and its label records whether that step was used in the proof.
