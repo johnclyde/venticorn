@@ -860,7 +860,9 @@ impl Normalizer {
         Normalization::from_result(self.normalize_value(value, local))
     }
 
-    /// Convert a checked Boolean value to CNF, preserving conversion errors.
+    /// Validate a Boolean value before lowering it to clauses. When both
+    /// sides of a function equality are terms, retain the equality itself
+    /// for higher-order uses as well as its pointwise expansion.
     pub fn normalize_value(
         &mut self,
         value: &AcornValue,
