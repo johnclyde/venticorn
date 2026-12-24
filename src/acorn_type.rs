@@ -526,7 +526,7 @@ impl AcornType {
             Self::Variable(param) => param
                 .typeclass
                 .as_ref()
-                .map_or_else(|| "*".to_owned(), |class| class.name.clone()),
+                .map_or_else(|| format!("{}*", param.name), |class| class.name.clone()),
             _ => self.to_string(),
         }
     }
@@ -752,4 +752,12 @@ mod tests {
         assert_eq!(variable.to_string(), "T");
         assert_eq!(variable.to_arbitrary().to_string(), "T");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn diagnostics_distinguish_unconstrained_method_formals() {
+    let ty = AcornType::Variable(TypeParam::unconstrained("Result"));
+    assert_eq!(ty.diagnostic_name(), "Result*");
+    assert_eq!(ty.to_string(), "Result");
 }
