@@ -328,26 +328,33 @@ impl Clause {
     /// Normalize the output and return the corresponding original positions.
     pub fn new_with_trace(
         literals: Vec<Literal>,
-        mut trace: Vec<LiteralTrace>,
+        trace: Vec<LiteralTrace>,
     ) -> (Self, Vec<LiteralTrace>) {
-        let clause = Self::update_trace(literals, &mut trace);
-        (clause, trace)
+        let mut positions = ClauseTrace::new(trace);
+        let clause = Self::apply_trace(literals, &mut positions);
+        (clause, positions.into_inner())
     }
 
     /// Advance a trace through simplification if the inference supplied one.
     pub fn new_composing_traces(
         literals: Vec<Literal>,
-        mut trace: Option<Vec<LiteralTrace>>,
+        trace: Option<Vec<LiteralTrace>>,
         updates: &[LiteralTrace],
     ) -> (Self, Option<Vec<LiteralTrace>>) {
-        let clause = match &mut trace {
-            Some(base) => {
-                ClauseTrace::compose_entries(base, updates);
-                Self::update_trace(literals, base)
-            }
-            None => Self::new(literals),
+        let Some(mut trace) = trace else {
+            return (Self::new(literals), None);
         };
-        (clause, trace)
+        ClauseTrace::compose_entries(&mut trace, updates);
+        let (clause, trace) = Self::new_with_trace(literals, trace);
+        (clause, Some(trace))
+    }
+
+    /// Normalize the output of a reduction and advance the caller's original
+    /// positions through sorting, deduplication and orientation changes.
+    pub fn apply_trace(literals: Vec<Literal>, trace: &mut ClauseTrace) -> Self {
+        let (clause, normalized) = Self::normalize_with_trace(literals);
+        trace.compose(&normalized);
+        clause
     }
 
     /// Forward the surviving positions through another normalization.
