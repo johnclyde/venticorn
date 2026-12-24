@@ -2575,6 +2575,31 @@ impl BindingMap {
         Evaluator::new(self, project).evaluate_value(expression, expected_type)
     }
 
+    pub(crate) fn import_prelude(
+        &mut self,
+        project: &Project,
+        owner: &BindingMap,
+    ) -> compilation::Result<()> {
+        self.import_named_module("prelude", "prelude".into(), owner);
+        self.import_extensions(owner, "prelude", &Token::empty())?;
+        self.import_typeclass_signatures(owner);
+        self.import_instance_members(owner);
+        for name in owner
+            .typename_to_type
+            .keys()
+            .filter(|n| n.as_str() != "Bool")
+            .chain(owner.name_to_typeclass.keys())
+            .chain(owner.unqualified_names.keys())
+        {
+            self.import_name(
+                project,
+                owner.module_id(),
+                &TokenType::Identifier.new_token(name),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Imports a name from another module.
     /// The name could either be a type or a value.
     pub fn import_name(
