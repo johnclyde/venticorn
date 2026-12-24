@@ -81,7 +81,7 @@ impl SearchJob {
             // Each iteration through the loop reacquires the write lock on the prover.
             // This lets other threads access the prover in between iterations.
             let mut prover = self.processor.write().await;
-            let outcome = prover.search(ProverParams::PARTIAL);
+            let outcome = prover.partial_search();
             let status = match outcome {
                 Outcome::Success => {
                     let proof = prover.get_proof().unwrap();
