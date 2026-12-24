@@ -1759,3 +1759,22 @@ fn strict_verification_accepts_generated_inductive_rules() {
     let result = fixture.run(&["--strict", "natural"]);
     assert!(result.status.success(), "{}", text(&result));
 }
+
+#[test]
+fn strict_verification_covers_type_and_value_declarations() {
+    let fixture = Fixture::new("strict_declarations");
+    for declaration in [
+        "type Item: axiom",
+        "let enabled: Bool = axiom",
+        "attributes Bool {\n    let extra: Bool = axiom\n}",
+    ] {
+        fs::write(fixture.0.join("library/decl.ac"), declaration).unwrap();
+        let result = fixture.run(&["--strict", "decl"]);
+        assert!(!result.status.success());
+        assert!(
+            text(&result).contains("axiom keyword is not allowed"),
+            "{}",
+            text(&result)
+        );
+    }
+}
