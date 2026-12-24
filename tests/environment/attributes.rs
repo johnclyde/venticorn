@@ -354,3 +354,134 @@ fn test_read_must_return_correct_type() {
         "#,
     );
 }
+
+#[test]
+fn test_env_attribute_with_specific_parameter() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+
+        attributes Set[Color] {
+            define has_red(self) -> Bool {
+                self.contains(Color.red)
+            }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn test_multiple_specific_parametrizations() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        inductive Size {
+            small
+            large
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+
+        attributes Set[Color] {
+            define has_red(self) -> Bool {
+                self.contains(Color.red)
+            }
+        }
+
+        attributes Set[Size] {
+            define has_small(self) -> Bool {
+                self.contains(Size.small)
+            }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn test_error_on_mixed_params() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        structure Pair[T, U] {
+            first: T
+            second: U
+        }
+        "#,
+    );
+    env.bad(
+        r#"
+        attributes Pair[Color, U] {
+            define foo(self) -> Bool { true }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn test_error_on_conflicting_attributes() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+
+        attributes Set[K] {
+            define foo(self) -> Bool { true }
+        }
+        "#,
+    );
+    env.bad(
+        r#"
+        attributes Set[Color] {
+            define foo(self) -> Bool { false }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn concrete_methods_are_distinct_even_when_their_names_match() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        type Color: axiom
+        type Size: axiom
+        structure Boxed[T] {
+            value: T
+        }
+        attributes Boxed[Color] {
+            define flag(self) -> Bool { true }
+        }
+        attributes Boxed[Size] {
+            define flag(self) -> Bool { false }
+        }
+        let c: Boxed[Color] = axiom
+        let s: Boxed[Size] = axiom
+        let a: Bool = c.flag
+        let b: Bool = Boxed[Size].flag(s)
+    "#,
+    );
+    env.bad("let invalid: Bool = Boxed[Size].flag(c)");
+    env.bad("attributes Boxed[T] {\n define flag(self) -> Bool { true }\n}");
+}

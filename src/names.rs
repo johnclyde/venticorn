@@ -15,6 +15,8 @@ pub enum LocalName {
     Unqualified(String),
     /// An attribute of a local data type or typeclass.
     Attribute(String, String),
+    /// A member of one closed receiver type, including all module identities.
+    Specialized(Box<crate::acorn_type::AcornType>, String),
     /// Canonical typeclass, attribute, and local concrete target name.
     Instance(Typeclass, String, String),
 }
@@ -32,6 +34,7 @@ impl fmt::Display for LocalName {
             LocalName::Synthetic(id) => write!(f, "s{id}"),
             LocalName::Unqualified(name) => write!(f, "{}", name),
             LocalName::Attribute(class, attr) => write!(f, "{}.{}", class, attr),
+            LocalName::Specialized(ty, member) => write!(f, "{ty}.{member}"),
             LocalName::Instance(class, attr, target) => {
                 write!(f, "{}.{}.{}", target, class.name, attr)
             }

@@ -456,7 +456,9 @@ impl Environment {
             // signature is independently checked against the interface.
             let class_name = match &constant_name {
                 LocalName::Attribute(owner, _) | LocalName::Instance(_, _, owner) => owner,
-                LocalName::Synthetic(_) | LocalName::Unqualified(_) => {
+                LocalName::Specialized(..)
+                | LocalName::Synthetic(_)
+                | LocalName::Unqualified(_) => {
                     return Err(ls
                         .name_token
                         .error("numeric literals must be datatype members"));
@@ -1696,6 +1698,40 @@ impl Environment {
                 attributes.type_params.len()
             )));
         }
+        if attributes
+            .type_params
+            .iter()
+            .any(|p| self.bindings.has_type_name(p.name.text()))
+        {
+            let mut actuals = Vec::with_capacity(declared.len());
+            for arg in &attributes.type_params {
+                if arg.typeclass.is_some() || !self.bindings.has_type_name(arg.name.text()) {
+                    return Err(arg.error("expected concrete types for all receiver parameters"));
+                }
+                let expr = crate::expression::Expression::Singleton(arg.name.clone());
+                let ty = self.evaluator(project).evaluate_type(&expr)?;
+                if ty.has_arbitrary() || ty.has_generic() {
+                    return Err(arg.error("a specific attribute requires a closed type"));
+                }
+                actuals.push(ty);
+            }
+            let receiver = potential.resolve_in_scope(
+                actuals,
+                &attributes.name_token,
+                self.bindings.proof_scope(),
+            )?;
+            let AcornType::Data(data, _) = &receiver else {
+                return Err(attributes.name_token.error("expected a data type"));
+            };
+            return self.add_attribute_body(
+                project,
+                attributes,
+                Some(data),
+                &data.name,
+                receiver.clone(),
+                vec![],
+            );
+        }
         let mut params = self
             .evaluator(project)
             .evaluate_type_params(&attributes.type_params)?;
@@ -1737,6 +1773,15 @@ impl Environment {
         receiver_type: AcornType,
         params: Vec<TypeParam>,
     ) -> compilation::Result<()> {
+        let key_for = |member: &str| {
+            if params.is_empty()
+                && matches!(&receiver_type, AcornType::Data(_, args) if !args.is_empty())
+            {
+                LocalName::Specialized(Box::new(receiver_type.clone()), member.to_owned())
+            } else {
+                LocalName::attribute(owner, member)
+            }
+        };
         let mut member_docs = PendingDocs::default();
         for substatement in &attributes.body.statements {
             if let Some(class) = receiver_type.as_typeclass_representative() {
@@ -1762,16 +1807,16 @@ impl Environment {
                 }
                 StatementInfo::Let(ls) => {
                     if let Some(family) = family {
-                        self.bindings.check_extension(
-                            family,
-                            ls.name_token.text(),
+                        self.bindings.check_receiver_member(
                             project,
+                            family,
+                            &key_for(ls.name_token.text()),
                             &ls.name_token,
                         )?;
                     }
                     self.add_let_statement(
                         project,
-                        DefinedName::attribute(owner, ls.name_token.text()),
+                        DefinedName::Local(key_for(ls.name_token.text())),
                         &params,
                         ls,
                         substatement.range(),
@@ -1779,16 +1824,16 @@ impl Environment {
                 }
                 StatementInfo::Define(ds) => {
                     if let Some(family) = family {
-                        self.bindings.check_extension(
-                            family,
-                            ds.name_token.text(),
+                        self.bindings.check_receiver_member(
                             project,
+                            family,
+                            &key_for(ds.name_token.text()),
                             &ds.name_token,
                         )?;
                     }
                     self.add_define_statement(
                         project,
-                        DefinedName::attribute(owner, ds.name_token.text()),
+                        DefinedName::Local(key_for(ds.name_token.text())),
                         Some(&receiver_type),
                         &params,
                         ds,
@@ -1805,7 +1850,7 @@ impl Environment {
                 StatementInfo::Define(ds) => ds.name_token.text(),
                 _ => unreachable!(),
             };
-            let key = LocalName::attribute(owner, member);
+            let key = key_for(member);
             self.bindings
                 .record_declaration(key.clone(), substatement.to_string());
             if let Some(text) = member_docs.take(substatement.first_line()) {

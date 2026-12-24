@@ -418,6 +418,11 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
                 self.text(owner);
                 self.text(member);
             }
+            LocalName::Specialized(ty, member) => {
+                self.tag(3);
+                self.ty(ty)?;
+                self.text(member);
+            }
             LocalName::Instance(class, member, target) => {
                 self.tag(2);
                 self.module(class.module_id)?;
