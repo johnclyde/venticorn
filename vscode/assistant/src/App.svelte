@@ -167,6 +167,12 @@
         </tbody>
       </table>
     {/if}
+  {:else if selection !== null}
+    <Goal goal={selection} {showLocation} />
+    <p>No checked proof is available.</p>
+    <button type="button" on:click={() => {
+      if (selection) vscode.postMessage({ command: "searchSelection", id: selection.id });
+    }}>Search for a proof</button>
   {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
