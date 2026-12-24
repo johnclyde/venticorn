@@ -68,6 +68,24 @@ impl<T: Clone> Branching<Vec<T>> {
         }
     }
 }
+/// Negation belongs to the result of the whole predicate. In particular,
+/// a negative argument cannot be turned into a negative application.
+#[derive(Debug, PartialEq, Eq)]
+struct SignedTerm {
+    term: Term,
+    negated: bool,
+}
+
+impl SignedTerm {
+    fn compare(self, rhs: Self, different: bool) -> Literal {
+        Literal::new(
+            !(different ^ self.negated ^ rhs.negated),
+            self.term,
+            rhs.term,
+        )
+    }
+}
+
 mod conversion;
 use conversion::Conversion;
 
@@ -663,16 +681,22 @@ impl Normalizer {
         &self,
         mut value: &AcornValue,
         bindings: Option<&[Term]>,
-    ) -> Result<Option<(Term, bool)>, String> {
+    ) -> Result<Option<SignedTerm>, String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
             value = inner;
         }
         match value {
-            AcornValue::Bool(b) => Ok(Some((Term::new_true(), negated ^ !b))),
+            AcornValue::Bool(b) => Ok(Some(SignedTerm {
+                term: Term::new_true(),
+                negated: negated ^ !b,
+            })),
             AcornValue::Variable(..) | AcornValue::Constant(_) | AcornValue::Application(_) => {
-                Ok(Some((self.bound_term(value, bindings)?, negated)))
+                Ok(Some(SignedTerm {
+                    term: self.bound_term(value, bindings)?,
+                    negated,
+                }))
             }
             _ => Ok(None),
         }
@@ -689,17 +713,13 @@ impl Normalizer {
                 Ok(Literal::positive(self.bound_term(value, bindings)?))
             }
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let (a, neg_a) = self
+                let a = self
                     .try_comparison_term(left, bindings)?
                     .ok_or("expected a comparison term")?;
-                let (b, neg_b) = self
+                let b = self
                     .try_comparison_term(right, bindings)?
                     .ok_or("expected a comparison term")?;
-                Ok(Literal::new(
-                    matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
-                    a,
-                    b,
-                ))
+                Ok(a.compare(b, matches!(op, BinaryOp::NotEquals)))
             }
             AcornValue::Not(subvalue) => {
                 Ok(Literal::negative(self.bound_term(subvalue, bindings)?))
