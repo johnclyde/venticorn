@@ -724,7 +724,7 @@ impl Normalizer {
     pub(crate) fn proof_clauses(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         Self::validate_statement(value)?;
         Ok(Conversion::proof(self)
-            .lists(value)?
+            .cnf(value)?
             .into_iter()
             .map(|mut literals| {
                 literals.sort();
@@ -740,12 +740,12 @@ impl Normalizer {
         if !value.is_bool_type() {
             return Err("a clause must be Boolean".into());
         }
-        let mut clauses = Conversion::proof(self).lists(value)?;
+        let mut clauses = Conversion::proof(self).cnf(value)?.into_iter();
         if clauses.len() != 1 {
             return Err("expected a single clause".into());
         }
         Ok(Clause {
-            literals: clauses.pop().unwrap(),
+            literals: clauses.next().unwrap(),
         })
     }
 
@@ -754,7 +754,7 @@ impl Normalizer {
     pub fn clauses_from_value(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         Self::validate_statement(value)?;
         Ok(Conversion::proof(self)
-            .lists(value)?
+            .cnf(value)?
             .into_iter()
             .map(|literals| Clause { literals })
             .collect())
