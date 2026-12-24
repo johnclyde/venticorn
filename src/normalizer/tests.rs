@@ -1935,3 +1935,20 @@ fn test_denormalizing_disjunction() {
         &["addx(addx(x0, zero), x1) != zero or ltx(x1, zero)"],
     );
 }
+
+#[test]
+fn witness_keys_keep_shared_slots_and_rename_only_clause_locals() {
+    let key = |text: &str| {
+        let clause = Clause {
+            literals: text
+                .split(" or ")
+                .map(crate::literal::Literal::parse)
+                .collect(),
+        };
+        SyntheticKey::new(&[clause], &[0, 1], &[AcornType::Bool, AcornType::Bool]).unwrap()
+    };
+    let first = key("c1(x0, x1) or x1(s0(x0, x1))");
+    assert_eq!(first, key("c1(x1, x0) or x0(s0(x1, x0))"));
+    assert_ne!(first, key("c1(x0, x1) or x1(s1(x0, x1))"));
+    assert_ne!(first, key("c1(x0, x1) or x1(s0(x1, x0))"));
+}

@@ -132,7 +132,17 @@ impl SyntheticKey {
         // reorder the original clauses, which carry proof-step positions.
         let mut clauses: Vec<_> = Normalizer::generalize_witnesses(clauses, ids)?
             .into_iter()
-            .map(|c| Clause::new_without_normalizing_ids(c.literals))
+            .map(|c| {
+                let mut clause = Clause::new_without_normalizing_ids(c.literals);
+                // Replacing a synthetic head can change the literal order.
+                // Witness slots are shared, but the remaining universally
+                // quantified variables are local to this conjunct.
+                let mut slots: Vec<_> = (0..ids.len()).map(|i| i as AtomId).collect();
+                for literal in &mut clause.literals {
+                    literal.normalize_var_ids(&mut slots);
+                }
+                clause
+            })
             .collect();
         clauses.sort_unstable_by(|a, b| a.literals.cmp(&b.literals));
         Ok(Self {
