@@ -425,7 +425,8 @@ impl Environment {
                 (params, Some(value), ty)
             };
             // Even a simple alias may have parameters that appear only in the declaration.
-            self.define_constant(project, constant_name, params, ty, value, range);
+            self.define_constant(project, constant_name, params, ty, value, range)
+                .map_err(|message| ls.name_token.error(&message))?;
             return Ok(());
         }
         let (acorn_type, value) = if let Some(annotation) = &ls.type_expr {
@@ -487,7 +488,8 @@ impl Environment {
                 constant_type,
                 definition,
                 range,
-            );
+            )
+            .map_err(|message| ls.name_token.error(&message))?;
             return Ok(());
         }
         if let Some(value) = &value {
@@ -513,7 +515,8 @@ impl Environment {
             }
         }
 
-        self.define_constant(project, constant_name, vec![], acorn_type, value, range);
+        self.define_constant(project, constant_name, vec![], acorn_type, value, range)
+            .map_err(|message| ls.name_token.error(&message))?;
         Ok(())
     }
 
@@ -628,7 +631,8 @@ impl Environment {
             constant_type,
             definition,
             range,
-        );
+        )
+        .map_err(|message| ds.name_token.error(&message))?;
         Ok(())
     }
 
@@ -849,8 +853,9 @@ impl Environment {
 
         // The return variable shouldn't become a block arg, because we're trying to
         // prove its existence.
-        let _return_name = arg_names.pop().unwrap();
-        let return_type = arg_types.pop().unwrap();
+        let missing_result = || fss.name_token.error("expected a result declaration");
+        arg_names.pop().ok_or_else(missing_result)?;
+        let return_type = arg_types.pop().ok_or_else(missing_result)?;
         let block_args: Vec<_> = arg_names
             .iter()
             .cloned()
@@ -886,7 +891,7 @@ impl Environment {
             )
             .clone()
             .resolved()
-            .expect("satisfy declarations are monomorphic");
+            .ok_or_else(|| fss.name_token.error("expected a monomorphic function"))?;
         let function_term = AcornValue::apply(
             function_constant.clone(),
             arg_types
