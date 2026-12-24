@@ -192,3 +192,9 @@ fn generic_method_proofs_use_the_bound_receiver() {
         Outcome::Success
     );
 }
+
+#[test]
+fn receiver_and_method_actuals_keep_their_distinct_positions() {
+    let source = format!("{PAIR}attributes Pair[T, U] {{\n define map_first[V](self, f: T -> V) -> V {{ f(self.first) }}\n}}\ntheorem goal[A,B,C](p: Pair[A,B], f: A -> C) {{ p.map_first(f) = f(p.first) }}");
+    assert_eq!(verify(&source), Outcome::Success);
+}
