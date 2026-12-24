@@ -220,6 +220,7 @@ impl Workspace {
                     .await;
             }
             generation = build.generation();
+            log(&format!("starting verification generation {}", generation));
         }
         let (tx, mut rx) = mpsc::unbounded_channel();
         let producer_project = project.clone();
@@ -234,7 +235,8 @@ impl Workspace {
                 let seconds =
                     (chrono::Local::now() - start_time).num_milliseconds() as f64 / 1000.0;
                 log(&format!(
-                    "verification {} after {:.2}s · {}",
+                    "verification generation {} {} after {:.2}s · {}",
+                    generation,
                     builder.status.verb(),
                     seconds,
                     builder.metrics.summary(builder.status)
