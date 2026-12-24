@@ -17,7 +17,7 @@ use crate::module::{Module, ModuleRef};
 use crate::persistent_cache::CachePolicy;
 use crate::processor::Processor;
 use crate::project::Project;
-use crate::saturation::{Outcome, ProverParams};
+use crate::saturation::Outcome;
 use crate::token::Token;
 use chrono;
 use clap::Parser;
