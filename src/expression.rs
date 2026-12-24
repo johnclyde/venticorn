@@ -1299,6 +1299,16 @@ mod tests {
         check_not_type("List[Box<T]>");
     }
     #[test]
+    fn function_domains_stay_grouped() {
+        let parsed = Expression::expect_parse("(A -> B) -> C", ExpressionType::Type);
+        let Expression::Binary(domain, _, _) = parsed else {
+            panic!("expected an arrow")
+        };
+        assert!(matches!(*domain, Expression::Grouping(..)));
+        check_type("(A -> B) -> C");
+    }
+
+    #[test]
     fn test_type_parsing() {
         check_type("Bool");
         check_type("Bool -> Bool");
