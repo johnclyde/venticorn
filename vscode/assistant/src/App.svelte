@@ -147,7 +147,7 @@
       <p>Verified without additional proof steps.</p>
     {:else}
       <table>
-        <caption>Checked proof</caption>
+        <caption>Checked proof with {pluralize(selection.steps.length, "step")}</caption>
         <thead><tr><th scope="col">Statement</th><th scope="col">Reason</th></tr></thead>
         <tbody>
           {#each selection.steps as step}
@@ -231,6 +231,10 @@
 </main>
 
 <style>
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  caption, th, td { padding: 0.5em 0.4em; }
+  th:first-child { width: 66%; }
+  tr { border-bottom: 1px solid var(--vscode-panel-border); }
   th, td, caption { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
   td button {
     padding: 0;
