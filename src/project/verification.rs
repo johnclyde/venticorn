@@ -8,6 +8,7 @@ use std::rc::Rc;
 /// Bind one build to its project without extending the lifetime of the handler.
 pub(crate) struct ProjectBuild<'p, 'b, 'a> {
     project: &'p Project,
+    replay: crate::checker::ReplayCache<'p>,
     reverify: bool,
     check_hashes: bool,
     builder: &'b mut Builder<'a>,
@@ -17,6 +18,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn bind<'p, 'b>(&'b mut self, project: &'p Project) -> ProjectBuild<'p, 'b, 'a> {
         ProjectBuild {
             project,
+            replay: crate::checker::ReplayCache::new(project),
             reverify: project.verify || self.reverify || self.training_output.is_some(),
             check_hashes: project.check_hashes
                 && self.check_hashes
@@ -322,16 +324,19 @@ impl ProjectBuild<'_, '_, '_> {
             return Ok(true);
         }
         let candidates = &mut proofs.candidates;
-        let mut replay = crate::processor::CertificateReplay::new(project, node);
+        let replay = crate::processor::CertificateReplay::new(project, node);
         let checked = if self.reverify {
             candidates
-                .check_next(&goal.name, |cert| replay.check(cert))
+                .check_next(&goal.name, |cert| {
+                    replay.check_cached(cert, &mut self.replay)
+                })
                 .map_err(|error| {
                     BuildError::goal(goal, format!("saved certificate failed to verify: {error}"))
                 })?
         } else {
             candidates.take_matching(&goal.name, |cert| {
-                !project.build_stopped.is_cancelled() && replay.check(cert).is_ok()
+                !project.build_stopped.is_cancelled()
+                    && replay.check_cached(cert, &mut self.replay).is_ok()
             })
         };
         if self.builder.stop_if_requested(&project.build_stopped) {
@@ -413,7 +418,7 @@ impl ProjectBuild<'_, '_, '_> {
                 search.outcome,
                 search.elapsed,
                 Some(&mut |prover| {
-                    let cert = prover.checked_certificate(project, node)?;
+                    let cert = prover.checked_certificate(project, node, Some(&mut self.replay))?;
                     if verbose {
                         // Check the exact exported sequence as an external certificate.
                         prover.check_cert(project, node, &cert)?;
@@ -714,7 +719,7 @@ impl ProjectBuild<'_, '_, '_> {
                 && env.iter_goals().zip(&store.certs).all(|(node, cert)| {
                     !project.build_stopped.is_cancelled()
                         && crate::processor::CertificateReplay::new(project, &node)
-                            .check(cert)
+                            .check_cached(cert, &mut self.replay)
                             .is_ok()
                 })
             {

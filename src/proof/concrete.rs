@@ -912,12 +912,13 @@ impl Proof<'_> {
         project: &crate::project::Project,
         node: &crate::block::NodeCursor<'_>,
         goal: crate::goal::Goal,
+        cache: Option<&mut crate::checker::ReplayCache<'_>>,
     ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
         use crate::checker::{CheckError, Checker};
         let lines = self
             .make_refutation(&node.bindings_for_codegen())
             .map_err(|e| CheckError::Unsupported(format!("could not generate proof: {e}")))?;
-        Checker::finish_certificate(project, node, goal, lines)
+        Checker::finish_certificate(project, node, goal, lines, cache)
     }
 
     /// Render a single sequence under the negated goal, preserving inference order.
