@@ -2335,3 +2335,27 @@ fn exported_witness_certificate_replays_after_reloading_the_project() {
         .unwrap();
     Checker::check_cert(&fresh, &fresh_node, &cert).unwrap();
 }
+
+#[test]
+fn conjunction_inside_a_constructor_is_a_recoverable_normalization_error() {
+    let error = verify(
+        r#"
+        structure BoxedBool {
+            value: Bool
+        }
+
+        define boxed_and(a: BoxedBool, b: BoxedBool) -> BoxedBool {
+           BoxedBool.new(a.value and b.value)
+        }
+
+        theorem boxed_and_comm(a: BoxedBool, b: BoxedBool) {
+            boxed_and(a, b) = boxed_and(b, a)
+        }
+    "#,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("Cannot convert") && error.contains("and") && error.contains("to term"),
+        "{error}"
+    );
+}
