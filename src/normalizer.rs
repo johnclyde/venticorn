@@ -888,7 +888,10 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                clauses.extend(self.normalize_cnf(value.clone(), policy)?);
+                let literal = self.literal_from_value(value, policy)?;
+                if !literal.is_tautology() {
+                    clauses.push(Clause::new(vec![literal]));
+                }
             }
         }
         Ok(clauses)
@@ -1215,6 +1218,11 @@ mod tests {
             AcornValue::constant(ModuleId(2), name.into(), vec![], t.clone())
         };
         let partial = |f, x| AcornValue::apply(term(f, &binary), vec![term(x, &ty)]);
+        let same = AcornValue::equals(partial("f", "a"), partial("f", "a"));
+        assert!(Normalizer::new()
+            .normalize_value(&same, false)
+            .unwrap()
+            .is_empty());
         let value = AcornValue::equals(partial("f", "a"), partial("g", "b"));
         let mut n = Normalizer::new();
         let result = n.normalize_value(&value, false).unwrap();
