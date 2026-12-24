@@ -171,14 +171,11 @@ impl<'a> Conversion<'a> {
         if !value.is_bool_type() {
             return Err("expected a Boolean condition".into());
         }
-        if let AcornValue::Bool(b) = value {
-            return Ok(Guard::Literal(if *b {
-                Literal::true_value()
-            } else {
-                Literal::false_value()
-            }));
-        }
-        if let Ok(literal) = self.symbols.get().bound_literal(value, Some(&self.stack)) {
+        if let Some(literal) = self
+            .symbols
+            .get()
+            .try_bound_literal(value, Some(&self.stack))?
+        {
             return Ok(Guard::Literal(literal));
         }
         Ok(Guard::Formula {

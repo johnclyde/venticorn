@@ -672,30 +672,37 @@ impl Normalizer {
         }
     }
 
-    /// Produce an oriented literal with explicit binder resolution.
+    /// An unsupported shape can still be converted as a formula. A missing
+    /// binding or malformed term must retain its original diagnostic.
+    fn try_bound_literal(
+        &self,
+        value: &AcornValue,
+        bindings: Option<&[Term]>,
+    ) -> Result<Option<Literal>, String> {
+        if let AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) =
+            value
+        {
+            let Some(a) = self.try_comparison_term(left, bindings)? else {
+                return Ok(None);
+            };
+            let Some(b) = self.try_comparison_term(right, bindings)? else {
+                return Ok(None);
+            };
+            return Ok(Some(a.compare(b, matches!(op, BinaryOp::NotEquals))));
+        }
+        Ok(self
+            .try_comparison_term(value, bindings)?
+            .map(|v| Literal::from_signed_term(v.term, !v.negated)))
+    }
+
+    #[cfg(test)]
     fn bound_literal(
         &self,
         value: &AcornValue,
         bindings: Option<&[Term]>,
     ) -> Result<Literal, String> {
-        match value {
-            AcornValue::Variable(..) | AcornValue::Constant(_) | AcornValue::Application(_) => {
-                Ok(Literal::positive(self.bound_term(value, bindings)?))
-            }
-            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let a = self
-                    .try_comparison_term(left, bindings)?
-                    .ok_or("expected a comparison term")?;
-                let b = self
-                    .try_comparison_term(right, bindings)?
-                    .ok_or("expected a comparison term")?;
-                Ok(a.compare(b, matches!(op, BinaryOp::NotEquals)))
-            }
-            AcornValue::Not(subvalue) => {
-                Ok(Literal::negative(self.bound_term(subvalue, bindings)?))
-            }
-            _ => Err(format!("Cannot convert {} to literal", value)),
-        }
+        self.try_bound_literal(value, bindings)?
+            .ok_or_else(|| format!("Cannot convert {value} to literal"))
     }
 
     fn validate_statement(value: &AcornValue) -> Result<(), String> {
@@ -1458,6 +1465,17 @@ mod tests {
         );
         let mut norm = Normalizer::new();
         norm.check(&env, "goal", &["not b or f(s0)", "g(s1) or b"]);
+    }
+    #[test]
+    fn literal_probe_distinguishes_structure_from_invalid_bindings() {
+        let n = Normalizer::new();
+        let a = AcornValue::Variable(0, AcornType::Bool);
+        let formula = AcornValue::and(a.clone(), a.clone());
+        assert_eq!(n.try_bound_literal(&formula, Some(&[])).unwrap(), None);
+        assert_eq!(
+            n.try_bound_literal(&a, Some(&[])).unwrap_err(),
+            "unbound or mistyped variable 0"
+        );
     }
     #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
