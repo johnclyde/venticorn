@@ -44,3 +44,30 @@ fn a_lambda_argument_keeps_its_outer_parameter() {
     "#,
     );
 }
+
+#[test]
+fn test_anonymous_function_equality() {
+    let text = r#"
+    type Thing: axiom
+    let u: Thing = axiom
+    let f: (Thing -> Bool) -> Thing = axiom
+
+    theorem goal {
+        f(function(t: Thing) { t = u }) = f(function(t: Thing) { t = u })
+    }
+    "#;
+    verify_succeeds(text);
+}
+
+#[test]
+fn different_lambda_bodies_stay_distinct() {
+    verify_fails(
+        r#"
+        type T: axiom
+        let a: T = axiom
+        let b: T = axiom
+        let f: (T -> Bool) -> T = axiom
+        theorem goal { f(function(x: T) { x = a }) = f(function(x: T) { x = b }) }
+    "#,
+    );
+}

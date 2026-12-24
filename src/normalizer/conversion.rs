@@ -37,6 +37,8 @@ pub(super) struct Conversion<'a> {
     // Definitions are unconditional. They must not be distributed into the
     // surrounding formula, even when it is negated or occurs in a disjunct.
     definitions: Vec<Clause>,
+    // Only occurrences with the same lexical bindings can share a definition.
+    lambdas: Vec<(AcornValue, Vec<Term>, Term)>,
 }
 
 impl<'a> Conversion<'a> {
@@ -48,6 +50,7 @@ impl<'a> Conversion<'a> {
             external_vars: vec![],
             next_variable: 0,
             definitions: Vec::new(),
+            lambdas: Vec::new(),
         }
     }
 
@@ -59,6 +62,7 @@ impl<'a> Conversion<'a> {
             external_vars: vec![],
             next_variable: 0,
             definitions: Vec::new(),
+            lambdas: Vec::new(),
         }
     }
 
@@ -329,6 +333,13 @@ impl<'a> Conversion<'a> {
         params: &[AcornType],
         body: &AcornValue,
     ) -> Result<ExtendedTerm, String> {
+        if let Some((_, _, term)) = self
+            .lambdas
+            .iter()
+            .find(|(v, scope, _)| v == value && scope == &self.stack)
+        {
+            return Ok(Branching::Plain(term.clone()));
+        }
         let function = self.make_witness(&value.get_type())?;
         let start = self.stack.len();
         let definition = (|| -> Result<Cnf, String> {
@@ -350,6 +361,8 @@ impl<'a> Conversion<'a> {
         })();
         self.restore_scope(start);
         self.definitions.extend(definition?.into_clauses());
+        self.lambdas
+            .push((value.clone(), self.stack.clone(), function.clone()));
         Ok(Branching::Plain(function))
     }
 
