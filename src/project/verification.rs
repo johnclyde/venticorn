@@ -90,7 +90,8 @@ impl ProjectBuild<'_, '_, '_> {
                         }
                         self.builder.status = BuildStatus::Error;
                     } else {
-                        self.builder.log_loading_error(target, e);
+                        self.builder
+                            .log_loading_error_at(target, &project.display_path(target), e);
                     }
                 }
                 Module::None => {
