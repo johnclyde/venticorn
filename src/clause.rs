@@ -342,7 +342,7 @@ impl Clause {
     ) -> (Self, Option<Vec<LiteralTrace>>) {
         let clause = match &mut trace {
             Some(base) => {
-                LiteralTrace::compose(base, updates);
+                ClauseTrace::compose_entries(base, updates);
                 Self::update_trace(literals, base)
             }
             None => Self::new(literals),
@@ -353,7 +353,7 @@ impl Clause {
     /// Forward the surviving positions through another normalization.
     pub fn update_trace(literals: Vec<Literal>, trace: &mut [LiteralTrace]) -> Clause {
         let (clause, normalized) = Self::normalize_with_trace(literals);
-        LiteralTrace::compose(trace, &normalized);
+        ClauseTrace::compose_entries(trace, &normalized);
         clause
     }
 
@@ -583,7 +583,7 @@ impl ClauseTrace {
         self.0
     }
     pub fn compose(&mut self, next: &Self) {
-        LiteralTrace::compose(&mut self.0, next.as_slice());
+        ClauseTrace::compose_entries(&mut self.0, next.as_slice());
     }
 }
 
@@ -596,6 +596,54 @@ impl std::ops::Deref for ClauseTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn composing_traces_accumulates_each_reversal_once() {
+        use LiteralTrace::*;
+        let mut trace = ClauseTrace::new(vec![
+            Output {
+                index: 1,
+                flipped: true,
+            },
+            Output {
+                index: 0,
+                flipped: true,
+            },
+            Impossible,
+            Eliminated {
+                step: 8,
+                flipped: false,
+            },
+        ]);
+        trace.compose(&ClauseTrace::new(vec![
+            Eliminated {
+                step: 1,
+                flipped: false,
+            },
+            Output {
+                index: 0,
+                flipped: true,
+            },
+        ]));
+        assert_eq!(
+            trace.as_slice(),
+            &[
+                Output {
+                    index: 0,
+                    flipped: false
+                },
+                Eliminated {
+                    step: 1,
+                    flipped: true
+                },
+                Impossible,
+                Eliminated {
+                    step: 8,
+                    flipped: false
+                }
+            ]
+        );
+    }
+
     #[test]
     fn boolean_reduction_preserves_truth_and_bystanders() {
         use crate::term::{Term, BOOL};
@@ -703,19 +751,18 @@ mod trace_tests {
     }
 }
 
-impl LiteralTrace {
-    pub(crate) fn compose(trace: &mut [Self], next: &[Self]) {
+impl ClauseTrace {
+    pub(crate) fn compose_entries(trace: &mut [LiteralTrace], next: &[LiteralTrace]) {
         for entry in trace {
-            let Self::Output { index, flipped } = *entry else {
+            let LiteralTrace::Output { index, flipped } = *entry else {
                 continue;
             };
             *entry = next[index];
             if flipped {
                 match entry {
-                    Self::Output { flipped, .. } | Self::Eliminated { flipped, .. } => {
-                        *flipped = !*flipped
-                    }
-                    Self::Impossible => (),
+                    LiteralTrace::Output { flipped, .. }
+                    | LiteralTrace::Eliminated { flipped, .. } => *flipped = !*flipped,
+                    LiteralTrace::Impossible => (),
                 }
             }
         }

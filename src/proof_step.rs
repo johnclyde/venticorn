@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 use crate::atom::Atom;
-use crate::clause::{Clause, LiteralTrace};
+use crate::clause::{Clause, ClauseTrace, LiteralTrace};
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::source::{Source, SourceType};
 use crate::term::Term;
@@ -348,7 +348,7 @@ impl ProofStep {
     ) -> (Clause, Option<Vec<LiteralTrace>>) {
         if let Rule::Assumption(info) = &mut self.rule {
             if let Some(original) = &mut info.original {
-                LiteralTrace::compose(&mut original.1, changes);
+                ClauseTrace::compose_entries(&mut original.1, changes);
                 return (Clause::update_trace(output, &mut original.1), None);
             }
         }
