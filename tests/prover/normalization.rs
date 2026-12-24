@@ -185,3 +185,20 @@ fn use_true_as_a_predicate_argument() {
     "#,
     );
 }
+
+#[test]
+fn prove_conjunction_inside_a_constructor_argument() {
+    verify_succeeds(
+        r#"
+        structure BoxedBool {
+            value: Bool
+        }
+        define boxed_and(a: BoxedBool, b: BoxedBool) -> BoxedBool {
+            BoxedBool.new(a.value and b.value)
+        }
+        theorem boxed_and_true_true {
+            boxed_and(BoxedBool.new(true), BoxedBool.new(true)) = BoxedBool.new(true)
+        }
+    "#,
+    );
+}
