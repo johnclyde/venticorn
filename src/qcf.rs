@@ -104,9 +104,9 @@ mod tests {
         let mut n = Normalizer::new();
         assert!(QCF::from_value(&value, &mut n).is_err());
         assert!(n
-            .add_constants(&value, NewConstantType::Disallowed)
+            .register_value(&value, NewConstantType::Disallowed)
             .is_err());
-        n.add_constants(&value, NewConstantType::Local).unwrap();
+        n.register_value(&value, NewConstantType::Local).unwrap();
         let first = QCF::from_value(&value, &mut n).unwrap();
         assert_eq!(first, QCF::from_value(&value, &mut n).unwrap());
     }
