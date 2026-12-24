@@ -391,3 +391,30 @@ fn expanding_product_types_stop_but_deep_explicit_demands_remain_valid() {
     mono.add_monomorphs(&predicate("grow", vec![deep]));
     assert!(mono.take_facts().is_empty());
 }
+
+#[test]
+fn shorter_demands_extend_the_generation_budget_without_repeating_facts() {
+    let mut mono = Monomorphizer::new();
+    for i in 0..14 {
+        let t = variable("T");
+        mono.add_fact(fact(
+            AcornValue::new_and(
+                claim(&format!("edge{i}"), vec![t.clone()]),
+                claim(&format!("edge{}", i + 1), vec![t]),
+            ),
+            Truthiness::Factual,
+        ));
+    }
+    let demand = |i| predicate(&format!("edge{i}"), vec![AcornType::Bool]);
+    mono.add_monomorphs(&demand(0));
+    let early = mono.take_propositions();
+    assert_eq!(early.len(), 11);
+    mono.add_monomorphs(&demand(9));
+    let later = mono.take_propositions();
+    assert_eq!(later.len(), 3);
+    assert!(later
+        .iter()
+        .all(|p| early.iter().all(|q| p.value != q.value)));
+    mono.add_monomorphs(&demand(9));
+    assert!(mono.take_facts().is_empty());
+}

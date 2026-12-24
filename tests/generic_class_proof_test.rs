@@ -253,3 +253,69 @@ fn chained_generic_maps_do_not_prove_an_arbitrary_result() {
         Outcome::Constrained | Outcome::Exhausted | Outcome::Timeout
     ));
 }
+
+#[test]
+fn indexed_products_do_not_prevent_the_empty_set_witness() {
+    // Specializing the indexed product introduces function types recursively.
+    let source = r#"
+    structure Set[K] {
+        contains: K -> Bool
+    }
+    define constant_false[K](x: K) -> Bool {
+        false
+    }
+    attributes Set[K] {
+        let empty_set = Set[K].new(constant_false[K])
+    }
+    structure Map[K, L] {
+        in_space: Set[K]
+        out_space: Set[L]
+        fn: K -> L
+    }
+    attributes Map[K, L] {
+        define is_surjective(self) -> Bool {
+            forall(y: L) {
+                self.out_space.contains(y) implies exists(x: K) {
+                    self.in_space.contains(x) and self.fn(x) = y
+                }
+            }
+        }
+    }
+    define elem_in_product_index_map[I, K](m: Map[I, Set[K]], x: I -> K) -> Bool {
+        forall(i: I) {
+            m.in_space.contains(i) implies m.fn(i).contains(x(i))
+        }
+    }
+    define product_index_map[I, K](m: Map[I, Set[K]]) -> Set[I -> K] {
+        Set[I -> K].new(elem_in_product_index_map(m))
+    }
+    attributes Set[K] {
+        define superset(self, a: Set[K]) -> Bool {
+            forall(x: K) {
+                a.contains(x) implies self.contains(x)
+            }
+        }
+    }
+    define power_set[K](a: Set[K]) -> Set[Set[K]] {
+        Set[Set[K]].new(a.superset)
+    }
+    type Nat: axiom
+    attributes Set[K] {
+        define is_finite_set(self) -> Bool {
+            if self = Set[K].empty_set {
+                true
+            } else {
+                exists(num: Nat, m: Map[Nat, K]) {
+                    m.out_space = self
+                }
+            }
+        }
+    }
+    theorem goal[K] {
+        exists(s: Set[K]) {
+            s.is_finite_set
+        }
+    }
+    "#;
+    assert_eq!(verify(source), Outcome::Success);
+}

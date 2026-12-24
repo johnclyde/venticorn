@@ -88,13 +88,13 @@ impl ConstantParams {
 struct GenericPropInfo {
     proposition: Arc<Proposition>,
     /// Partial substitutions from several constants are not combined.
-    instantiations: Vec<PropParams>,
+    instantiations: Vec<(PropParams, u8)>,
 }
 
 /// A canonical generic constant's demands and occurrences share one index entry.
 #[derive(Clone, Default)]
 struct GenericConstantInfo {
-    instantiations: Vec<ConstantParams>,
+    instantiations: Vec<(ConstantParams, u8)>,
     occurrences: Vec<(usize, ConstantParams)>,
 }
 
@@ -116,7 +116,12 @@ pub struct Monomorphizer {
     /// Concrete definitions can hide generic calls. Follow them only when the
     /// defined constant occurs in a requested expression.
     dependencies: HashMap<GlobalName, Vec<ConstantInstance>>,
+    expanded_at: HashMap<GlobalName, u8>,
 }
+
+// Generation zero is requested by a goal or local fact. Only following
+// a new specialization consumes another generation.
+const MAX_GENERATION: u8 = 10;
 
 fn exceeds_nesting(ty: &AcornType, remaining: usize) -> bool {
     match ty {
@@ -143,6 +148,7 @@ impl Monomorphizer {
             output: vec![],
             constant_info: HashMap::new(),
             dependencies: HashMap::new(),
+            expanded_at: HashMap::new(),
         }
     }
 
@@ -287,8 +293,13 @@ impl Monomorphizer {
         for c in instances {
             if let Some(info) = self.constant_info.get(c.global_name()) {
                 let instance_params = ConstantParams::new(c.type_arguments().cloned().collect());
-                for monomorph_params in info.instantiations.clone() {
-                    self.try_to_monomorphize_prop(i, &instance_params, &monomorph_params);
+                for (monomorph_params, generation) in info.instantiations.clone() {
+                    self.try_to_monomorphize_prop(
+                        i,
+                        &instance_params,
+                        &monomorph_params,
+                        generation,
+                    );
                 }
             }
         }
@@ -333,17 +344,27 @@ impl Monomorphizer {
         &mut self,
         constant_key: &GlobalName,
         monomorph_params: &ConstantParams,
+        generation: u8,
     ) {
         monomorph_params.assert_full();
         let info = self.constant_info.entry(constant_key.clone()).or_default();
-        if info.instantiations.contains(monomorph_params) {
-            return;
+        if let Some((_, best)) = info
+            .instantiations
+            .iter_mut()
+            .find(|(params, _)| params == monomorph_params)
+        {
+            if *best <= generation {
+                return;
+            }
+            *best = generation;
+        } else {
+            info.instantiations
+                .push((monomorph_params.clone(), generation));
         }
-        info.instantiations.push(monomorph_params.clone());
 
         // Clone only this constant's occurrences before recursive demand updates.
         for (prop_id, instance_params) in info.occurrences.clone() {
-            self.try_to_monomorphize_prop(prop_id, &instance_params, monomorph_params);
+            self.try_to_monomorphize_prop(prop_id, &instance_params, monomorph_params, generation);
         }
     }
 
@@ -358,6 +379,7 @@ impl Monomorphizer {
         prop_id: usize,
         instance_params: &ConstantParams,
         monomorph_params: &ConstantParams,
+        generation: u8,
     ) {
         let formals = &self.prop_info[prop_id].proposition.params;
         // A missing instance is final for this scope. Adding a reflected
@@ -367,11 +389,11 @@ impl Monomorphizer {
             return;
         };
 
-        if self.prop_info[prop_id]
+        let previous = self.prop_info[prop_id]
             .instantiations
-            .contains(&prop_params)
-        {
-            // We already have this monomorph
+            .iter()
+            .position(|(params, _)| *params == prop_params);
+        if previous.is_some_and(|i| self.prop_info[prop_id].instantiations[i].1 <= generation) {
             return;
         }
 
@@ -387,39 +409,55 @@ impl Monomorphizer {
             // Do not emit or remember an incomplete substitution.
             return;
         };
-        self.prop_info[prop_id].instantiations.push(prop_params);
-        // Definitions can introduce concrete generic calls needed by the current proof.
-        // Record this substitution before following those calls to break repeated demand.
-        self.expand(monomorphic_prop.value(), true);
-        self.output.push(monomorphic_prop);
+        // A shorter path can reveal new dependencies. Never emit the same
+        // checked proposition twice, even after output has been consumed.
+        let seen = &mut self.prop_info[prop_id].instantiations;
+        if let Some(i) = previous {
+            seen[i].1 = generation;
+        } else {
+            seen.push((prop_params, generation));
+        }
+        if generation < MAX_GENERATION {
+            self.expand(monomorphic_prop.value(), generation + 1);
+        }
+        if previous.is_none() {
+            self.output.push(monomorphic_prop);
+        }
     }
 
-    /// Make sure that we are generating any monomorphizations that are used in this value.
     pub fn add_monomorphs(&mut self, value: &AcornValue) {
-        self.expand(value, false);
+        self.expand(value, 0);
     }
 
-    fn expand(&mut self, value: &AcornValue, derived: bool) {
-        value.for_each_constant(&mut |c| self.demand_constant(c, derived));
+    fn expand(&mut self, value: &AcornValue, generation: u8) {
+        value.for_each_constant(&mut |c| self.demand_constant(c, generation));
     }
 
-    fn demand_constant(&mut self, c: &ConstantInstance, derived: bool) {
+    fn demand_constant(&mut self, c: &ConstantInstance, generation: u8) {
         if c.params.is_empty() {
-            // Consume before descending, so even recursive definitions are visited once.
-            if let Some(uses) = self.dependencies.remove(c.global_name()) {
-                for dep in uses {
-                    self.demand_constant(&dep, derived);
+            if let Some(uses) = self.dependencies.get(c.global_name()) {
+                if self
+                    .expanded_at
+                    .get(c.global_name())
+                    .is_some_and(|best| *best <= generation)
+                {
+                    return;
+                }
+                self.expanded_at.insert(c.key(), generation);
+                for dep in uses.clone() {
+                    self.demand_constant(&dep, generation);
                 }
             }
         } else if !c.is_generic() {
             // A recursive generic law can produce larger types indefinitely.
             // Limit inferred dependencies only. An explicit request still runs.
-            if derived && c.type_arguments().any(|ty| exceeds_nesting(ty, 3)) {
+            if generation > 0 && c.type_arguments().any(|ty| exceeds_nesting(ty, 3)) {
                 return;
             }
             self.monomorphize_matching_props(
                 c.global_name(),
                 &ConstantParams::new(c.type_arguments().cloned().collect()),
+                generation,
             );
         }
     }
