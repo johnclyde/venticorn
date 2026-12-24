@@ -352,7 +352,7 @@ impl Clause {
 
     /// Forward the surviving positions through another normalization.
     pub fn update_trace(literals: Vec<Literal>, trace: &mut [LiteralTrace]) -> Clause {
-        let (clause, normalized) = Self::with_trace(literals);
+        let (clause, normalized) = Self::normalize_with_trace(literals);
         LiteralTrace::compose(trace, &normalized);
         clause
     }
@@ -360,6 +360,11 @@ impl Clause {
     /// Preserve input positions through sorting, duplicate removal, and
     /// variable renumbering. The input literals already have their directions.
     pub fn with_trace(literals: Vec<Literal>) -> (Clause, Vec<LiteralTrace>) {
+        let (clause, trace) = Self::normalize_with_trace(literals);
+        (clause, trace.into_inner())
+    }
+
+    pub fn normalize_with_trace(literals: Vec<Literal>) -> (Self, ClauseTrace) {
         let mut trace = vec![LiteralTrace::Impossible; literals.len()];
 
         // Pair each literal with its initial index.
@@ -400,7 +405,7 @@ impl Clause {
             literals: output_literals,
         };
         c.normalize_var_ids();
-        (c, trace)
+        (c, ClauseTrace::new(trace))
     }
 
     /// Number variables by first occurrence across both sides of every literal.
@@ -551,6 +556,42 @@ pub enum LiteralTrace {
     Output { index: usize, flipped: bool },
     Eliminated { step: usize, flipped: bool },
     Impossible,
+}
+
+/// One entry for each input position, even when several inputs merge.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct ClauseTrace(Vec<LiteralTrace>);
+
+impl ClauseTrace {
+    pub fn new(entries: Vec<LiteralTrace>) -> Self {
+        Self(entries)
+    }
+    pub fn identity(count: usize) -> Self {
+        Self(
+            (0..count)
+                .map(|index| LiteralTrace::Output {
+                    index,
+                    flipped: false,
+                })
+                .collect(),
+        )
+    }
+    pub fn as_slice(&self) -> &[LiteralTrace] {
+        &self.0
+    }
+    pub fn into_inner(self) -> Vec<LiteralTrace> {
+        self.0
+    }
+    pub fn compose(&mut self, next: &Self) {
+        LiteralTrace::compose(&mut self.0, next.as_slice());
+    }
+}
+
+impl std::ops::Deref for ClauseTrace {
+    type Target = [LiteralTrace];
+    fn deref(&self) -> &Self::Target {
+        self.as_slice()
+    }
 }
 
 #[cfg(test)]
