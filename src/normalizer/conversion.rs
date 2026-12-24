@@ -275,6 +275,17 @@ impl<'a> Conversion<'a> {
         result
     }
 
+    fn comparison_operand(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
+        if value.is_term() {
+            self.symbols
+                .get()
+                .bound_term(value, Some(&self.stack))
+                .map(Branching::Plain)
+        } else {
+            self.branching_term(value)
+        }
+    }
+
     fn comparison(
         &mut self,
         left: &AcornValue,
@@ -282,24 +293,18 @@ impl<'a> Conversion<'a> {
         different: bool,
     ) -> Result<Cnf, String> {
         let n = self.symbols.get();
-        if !left.is_bool_type() && !right.is_bool_type() {
-            if left.is_term() && right.is_term() {
-                let a = n.bound_term(left, Some(&self.stack))?;
-                let b = n.bound_term(right, Some(&self.stack))?;
-                return Ok(Cnf::from_literal(Literal::new(!different, a, b)));
-            }
-            let a = self.branching_term(left)?;
-            let b = self.branching_term(right)?;
+        if left.is_bool_type() != right.is_bool_type() {
+            return Err("expected terms of the same type in a comparison".into());
+        }
+        if !left.is_bool_type() {
+            let a = self.comparison_operand(left)?;
+            let b = self.comparison_operand(right)?;
             return Ok(a.compare(b, !different));
         }
         if let Some(a) = n.try_comparison_term(left, Some(&self.stack))? {
             if let Some(b) = n.try_comparison_term(right, Some(&self.stack))? {
                 return Ok(Cnf::from_literal(a.compare(b, different)));
             }
-        }
-
-        if !left.is_bool_type() || !right.is_bool_type() {
-            return Err("expected terms in a non-Boolean comparison".into());
         }
 
         // Each occurrence gets an independent binder scope and witness set.
