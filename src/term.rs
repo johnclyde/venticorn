@@ -311,6 +311,16 @@ impl Term {
         }
     }
 
+    /// Traverse in first-occurrence order using one reusable argument stack.
+    pub fn iter_atoms(&self) -> impl Iterator<Item = &Atom> {
+        let mut pending = vec![self];
+        std::iter::from_fn(move || {
+            let term = pending.pop()?;
+            pending.extend(term.args.iter().rev());
+            Some(&term.head)
+        })
+    }
+
     pub fn atoms_for_type(&self, type_id: TypeId) -> Vec<Atom> {
         let mut answer = vec![];
         if self.term_type == type_id {
