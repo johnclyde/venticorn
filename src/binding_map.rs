@@ -1320,26 +1320,24 @@ impl BindingMap {
             if result.is_err() || reference.name.declaring_module() != self.module_id {
                 return;
             }
-            if let Some((_, formals, _)) =
+            let (params, signature) = if let Some((_, formals, signature)) =
                 pending.filter(|(name, _, _)| *name == &reference.name.local_name)
             {
-                if formals.len() != reference.params.len() {
-                    result = Err(format!(
-                        "recursive reference to {} expects {} type arguments, found {}",
-                        reference.name,
-                        formals.len(),
-                        reference.params.len()
-                    ));
+                (formals, Some(signature))
+            } else {
+                let Some(info) = self.stored_info(&reference.name.local_name) else {
+                    return;
+                };
+                if !info.canonical || Self::value_name(&info.value) != Some(&reference.name) {
+                    return;
                 }
-                return;
-            }
-            let Some(info) = self.stored_info(&reference.name.local_name) else {
-                return;
+                match &info.value {
+                    PotentialValue::Unresolved(head) => {
+                        (head.params.as_slice(), Some(&head.generic_type))
+                    }
+                    PotentialValue::Resolved(_) => (&[][..], None),
+                }
             };
-            if !info.canonical || Self::value_name(&info.value) != Some(&reference.name) {
-                return;
-            }
-            let params = info.value.unresolved_params();
             if params.len() != reference.params.len() {
                 result = Err(format!(
                     "{} expects {} type arguments, found {}",
@@ -1347,6 +1345,21 @@ impl BindingMap {
                     params.len(),
                     reference.params.len()
                 ));
+                return;
+            }
+            if let Some(signature) = signature {
+                let actuals: Vec<_> = params
+                    .iter()
+                    .zip(&reference.params)
+                    .map(|(p, t)| (p.name.clone(), t.clone()))
+                    .collect();
+                let expected = signature.instantiate(&actuals);
+                if reference.instance_type != expected {
+                    result = Err(format!(
+                        "{} has inconsistent type arguments, expected {}, found {}",
+                        reference.name, expected, reference.instance_type
+                    ));
+                }
             }
         });
         result
@@ -3062,6 +3075,27 @@ impl BindingMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn specialized_references_must_match_the_instantiated_declaration() {
+        let mut bindings = BindingMap::new(ModuleId(4));
+        let t = TypeParam::unconstrained("T");
+        bindings.add_constant(
+            "choose",
+            vec![t.clone()],
+            AcornType::Variable(t),
+            None,
+            None,
+        );
+        let reference =
+            |ty| AcornValue::constant(ModuleId(4), "choose".into(), vec![AcornType::Bool], ty);
+        assert!(bindings
+            .validate_references(&reference(AcornType::Bool))
+            .is_ok());
+        assert!(bindings
+            .validate_references(&reference(AcornType::Empty))
+            .is_err());
+    }
 
     #[test]
     fn a_recursive_reference_is_checked_before_its_declaration_is_visible() {
