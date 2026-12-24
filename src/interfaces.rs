@@ -356,7 +356,11 @@ impl Step {
             }
         };
         Self {
-            statement: step.statement,
+            // Format only the display copy. Keep the submitted line when
+            // the general statement parser cannot represent proof syntax.
+            statement: crate::statement::Statement::parse_str_with_options(&step.statement, true)
+                .map(|s| s.to_string())
+                .unwrap_or(step.statement),
             reason,
             location,
         }
