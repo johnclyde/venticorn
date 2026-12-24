@@ -479,9 +479,6 @@ impl Environment {
                         return Err(format!("line {} is an axiom", line + 1));
                     }
                     match node.get_block() {
-                        Some(b) if b.is_todo => {
-                            return Err(format!("line {} is inside a todo block", line + 1))
-                        }
                         Some(b) => {
                             block = Some(b);
                             env = &b.env;

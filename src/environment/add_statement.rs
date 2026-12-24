@@ -243,10 +243,6 @@ impl Environment {
             StatementInfo::Problem(body) => {
                 self.add_scoped_block(project, statement, body, BlockParams::Problem)
             }
-            StatementInfo::Todo(body) => {
-                self.add_scoped_block(project, statement, body, BlockParams::Todo)
-            }
-
             StatementInfo::Typeclass(ts) => self.add_typeclass_statement(project, statement, ts),
 
             StatementInfo::Instance(instance) => {
