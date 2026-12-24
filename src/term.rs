@@ -317,12 +317,23 @@ impl Term {
     }
 
     /// Traverse in first-occurrence order using one reusable argument stack.
-    pub fn iter_atoms(&self) -> impl Iterator<Item = &Atom> {
+    fn subterms(&self) -> impl Iterator<Item = &Self> {
         let mut pending = vec![self];
         std::iter::from_fn(move || {
             let term = pending.pop()?;
             pending.extend(term.args.iter().rev());
-            Some(&term.head)
+            Some(term)
+        })
+    }
+
+    pub fn iter_atoms(&self) -> impl Iterator<Item = &Atom> {
+        self.subterms().map(|t| &t.head)
+    }
+    /// Include applied variable heads at their original function type.
+    pub(crate) fn iter_vars(&self) -> impl Iterator<Item = (AtomId, TypeId)> + '_ {
+        self.subterms().filter_map(|t| match t.head {
+            Atom::Variable(i) => Some((i, t.head_type)),
+            _ => None,
         })
     }
 
@@ -339,12 +350,7 @@ impl Term {
 
     // Does not deduplicate
     pub fn typed_atoms(&self) -> Vec<(TypeId, Atom)> {
-        let mut answer = vec![];
-        answer.push((self.head_type, self.head));
-        for arg in &self.args {
-            answer.append(&mut arg.typed_atoms());
-        }
-        answer
+        self.subterms().map(|t| (t.head_type, t.head)).collect()
     }
 
     // value should have no instances of this variable.
