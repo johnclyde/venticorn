@@ -1,6 +1,8 @@
 // Modified for Venticorn.
 use crate::acorn_type::AcornType;
+use crate::acorn_value::{AcornValue, BinaryOp};
 use crate::literal::Literal;
+use crate::normalizer::{NewConstantType, Normalizer};
 
 /// A quantified formula over clauses: a tree of and/or/forall/exists whose leaves are clauses
 /// (disjunctions of literals), with negations only at literals.
@@ -29,6 +31,29 @@ pub enum QCF {
 }
 
 impl QCF {
+    /// Build a formula from a lowered expression in negation normal form.
+    pub fn from_value(value: &AcornValue, n: &mut Normalizer) -> Result<Self, String> {
+        let visit = |v: &AcornValue, n: &mut Normalizer| Self::from_value(v, n);
+        Ok(match value {
+            AcornValue::ForAll(t, v) => Self::forall(t.clone(), visit(v, n)?),
+            AcornValue::Exists(t, v) => Self::exists(t.clone(), visit(v, n)?),
+            AcornValue::Binary(BinaryOp::And, l, r) => Self::and(visit(l, n)?, visit(r, n)?),
+            AcornValue::Binary(BinaryOp::Or, l, r) => Self::or(visit(l, n)?, visit(r, n)?),
+            AcornValue::Bool(true) => Self::cnf(vec![]),
+            AcornValue::Bool(false) => Self::False,
+            _ => {
+                let literal = n.literal_from_value(value, NewConstantType::Disallowed)?;
+                if literal.is_tautology() {
+                    Self::cnf(vec![])
+                } else if literal.is_impossible() {
+                    Self::False
+                } else {
+                    Self::cnf(vec![vec![literal]])
+                }
+            }
+        })
+    }
+
     /// Create a new universal quantification
     pub fn forall(types: Vec<AcornType>, body: QCF) -> Self {
         QCF::ForAll(types, Box::new(body))
@@ -57,6 +82,15 @@ impl QCF {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn boolean_leaves_preserve_truth() {
+        let mut n = Normalizer::new();
+        for b in [true, false] {
+            let leaf = QCF::from_value(&AcornValue::Bool(b), &mut n).unwrap();
+            assert_eq!(leaf, if b { QCF::cnf(vec![]) } else { QCF::False });
+        }
+    }
+
     #[test]
     fn existential_uses_only_enclosing_universals() {
         use crate::atom::Atom;
@@ -208,7 +242,7 @@ mod conversion {
 mod substitution {
     use super::*;
     use crate::atom::{Atom, AtomId};
-    use crate::normalizer::Normalizer;
+
     use crate::term::Term;
     // A slot points either to a surviving universal or to a fully scoped
     // witness. A replacement is already in the target context.
