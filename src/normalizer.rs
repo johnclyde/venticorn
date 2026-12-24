@@ -1672,6 +1672,30 @@ theorem goal {
         );
     }
     #[test]
+    fn test_more_normalizing_function_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let is_min: (Nat -> Bool, Nat) -> Bool = axiom
+            let gcd_term: (Nat, Nat) -> Bool = axiom
+            let p: Nat = axiom
+            let f: Nat -> Bool = axiom
+
+            theorem goal {
+                is_min(gcd_term(p)) = f
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &["is_min(gcd_term(p), x0) = f(x0)", "is_min(gcd_term(p)) = f"],
+        );
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
