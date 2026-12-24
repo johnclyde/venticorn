@@ -215,6 +215,9 @@ pub struct Normalizer {
     // Closed functions can recur in a later fact or in the goal itself.
     // Keys and identities never cross this normalizer's lexical scope.
     closed_lambdas: Vec<(AcornValue, Term)>,
+    // An abstraction over universal parameters is independent of the
+    // clause-local variable numbers used to apply it.
+    lifted_lambdas: Vec<(AcornValue, Term)>,
 
     map: NormalizationMap,
 }
@@ -230,6 +233,7 @@ impl Normalizer {
             synthetic_types: vec![],
             witnesses: WitnessIndex::default(),
             closed_lambdas: Vec::new(),
+            lifted_lambdas: Vec::new(),
             map: NormalizationMap::new(),
         }
     }
@@ -423,6 +427,7 @@ impl Normalizer {
     pub(crate) fn closed_lambda(&self, id: AtomId) -> Option<&AcornValue> {
         self.closed_lambdas
             .iter()
+            .chain(&self.lifted_lambdas)
             .find_map(|(value, term)| (term.head == Atom::Synthetic(id)).then_some(value))
     }
 
@@ -767,6 +772,9 @@ impl Normalizer {
 
     fn rollback_synthetics(&mut self, start: usize) {
         self.synthetic_types.truncate(start);
+        self.lifted_lambdas.retain(
+            |(_, term)| matches!(term.head, Atom::Synthetic(id) if usize::from(id) < start),
+        );
         self.closed_lambdas.retain(
             |(_, term)| matches!(term.head, Atom::Synthetic(id) if usize::from(id) < start),
         );
