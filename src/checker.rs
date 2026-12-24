@@ -189,7 +189,7 @@ pub struct Checker {
     // Explicit diagnostic mode preserves input order and duplicates. Format only on failure.
     insertions: Option<Vec<Clause>>,
     // Only interactive explanations need source copies or a line history.
-    reasons: Option<std::collections::HashMap<usize, StepReason>>,
+    reasons: Option<Vec<StepReason>>,
     last_reason: Option<StepReason>,
     witness_sources: std::collections::HashMap<crate::atom::AtomId, crate::source::Source>,
     next: usize,
@@ -277,7 +277,7 @@ impl Checker {
                     self.last_reason = self
                         .reasons
                         .as_ref()
-                        .and_then(|reasons| reasons.get(&id))
+                        .and_then(|reasons| reasons.get(id))
                         .cloned();
                 }
                 continue;
@@ -957,7 +957,8 @@ impl Checker {
                 } else {
                     None
                 };
-                reasons.insert(self.next, reason.unwrap_or(StepReason::Simplification));
+                debug_assert_eq!(reasons.len(), self.next);
+                reasons.push(reason.unwrap_or(StepReason::Simplification));
             }
             self.next += 1;
         }
@@ -1914,6 +1915,21 @@ mod tests {
         assert!(checker.check_clause(&Clause::parse("c0 = c2")));
         assert!(checker.check_clause(&Clause::parse("c4 = c5")));
         assert!(!checker.check_clause(&Clause::parse("c4 != c5")));
+    }
+
+    #[test]
+    fn explanation_indices_only_advance_for_admitted_clauses() {
+        let mut checker = Checker::seed(&[], true);
+        let premise = Clause::parse("c0(x0)");
+        checker.insert_with_reason(&premise, Some(StepReason::PreviousClaim));
+        checker.insert_clause(&premise);
+        checker.insert_clause(&Clause::parse("c1"));
+        assert_eq!(checker.next, 2);
+        assert_eq!(
+            checker.reasons.as_deref().unwrap(),
+            [StepReason::PreviousClaim, StepReason::Simplification]
+        );
+        assert!(Checker::new().reasons.is_none());
     }
 
     #[test]
