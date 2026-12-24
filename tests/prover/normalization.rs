@@ -174,3 +174,14 @@ fn direct_implication_preserves_anonymous_function_identity() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn use_true_as_a_predicate_argument() {
+    verify_succeeds(
+        r#"
+        let holds: Bool -> Bool = axiom
+        axiom holds_true { holds(true) }
+        theorem goal { holds(true) }
+    "#,
+    );
+}
