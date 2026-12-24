@@ -62,12 +62,11 @@ impl<'a> Conversion<'a> {
         {
             if left.is_term() && right.is_term() {
                 if let AcornType::Function(signature) = left.get_type() {
-                    if *signature.return_type != AcornType::Bool {
-                        let different = matches!(op, BinaryOp::NotEquals);
-                        let cnf = self.pointwise(left, right, &signature, different)?;
-                        return Ok(Self::finish(cnf));
-                    }
+                    let different = matches!(op, BinaryOp::NotEquals);
+                    let cnf = self.pointwise(left, right, &signature, different)?;
+                    return Ok(Self::finish(cnf));
                 }
+                return self.clauses(value);
             }
         }
         self.clauses(&value.replace_function_equality(0))
