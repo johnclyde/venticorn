@@ -256,3 +256,34 @@ fn select_a_multi_step_certificate_with_local_parameters() {
     assert_eq!(goal.name, "chain");
     assert!(!goal.steps.unwrap().is_empty());
 }
+
+#[test]
+fn selected_specialization_links_to_the_generic_premise() {
+    let lib = Library::new();
+    let source = "type Nat: axiom
+typeclass T: Thing {
+    condition(x: T) { x = x }
+}
+instance Nat: Thing
+attributes T: Thing {
+    let foo: T -> Bool = axiom
+}
+axiom foo_general[T: Thing](x: T) { x.foo }
+theorem foo_specific(x: Nat) { x.foo }";
+    lib.write("main.ac", source);
+    let mut project = lib.project(CachePolicy::ReadWrite);
+    project.use_certs = true;
+    assert_eq!(project.sync_build_report().status, BuildStatus::Good);
+    let goal = project
+        .select_goal(&venticorn::module::ModuleRef::Name("main".into()), 9)
+        .unwrap()
+        .unwrap();
+    assert_eq!(goal.name, "foo_specific");
+    let steps = goal.steps.unwrap();
+    let step = steps
+        .iter()
+        .find(|s| s.statement.contains("x.foo"))
+        .expect("checked instance");
+    assert!(step.reason.contains("foo_general"), "{}", step.reason);
+    assert_eq!(step.location.as_ref().unwrap().range.start.line, 8);
+}
