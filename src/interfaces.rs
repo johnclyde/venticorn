@@ -317,4 +317,5 @@ pub struct SelectionResponse {
     pub failure: Option<String>,
     pub goal_name: Option<String>,
     pub goal_range: Option<Range>,
+    pub has_cached_proof: bool,
 }
