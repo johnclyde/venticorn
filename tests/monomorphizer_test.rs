@@ -384,7 +384,7 @@ fn expanding_product_types_stop_but_deep_explicit_demands_remain_valid() {
     ));
     mono.add_monomorphs(&predicate("grow", vec![AcornType::Bool]));
     let initial = mono.take_facts();
-    assert!(!initial.is_empty() && initial.len() <= 12);
+    assert_eq!(initial.len(), 11);
     let deep = (0..14).fold(AcornType::Bool, |t, _| wrap(t));
     mono.add_monomorphs(&predicate("grow", vec![deep.clone()]));
     assert!(!mono.take_facts().is_empty());

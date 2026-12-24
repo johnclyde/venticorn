@@ -123,19 +123,6 @@ pub struct Monomorphizer {
 // a new specialization consumes another generation.
 const MAX_GENERATION: u8 = 10;
 
-fn exceeds_nesting(ty: &AcornType, remaining: usize) -> bool {
-    match ty {
-        AcornType::Data(_, args) if !args.is_empty() => {
-            remaining == 0 || args.iter().any(|t| exceeds_nesting(t, remaining - 1))
-        }
-        AcornType::Function(f) => {
-            f.arg_types.iter().any(|t| exceeds_nesting(t, remaining))
-                || exceeds_nesting(&f.return_type, remaining)
-        }
-        _ => false,
-    }
-}
-
 impl Monomorphizer {
     pub fn new() -> Monomorphizer {
         Self::with_scope(crate::proof_scope::ProofScope::default())
@@ -449,11 +436,6 @@ impl Monomorphizer {
                 }
             }
         } else if !c.is_generic() {
-            // A recursive generic law can produce larger types indefinitely.
-            // Limit inferred dependencies only. An explicit request still runs.
-            if generation > 0 && c.type_arguments().any(|ty| exceeds_nesting(ty, 3)) {
-                return;
-            }
             self.monomorphize_matching_props(
                 c.global_name(),
                 &ConstantParams::new(c.type_arguments().cloned().collect()),
