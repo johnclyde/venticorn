@@ -848,7 +848,7 @@ impl Checker {
                             .take()
                             .unwrap_or(StepReason::Simplification)
                     };
-                    graph.push_step(history, code, reason, symbols, &scope);
+                    graph.append_explanation(history, code, reason, symbols, &scope);
                 }
             }
             Ok(lines.len())
@@ -945,9 +945,10 @@ impl Checker {
         true
     }
 
+    /// Append a checked claim or witness and its premises to the same trace.
     /// Follow only recorded one-premise inferences. The chain is strictly
     /// decreasing in admission order, so rendering never needs recursion.
-    fn push_step(
+    fn append_explanation(
         &self,
         history: &mut Vec<CertificateStep>,
         statement: &str,
@@ -1926,7 +1927,7 @@ mod tests {
         checker.clauses = Some(vec![Clause::impossible(), Clause::impossible()]);
         checker.reasons = Some(vec![StepReason::PreviousClaim, StepReason::Injectivity(0)]);
         let mut steps = Vec::new();
-        checker.push_step(
+        checker.append_explanation(
             &mut steps,
             "claim",
             StepReason::EqualityResolution(1),
