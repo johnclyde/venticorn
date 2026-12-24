@@ -118,6 +118,7 @@ pub enum StepReason {
     Simplification,
     Specialization(crate::source::Source),
     Witness,
+    Skolemization(crate::source::Source),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,6 +178,7 @@ pub struct Checker {
     // Only interactive explanations need source copies or a line history.
     sources: Option<std::collections::HashMap<usize, crate::source::Source>>,
     last_reason: Option<StepReason>,
+    witness_sources: std::collections::HashMap<crate::atom::AtomId, crate::source::Source>,
     next: usize,
 }
 
@@ -191,6 +193,7 @@ impl Default for Checker {
             insertions: None,
             sources: None,
             last_reason: None,
+            witness_sources: Default::default(),
             next: 0,
         }
     }
@@ -522,7 +525,7 @@ impl Checker {
         project: &Project,
         bindings: &BindingMap,
         premises: &crate::normalizer::Normalizer,
-    ) -> Result<Vec<(String, AcornType)>, CheckError> {
+    ) -> Result<(Vec<(String, AcornType)>, Option<crate::atom::AtomId>), CheckError> {
         let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
         let mut stack = crate::stack::Stack::new();
         let (names, types) = evaluator.bind_args(&mut stack, &declaration.declarations, None)?;
@@ -543,18 +546,17 @@ impl Checker {
                 .iter()
                 .all(|t| !matches!(t, AcornType::Empty) && !t.is_generic())
         {
-            return Ok(names.into_iter().zip(types).collect());
+            return Ok((names.into_iter().zip(types).collect(), None));
         }
         let exists = AcornValue::exists(types.clone(), condition);
-        if !premises
-            .has_synthetic_definition(&exists)
+        let group = premises
+            .find_exact_synthetic_info(&exists)
             .map_err(CheckError::Normalization)?
-        {
-            return Err(CheckError::Unproved(
-                "no matching existential premise".into(),
-            ));
-        }
-        Ok(names.into_iter().zip(types).collect())
+            .ok_or_else(|| CheckError::Unproved("no matching existential premise".into()))?;
+        Ok((
+            names.into_iter().zip(types).collect(),
+            group.ids().first().copied(),
+        ))
     }
 
     #[cfg(test)]
@@ -582,7 +584,7 @@ impl Checker {
         let claim = match statement.statement {
             StatementInfo::Claim(line) => line.claim,
             StatementInfo::VariableSatisfy(decl) => {
-                let names = Self::witness_declaration(
+                let (names, witness) = Self::witness_declaration(
                     &decl,
                     project,
                     bindings,
@@ -620,7 +622,12 @@ impl Checker {
                 for clause in &clauses {
                     self.insert_clause(clause);
                 }
-                self.last_reason = Some(StepReason::Witness);
+                self.last_reason = Some(
+                    witness
+                        .and_then(|id| self.witness_sources.get(&id).cloned())
+                        .map(StepReason::Skolemization)
+                        .unwrap_or(StepReason::Witness),
+                );
                 return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
@@ -799,6 +806,12 @@ impl Checker {
                 if let (Some(sources), crate::proof_step::Rule::Assumption(info)) =
                     (&mut checker.sources, &step.rule)
                 {
+                    for atom in step.clause.find_synthetics() {
+                        checker
+                            .witness_sources
+                            .entry(atom)
+                            .or_insert_with(|| info.source.clone());
+                    }
                     if checker.next > id && step.clause.has_any_variable() {
                         sources.insert(id, info.source.clone());
                     }
@@ -1552,7 +1565,7 @@ mod tests {
             else {
                 panic!()
             };
-            Checker::witness_declaration(&decl, &project, &bindings, &n)
+            Checker::witness_declaration(&decl, &project, &bindings, &n).map(|(names, _)| names)
         };
         assert_eq!(
             check("let chosen: Bool satisfy { chosen }").unwrap()[0].0,
@@ -2028,4 +2041,24 @@ fn explanations_require_the_complete_proof_and_preserve_specialization_sources()
     );
     cert.proof.as_mut().unwrap().push("unbound".into());
     assert!(Checker::explain_certificate(&project, &node, &cert).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn a_witness_explanation_uses_its_existential_premise() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac","type T: axiom\nlet p: T -> Bool = axiom\naxiom some { exists(x: T) { p(x) } }\ntheorem target { exists(x: T) { p(x) } }");
+    let id = project.expect_ok("main");
+    let node = project
+        .get_env_by_id(id)
+        .unwrap()
+        .get_node_by_name("target");
+    let cert = Certificate::new(
+        "target".into(),
+        Some(vec!["let y: T satisfy { p(y) }".into(), "not p(y)".into()]),
+    );
+    let history = Checker::explain_certificate(&project, &node, &cert).unwrap();
+    assert!(
+        matches!(&history[0].reason,StepReason::Skolemization(source) if source.range.start.line==2)
+    );
 }
