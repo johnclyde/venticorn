@@ -3,7 +3,7 @@ use super::*;
 
 use crate::cnf::Cnf;
 
-impl Branching<Term> {
+impl ExtendedTerm {
     fn compare(self, other: Self, positive: bool) -> Cnf {
         match (self, other) {
             (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
@@ -139,6 +139,11 @@ impl<'a> Conversion<'a> {
     ) -> Result<Cnf, String> {
         let n = self.symbols.get();
         if !left.is_bool_type() && !right.is_bool_type() {
+            if left.is_term() && right.is_term() {
+                let a = n.bound_term(left, Some(&self.stack))?;
+                let b = n.bound_term(right, Some(&self.stack))?;
+                return Ok(Cnf::from_literal(Literal::new(!different, a, b)));
+            }
             let a = n.branching_term(left, &self.stack)?;
             let b = n.branching_term(right, &self.stack)?;
             return Ok(a.compare(b, !different));
