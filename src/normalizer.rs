@@ -1101,6 +1101,19 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn negating_an_implication_requires_a_true_antecedent_and_a_false_consequent() {
+        let n = Normalizer::new();
+        for a in [true, false] {
+            for b in [true, false] {
+                let v = AcornValue::implies(AcornValue::Bool(a), AcornValue::Bool(b));
+                let pos = n.proof_condition(&v).unwrap();
+                let neg = n.proof_condition(&AcornValue::Not(Box::new(v))).unwrap();
+                assert_eq!(pos.is_empty(), !a || b);
+                assert_eq!(neg.is_empty(), a && !b);
+            }
+        }
+    }
+    #[test]
     fn negated_quantifiers_exchange_roles_without_leaking_binders() {
         let mut n = Normalizer::new();
         let v = AcornValue::Variable(0, AcornType::Bool);
