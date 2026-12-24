@@ -380,6 +380,14 @@ impl Project {
 
     /// Discover a library and apply the verification settings before loading targets.
     pub fn local_with_config(start: &Path, config: ProjectConfig) -> Result<Self, LoadError> {
+        Self::with_library(start, None, config)
+    }
+
+    pub(crate) fn with_library(
+        start: &Path,
+        library: Option<&Path>,
+        config: ProjectConfig,
+    ) -> Result<Self, LoadError> {
         if config.verify
             && (!config.use_certs
                 || !matches!(
@@ -394,7 +402,10 @@ impl Project {
                 "certificate replay cannot skip goals by hash".into(),
             ));
         }
-        let mut project = Self::new_from_directory_search(start)?;
+        let mut project = match library {
+            Some(path) => Self::from_library_root(start.join(path))?,
+            None => Self::new_from_directory_search(start)?,
+        };
         project.configure(config);
         Ok(project)
     }

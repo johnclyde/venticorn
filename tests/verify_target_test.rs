@@ -1480,3 +1480,23 @@ fn reverting_a_failed_edit_restores_every_saved_occurrence() {
     );
     assert_eq!(fs::read(&file).unwrap(), saved);
 }
+
+#[test]
+fn explicit_library_overrides_discovery_without_changing_relative_targets() {
+    let fixture = Fixture::new("explicit_root");
+    fs::create_dir(fixture.0.join("selected")).unwrap();
+    fs::write(
+        fixture.0.join("selected/example.ac"),
+        "theorem valid { true }",
+    )
+    .unwrap();
+    for target in ["example", "selected/example.ac"] {
+        let result = fixture.run(&["--lib", "selected", "--no-cache", target]);
+        assert!(result.status.success(), "{}", text(&result));
+    }
+    assert!(!fixture.run(&["--lib", "missing", "main"]).status.success());
+    assert!(!fixture
+        .run(&["--lib", "outside.ac", "main"])
+        .status
+        .success());
+}
