@@ -415,3 +415,11 @@ fn trim_only_the_space_before_a_removed_trailing_claim() {
     let s = "  true // reason";
     assert_eq!(whole_line(s, 2..6), 2..6);
 }
+
+#[test]
+fn remove_only_verified_empty_quantified_blocks() {
+    let s = "theorem easy { true } by {\n    forall(x: Bool) {\n    }\n}\n";
+    assert_eq!(clean_text(s), "theorem easy { true }\n");
+    let comment = "theorem easy { true } by {\n    // forall(x: Bool) { }\n}\n";
+    assert_eq!(clean_text(comment), comment);
+}
