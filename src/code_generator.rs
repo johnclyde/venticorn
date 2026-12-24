@@ -309,7 +309,14 @@ impl<'a> CodeGenerator<'a> {
                     .denormalize_synthetics(first)
                     .map_err(Error::Synthetic)?;
                 let condition = condition.replace_constants(0, &|c, depth| {
-                    let lambda = normalizer.closed_lambda(c.global_name().synthetic_id()?)?;
+                    let id = c.global_name().synthetic_id()?;
+                    // A function declared by this very group must keep its
+                    // bound name in the defining clauses. Expanding it here
+                    // would erase the evidence for that declaration.
+                    if group.ids().contains(&id) {
+                        return None;
+                    }
+                    let lambda = normalizer.closed_lambda(id)?;
                     Some(lambda.clone().insert_stack(0, depth))
                 });
                 let code = self.render_value(&condition)?;
@@ -877,4 +884,28 @@ fn witness_names_skip_user_declarations_and_preserve_their_types() {
         .is_err());
     let forged = AcornValue::constant_named(GlobalName::synthetic(32), vec![], function);
     assert!(generator.render_value(&forged).is_err());
+}
+
+#[test]
+fn a_witness_condition_preserves_functions_declared_in_its_group() {
+    let project = crate::project::Project::new_mock();
+    let mut env = crate::environment::Environment::new_test();
+    env.add("type T: axiom\nlet f: T -> T = axiom\nlet a: T = axiom\nlet p: (T, T -> T) -> Bool = axiom");
+    let mut n = crate::normalizer::Normalizer::new();
+    let value = crate::checker::Checker::evaluate_source(
+        "exists(x: T) { p(x, f) } and p(a, function(i: T) { f(i) })",
+        &project,
+        &env.bindings,
+    )
+    .unwrap();
+    n.normalize_value(&value, true).unwrap();
+    assert_eq!(n.get_synthetic_info(0).unwrap().ids(), &[0, 1]);
+    assert!(n.closed_lambda(1).is_some());
+    let mut generator = CodeGenerator::new(&env.bindings);
+    let mut lines = Vec::new();
+    generator.define_witnesses(&[0], &n, &mut lines).unwrap();
+    assert_eq!(lines.len(), 1);
+    let declaration = &lines[0];
+    assert!(declaration.contains("s1(x0)"), "{declaration}");
+    assert!(declaration.contains("p(a, s1)"), "{declaration}");
 }
