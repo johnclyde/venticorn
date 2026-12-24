@@ -280,9 +280,23 @@ impl<'a> CodeGenerator<'a> {
                 .map_err(Error::Synthetic)?;
             for group in groups {
                 let first = group.ids()[0];
-                if self.witnesses.contains_key(&first) {
+                if group.ids().iter().all(|id| self.witnesses.contains_key(id)) {
                     continue;
                 }
+                // A definition can reference an earlier group whose
+                // witnesses never appear in the requested clause itself.
+                let mut dependencies = Vec::new();
+                for clause in group.clauses() {
+                    for id in clause.find_synthetics() {
+                        if !group.ids().contains(&id) && normalizer.closed_lambda(id).is_none() {
+                            if id >= first {
+                                return Err(Error::Synthetic("forward witness dependency".into()));
+                            }
+                            dependencies.push(id);
+                        }
+                    }
+                }
+                self.define_witnesses(&dependencies, normalizer, output)?;
                 let mut declarations = vec![];
                 for &id in group.ids() {
                     let ty = normalizer
@@ -294,6 +308,10 @@ impl<'a> CodeGenerator<'a> {
                 let condition = normalizer
                     .denormalize_synthetics(first)
                     .map_err(Error::Synthetic)?;
+                let condition = condition.replace_constants(0, &|c, depth| {
+                    let lambda = normalizer.closed_lambda(c.global_name().synthetic_id()?)?;
+                    Some(lambda.clone().insert_stack(0, depth))
+                });
                 let code = self.render_value(&condition)?;
                 let names = match declarations.as_slice() {
                     [only] => only.clone(),
