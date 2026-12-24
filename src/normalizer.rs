@@ -1188,6 +1188,35 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_normalizing_functional_or() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: Nat -> Bool = axiom
+            let g: Nat -> Bool = axiom
+            let h: Nat -> Bool = axiom
+            let dis: Nat -> Bool = axiom
+
+            theorem goal(a: Nat) {
+                dis(a) = (f(a) or g(a) or h(a))
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &[
+                "not dis(x0) or h(x0) or g(x0) or f(x0)",
+                "not f(x0) or dis(x0)",
+                "not g(x0) or dis(x0)",
+                "not h(x0) or dis(x0)",
+            ],
+        );
+    }
+    #[test]
     fn nested_signs_survive_a_predicate_result_but_not_an_argument() {
         let b = AcornType::Bool;
         let x = AcornValue::Variable(0, b.clone());
