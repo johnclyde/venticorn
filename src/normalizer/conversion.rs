@@ -106,16 +106,8 @@ impl<'a> Conversion<'a> {
                 }
             }
             _ => {
-                let mut literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
-                literal.positive ^= negate;
-                if literal.left.is_true() && literal.right.is_true() {
-                    return Ok(if literal.positive {
-                        vec![]
-                    } else {
-                        vec![vec![]]
-                    });
-                }
-                Ok(vec![vec![literal]])
+                let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
+                Ok(literal.into_literal_lists(negate))
             }
         }
     }
@@ -130,10 +122,7 @@ impl<'a> Conversion<'a> {
         if let Some((a, na)) = n.try_comparison_term(left, Some(&self.stack))? {
             if let Some((b, nb)) = n.try_comparison_term(right, Some(&self.stack))? {
                 let positive = !(different ^ na ^ nb);
-                if a.is_true() && b.is_true() {
-                    return Ok(if positive { vec![] } else { vec![vec![]] });
-                }
-                return Ok(vec![vec![Literal::new(positive, a, b)]]);
+                return Ok(Literal::new(positive, a, b).into_literal_lists(false));
             }
         }
 
