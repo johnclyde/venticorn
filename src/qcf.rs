@@ -83,6 +83,23 @@ impl QCF {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn compare_formula_and_value_clausification() {
+        let var = |i| AcornValue::Variable(i, AcornType::Bool);
+        let ty = vec![AcornType::Bool];
+        let value = AcornValue::forall(
+            ty.clone(),
+            AcornValue::exists(ty, AcornValue::or(var(0).negate(), var(1))),
+        );
+        let direct = Normalizer::new().normalize_value(&value, false).unwrap();
+        let mut n = Normalizer::new();
+        let formula = QCF::from_value(&value, &mut n).unwrap();
+        assert_eq!(
+            formula.skolemize(&mut n).unwrap().into_clauses().unwrap(),
+            direct
+        );
+    }
+
+    #[test]
     fn boolean_leaves_preserve_truth() {
         let mut n = Normalizer::new();
         for b in [true, false] {
