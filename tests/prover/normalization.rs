@@ -436,6 +436,20 @@ fn test_nested_ifs() {
     theorem goal(a: Nat) {
         foo(a, a, a, a, a) = a
     }
+
     "#;
     verify_succeeds(text);
+    let definitions = text.split_once("theorem goal").unwrap().0;
+    let split = r#"
+    theorem split(a: Nat) {
+        foo(a, a, a, a, a) = a
+    } by {
+        if f(a) {
+            foo(a, a, a, a, a) = a
+        } else {
+            foo(a, a, a, a, a) = a
+        }
+    }
+    "#;
+    verify_succeeds(&format!("{definitions}{split}"));
 }
