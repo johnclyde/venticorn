@@ -63,3 +63,7 @@ instance Nat: PartialOrder {
 }
 
 instance Nat: LinearOrder
+
+theorem lte_antisymm(a: Nat, b: Nat) {
+    a <= b and b <= a implies a = b
+}

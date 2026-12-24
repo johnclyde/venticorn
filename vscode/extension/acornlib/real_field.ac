@@ -281,3 +281,25 @@ class Real {
         self * other.reciprocal
     }
 }
+
+from list import partial
+
+theorem mul_left_cancel(a: Real, b: Real, c: Real) {
+    a = b * c and b != Real.0 implies a / b = c
+} by {
+    b * b.reciprocal = Real.1
+    a / b = (b * c) * b.reciprocal
+    (b * c) * b.reciprocal = c * (b * b.reciprocal)
+    c * (b * b.reciprocal) = c
+}
+
+theorem geom_series(r: Real) {
+    r.abs < 1 implies
+    limit(partial(r.pow)) = 1 / (1 - r)
+} by {
+    1 + r * limit(partial(r.pow)) = limit(partial(r.pow))
+    1 = limit(partial(r.pow)) - r * limit(partial(r.pow))
+    1 = (1 - r) * limit(partial(r.pow))
+    (1 - r) != Real.0
+    limit(partial(r.pow)) = 1 / (1 - r)
+}

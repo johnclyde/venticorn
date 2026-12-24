@@ -962,9 +962,9 @@ theorem pow_nonneg(r: Real, n: Nat) {
     p(n)
 }
 
-theorem geom_bounded(r: Real, n: Nat) {
+theorem pos_geom_indirect_upper_bound(r: Real, n: Nat) {
     0 <= r and r < 1 implies
-    sum(map(n.range, r.pow)) * (1 - r) <= 1
+    partial(r.pow, n) * (1 - r) <= 1
 } by {
     (r + -1) * sum(map(n.range, r.pow)) = r.pow(n) + -1
     let s = sum(map(n.range, r.pow))
@@ -982,4 +982,215 @@ theorem geom_bounded(r: Real, n: Nat) {
     x + (1 - x) = 1
     1 - x <= 1
     1 - r.pow(n) <= 1
+    sum(map(n.range, r.pow)) * (1 - r) <= 1
+}
+
+theorem pos_mul_eq_pos(a: Real, b: Real) {
+    a.is_positive and (a * b).is_positive implies b.is_positive
+} by {
+    if not b.is_positive {
+        b <= 0
+        0 <= a
+        a * b <= a * 0
+        a * b <= 0
+        false
+    }
+}
+
+theorem exists_large_mul(a: Real, b: Real) {
+    a.is_positive and b.is_positive implies exists(c: Real) {
+        a < b * c
+    }
+} by {
+    let ra: Rat satisfy {
+        a < Real.from_rat(ra)
+    }
+    Real.from_rat(ra).is_positive
+    ra.is_positive
+    let rb: Rat satisfy {
+        rb.is_positive and Real.from_rat(rb) < b
+    }
+    let rc = ra / rb
+    rb.reciprocal.is_positive
+    rc = ra * rb.reciprocal
+    (ra * rb.reciprocal).is_positive
+    rc.is_positive
+    ra = rb * rc
+    ra <= rb * rc
+    Real.from_rat(ra) <= Real.from_rat(rb) * Real.from_rat(rc)
+    a < Real.from_rat(rb) * Real.from_rat(rc)
+    Real.from_rat(rb) * Real.from_rat(rc) < b * Real.from_rat(rc)
+    a < b * Real.from_rat(rc)
+}
+
+define nonneg_seq(a: Nat -> Real) -> Bool {
+    forall(n: Nat) {
+        not a(n).is_negative
+    }
+}
+
+theorem nonneg_imp_partial_increasing(a: Nat -> Real) {
+    nonneg_seq(a) implies is_increasing(partial(a))
+} by {
+    forall(n: Nat) {
+        not a(n).is_negative
+        0 <= a(n)
+        partial(a, n.suc) = partial(a, n) + a(n)
+        partial(a, n) <= partial(a, n) + a(n)
+        partial(a, n) <= partial(a, n.suc)
+    }
+}
+
+theorem increasing_from_nonneg_start(a: Nat -> Real) {
+    not a(Nat.0).is_negative and is_increasing(a) implies nonneg_seq(a)
+} by {
+    Real.0 <= a(Nat.0)
+    forall(n: Nat) {
+        Nat.0 <= n
+        a(Nat.0) <= a(n)
+        Real.0 <= a(n)
+        not a(n).is_negative
+    }
+}
+
+theorem nonneg_partial_nonneg(a: Nat -> Real) {
+    nonneg_seq(a) implies
+    nonneg_seq(partial(a))
+}
+
+theorem nonneg_pow(r: Real) {
+    0 <= r implies nonneg_seq(r.pow)
+}
+
+theorem pos_geom_has_upper_bound(r: Real) {
+    0 <= r and r < 1 implies
+    exists(ub: Real) {
+        is_upper_bound(partial(r.pow), ub)
+    }
+} by {
+    (1 - r).is_positive
+    1.is_positive
+    let ub: Real satisfy {
+        1 < ub * (1 - r)
+    }
+    (ub * (1 - r)).is_positive
+    ub.is_positive
+    forall(n: Nat) {
+        partial(r.pow, n) * (1 - r) <= 1
+        Real.0 <= ub
+        partial(r.pow, n) * (1 - r) * ub <= 1 * ub
+        1 * ub = ub
+        partial(r.pow, n) * (1 - r) * ub <= ub
+        nonneg_seq(partial(r.pow))
+        0 <= partial(r.pow, n)
+        partial(r.pow, n) * 1 <= partial(r.pow, n) * ((1 - r) * ub)
+        partial(r.pow, n) <= ub
+    }
+    is_upper_bound(partial(r.pow), ub)
+}
+
+theorem pos_geom_converges(r: Real) {
+    0 <= r and r < 1 implies converges(partial(r.pow))
+} by {
+    let ub: Real satisfy {
+        is_upper_bound(partial(r.pow), ub)
+    }
+    is_increasing(partial(r.pow))
+}
+
+theorem abs_pow(r: Real, n: Nat) {
+    r.abs.pow(n) = r.pow(n).abs
+} by {
+    // Proof by induction on n
+    define p(k: Nat) -> Bool {
+        r.abs.pow(k) = r.pow(k).abs
+    }
+
+    // Base case: n = 0
+    r.abs.pow(Nat.0) = Real.1
+    r.pow(Nat.0) = Real.1
+    r.pow(Nat.0).abs = Real.1.abs
+    Real.1.is_positive
+    Real.1.abs = Real.1
+    r.abs.pow(Nat.0) = r.pow(Nat.0).abs
+    p(Nat.0)
+
+    // Inductive step
+    forall(k: Nat) {
+        if p(k) {
+            // Induction hypothesis: r.abs.pow(k) = r.pow(k).abs
+            r.abs.pow(k) = r.pow(k).abs
+
+            // Need to prove: r.abs.pow(k.suc) = r.pow(k.suc).abs
+            r.abs.pow(k.suc) = r.abs * r.abs.pow(k)
+            r.abs.pow(k.suc) = r.abs * r.pow(k).abs
+            r.pow(k.suc) = r * r.pow(k)
+            r.pow(k.suc).abs = (r * r.pow(k)).abs
+            (r * r.pow(k)).abs = r.abs * r.pow(k).abs
+            r.pow(k.suc).abs = r.abs * r.pow(k).abs
+            r.abs.pow(k.suc) = r.pow(k.suc).abs
+            p(k.suc)
+        }
+    }
+
+    // By induction, p holds for all k
+    p(n)
+}
+
+theorem abs_geom_comm(r: Real) {
+    compose(Real.abs, r.pow) = r.abs.pow
+}
+
+theorem geom_converges(r: Real) {
+    r.abs < 1 implies converges(partial(r.pow))
+} by {
+    0 <= r.abs
+    converges(partial(r.abs.pow))
+    compose(Real.abs, r.pow) = r.abs.pow
+    partial(r.abs.pow) = partial(compose(Real.abs, r.pow))
+    converges(partial(compose(Real.abs, r.pow)))
+}
+
+theorem partial_tail_decomp(a: Nat -> Real, m: Nat) {
+    converges(partial(a)) implies
+    limit(partial(a)) = partial(a, m) + limit(partial(tail(a, m)))
+} by {
+    converges_to(partial(tail(a, m)), limit(partial(a)) - partial(a, m))
+    limit(partial(tail(a, m))) = limit(partial(a)) - partial(a, m)
+}
+
+theorem pow_tail(r: Real) {
+    tail(r.pow, Nat.1) = mul_seq(r, r.pow)
+}
+
+theorem partial_one(a: Nat -> Real) {
+    partial(a, Nat.1) = a(Nat.0)
+} by {
+    Nat.1 = Nat.0.suc
+    partial(a, Nat.0) = Real.0
+    partial(a, Nat.0.suc) = partial(a, Nat.0) + a(Nat.0)
+    Real.0 + a(Nat.0) = a(Nat.0)
+}
+
+theorem geom_series_no_div(r: Real) {
+    r.abs < 1 implies
+    1 + r * limit(partial(r.pow)) = limit(partial(r.pow))
+} by {
+    converges(partial(r.pow))
+    converges(partial(tail(r.pow, Nat.1)))
+    limit(partial(r.pow)) = partial(r.pow, Nat.1) + limit(partial(tail(r.pow, Nat.1)))
+    partial(r.pow, Nat.1) = r.pow(Nat.0)
+    partial(r.pow, Nat.1) = Real.1
+    let t = tail(r.pow, Nat.1)
+    t = mul_seq(r, r.pow)
+    partial(t) = partial(mul_seq(r, r.pow))
+    partial(tail(r.pow, Nat.1)) = partial(mul_seq(r, r.pow))
+    limit(partial(tail(r.pow, Nat.1))) = limit(partial(mul_seq(r, r.pow)))
+    partial(mul_seq(r, r.pow)) = mul_seq(r, partial(r.pow))
+    limit(partial(mul_seq(r, r.pow))) = limit(mul_seq(r, partial(r.pow)))
+    converges(partial(r.pow))
+    converges_to(mul_seq(r, partial(r.pow)), r * limit(partial(r.pow)))
+    converges(mul_seq(r, partial(r.pow)))
+    limit(mul_seq(r, partial(r.pow))) = r * limit(partial(r.pow))
+    limit(partial(mul_seq(r, r.pow))) = r * limit(partial(r.pow))
 }
