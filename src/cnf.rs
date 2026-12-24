@@ -173,6 +173,19 @@ impl Cnf {
         }
     }
 
+    /// Define a Boolean term using the two independently lowered polarities
+    /// of its body. Each implication owns its quantified variables.
+    #[cfg(test)]
+    pub(crate) fn define_predicate(
+        term: crate::term::Term,
+        positive: Self,
+        negative: Self,
+    ) -> Self {
+        let on = Self::from_literal(Literal::positive(term.clone()));
+        let off = Self::from_literal(Literal::negative(term));
+        off.or(positive).and(on.or(negative))
+    }
+
     /// Finish a formula only after all rows have been combined.
     pub(crate) fn into_clauses(self) -> Vec<Clause> {
         self.into_iter()
@@ -425,4 +438,16 @@ fn complementary_predicates_require_matching_arguments_and_opposite_signs() {
     }
     let equation = Cnf::parse("c0 = c1");
     assert!(equation.match_negated(&equation.negate()).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn predicate_definition_keeps_both_directions() {
+    let p = crate::term::Term::parse("c0");
+    let body = Cnf::parse("c1 and c2");
+    let def = Cnf::define_predicate(p, body.clone(), body.negate());
+    assert_eq!(
+        def,
+        Cnf::parse("not c0 or c1 and not c0 or c2 and c0 or not c1 or not c2")
+    );
 }
