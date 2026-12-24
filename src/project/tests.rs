@@ -493,3 +493,19 @@ fn retiring_a_completed_view_before_publication_discards_its_results() {
     assert!(p.sync_build_report().status.is_good());
     assert_eq!(p.cached_build().num_modules(), 1);
 }
+
+#[test]
+fn from_import_binds_only_the_selected_names() {
+    let mut p = Project::new_mock();
+    p.mock("/mock/foo.ac", FOO_AC);
+    p.mock("/mock/main.ac", "from foo import Foo\nlet foo: Bool = true\nfrom foo import AlsoFoo\nlet x: AlsoFoo = axiom");
+    let id = p.expect_ok("main");
+    let bindings = &p.get_env_by_id(id).unwrap().bindings;
+    assert_eq!(bindings.direct_dependencies().len(), 1);
+    assert!(bindings.module_named("foo").is_none());
+    p.mock(
+        "/mock/alias.ac",
+        "from foo import Foo, foo\nlet x: Foo = foo",
+    );
+    p.expect_ok("alias");
+}

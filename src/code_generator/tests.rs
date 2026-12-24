@@ -242,7 +242,7 @@ fn test_names_imported_via_from() {
     p.expect_ok("main");
     p.check_code("main", "x");
     p.check_code_into("main", "y", "bar");
-    p.check_code_into("main", "stuff.Foo.foo2", "Foo.foo2");
+    p.check_code_into("main", "lib(stuff).Foo.foo2", "Foo.foo2");
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn test_imported_numbers_codegen_basic() {
         from nat import Nat
         "#,
     );
-    p.check_code_into("main", "nat.Nat.0", "Nat.0");
+    p.check_code_into("main", "lib(nat).Nat.0", "Nat.0");
     p.check_code_into("main", "Nat.suc(Nat.0)", "Nat.0.suc");
     p.check_code_into("main", "Nat.add(Nat.0, Nat.0)", "Nat.0 + Nat.0");
 }
@@ -303,7 +303,7 @@ fn test_imported_numbers_codegen_with_numerals() {
         numerals Nat
         "#,
     );
-    p.check_code_into("main", "nat.Nat.0", "0");
+    p.check_code_into("main", "lib(nat).Nat.0", "0");
     p.check_code_into("main", "Nat.suc(Nat.0)", "0.suc");
     p.check_code_into("main", "Nat.add(Nat.0, Nat.0)", "0 + 0");
 }
