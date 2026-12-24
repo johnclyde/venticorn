@@ -71,3 +71,16 @@ fn retry_only_search_misses() {
         assert!(!result.allows_full_retry());
     }
 }
+
+/// A proof engine owns its normalization state. Its certificate is a
+/// candidate until replayed in the original project and goal scope.
+pub trait ProofEngine: Clone {
+    fn add_fact(&mut self, fact: crate::fact::Fact) -> Result<(), String>;
+    fn set_goal(&mut self, goal: &crate::goal::Goal) -> Result<(), String>;
+    fn search(&mut self, mode: ProverMode) -> Outcome;
+    fn make_cert(
+        &self,
+        project: &crate::project::Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError>;
+}

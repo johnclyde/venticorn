@@ -1595,3 +1595,22 @@ mod contextual_goal_role_tests {
         }
     }
 }
+
+impl crate::prover::ProofEngine for Processor {
+    fn add_fact(&mut self, fact: Fact) -> Result<(), String> {
+        self.try_add_fact(fact)
+    }
+    fn set_goal(&mut self, goal: &Goal) -> Result<(), String> {
+        self.try_set_goal(goal)
+    }
+    fn search(&mut self, mode: ProverMode) -> Outcome {
+        self.search_mode(mode)
+    }
+    fn make_cert(
+        &self,
+        project: &Project,
+        node: &crate::block::NodeCursor<'_>,
+    ) -> Result<crate::certificate::Certificate, crate::checker::CheckError> {
+        Processor::make_cert(self, project, node)
+    }
+}
