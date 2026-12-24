@@ -2,7 +2,7 @@
 // Builder methods live beside the project so the module graph and cache stay private.
 use super::*;
 use crate::builder::BuildError;
-use crate::prover::ProverMode;
+use crate::prover::{ProofEngine, ProverMode};
 use std::rc::Rc;
 
 /// Bind one build to its project without extending the lifetime of the handler.
@@ -267,7 +267,7 @@ impl ProjectBuild<'_, '_, '_> {
                 }
                 self.builder.hinted_searches += 1;
                 let start = std::time::Instant::now();
-                let outcome = guided.search_mode(ProverMode::Guided);
+                let outcome = ProofEngine::search(&mut guided, ProverMode::Guided);
                 let elapsed = start.elapsed();
                 if self.builder.stop_if_requested(&project.build_stopped) {
                     self.builder.search_attempt_finished(&guided, elapsed);
@@ -298,7 +298,7 @@ impl ProjectBuild<'_, '_, '_> {
         } else {
             ProverMode::Verification
         };
-        let outcome = prover.search_mode(params);
+        let outcome = ProofEngine::search(&mut prover, params);
         let elapsed = start.elapsed();
         if self.builder.stop_if_requested(&project.build_stopped) {
             self.builder.search_attempt_finished(&prover, elapsed);

@@ -15,4 +15,5 @@ pub mod fingerprint;
 pub mod rewrite_tree;
 
 pub mod prover;
+pub use prover::Processor as SaturationProver;
 pub use prover::{Outcome, Processor, Prover, ProverParams};
