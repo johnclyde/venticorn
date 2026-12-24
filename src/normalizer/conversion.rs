@@ -171,9 +171,8 @@ impl<'a> Conversion<'a> {
                 !(signed.negated ^ negate),
             )));
         }
-        if matches!(value, AcornValue::Application(_)) {
-            let predicate = self.branching_term(value)?;
-            return Ok(predicate.predicate(negate));
+        if let AcornValue::Application(app) = value {
+            return Ok(self.apply_terms(app)?.predicate(negate));
         }
         Err(format!("Cannot convert {value} to literal"))
     }
@@ -258,6 +257,30 @@ impl<'a> Conversion<'a> {
         Ok(value.clone().expand_lambdas(depth))
     }
 
+    /// The head has already been checked for a reducible lambda.
+    fn apply_terms(&mut self, app: &FunctionApplication) -> Result<ExtendedTerm, String> {
+        let result = app.get_type();
+        check_normalized_type(&result)?;
+        let ty = self.symbols.get().map.get_type_id(&result)?;
+        if matches!(app.function.as_ref(), AcornValue::IfThenElse(..))
+            && !app.args.is_empty()
+            && app.args.iter().all(AcornValue::is_term)
+        {
+            let heads = self.branching_term(&app.function)?;
+            let args = app
+                .args
+                .iter()
+                .map(|arg| self.symbols.get().bound_term(arg, Some(&self.stack)))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(heads.apply(&args, ty));
+        }
+        let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
+        for part in app.iter_spine() {
+            parts = parts.append(self.branching_term(part)?);
+        }
+        parts.try_map(&|args| Term::from_spine(args, ty))
+    }
+
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
         if let AcornValue::Application(app) = value {
             if Self::has_lambda_head(app) {
@@ -267,26 +290,7 @@ impl<'a> Conversion<'a> {
                 let reduced = self.reduce_application(value)?;
                 return self.branching_term(&reduced);
             }
-            let result = app.get_type();
-            check_normalized_type(&result)?;
-            let ty = self.symbols.get().map.get_type_id(&result)?;
-            if matches!(app.function.as_ref(), AcornValue::IfThenElse(..))
-                && !app.args.is_empty()
-                && app.args.iter().all(AcornValue::is_term)
-            {
-                let heads = self.branching_term(&app.function)?;
-                let args = app
-                    .args
-                    .iter()
-                    .map(|arg| self.symbols.get().bound_term(arg, Some(&self.stack)))
-                    .collect::<Result<Vec<_>, _>>()?;
-                return Ok(heads.apply(&args, ty));
-            }
-            let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
-            for part in app.iter_spine() {
-                parts = parts.append(self.branching_term(part)?);
-            }
-            return parts.try_map(&|args| Term::from_spine(args, ty));
+            return self.apply_terms(app);
         }
         let AcornValue::IfThenElse(test, yes, no) = value else {
             return self
