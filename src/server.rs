@@ -234,9 +234,10 @@ impl Workspace {
                 let seconds =
                     (chrono::Local::now() - start_time).num_milliseconds() as f64 / 1000.0;
                 log(&format!(
-                    "verification {} after {:.2}s",
+                    "verification {} after {:.2}s · {}",
                     builder.status.verb(),
-                    seconds
+                    seconds,
+                    builder.metrics.summary(builder.status)
                 ));
             });
         });
