@@ -1591,3 +1591,17 @@ fn named_commands_share_the_verifier_and_library_selection() {
     assert!(!run(&["reverify", "--no-cache"]).status.success());
     assert!(!run(&["training"]).status.success());
 }
+
+#[test]
+fn empty_modules_complete_certificate_builds_and_replay() {
+    let fixture = Fixture::new("empty_proofs");
+    let library = fixture.0.join("library");
+    fs::write(library.join("empty.ac"), "").unwrap();
+    let run = fixture.run(&["--certs", "empty"]);
+    assert!(run.status.success(), "{run:?}");
+    let empty = library.join(".venticorn-cache/certificates/empty.jsonl");
+    assert_eq!(fs::read(&empty).unwrap(), b"");
+    let replay = fixture.run(&["--reverify", "empty"]);
+    assert!(replay.status.success(), "{replay:?}");
+    assert_eq!(fs::read(&empty).unwrap(), b"");
+}
