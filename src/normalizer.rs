@@ -149,15 +149,16 @@ impl SyntheticKey {
     }
 }
 
-/// One allocation group. Its concrete symbols remain distinct from the
+/// The clauses and symbols introduced together by one normalization.
+/// Its concrete symbols remain distinct from the
 /// symbols of any later normalization, including an identical statement.
 #[derive(Debug)]
-pub struct SyntheticInfo {
+pub struct SyntheticDefinition {
     ids: Vec<AtomId>,
     clauses: Vec<Clause>,
 }
 
-impl std::fmt::Display for SyntheticInfo {
+impl std::fmt::Display for SyntheticDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "witnesses {:?} satisfying ", self.ids)?;
         if self.clauses.is_empty() {
@@ -173,7 +174,7 @@ impl std::fmt::Display for SyntheticInfo {
     }
 }
 
-impl SyntheticInfo {
+impl SyntheticDefinition {
     pub fn ids(&self) -> &[AtomId] {
         &self.ids
     }
@@ -184,8 +185,8 @@ impl SyntheticInfo {
 
 #[derive(Clone, Default)]
 struct WitnessIndex {
-    by_id: HashMap<AtomId, Arc<SyntheticInfo>>,
-    by_shape: HashMap<SyntheticKey, Arc<SyntheticInfo>>,
+    by_id: HashMap<AtomId, Arc<SyntheticDefinition>>,
+    by_shape: HashMap<SyntheticKey, Arc<SyntheticDefinition>>,
 }
 
 #[derive(Clone)]
@@ -290,7 +291,7 @@ impl Normalizer {
         self.synthetic_types.push(signature);
         self.witnesses.by_id.insert(
             id,
-            Arc::new(SyntheticInfo {
+            Arc::new(SyntheticDefinition {
                 ids: vec![id],
                 clauses: vec![],
             }),
@@ -311,13 +312,13 @@ impl Normalizer {
     }
 
     /// Look up the actual allocation, never another instance of the same shape.
-    pub fn get_synthetic_info(&self, id: AtomId) -> Option<&SyntheticInfo> {
+    pub fn get_synthetic_info(&self, id: AtomId) -> Option<&SyntheticDefinition> {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
     }
 
     /// The shape index includes every declared type, even for unused binders.
     /// A malformed query is distinct from a well-formed declaration with no premise.
-    pub fn has_exact_synthetic_info(&self, value: &AcornValue) -> Result<bool, String> {
+    pub fn has_synthetic_definition(&self, value: &AcornValue) -> Result<bool, String> {
         Ok(self.find_exact_synthetic_info(value)?.is_some())
     }
 
@@ -327,7 +328,7 @@ impl Normalizer {
     pub fn find_exact_synthetic_info(
         &self,
         value: &AcornValue,
-    ) -> Result<Option<&SyntheticInfo>, String> {
+    ) -> Result<Option<&SyntheticDefinition>, String> {
         let AcornValue::Exists(types, _) = value else {
             return Ok(None);
         };
@@ -365,7 +366,7 @@ impl Normalizer {
     pub fn find_covering_synthetic_info(
         &self,
         ids: &[AtomId],
-    ) -> Result<Vec<&SyntheticInfo>, String> {
+    ) -> Result<Vec<&SyntheticDefinition>, String> {
         let mut seen = std::collections::HashSet::new();
         let mut groups = Vec::new();
         for id in ids {
@@ -380,7 +381,7 @@ impl Normalizer {
     }
 
     /// Compatibility entry point for callers requesting a cover by ID.
-    pub fn find_synthetic_info(&self, ids: &[AtomId]) -> Result<Vec<&SyntheticInfo>, String> {
+    pub fn find_synthetic_info(&self, ids: &[AtomId]) -> Result<Vec<&SyntheticDefinition>, String> {
         self.find_covering_synthetic_info(ids)
     }
 
@@ -838,7 +839,7 @@ impl Normalizer {
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|_| "witness index overflow")?;
             let key = SyntheticKey::new(&clauses, &ids, &self.synthetic_types[created])?;
-            let info = Arc::new(SyntheticInfo {
+            let info = Arc::new(SyntheticDefinition {
                 ids,
                 clauses: clauses.clone(),
             });
@@ -1213,10 +1214,10 @@ mod tests {
         n.normalize_value(&query(var(0), var(1).negate()), true)
             .unwrap();
         assert!(n
-            .has_exact_synthetic_info(&query(var(1).negate(), var(0)))
+            .has_synthetic_definition(&query(var(1).negate(), var(0)))
             .unwrap());
         assert!(!n
-            .has_exact_synthetic_info(&query(var(0).negate(), var(1)))
+            .has_synthetic_definition(&query(var(0).negate(), var(1)))
             .unwrap());
         assert_eq!(n.witness_counts(), (1, 2));
     }
@@ -1401,8 +1402,8 @@ mod tests {
             )
         };
         n.normalize_value(&query(1), true).unwrap();
-        assert!(n.has_exact_synthetic_info(&query(1)).unwrap());
-        assert!(!n.has_exact_synthetic_info(&query(0)).unwrap());
+        assert!(n.has_synthetic_definition(&query(1)).unwrap());
+        assert!(!n.has_synthetic_definition(&query(0)).unwrap());
     }
     #[test]
     fn exact_witness_lookup_cannot_register_its_own_query() {
