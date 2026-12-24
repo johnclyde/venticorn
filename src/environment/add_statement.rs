@@ -403,6 +403,7 @@ impl Environment {
             // A constant cannot refer to itself. Evaluate without a recursive function binding.
             let (params, value, ty) = if let Some(annotation) = &ls.type_expr {
                 let (params, _, _, value, ty) = self.bindings.evaluate_scoped_with_tokens(
+                    &[],
                     &ls.type_params,
                     &[],
                     Some(annotation),
@@ -534,10 +535,6 @@ impl Environment {
             .definition_targets
             .insert(constant_name.clone(), ds.name_token.range());
         ds.name_token.check_not_reserved()?;
-        if !receiver_params.is_empty() && !ds.type_params.is_empty() {
-            return Err(ds.type_params[0]
-                .error("generic datatype members cannot declare additional type parameters"));
-        }
         match self_type {
             Some(AcornType::Data(..)) if constant_name.is_qualified() => {}
             Some(AcornType::Arbitrary(param))
@@ -565,6 +562,7 @@ impl Environment {
         // Calculate the function value
         let (param_names, _, arg_types, unbound_value, value_type) =
             self.bindings.evaluate_scoped_with_tokens(
+                receiver_params,
                 &ds.type_params,
                 &ds.args,
                 Some(&ds.return_type),
@@ -606,28 +604,7 @@ impl Environment {
             // Only the class's declared fixed types become generic. Outer proof types
             // must remain fixed and are rejected if this declaration would capture them.
             constant_type = constant_type.genericize(receiver_params);
-            // Only the recursive reference needs the enclosing class arguments.
-            // Inferring them from the signature would lose phantom parameters.
-            let recursive_name = GlobalName::new(self.module_id, constant_name.clone());
-            definition = definition.map(|value| {
-                value
-                    .genericize(receiver_params)
-                    .replace_constants(0, &|constant, _| {
-                        if constant.global_name() == &recursive_name && constant.params.is_empty() {
-                            Some(AcornValue::constant_named(
-                                constant.key(),
-                                receiver_params
-                                    .iter()
-                                    .cloned()
-                                    .map(AcornType::Variable)
-                                    .collect(),
-                                constant.instance_type.clone(),
-                            ))
-                        } else {
-                            None
-                        }
-                    })
-            });
+            definition = definition.map(|value| value.genericize(receiver_params));
             if constant_type.has_arbitrary()
                 || definition.as_ref().is_some_and(AcornValue::has_arbitrary)
             {
@@ -635,7 +612,9 @@ impl Environment {
                     .name_token
                     .error("generic member cannot capture arbitrary types"));
             }
-            receiver_params.to_vec()
+            let mut all = receiver_params.to_vec();
+            all.extend(param_names);
+            all
         };
         self.define_constant(
             project,
@@ -672,6 +651,7 @@ impl Environment {
 
         let (type_params, arg_names, arg_types, value, _) =
             self.bindings.evaluate_scoped_with_tokens(
+                &[],
                 &ts.type_params,
                 &ts.args,
                 None,
@@ -843,6 +823,7 @@ impl Environment {
 
         let (_, mut arg_names, mut arg_types, condition, _) =
             self.bindings.evaluate_scoped_with_tokens(
+                &[],
                 &[],
                 &fss.declarations,
                 None,
@@ -1920,6 +1901,7 @@ impl Environment {
                 end: condition.claim.last_token().end_pos(),
             };
             let (_, _, arg_types, value, _) = staged.bindings.evaluate_scoped_with_tokens(
+                &[],
                 &[],
                 &condition.args,
                 None,
