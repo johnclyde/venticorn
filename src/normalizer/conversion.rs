@@ -74,24 +74,14 @@ impl<'a> Conversion<'a> {
                 self.stack.truncate(start);
                 result
             }
-            AcornValue::Binary(BinaryOp::And, left, right) => {
-                let mut a = self.lists(left)?;
-                a.extend(self.lists(right)?);
-                Ok(a)
-            }
-            AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let a = self.lists(left)?;
-                let b = self.lists(right)?;
-                let mut out = vec![];
-                for row in &a {
-                    for other in &b {
-                        let mut merged = Vec::with_capacity(row.len() + other.len());
-                        merged.extend_from_slice(row);
-                        merged.extend_from_slice(other);
-                        out.push(merged);
-                    }
+            AcornValue::Binary(op @ (BinaryOp::And | BinaryOp::Or), left, right) => {
+                let a = self.signed_lists(left, negate)?;
+                let b = self.signed_lists(right, negate)?;
+                if matches!(op, BinaryOp::And) ^ negate {
+                    Ok(Self::and(a, b))
+                } else {
+                    Ok(Self::or(a, b))
                 }
-                Ok(out)
             }
             AcornValue::Bool(b) => {
                 if *b ^ negate {
@@ -113,6 +103,31 @@ impl<'a> Conversion<'a> {
                 Ok(vec![vec![literal]])
             }
         }
+    }
+
+    fn and(mut a: Lists, b: Lists) -> Lists {
+        a.extend(b);
+        a
+    }
+
+    fn or(mut a: Lists, mut b: Lists) -> Lists {
+        if a.is_empty() || b.is_empty() {
+            return vec![];
+        }
+        if a.len() == 1 && b.len() == 1 {
+            a[0].append(&mut b[0]);
+            return a;
+        }
+        let mut out = vec![];
+        for row in &a {
+            for other in &b {
+                let mut merged = Vec::with_capacity(row.len() + other.len());
+                merged.extend_from_slice(row);
+                merged.extend_from_slice(other);
+                out.push(merged);
+            }
+        }
+        out
     }
 
     fn push_universals(&mut self, types: &[AcornType]) -> Result<(), String> {
