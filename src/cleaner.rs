@@ -332,3 +332,18 @@ fn clean_text(source: &str) -> String {
     std::fs::remove_dir(dir).unwrap();
     output
 }
+
+#[test]
+fn a_redundant_nested_proof_preserves_the_declarations() {
+    let text="let flag: Bool = true\ntheorem easy { flag } by {\n    forall(b: Bool) {\n        b = b\n    }\n    true\n}\n";
+    let output = clean_text(text);
+    assert!(output.starts_with("let flag: Bool = true\ntheorem easy { flag }"));
+    assert!(!output.contains("forall"));
+    assert_eq!(output.matches("true").count(), 1);
+}
+
+#[test]
+fn keep_comments_inside_proof_blocks() {
+    let text="theorem easy { true } by {\n    forall(b: Bool) {\n        // keep this explanation\n        b = b\n    }\n}\n";
+    assert!(clean_text(text).contains("// keep this explanation"));
+}
