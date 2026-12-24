@@ -179,7 +179,13 @@ impl ReplayContext {
 pub struct Checker {
     graph: TermGraph,
     generalizations: Arc<GeneralizationSet>,
-    indexed: std::collections::HashSet<Clause>,
+    indexed: Arc<std::collections::HashSet<Clause>>,
+    // A replay branch reads inherited patterns without copying the whole
+    // trie on the first goal-specific specialization.
+    inherited: Option<(
+        Arc<GeneralizationSet>,
+        Arc<std::collections::HashSet<Clause>>,
+    )>,
     // A graph retires a disjunction after a reduction. Keep its original
     // literals so both sides of a final conflict can still be justified.
     disjunctions: std::collections::HashSet<Clause>,
@@ -201,6 +207,7 @@ impl Default for Checker {
             graph: TermGraph::for_checker(),
             generalizations: Arc::new(GeneralizationSet::new()),
             indexed: Default::default(),
+            inherited: None,
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
             insertions: None,
@@ -272,7 +279,7 @@ impl Checker {
             if self.graph.evaluate_clause(clause) == Some(true) {
                 continue;
             }
-            if let Some(id) = self.generalizations.find_generalization(clause.clone()) {
+            if let Some(id) = self.generalization(clause) {
                 if clauses.len() == 1 {
                     self.last_reason = self
                         .reasons
@@ -760,6 +767,10 @@ impl Checker {
                     group.clauses().iter().all(|clause| {
                         if clause.has_any_variable() {
                             self.indexed.contains(clause)
+                                || self
+                                    .inherited
+                                    .as_ref()
+                                    .is_some_and(|(_, index)| index.contains(clause))
                         } else if let [unit] = clause.literals.as_slice() {
                             self.units.contains(unit)
                         } else {
@@ -924,7 +935,12 @@ impl Checker {
         let mut pending = vec![clause.clone()];
         while let Some(current) = pending.pop() {
             if current.has_any_variable() {
-                if !self.indexed.insert(current.clone()) {
+                if self
+                    .inherited
+                    .as_ref()
+                    .is_some_and(|(_, index)| index.contains(&current))
+                    || !Arc::make_mut(&mut self.indexed).insert(current.clone())
+                {
                     continue;
                 }
                 if let Some(literal) = current.extensionality() {
@@ -969,16 +985,31 @@ impl Checker {
         self.graph.has_contradiction()
     }
 
+    fn fork_for_goal(&self) -> Self {
+        debug_assert!(self.inherited.is_none());
+        let mut branch = self.clone();
+        branch.inherited = Some((
+            std::mem::take(&mut branch.generalizations),
+            std::mem::take(&mut branch.indexed),
+        ));
+        branch
+    }
+
+    fn generalization(&self, clause: &Clause) -> Option<usize> {
+        self.inherited
+            .as_ref()
+            .and_then(|(tree, _)| tree.find_generalization(clause.clone()))
+            .or_else(|| self.generalizations.find_generalization(clause.clone()))
+    }
+
     /// Unknown is distinct from false, including for unsupported generic clauses.
     pub fn evaluate_clause(&self, clause: &Clause) -> Option<bool> {
         if clause.has_any_variable() {
             return None;
         }
-        self.graph.evaluate_clause(clause).or_else(|| {
-            self.generalizations
-                .find_generalization(clause.clone())
-                .map(|_| true)
-        })
+        self.graph
+            .evaluate_clause(clause)
+            .or_else(|| self.generalization(clause).map(|_| true))
     }
 
     /// Logical entailment on a branch. Proof lines need their own evidence
@@ -986,11 +1017,7 @@ impl Checker {
     pub fn check_clause(&self, clause: &Clause) -> bool {
         self.graph.check_clause(clause)
             || self.disjunctions.contains(clause)
-            || (!clause.has_any_variable()
-                && self
-                    .generalizations
-                    .find_generalization(clause.clone())
-                    .is_some())
+            || (!clause.has_any_variable() && self.generalization(clause).is_some())
     }
 }
 
@@ -1930,6 +1957,25 @@ mod tests {
             [StepReason::PreviousClaim, StepReason::Simplification]
         );
         assert!(Checker::new().reasons.is_none());
+    }
+
+    #[test]
+    fn goal_local_patterns_do_not_copy_or_mutate_the_prefix_index() {
+        let mut prefix = Checker::new();
+        let pattern = Clause::parse("c1(x0)");
+        prefix.insert_clause(&pattern);
+        let mut local = prefix.fork_for_goal();
+        local.insert_clause(&pattern);
+        assert_eq!(local.next, prefix.next);
+        local.insert_clause(&Clause::parse("c2(x0)"));
+        assert_eq!(local.next, prefix.next + 1);
+        assert!(Arc::ptr_eq(
+            &prefix.generalizations,
+            &local.inherited.as_ref().unwrap().0
+        ));
+        assert!(local.check_clause(&Clause::parse("c1(c0)")));
+        assert!(local.check_clause(&Clause::parse("c2(c0)")));
+        assert!(!prefix.check_clause(&Clause::parse("c2(c0)")));
     }
 
     #[test]
