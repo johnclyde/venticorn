@@ -104,12 +104,18 @@ impl Cnf {
         self.0.is_empty() || (self.0.len() == 1 && self.0[0].len() <= 1)
     }
 
-    /// A single signed predicate, excluding constants and binary equations.
-    pub(crate) fn as_signed_term(&self) -> Option<(&crate::term::Term, bool)> {
+    /// The only stored literal, excluding the empty conjunction and empty clause.
+    fn single_literal(&self) -> Option<&Literal> {
         let [row] = self.0.as_slice() else {
             return None;
         };
         let [lit] = row.as_slice() else { return None };
+        Some(lit)
+    }
+
+    /// A single signed predicate, excluding constants and binary equations.
+    pub(crate) fn as_signed_term(&self) -> Option<(&crate::term::Term, bool)> {
+        let lit = self.single_literal()?;
         lit.is_boolean().then_some((&lit.left, lit.positive))
     }
 
