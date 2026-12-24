@@ -304,3 +304,42 @@ fn test_nested_lambdas() {
     project.mock("/mock/main.ac", text);
     check_proof_and_certificate(&mut project, "main", "goal");
 }
+
+#[test]
+fn test_nested_lambdas_at_a_concrete_use() {
+    let text = r#"
+    type Nat: axiom
+    type ListNat: axiom
+    let range: Nat -> ListNat = axiom
+    let sum: ListNat -> Nat = axiom
+    let map: (ListNat, Nat -> Nat) -> ListNat = axiom
+
+    define double_sum(n: Nat, m: Nat, f: (Nat, Nat) -> Nat) -> Nat {
+        sum(map(range(n), function(i: Nat) {
+            sum(map(range(m), function(j: Nat) { f(i, j) }))
+        }))
+    }
+
+    theorem goal(a: Nat, b: Nat, f: (Nat, Nat) -> Nat) {
+        double_sum(a, b, f) = sum(map(range(a), function(i: Nat) {
+            sum(map(range(b), function(j: Nat) { f(i, j) }))
+        }))
+    }
+    "#;
+    verify_succeeds(text);
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", text);
+    check_proof_and_certificate(&mut project, "main", "goal");
+}
+
+#[test]
+fn different_closure_bodies_do_not_share_an_assumption() {
+    let source = r#"
+        type Nat: axiom
+        let foo: (Nat -> Nat) -> Bool = axiom
+        let bar: (Nat, Nat) -> Nat = axiom
+        axiom ax(x: Nat) { foo(function(y: Nat) { bar(y,x) }) }
+        theorem goal(a: Nat) { foo(function(b: Nat) { bar(a,b) }) }
+    "#;
+    assert_eq!(prove_text(source, "goal"), Outcome::Exhausted);
+}

@@ -349,6 +349,43 @@ impl<'a> Conversion<'a> {
             })
     }
 
+    // Match a closed use of a previously lifted function. Only ordinary
+    // typed constants can instantiate its outer universal parameters.
+    // Check the whole substituted expression, including nested binders,
+    // before using the existing symbol in search or replay.
+    fn instantiated_lambda(&self, value: &AcornValue) -> Option<Term> {
+        if !self.stack.is_empty() || !self.external_vars.is_empty() {
+            return None;
+        }
+        let n = self.symbols.get();
+        for (key, term) in &n.lifted_lambdas {
+            if term.num_args() == 0 {
+                continue;
+            }
+            let AcornValue::Lambda(types, body) = key else {
+                continue;
+            };
+            if body.get_type() != value.get_type() {
+                continue;
+            }
+            let mut captures = vec![None; types.len()];
+            infer_captures(body, value, &mut captures);
+            let Some(arguments) = captures.into_iter().collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            if body.as_ref().clone().bind_values(0, 0, &arguments) != *value {
+                continue;
+            }
+            let terms = arguments
+                .iter()
+                .map(|v| n.bound_term(v, None))
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            return Some(term.replace_args(terms));
+        }
+        None
+    }
+
     /// Name a function in argument position and constrain it at arbitrary
     /// inputs. The definition is independent of the polarity of its use.
     fn lambda_term(
@@ -363,6 +400,9 @@ impl<'a> Conversion<'a> {
         if let Some(term) = self.closed_function(value) {
             return Ok(Branching::Plain(term));
         }
+        if let Some(term) = self.instantiated_lambda(value) {
+            return Ok(Branching::Plain(term));
+        }
         if let Some((_, _, term)) = self
             .lambdas
             .iter()
@@ -373,26 +413,67 @@ impl<'a> Conversion<'a> {
         // An existing universal abstraction can be applied to any typed
         // arguments, including local aliases supplied by proof replay.
         // Only publish a fresh abstraction if all captures are universal.
-        let lifted = (!closed && self.external_vars.is_empty()).then(|| {
-            let types = self
-                .stack
+        let mut lifted = None;
+        let function = if !closed && self.external_vars.is_empty() {
+            AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda captures")?;
+            let mut body = value.clone();
+            let mut slots = vec![false; self.stack.len()];
+            visit_variables(&mut body, &mut |i| {
+                if let Some(used) = slots.get_mut(*i as usize) {
+                    *used = true;
+                }
+            });
+            let mut indices = vec![0; slots.len()];
+            let mut args = Vec::new();
+            for (i, used) in slots.iter().enumerate() {
+                if *used {
+                    indices[i] = args.len() as AtomId;
+                    args.push(self.stack[i].clone());
+                }
+            }
+            // Remove only unused outer slots. All inner binders move by
+            // the same amount, preserving their relative indices.
+            let unused = (slots.len() - args.len()) as AtomId;
+            visit_variables(&mut body, &mut |i| {
+                *i = indices
+                    .get(*i as usize)
+                    .copied()
+                    .unwrap_or_else(|| *i - unused)
+            });
+            let types: Vec<_> = args
                 .iter()
                 .map(|t| self.symbols.get().map.get_type(t.term_type).clone())
                 .collect();
-            AcornValue::lambda(types, value.clone())
-        });
-        if let Some(key) = &lifted {
+            let key = AcornValue::lambda(types.clone(), body);
+            if types.is_empty() {
+                if let Some((_, term)) = self
+                    .symbols
+                    .get()
+                    .closed_lambdas
+                    .iter()
+                    .find(|(v, _)| v == &key)
+                {
+                    return Ok(Branching::Plain(term.clone()));
+                }
+            }
             if let Some((_, term)) = self
                 .symbols
                 .get()
                 .lifted_lambdas
                 .iter()
-                .find(|(v, _)| v == key)
+                .find(|(v, _)| v == &key)
             {
-                return Ok(Branching::Plain(term.replace_args(self.stack.clone())));
+                return Ok(Branching::Plain(term.replace_args(args)));
             }
-        }
-        let function = self.make_witness(&value.get_type())?;
+            if self.universals.len() == self.stack.len() {
+                lifted = Some(key);
+                self.witness_term(&value.get_type(), &args, &types)?
+            } else {
+                self.make_witness(&value.get_type())?
+            }
+        } else {
+            self.make_witness(&value.get_type())?
+        };
         let start = self.stack.len();
         let definition = (|| -> Result<Cnf, String> {
             self.push_universals(params)?;
@@ -417,9 +498,13 @@ impl<'a> Conversion<'a> {
             if let Symbols::Facts(n) = &mut self.symbols {
                 n.closed_lambdas.push((value.clone(), function.clone()));
             }
-        } else if let Some(key) = lifted.filter(|_| self.universals.len() == self.stack.len()) {
+        } else if let Some(key) = lifted {
             if let Symbols::Facts(n) = &mut self.symbols {
-                n.lifted_lambdas.push((key, function.clone()));
+                if function.num_args() == 0 {
+                    n.closed_lambdas.push((key, function.clone()));
+                } else {
+                    n.lifted_lambdas.push((key, function.clone()));
+                }
             }
         } else {
             self.lambdas
@@ -1022,4 +1107,58 @@ fn scoped_witness_retains_nonconsecutive_outer_variables() {
         c.symbols.get().get_synthetic_type(0),
         Some(&AcornType::functional(vec![b.clone(), b.clone()], b))
     );
+}
+
+// Collect candidate substitutions only. Equality after substitution
+// is the authority, so unsupported shapes simply miss this optimization.
+fn infer_captures(pattern: &AcornValue, value: &AcornValue, slots: &mut [Option<AcornValue>]) {
+    use AcornValue::*;
+    match (pattern, value) {
+        (Variable(i, ty), Constant(c))
+            if c.instance_type == *ty && !c.global_name().is_internal() =>
+        {
+            if let Some(slot) = slots.get_mut(usize::from(*i)) {
+                slot.get_or_insert_with(|| value.clone());
+            }
+        }
+        (Lambda(_, x), Lambda(_, y)) => infer_captures(x, y, slots),
+        (Application(x), Application(y)) => {
+            infer_captures(&x.function, &y.function, slots);
+            for (a, b) in x.args.iter().zip(&y.args) {
+                infer_captures(a, b, slots);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn visit_variables(value: &mut AcornValue, f: &mut impl FnMut(&mut AtomId)) {
+    use AcornValue::*;
+    match value {
+        Variable(i, _) => f(i),
+        Constant(_) | Bool(_) => {}
+        Application(app) => {
+            visit_variables(&mut app.function, f);
+            for arg in &mut app.args {
+                visit_variables(arg, f);
+            }
+        }
+        Lambda(_, body) | ForAll(_, body) | Exists(_, body) | Not(body) => visit_variables(body, f),
+        Binary(_, a, b) => {
+            visit_variables(a, f);
+            visit_variables(b, f);
+        }
+        IfThenElse(test, a, b) => {
+            visit_variables(test, f);
+            visit_variables(a, f);
+            visit_variables(b, f);
+        }
+        Match(input, cases) => {
+            visit_variables(input, f);
+            for (_, pat, arm) in cases {
+                visit_variables(pat, f);
+                visit_variables(arm, f);
+            }
+        }
+    }
 }
