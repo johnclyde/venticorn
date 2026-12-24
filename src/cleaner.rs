@@ -297,19 +297,9 @@ fn refuse_to_save_a_candidate_that_lost_a_dependency() {
 
 #[test]
 fn remove_redundant_steps_and_keep_the_theorem() {
-    let dir = std::env::temp_dir().join(format!("venticorn-clean-steps-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    let path = dir.join("demo.ac");
-    let source = "theorem easy { true } by {\n    true\n    true\n}\n";
-    std::fs::write(&path, source).unwrap();
-    let mut cleaner = ModuleCleaner::open(&dir, Some(&dir), "demo").unwrap();
-    let stats = cleaner.clean().unwrap();
-    assert_eq!(stats.removed, 2);
-    assert!(cleaner.source().starts_with("theorem easy { true }"));
-    assert_eq!(cleaner.source(), std::fs::read_to_string(&path).unwrap());
-    assert_eq!(cleaner.clean().unwrap().removed, 0);
-    std::fs::remove_file(path).unwrap();
-    std::fs::remove_dir(dir).unwrap();
+    let output = clean_text("theorem easy { true } by {\n    true\n    true\n}\n");
+    assert!(output.starts_with("theorem easy { true }"));
+    assert_eq!(output.matches("true").count(), 1);
 }
 
 #[test]
@@ -319,4 +309,26 @@ fn nested_proof_spans_are_contained_in_the_parent() {
     assert_eq!(r.len(), 2);
     assert!(r[0].start < r[1].start && r[1].end < r[0].end);
     assert_eq!(&s[r[1].clone()], "b = b");
+}
+
+#[cfg(test)]
+fn clean_text(source: &str) -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ID: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "venticorn-clean-case-{}-{}",
+        std::process::id(),
+        ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("demo.ac");
+    std::fs::write(&path, source).unwrap();
+    let mut cleaner = ModuleCleaner::open(&dir, Some(&dir), "demo").unwrap();
+    cleaner.clean().unwrap();
+    let output = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(output, cleaner.source());
+    assert_eq!(cleaner.clean().unwrap().removed, 0);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    output
 }
