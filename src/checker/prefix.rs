@@ -1,6 +1,6 @@
-//! Share only imports and earlier top-level declarations of one immutable build.
+//! Reuse premises along the exact lexical path of one immutable build.
 use super::{CheckError, Checker};
-use crate::block::NodeCursor;
+use crate::block::{Node, NodeCursor};
 use crate::module::ModuleId;
 use crate::normalizer::Normalizer;
 use crate::project::Project;
@@ -12,6 +12,17 @@ use tower_lsp::lsp_types::Range;
 pub(crate) struct ReplayCache<'p> {
     project: &'p Project,
     prefix: Option<Prefix>,
+    local: Option<Local>,
+}
+
+// The project borrow keeps every node alive at a stable address. Compare
+// identities only inside the same module, declaration and proof scope.
+// A range or a child index alone can coincide in two sibling branches.
+struct Local {
+    nodes: Vec<(usize, Truthiness)>,
+    definitions: Vec<(ModuleId, Range)>,
+    symbols: Normalizer,
+    checker: Checker,
 }
 
 struct Prefix {
@@ -27,11 +38,12 @@ impl<'p> ReplayCache<'p> {
         Self {
             project,
             prefix: None,
+            local: None,
         }
     }
 
-    // The caller owns the copy. Local hypotheses, negated goals, and proof
-    // lines can never enter the prefix, even on a rejected candidate.
+    // Only facts from the source tree may extend the saved context.
+    // Goal-specific demands, negations and submitted lines stay in the copy.
     pub(super) fn prepare(
         &mut self,
         project: &Project,
@@ -51,6 +63,10 @@ impl<'p> ReplayCache<'p> {
         let prior = self.prefix.take().filter(|p| {
             p.module == env.module_id && p.end <= end && p.symbols.proof_scope() == scope
         });
+        let prior_local = self
+            .local
+            .take()
+            .filter(|_| prior.as_ref().is_some_and(|p| p.end == end));
         let imports = if prior.is_some() {
             Vec::new()
         } else {
@@ -93,9 +109,74 @@ impl<'p> ReplayCache<'p> {
         }
         prefix.checker.seed_more(&steps);
         prefix.end = end;
-        let prepared = (prefix.symbols.clone(), prefix.checker.fork_for_goal(), end);
+        let nodes = node.local_nodes(true);
+        let tail = &nodes[end..];
+        let local = if tail.is_empty() {
+            None
+        } else {
+            prefix.extend_local(prior_local, tail, origin)?
+        };
+        // A definition at the goal's own location requires the ordinary
+        // induction checks. Retain the module prefix and replay all locals.
+        let prepared = match &local {
+            Some(l) => (l.symbols.clone(), l.checker.clone(), nodes.len()),
+            None => (prefix.symbols.clone(), prefix.checker.fork_for_goal(), end),
+        };
+        self.local = local;
         self.prefix = Some(prefix);
         Ok(Some(prepared))
+    }
+}
+
+impl Prefix {
+    fn extend_local(
+        &self,
+        prior: Option<Local>,
+        tail: &[(&Node, Truthiness)],
+        origin: (ModuleId, Range),
+    ) -> Result<Option<Local>, CheckError> {
+        let ids: Vec<_> = tail
+            .iter()
+            .map(|(node, role)| (std::ptr::from_ref(*node).addr(), *role))
+            .collect();
+        // Retracing the path, leaving a branch or changing a fact's role
+        // discards the old suffix. Cache no derived claims from the attempt.
+        let mut local = prior
+            .filter(|l| ids.starts_with(&l.nodes))
+            .unwrap_or_else(|| Local {
+                nodes: Vec::new(),
+                definitions: Vec::new(),
+                symbols: self.symbols.clone(),
+                checker: self.checker.fork_for_goal(),
+            });
+        if local.definitions.contains(&origin) {
+            return Ok(None);
+        }
+        let mut steps = Vec::new();
+        for (node, role) in &tail[local.nodes.len()..] {
+            let Some(fact) = node.get_fact_with_truthiness(*role) else {
+                continue;
+            };
+            let source = fact.source();
+            match &source.source_type {
+                SourceType::NegatedGoal => continue,
+                SourceType::ConstantDefinition(..) => {
+                    let location = (source.module, source.range);
+                    if location == origin {
+                        return Ok(None);
+                    }
+                    local.definitions.push(location);
+                }
+                _ => {}
+            }
+            local
+                .symbols
+                .append_search_fact(fact, &mut steps)
+                .map_err(|e| CheckError::Normalization(e.message))?;
+        }
+        local.nodes = ids;
+        local.checker.seed_more(&steps);
+        Ok(Some(local))
     }
 }
 
@@ -177,5 +258,55 @@ mod tests {
         }
         assert!(cache.prefix.is_some());
         assert!(!compare(&mut cache, &p, nodes.last().unwrap(), &[]));
+    }
+
+    #[test]
+    fn cached_and_fresh_decisions_agree_across_sibling_branches() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/main.ac",
+            r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            theorem want { true } by {
+                if a {
+                    a
+                    a or b
+                }
+                if b {
+                    a
+                    b
+                }
+                if not a {
+                    a
+                }
+            }
+            theorem outside { a }
+        "#,
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        let mut cache = ReplayCache::new(&p);
+        let nodes: Vec<_> = env.iter_goals().collect();
+        assert!(nodes.len() >= 7);
+        let mut saw_local = false;
+        let mut accepted = false;
+        let mut refused = false;
+        for i in (0..nodes.len())
+            .chain((0..nodes.len()).rev())
+            .chain([0, 1, 3, 1, 4, 0, 2, 4, 1, 0])
+        {
+            for lines in [&[][..], &["false"], &["a"], &["b"]] {
+                let result = compare(&mut cache, &p, &nodes[i], lines);
+                if cache.local.is_some() {
+                    saw_local = true;
+                    accepted |= result;
+                    refused |= !result;
+                }
+            }
+        }
+        assert!(saw_local && accepted && refused);
+        assert!(!compare(&mut cache, &p, nodes.last().unwrap(), &[]));
+        assert!(cache.local.is_none());
     }
 }
