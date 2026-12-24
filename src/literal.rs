@@ -101,12 +101,20 @@ impl Literal {
         Literal::new(false, left, right)
     }
 
-    pub(crate) fn into_literal_lists(mut self, negate: bool) -> Vec<Vec<Literal>> {
-        self.positive ^= negate;
-        if self.left.is_true() && self.right.is_true() {
-            return if self.positive { vec![] } else { vec![vec![]] };
-        }
-        vec![vec![self]]
+    pub fn from_signed_term(term: Term, positive: bool) -> Self {
+        Self::new(positive, term, Term::new_true())
+    }
+    pub fn true_value() -> Self {
+        Self::positive(Term::new_true())
+    }
+    pub fn false_value() -> Self {
+        Self::negative(Term::new_true())
+    }
+    pub fn is_true_value(&self) -> bool {
+        self.positive && self.left.is_true() && self.right.is_true()
+    }
+    pub fn is_false_value(&self) -> bool {
+        !self.positive && self.left.is_true() && self.right.is_true()
     }
 
     /// Return the unsigned relation with its original sign.
