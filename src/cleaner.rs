@@ -170,3 +170,63 @@ fn trial_requires_a_proof_and_preserves_the_disk_copy() {
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[derive(Debug, Default)]
+pub struct CleanStats {
+    pub removed: usize,
+    pub kept: usize,
+}
+
+impl ModuleCleaner {
+    /// Work from right to left so later edits never move earlier candidates.
+    pub fn clean(&mut self) -> Result<CleanStats, String> {
+        let mut stats = CleanStats::default();
+        for span in proof_ranges(&self.text)?.into_iter().rev() {
+            if self.try_span(span)? {
+                stats.removed += 1;
+            } else {
+                stats.kept += 1;
+            }
+        }
+        self.save().map_err(|e| e.to_string())?;
+        Ok(stats)
+    }
+
+    fn save(&mut self) -> std::io::Result<()> {
+        use std::io::{Error, Write};
+        if self.text == self.original {
+            return Ok(());
+        }
+        let metadata = std::fs::symlink_metadata(&self.path)?;
+        if !metadata.is_file() || metadata.permissions().readonly() {
+            return Err(Error::other("source is not a writable file"));
+        }
+        crate::certificate::write_atomic(&self.path, |writer| {
+            writer.get_ref().set_permissions(metadata.permissions())?;
+            writer.write_all(self.text.as_bytes())?;
+            writer.flush()?;
+            if self.path.canonicalize()? != self.path
+                || std::fs::read_to_string(&self.path)? != self.original
+            {
+                return Err(Error::other("source changed during cleaning"));
+            }
+            Ok(())
+        })?;
+        self.original.clone_from(&self.text);
+        Ok(())
+    }
+}
+
+#[test]
+fn cleaning_rejects_overwriting_a_newer_edit() {
+    let dir = std::env::temp_dir().join(format!("venticorn-clean-race-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("demo.ac");
+    std::fs::write(&path, "theorem easy { true } by {\n    true\n}\n").unwrap();
+    let mut cleaner = ModuleCleaner::open(&dir, Some(&dir), "demo").unwrap();
+    std::fs::write(&path, "// edit\n").unwrap();
+    assert!(cleaner.clean().is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "// edit\n");
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

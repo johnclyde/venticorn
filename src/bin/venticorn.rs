@@ -45,6 +45,8 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Remove redundant proof lines from a verified module.
+    Clean { module: String },
     /// Start the language server.
     Serve(ServerArgs),
     /// Write library reference pages.
@@ -95,6 +97,28 @@ fn main() -> ExitCode {
     }
     let mut args = Args::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     match args.command {
+        Some(Command::Clean { module }) => {
+            let result = std::env::current_dir()
+                .map_err(|e| e.to_string())
+                .and_then(|start| {
+                    venticorn::cleaner::ModuleCleaner::open(
+                        &start,
+                        args.verification.library(),
+                        &module,
+                    )?
+                    .clean()
+                });
+            return match result {
+                Ok(stats) => {
+                    println!("Removed {} proof steps, kept {}", stats.removed, stats.kept);
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("Could not clean module. {message}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some(Command::Serve(options)) => return serve(options),
         Some(Command::Docs { dir }) => args.doc_root = Some(dir),
         Some(Command::Training { dir }) => {
