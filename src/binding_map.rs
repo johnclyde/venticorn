@@ -2642,6 +2642,7 @@ impl BindingMap {
         AcornType,
     )> {
         self.evaluate_scoped_with_tokens(
+            &[],
             type_params,
             args,
             value_type_expr,
@@ -2655,6 +2656,7 @@ impl BindingMap {
 
     pub(crate) fn evaluate_scoped_with_tokens(
         &mut self,
+        receiver_params: &[TypeParam],
         type_params: &[TypeParamExpr],
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
@@ -2672,6 +2674,7 @@ impl BindingMap {
     )> {
         let mut scope = self.clone();
         scope.evaluate_scoped_value_in_scope(
+            receiver_params,
             type_params,
             args,
             value_type_expr,
@@ -2685,6 +2688,7 @@ impl BindingMap {
 
     fn evaluate_scoped_value_in_scope(
         &mut self,
+        receiver_params: &[TypeParam],
         type_params: &[TypeParamExpr],
         args: &[Declaration],
         value_type_expr: Option<&Expression>,
@@ -2723,22 +2727,27 @@ impl BindingMap {
             }
             None => AcornType::Bool,
         };
+        let captures_outer =
+            |ty: &AcornType| ty.has_arbitrary() && ty.genericize(receiver_params).has_arbitrary();
         if !type_param_names.is_empty()
-            && (arg_types.iter().any(AcornType::has_arbitrary) || value_type.has_arbitrary())
+            && (arg_types.iter().any(captures_outer) || captures_outer(&value_type))
         {
             return Err(
                 value_expr.error("generic declarations cannot capture outer arbitrary types")
             );
         }
         if let Some(name) = &function_name {
+            // A recursive call must see the same declaration as a later caller.
+            // Do not infer the formal list from the result or drop phantom parameters.
             let function_type = AcornType::functional(arg_types.clone(), value_type.clone());
-            self.insert_declaration(
-                name.clone(),
-                type_param_names.clone(),
-                function_type,
-                None,
-                None,
-            );
+            let mut params = receiver_params.to_vec();
+            params.extend_from_slice(&type_param_names);
+            let function_type = if params.is_empty() {
+                function_type
+            } else {
+                function_type.genericize(&params)
+            };
+            self.insert_declaration(name.clone(), params, function_type, None, None);
         }
         let value = if value_expr.is_axiom() {
             None
@@ -2762,7 +2771,11 @@ impl BindingMap {
             Some(value)
         };
 
-        if !type_param_names.is_empty() && value.as_ref().is_some_and(AcornValue::has_arbitrary) {
+        if !type_param_names.is_empty()
+            && value
+                .as_ref()
+                .is_some_and(|v| v.has_arbitrary() && v.genericize(receiver_params).has_arbitrary())
+        {
             return Err(
                 value_expr.error("generic declarations cannot capture outer arbitrary types")
             );

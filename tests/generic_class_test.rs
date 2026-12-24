@@ -48,7 +48,7 @@ fn generic_class_methods_keep_ordered_class_parameters_and_return_types() {
 fn failed_generic_class_bodies_restore_members_facts_and_parameter_scope() {
     for body in [
         "define same(self) -> Pair<T, U> { self }\n define broken(self) -> Missing { axiom }",
-        "define same(self) -> Pair<T, U> { self }\n define own<V>(self, value: V) -> V { value }",
+        "define same(self) -> Pair<T, U> { self }\n define own<T>(self, value: T) -> T { value }",
         "define same(self) -> Pair<T, U> { self }\n let leaked: Missing = axiom",
         "define same(self) -> Pair<T, U> { self }\n define same(self) -> Pair<T, U> { self }",
     ] {
@@ -325,4 +325,24 @@ fn a_fixed_alias_on_a_generic_family_keeps_its_original_identity() {
     for alias in ["List.range", "List.interval", "List<Bool>.interval"] {
         assert_eq!(eval(alias), eval("range"));
     }
+}
+
+#[test]
+fn member_formals_follow_the_receiver_in_declaration_order() {
+    let mut env = Environment::new_test();
+    env.add(PAIR);
+    env.add(
+        "attributes Pair[T, U] {\n define map_first[V](self, f: T -> V) -> V { f(self.first) }\n}",
+    );
+    let (value, params) = env
+        .bindings
+        .get_definition_and_params("Pair.map_first")
+        .unwrap();
+    assert_eq!(
+        params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        ["T", "U", "V"]
+    );
+    assert!(!value.has_arbitrary());
+    env.add("theorem goal[A,B,C](p: Pair[A,B], f: A -> C) { Pair.map_first(p,f) = f(p.first) }");
+    assert!(!env.bindings.has_type_name("V"));
 }
