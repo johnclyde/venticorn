@@ -167,6 +167,43 @@ impl<'a> TypeUnifier<'a> {
             };
             self.match_result(remaining, target, source)?;
         }
+        self.apply_inferred(unresolved, args, expected_type, source)
+    }
+
+    /// Retain the receiver for a later call only when it leaves formals open.
+    /// A fully determined method reuses the receiver match for specialization.
+    pub(crate) fn bind_receiver(
+        mut self,
+        mut method: UnresolvedConstant,
+        receiver: AcornValue,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<PotentialValue> {
+        let AcornType::Function(signature) = &method.generic_type else {
+            return Err(source.error("expected a method"));
+        };
+        let first = signature
+            .arg_types
+            .first()
+            .ok_or_else(|| source.error("expected a receiver"))?;
+        if method.generic_type.has_arbitrary() {
+            return Err(source.error("generic function cannot capture arbitrary types"));
+        }
+        self.match_argument(first, &receiver.get_type(), 1, source)?;
+        if self.len() < method.params.len() {
+            method.receiver = Some(Box::new(receiver));
+            return Ok(PotentialValue::Unresolved(method));
+        }
+        self.apply_inferred(method, vec![receiver], None, source)
+            .map(PotentialValue::Resolved)
+    }
+
+    fn apply_inferred(
+        self,
+        unresolved: UnresolvedConstant,
+        args: Vec<AcornValue>,
+        expected_type: Option<&AcornType>,
+        source: &dyn ErrorSource,
+    ) -> compilation::Result<AcornValue> {
         let actuals = unresolved
             .params
             .iter()

@@ -520,25 +520,13 @@ impl<'ctx> Evaluator<'ctx> {
         instance: AcornValue,
         name: &str,
     ) -> compilation::Result<PotentialValue> {
-        let mut function = self.instance_member(source, &instance, name)?;
-        if let PotentialValue::Unresolved(method) = &mut function {
-            let AcornType::Function(signature) = &method.generic_type else {
-                return Err(source.error("expected a method"));
-            };
-            let receiver_type = signature
-                .arg_types
-                .first()
-                .ok_or_else(|| source.error("expected a receiver"))?;
-            let mut inference = TypeUnifier::new(self.bindings.proof_scope());
-            inference.match_argument(receiver_type, &instance.get_type(), 1, source)?;
-            if inference.len() < method.params.len() {
-                method.receiver = Some(Box::new(instance));
-                return Ok(function);
-            }
+        match self.instance_member(source, &instance, name)? {
+            PotentialValue::Unresolved(method) => TypeUnifier::new(self.bindings.proof_scope())
+                .bind_receiver(method, instance, source),
+            PotentialValue::Resolved(function) => function
+                .check_apply(vec![instance], None, source)
+                .map(PotentialValue::Resolved),
         }
-        self.bindings
-            .apply_potential(source, function, vec![instance], None)
-            .map(PotentialValue::Resolved)
     }
 
     /// Evaluates a single name, which may be namespaced to another named entity.
