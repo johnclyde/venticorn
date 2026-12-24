@@ -38,13 +38,13 @@ pub struct Processor {
     normalizer: Normalizer,
 
     search: SearchState,
-    /// A project stop or a cancelled request interrupts the next search iteration.
-    cancellation_tokens: Vec<CancellationToken>,
 }
 
 /// Saturate normalized clauses using superposition and search for a contradiction.
 #[derive(Clone)]
 struct SearchState {
+    /// Either project shutdown or request cancellation stops the next iteration.
+    cancellation_tokens: Vec<CancellationToken>,
     // The "active" clauses are the ones we use for reasoning.
     active_set: ActiveSet,
 
@@ -135,8 +135,9 @@ impl fmt::Display for Outcome {
 }
 
 impl SearchState {
-    fn new() -> Self {
+    fn new(tokens: impl IntoIterator<Item = CancellationToken>) -> Self {
         Self {
+            cancellation_tokens: tokens.into_iter().collect(),
             active_set: ActiveSet::new(),
             passive_set: PassiveSet::new(),
             final_step: None,
@@ -312,17 +313,14 @@ impl SearchState {
         false
     }
 
-    fn search_for_contradiction(
-        &mut self,
-        params: ProverParams,
-        cancellation_tokens: &[CancellationToken],
-    ) -> Outcome {
+    fn search_for_contradiction(&mut self, params: ProverParams) -> Outcome {
         if let Err(error) = &self.setup {
             return Outcome::Error(error.clone());
         }
         let start_time = std::time::Instant::now();
         loop {
-            if cancellation_tokens
+            if self
+                .cancellation_tokens
                 .iter()
                 .any(CancellationToken::is_cancelled)
             {
@@ -378,7 +376,7 @@ impl Processor {
 
     /// Attach a request-specific stop signal without replacing the project token.
     pub fn with_token(mut self, token: CancellationToken) -> Self {
-        self.cancellation_tokens.push(token);
+        self.search.cancellation_tokens.push(token);
         self
     }
 
@@ -399,8 +397,7 @@ impl Processor {
         Self {
             explicit_scope: true,
             normalizer: Normalizer::with_scope(scope),
-            cancellation_tokens: tokens.into_iter().collect(),
-            search: SearchState::new(),
+            search: SearchState::new(tokens),
         }
     }
 
@@ -804,10 +801,6 @@ impl Processor {
         self.get_useful_source_names()
     }
 
-    pub fn activate_next(&mut self) -> bool {
-        self.search.activate_next()
-    }
-
     // Preserve immediately known full-context outcomes when considering a subset.
     // This performs no search; set_goal can also establish an immediate result.
     pub(crate) fn has_immediate_outcome(&self) -> bool {
@@ -818,8 +811,7 @@ impl Processor {
 
     /// Run or resume proof search using the specified bounds.
     pub fn search(&mut self, params: ProverParams) -> Outcome {
-        self.search
-            .search_for_contradiction(params, &self.cancellation_tokens)
+        self.search.search_for_contradiction(params)
     }
 
     // Searches with a short duration.
