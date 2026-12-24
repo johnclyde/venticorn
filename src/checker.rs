@@ -537,20 +537,22 @@ impl Checker {
                 // Scratch symbols from earlier queries are never evidence.
                 let value = Self::evaluate_claim(&decl.condition, project, bindings)?;
                 let clauses = symbols
-                    .clauses_from_value(&value)
+                    .proof_condition(&value)
                     .map_err(CheckError::Normalization)?;
-                for mut clause in clauses {
-                    clause.normalize();
-                    self.insert_clause(&clause);
+                for clause in &clauses {
+                    self.insert_clause(clause);
                 }
                 return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
         let value = Self::evaluate_claim(&claim, project, bindings)?;
-        let clauses = symbols
-            .clauses_from_value(&value)
+        let mut clauses = symbols
+            .proof_literals(&value)
             .map_err(CheckError::Normalization)?;
+        for clause in &mut clauses {
+            clause.literals.sort();
+        }
         self.check_line(&clauses)
     }
 

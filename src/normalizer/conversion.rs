@@ -58,7 +58,7 @@ impl<'a> Conversion<'a> {
             .collect())
     }
 
-    fn lists(&mut self, value: &AcornValue) -> Result<Lists, String> {
+    pub(super) fn lists(&mut self, value: &AcornValue) -> Result<Lists, String> {
         match value {
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();

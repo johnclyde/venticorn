@@ -627,6 +627,19 @@ impl Normalizer {
         Conversion::proof(self).clauses(value)
     }
 
+    /// Keep duplicate and reflexive literals for evidence matching.
+    pub(crate) fn proof_literals(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+        value.validate()?;
+        if value.get_type() != AcornType::Bool {
+            return Err("expected a Boolean proof statement".into());
+        }
+        Ok(Conversion::proof(self)
+            .lists(value)?
+            .into_iter()
+            .map(|literals| Clause { literals })
+            .collect())
+    }
+
     /// Read a universally quantified disjunction without allocating new names.
     /// Preserve source order, duplicate occurrences and bound variable slots.
     pub fn clause_from_value(&self, value: &AcornValue) -> Result<Clause, String> {
@@ -1122,6 +1135,16 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn raw_proof_literals_keep_redundancy_for_evidence_matching() {
+        let mut n = Normalizer::new();
+        let a = AcornValue::constant(ModuleId(2), "p".into(), vec![], AcornType::Bool);
+        n.register_value(&a, NewConstantType::Local).unwrap();
+        let eq = AcornValue::equals(a.clone(), a.clone());
+        let v = AcornValue::or(eq, AcornValue::or(a.clone(), a));
+        assert!(n.proof_condition(&v).unwrap().is_empty());
+        assert_eq!(n.proof_literals(&v).unwrap()[0].len(), 3);
+    }
     #[test]
     fn a_proof_condition_cannot_allocate_an_existential() {
         let n = Normalizer::new();
