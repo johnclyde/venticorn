@@ -1,6 +1,7 @@
 // Modified for Venticorn.
 
 pub mod active_set;
+pub mod proof;
 
 pub mod dataset;
 #[cfg(feature = "onnx")]

@@ -50,7 +50,7 @@ pub mod persistent_cache;
 pub mod potential_value;
 pub mod processor;
 pub mod project;
-pub mod proof;
+pub use saturation::proof;
 pub mod proof_scope;
 pub mod proof_step;
 pub mod proposition;
