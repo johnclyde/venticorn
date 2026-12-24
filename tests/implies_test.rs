@@ -123,10 +123,14 @@ fn equivalence_is_boolean_and_has_its_own_precedence() {
             .unwrap()
     };
     assert_eq!(eval("a iff b"), eval("a <-> b"));
+    assert_eq!(eval("a or b iff b or a"), eval("(a or b) = (b or a)"));
     assert_eq!(eval("a and b iff c"), eval("(a and b) = c"));
     assert_eq!(eval("a implies b iff c"), eval("a implies (b = c)"));
     env.add("type Item: axiom\nlet item: Item = axiom");
     env.bad("let wrong = item iff item");
+    env.bad("let wrong = item iff true");
+    env.bad("let wrong = true iff item");
+    env.add("let same: Bool = item = item");
     for (claim, success) in [
         ("true iff true", true),
         ("false iff false", true),
