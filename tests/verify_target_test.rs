@@ -1500,3 +1500,29 @@ fn explicit_library_overrides_discovery_without_changing_relative_targets() {
         .status
         .success());
 }
+
+#[test]
+fn training_sink_cannot_fall_back_to_search_or_ignore_output_errors() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let fixture = Fixture::new("training_sink");
+    let mut project = Project::from_library_root(fixture.0.join("library")).unwrap();
+    project.use_certs = true;
+    project.set_cache_policy(CachePolicy::ReadWrite);
+    assert!(project.add_target_by_name("main"));
+    let mut out = Vec::new();
+    {
+        let mut builder = project.builder(|_| {});
+        builder.set_training_output(&mut out);
+        builder.build(&project);
+        assert!(!builder.status.is_good());
+        assert_eq!(builder.searches_total, 0);
+    }
+    assert!(out.is_empty());
+    assert!(project.sync_build_report().status.is_good());
+    let mut tiny = [0u8; 1];
+    let mut builder = project.builder(|_| {});
+    builder.set_training_output(&mut tiny[..]);
+    builder.build(&project);
+    assert!(!builder.status.is_good());
+    assert_eq!(builder.searches_total, 0);
+}

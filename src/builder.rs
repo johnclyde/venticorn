@@ -90,6 +90,7 @@ pub struct Builder<'a> {
 
     // If dataset is not None, we are gathering data for training.
     pub dataset: Option<Dataset>,
+    pub(crate) training_output: Option<Box<dyn std::io::Write + Send + 'a>>,
 }
 
 /// One update from loading or verifying a project.
@@ -237,6 +238,7 @@ impl<'a> Builder<'a> {
             cache_ready: false,
             certificates: None,
             dataset: None,
+            training_output: None,
         }
     }
 
@@ -286,6 +288,13 @@ impl<'a> Builder<'a> {
         source_line
             .checked_sub(1)
             .ok_or_else(|| "line numbers start at 1".into())
+    }
+
+    /// Emit records only after successful replay. This disables whole-module shortcuts.
+    pub fn set_training_output(&mut self, writer: impl std::io::Write + Send + 'a) {
+        self.training_output = Some(Box::new(writer));
+        self.reverify = true;
+        self.check_hashes = false;
     }
 
     pub(crate) fn log_certificate(&mut self, certificate: &crate::certificate::Certificate) {
