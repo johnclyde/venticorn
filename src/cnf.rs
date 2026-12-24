@@ -20,6 +20,19 @@ impl Cnf {
         }
     }
 
+    /// Read the compact clause notation used in prover tests. Within each
+    /// row, disjunction binds more tightly than the row separator "and".
+    #[cfg(test)]
+    fn parse(text: &str) -> Self {
+        Self::and_all(text.split(" and ").map(|row| {
+            Self::or_all(row.split(" or ").map(|s| match s.trim() {
+                "true" => Self::true_value(),
+                "false" => Self::false_value(),
+                lit => Self::from_literal(Literal::parse(lit)),
+            }))
+        }))
+    }
+
     pub fn true_value() -> Self {
         Self(vec![])
     }
@@ -211,4 +224,18 @@ fn empty_connectives_are_dual_under_negation() {
     assert_eq!(Cnf::or_all([]).negate(), Cnf::true_value());
     let lit = Cnf::from_literal(Literal::parse("not c1"));
     assert_eq!(lit.negate().negate(), lit);
+}
+
+#[cfg(test)]
+#[test]
+fn complement_distributes_over_all_four_pairs() {
+    let input = Cnf::parse("x0 or x1 and x2 or x3");
+    assert_eq!(
+        input.negate(),
+        Cnf::parse(
+            "not x0 or not x2 and not x0 or not x3 and not x1 or not x2 and not x1 or not x3"
+        )
+    );
+    assert_eq!(Cnf::parse("true and false"), Cnf::false_value());
+    assert_eq!(Cnf::parse("false or true"), Cnf::true_value());
 }
