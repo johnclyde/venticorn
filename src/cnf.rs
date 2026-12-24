@@ -26,6 +26,13 @@ impl Cnf {
             Self(vec![vec![value]])
         }
     }
+    /// Both implications share the same literal guard.
+    pub fn literal_if(test: Literal, yes: Literal, no: Literal) -> Self {
+        Self::from_literal(test.negate())
+            .or(Self::from_literal(yes))
+            .and(Self::from_literal(test).or(Self::from_literal(no)))
+    }
+
     /// Extract a guard without losing the distinction between true and false.
     pub fn into_literal(self) -> Option<Literal> {
         let mut rows = self.0;
@@ -104,4 +111,19 @@ fn guard_extraction_distinguishes_constants_from_compounds() {
     assert!(Cnf::false_value().into_literal().unwrap().is_false_value());
     assert!(a.clone().and(b.clone()).into_literal().is_none());
     assert!(a.or(b).into_literal().is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn guarded_literals_select_the_enabled_arm() {
+    let a = Literal::parse("c0");
+    let b = Literal::parse("c1");
+    for (test, expected) in [(Literal::true_value(), &a), (Literal::false_value(), &b)] {
+        assert_eq!(
+            Cnf::literal_if(test, a.clone(), b.clone())
+                .into_literal()
+                .as_ref(),
+            Some(expected)
+        );
+    }
 }

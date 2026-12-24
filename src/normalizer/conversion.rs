@@ -3,6 +3,27 @@ use super::*;
 
 use crate::cnf::Cnf;
 
+impl Branching<Term> {
+    fn compare(self, other: Self, positive: bool) -> Cnf {
+        match (self, other) {
+            (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
+            (Self::If(branch), other) | (other, Self::If(branch)) => {
+                let (test, a, b) = *branch;
+                match (a, b, other) {
+                    (Self::Plain(a), Self::Plain(b), Self::Plain(t)) => Cnf::literal_if(
+                        test,
+                        Literal::new(positive, a, t.clone()),
+                        Literal::new(positive, b, t),
+                    ),
+                    (a, b, t) => Cnf::from_literal(test.negate())
+                        .or(a.compare(t.clone(), positive))
+                        .and(Cnf::from_literal(test).or(b.compare(t, positive))),
+                }
+            }
+        }
+    }
+}
+
 /// Only the fact path can reserve existential identities.
 enum Symbols<'a> {
     Facts(&'a mut Normalizer),
@@ -117,6 +138,11 @@ impl<'a> Conversion<'a> {
         different: bool,
     ) -> Result<Cnf, String> {
         let n = self.symbols.get();
+        if !left.is_bool_type() && !right.is_bool_type() {
+            let a = n.branching_term(left, &self.stack)?;
+            let b = n.branching_term(right, &self.stack)?;
+            return Ok(a.compare(b, !different));
+        }
         if let Some((a, na)) = n.try_comparison_term(left, Some(&self.stack))? {
             if let Some((b, nb)) = n.try_comparison_term(right, Some(&self.stack))? {
                 let positive = !(different ^ na ^ nb);
@@ -189,4 +215,37 @@ fn failed_quantifiers_restore_the_binding_stack() {
         .quantified(&[AcornType::Bool], &invalid, true, false)
         .is_err());
     assert!(cv.stack.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn independent_term_conditions_cover_all_pairs() {
+    let branch = |test, x, y| {
+        Branching::If(Box::new((
+            Literal::parse(test),
+            Branching::Plain(Term::parse(x)),
+            Branching::Plain(Term::parse(y)),
+        )))
+    };
+    let rows: Vec<_> = branch("c1", "c2", "c3")
+        .compare(branch("c4", "c5", "c6"), false)
+        .into_iter()
+        .collect();
+    assert_eq!(rows.len(), 4);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.len(), 3);
+        assert_eq!(row[0], Literal::from_signed_term(Term::parse("c1"), i >= 2));
+        assert_eq!(
+            row[1],
+            Literal::from_signed_term(Term::parse("c4"), i % 2 == 1)
+        );
+        assert_eq!(
+            row[2],
+            Literal::new(
+                false,
+                Term::parse(if i >= 2 { "c3" } else { "c2" }),
+                Term::parse(if i % 2 == 1 { "c6" } else { "c5" })
+            )
+        );
+    }
 }
