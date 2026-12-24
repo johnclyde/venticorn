@@ -685,8 +685,8 @@ impl Normalizer {
         // if-expression that depends on its pattern variables.
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
-        let value = value.move_negation_inwards(true, false);
         self.register_value(&value, policy)?;
+        let value = value.move_negation_inwards(true, false);
         let start = self.synthetic_types.len();
         let result = Conversion::new(self).clauses(&value);
         match result {
