@@ -472,6 +472,9 @@ fn infix_methods_infer_the_result_parameter_from_the_right_operand() {
         define alt_mul<T, U>(items: List<T>, f: T -> U) -> List<U> {
             items * f
         }
+        define chained[T,U](items: List[T], f: T -> U, g: U -> U) -> List[U] {
+            (items * f) * g
+        }
         theorem nested[T,U](items: List[T], f: T -> List[U]) {
             items.mul(f) = items * f
         }
@@ -481,6 +484,7 @@ fn infix_methods_infer_the_result_parameter_from_the_right_operand() {
         "define nested_map[T,U](items: List[T], f: T -> List[U]) -> List[List[U]] { items.mul(f) }",
     );
     env.add("define matches_nested[T,U](items: List[T], f: T -> List[U], expected: List[List[U]]) -> Bool { items.mul(f) = expected }");
+    env.bad("define bad_chain[T,U](items: List[T], f: T -> U, g: T -> U) -> List[U] { (items * f) * g }");
     env.bad("define flat[T,U](items: List[T], f: T -> List[U]) -> List[U] { items.mul(f) }");
     env.bad("define wrong[T](items: List[T], f: T -> Bool) -> List[T] { items * f }");
 }
