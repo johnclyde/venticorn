@@ -1074,13 +1074,16 @@ impl Normalizer {
     ) -> Result<(), String> {
         let truthiness = proposition.truthiness();
         let local = truthiness != Truthiness::Factual;
+        let clauses = self.normalize_value(proposition.value(), local)?;
         let defined = match &proposition.source().source_type {
-            SourceType::ConstantDefinition(value, _) => {
-                Some(self.term_from_value(value, local)?.get_head().clone())
-            }
+            _ if clauses.iter().all(Clause::is_impossible) => None,
+            SourceType::ConstantDefinition(value, _) => Some(
+                self.term_from_value(value, NewConstantType::Disallowed)?
+                    .get_head()
+                    .clone(),
+            ),
             _ => None,
         };
-        let clauses = self.normalize_value(proposition.value(), local)?;
         steps.extend(clauses.into_iter().map(|clause| {
             // A false definition supplies no defined-atom shortcut, as before.
             let defined = if clause.is_impossible() {
