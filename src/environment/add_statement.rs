@@ -1740,14 +1740,15 @@ impl Environment {
             params.iter_mut().zip(&attributes.type_params).zip(declared)
         {
             if let Some(bound) = &expression.typeclass {
-                if param.typeclass != formal.typeclass {
+                if formal.typeclass.is_some() && param.typeclass != formal.typeclass {
                     return Err(
                         bound.error("datatype parameter bound conflicts with the type declaration")
                     );
                 }
+            } else {
+                // Unannotated members inherit the bound at this position.
+                param.typeclass = formal.typeclass.clone();
             }
-            // A renamed datatype parameter inherits its bound even when the body omits it.
-            param.typeclass = formal.typeclass.clone();
             actuals.push(self.bindings.add_arbitrary_type_param(param.clone()));
         }
         let receiver_type = potential.resolve(actuals, &attributes.name_token)?;
