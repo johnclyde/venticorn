@@ -1629,6 +1629,39 @@ mod tests {
         );
     }
     #[test]
+    fn a_compound_constructor_argument_does_not_publish_a_partial_definition() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+structure BoxedBool {
+    value: Bool
+}
+let f: (BoxedBool, BoxedBool) -> BoxedBool = axiom
+theorem goal {
+    f = function(a: BoxedBool, b: BoxedBool) {
+        BoxedBool.new(a.value and b.value)
+    }
+}
+"#,
+        );
+        let goal = env
+            .nodes
+            .iter()
+            .find_map(|node| {
+                node.as_theorem()
+                    .and_then(|(name, v)| (name == "goal").then_some(v))
+            })
+            .unwrap();
+        let mut n = Normalizer::new();
+        let err = n.normalize_value(goal, true).unwrap_err();
+        assert!(
+            err.contains("Cannot convert") && err.contains("and") && err.contains("to term"),
+            "{err}"
+        );
+        assert_eq!(n.witness_counts(), (0, 0));
+        assert!(n.synthetic_types.is_empty());
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
