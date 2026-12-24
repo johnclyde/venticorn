@@ -21,6 +21,10 @@ impl Guard {
 }
 
 impl ExtendedTerm {
+    fn apply(self, args: &[Term], result: TypeId) -> Result<Self, String> {
+        self.try_map(&|head| head.apply_args(args.iter().cloned(), result))
+    }
+
     fn compare(self, other: Self, positive: bool) -> Cnf {
         match (self, other) {
             (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
@@ -266,6 +270,17 @@ impl<'a> Conversion<'a> {
             let result = app.get_type();
             check_normalized_type(&result)?;
             let ty = self.symbols.get().map.get_type_id(&result)?;
+            if matches!(app.function.as_ref(), AcornValue::IfThenElse(..))
+                && app.args.iter().all(AcornValue::is_term)
+            {
+                let heads = self.branching_term(&app.function)?;
+                let args = app
+                    .args
+                    .iter()
+                    .map(|arg| self.symbols.get().bound_term(arg, Some(&self.stack)))
+                    .collect::<Result<Vec<_>, _>>()?;
+                return heads.apply(&args, ty);
+            }
             let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
             for part in app.iter_spine() {
                 parts = parts.append(self.branching_term(part)?);
