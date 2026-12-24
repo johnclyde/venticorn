@@ -12,6 +12,7 @@ use tower_lsp::lsp_types::Url;
 
 use super::active_set::ActiveSet;
 use super::passive_set::PassiveSet;
+use super::proof::{Difficulty, Proof};
 #[cfg(test)]
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
@@ -25,7 +26,6 @@ use crate::literal::Literal;
 use crate::module::ModuleId;
 use crate::normalizer::{NormalizedGoal, Normalizer};
 use crate::project::Project;
-use crate::proof::{Difficulty, Proof};
 use crate::proof_step::{ProofStep, ProofStepId, Rule, Truthiness};
 use crate::term_graph::TermGraphContradiction;
 
