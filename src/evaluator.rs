@@ -856,6 +856,11 @@ impl<'ctx> Evaluator<'ctx> {
         let left_value = self.evaluate_value_with_stack(stack, left, None)?;
         let right_value = self.evaluate_value_with_stack(stack, right, None)?;
 
+        // Membership places the receiver on the right. Evaluate each operand once.
+        let (left_value, right_value, right) = match token.token_type {
+            TokenType::ElemOf | TokenType::NotElemOf => (right_value, left_value, left),
+            _ => (left_value, right_value, right),
+        };
         // The right operand can determine a method parameter absent from the receiver.
         let partial = match self.bind_member(expression, left_value, name)? {
             PotentialValue::Resolved(value) => value,
@@ -874,6 +879,10 @@ impl<'ctx> Evaluator<'ctx> {
                 );
             }
         };
+        if token.token_type.set_method().is_some() {
+            // A structure field may itself be a predicate, as in set.contains(x).
+            return partial.check_apply(vec![right_value], expected_type, expression);
+        }
         let mut fa = match partial {
             AcornValue::Application(fa) => fa,
             _ => {
