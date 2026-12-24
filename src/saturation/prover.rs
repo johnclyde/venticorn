@@ -76,6 +76,12 @@ pub struct ProverParams {
 }
 
 impl ProverParams {
+    /// A request for one proof should yield control sooner than a batch build.
+    pub const INTERACTIVE: Self = Self {
+        activation_limit: 2000,
+        seconds: 5.0,
+        shallow_only: false,
+    };
     pub const VERIFICATION: Self = Self {
         activation_limit: 5000,
         seconds: 10.0,
@@ -749,8 +755,8 @@ impl Processor {
         };
 
         let difficulty =
-            if self.search.nonfactual_activations > ProverParams::VERIFICATION.activation_limit {
-                // Verification mode won't find this proof, so we definitely need a shorter one
+            if self.search.nonfactual_activations > ProverParams::INTERACTIVE.activation_limit {
+                // The proof exceeds the interactive activation budget.
                 Difficulty::Complicated
             } else if self.search.nonfactual_activations > 500 {
                 // Arbitrary heuristic
