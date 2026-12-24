@@ -101,6 +101,12 @@ pub(super) fn verify(text: &str) -> Result<Outcome, String> {
         if outcome != Outcome::Success {
             return Ok(outcome);
         }
+        let certificate = prover
+            .make_cert(&project, &node)
+            .map_err(|e| format!("{} generation failed: {e}", goal.name))?;
+        prover
+            .check_cert(&project, &node, &certificate)
+            .map_err(|e| format!("{} replay failed: {e}", goal.name))?;
     }
     Ok(Outcome::Success)
 }
