@@ -10,7 +10,7 @@ description = "An automated theorem prover and mathematical programming language
 
 [features]
 default = ["onnx"]
-onnx = ["dep:ort"]
+onnx = ["dep:ort", "dep:rand"]
 
 [dependencies]
 blake3 = "1.5"
@@ -26,6 +26,7 @@ nohash-hasher = "0.2.0"
 ordered-float = "4.2.2"
 ort = { version = "=2.0.0-rc.9", optional = true }
 pretty = "0.12.3"
+rand = { version = "0.8", optional = true }
 qp-trie = "0.8.2"
 serde = { version = "1.0.188", features = ["derive"] }
 serde_json = "1.0.107"
@@ -64,6 +65,11 @@ test = false
 
 [[bin]]
 name = "profile_scorer"
+test = false
+required-features = ["onnx"]
+
+[[bin]]
+name = "test_gen"
 test = false
 required-features = ["onnx"]
 

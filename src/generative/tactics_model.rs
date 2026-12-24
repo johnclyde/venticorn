@@ -52,9 +52,87 @@ impl TacticsModel {
         self.context_length
     }
 
-    pub fn session(&self) -> &Session {
-        &self.session
+    /// Next-byte scores at the last real position, never a padding row.
+    pub fn infer(&self, prompt: &[u8]) -> Result<Vec<f32>, Box<dyn Error>> {
+        let (tokens, row) = window(prompt, self.context_length)?;
+        let input = ndarray::Array2::from_shape_vec((1, self.context_length), tokens)?;
+        let output = self.session.run(ort::inputs![input]?)?;
+        let logits = output[0].try_extract_tensor::<f32>()?;
+        if logits.shape() != [1, self.context_length, 256] {
+            return Err("unexpected logits shape".into());
+        }
+        Ok(logits.slice(ndarray::s![0, row, ..]).to_vec())
     }
+
+    /// Return just the continuation. Preserve raw bytes across UTF-8 boundaries.
+    pub fn generate(
+        &self,
+        prompt: &[u8],
+        count: usize,
+        temperature: f32,
+    ) -> Result<Vec<u8>, Box<dyn Error>> {
+        let mut bytes = prompt.to_vec();
+        let mut rng = rand::thread_rng();
+        for _ in 0..count {
+            let logits = self.infer(&bytes)?;
+            bytes.push(sample(&logits, temperature, &mut rng)?);
+        }
+        Ok(bytes.split_off(prompt.len()))
+    }
+}
+
+fn window(prompt: &[u8], length: usize) -> Result<(Vec<i64>, usize), Box<dyn Error>> {
+    if prompt.is_empty() || length == 0 {
+        return Err("expected a nonempty prompt and context".into());
+    }
+    let recent = &prompt[prompt.len().saturating_sub(length)..];
+    let mut tokens = vec![0; length];
+    for (token, byte) in tokens.iter_mut().zip(recent) {
+        *token = i64::from(*byte);
+    }
+    Ok((tokens, recent.len() - 1))
+}
+
+fn sample(
+    logits: &[f32],
+    temperature: f32,
+    rng: &mut impl rand::Rng,
+) -> Result<u8, Box<dyn Error>> {
+    use rand::distributions::{Distribution, WeightedIndex};
+    if logits.len() != 256
+        || logits.iter().any(|x| !x.is_finite())
+        || !temperature.is_finite()
+        || temperature < 0.0
+    {
+        return Err("expected finite byte scores and a nonnegative temperature".into());
+    }
+    let (best, &peak) = logits
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap();
+    if temperature == 0.0 {
+        return Ok(best as u8);
+    }
+    let weights = logits
+        .iter()
+        .map(|&x| ((x as f64 - peak as f64) / temperature as f64).exp());
+    Ok(WeightedIndex::new(weights)?.sample(rng) as u8)
+}
+
+#[test]
+fn sample_the_newest_bytes_and_reject_invalid_scores() {
+    let mut rng = rand::thread_rng();
+    assert_eq!(window("é".as_bytes(), 3).unwrap(), (vec![195, 169, 0], 1));
+    assert_eq!(window(b"abcdef", 3).unwrap(), (vec![100, 101, 102], 2));
+    assert!(window(b"", 2).is_err());
+    let mut scores = vec![-1000.0; 256];
+    scores[137] = 1000.0;
+    assert_eq!(sample(&scores, 0.0, &mut rng).unwrap(), 137);
+    assert_eq!(sample(&scores, 1.0, &mut rng).unwrap(), 137);
+    assert!(sample(&scores, -1.0, &mut rng).is_err());
+    scores[1] = f32::NAN;
+    assert!(sample(&scores, 1.0, &mut rng).is_err());
 }
 
 #[test]
