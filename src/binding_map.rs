@@ -1303,6 +1303,33 @@ impl BindingMap {
         self.get_definition_named(self.stored_constant_name(name)?)
     }
 
+    /// Check local references by canonical identity. Imported names can have
+    /// the same spelling as a local definition with different parameters.
+    pub(crate) fn validate_references(&self, value: &AcornValue) -> Result<(), String> {
+        let mut result = Ok(());
+        value.for_each_constant(&mut |reference| {
+            if result.is_err() || reference.name.declaring_module() != self.module_id {
+                return;
+            }
+            let Some(info) = self.stored_info(&reference.name.local_name) else {
+                return;
+            };
+            if !info.canonical || Self::value_name(&info.value) != Some(&reference.name) {
+                return;
+            }
+            let params = info.value.unresolved_params();
+            if params.len() != reference.params.len() {
+                result = Err(format!(
+                    "{} expects {} type arguments, found {}",
+                    reference.name,
+                    params.len(),
+                    reference.params.len()
+                ));
+            }
+        });
+        result
+    }
+
     /// A prepared definition needs its own value even before instance publication.
     pub(crate) fn definition_entry(
         &self,
@@ -3013,6 +3040,26 @@ impl BindingMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn check_phantom_argument_counts_without_matching_unrelated_modules() {
+        let mut bindings = BindingMap::new(ModuleId(4));
+        bindings.add_constant(
+            "marker",
+            vec![TypeParam::unconstrained("T")],
+            AcornType::Bool,
+            None,
+            None,
+        );
+        let marker = |module, params| {
+            AcornValue::constant(ModuleId(module), "marker".into(), params, AcornType::Bool)
+        };
+        assert!(bindings.validate_references(&marker(4, vec![])).is_err());
+        assert!(bindings
+            .validate_references(&marker(4, vec![AcornType::Bool]))
+            .is_ok());
+        assert!(bindings.validate_references(&marker(5, vec![])).is_ok());
+    }
 
     #[test]
     fn indirect_imports_keep_paths_but_never_export_local_module_names() {
