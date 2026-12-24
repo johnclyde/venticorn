@@ -167,3 +167,9 @@ fn function_valued_class_constants_use_the_enclosing_parameter() {
     assert!(error.to_string().contains("top level"), "{error}");
     assert!(!env.bindings.name_in_use("Box.extra"));
 }
+
+#[test]
+fn qualified_method_proofs_infer_the_result_from_the_function_argument() {
+    let source=format!("{PAIR}attributes Pair[T, U] {{\n define map_first[V](self, f: T -> V) -> V {{ f(self.first) }}\n}}\ntheorem goal[A,B,C](p: Pair[A,B], f: A -> C) {{ Pair.map_first(p,f) = f(p.first) }}");
+    assert_eq!(verify(&source), Outcome::Success);
+}
