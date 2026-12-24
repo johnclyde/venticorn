@@ -28,8 +28,8 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
-    /// A unit f(x0,...,xn) = g(x0,...,xn) quantifies independently
-    /// over all inputs. No fixed argument or diagonal suffices.
+    /// Strip a shared suffix of independent universal inputs from a
+    /// positive unit. At least one head must supply the residual type.
     pub(crate) fn extensionality(&self) -> Option<Literal> {
         use crate::term::Term;
         let [unit] = self.literals.as_slice() else {
@@ -41,20 +41,32 @@ impl Clause {
             || a.head.is_variable()
             || b.head.is_variable()
             || a.term_type != b.term_type
-            || a.head_type != b.head_type
-            || a.args.is_empty()
-            || a.args != b.args
         {
             return None;
         }
-        for (index, arg) in a.args.iter().enumerate() {
+        let (long, short) = if a.args.len() >= b.args.len() {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let (fixed, inputs) = long.args.split_at(long.args.len() - short.args.len());
+        if inputs.is_empty()
+            || inputs != short.args
+            || (fixed.is_empty() && long.head_type != short.head_type)
+            || fixed.iter().any(Term::has_any_variable)
+        {
+            return None;
+        }
+        for (index, arg) in inputs.iter().enumerate() {
             if usize::from(arg.atomic_variable()?) != index {
                 return None;
             }
         }
+        // The shorter side is applied to exactly the bound inputs.
+        let ty = short.head_type;
         Some(Literal::equals(
-            Term::atom(a.head_type, a.head),
-            Term::atom(b.head_type, b.head),
+            Term::new(ty, long.head_type, long.head, fixed.to_vec()),
+            Term::atom(ty, short.head),
         ))
     }
 
@@ -701,4 +713,22 @@ fn extensionality_requires_independent_inputs() {
     ] {
         assert_eq!(Clause::parse(no).extensionality(), None, "{no}");
     }
+}
+
+#[test]
+fn extensionality_requires_a_closed_prefix() {
+    for no in [
+        "c2(x0, x0) = c1(x0)",
+        "c2(c3(x0), x0) = c1(x0)",
+        "c2(c3(x1), x0) = c1(x0)",
+        "c2(c3, x0) = c1(c4, x0)",
+    ] {
+        assert_eq!(Clause::parse(no).extensionality(), None, "{no}");
+    }
+    let mut clause = Clause::parse("c2(c3, x0) = c1(x0)");
+    let got = clause.extensionality().unwrap();
+    assert_eq!(got, Literal::parse("c2(c3) = c1"));
+    let unit = &mut clause.literals[0];
+    std::mem::swap(&mut unit.left, &mut unit.right);
+    assert_eq!(clause.extensionality(), Some(got));
 }
