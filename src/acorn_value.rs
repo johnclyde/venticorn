@@ -1076,8 +1076,8 @@ impl AcornValue {
     /// extract_one_if tries to use this equivalence to extract one "if" statement, and return
     /// Some((condition, if_value, else_value))
     ///
-    /// This function is very closely tied to replace_if and only has to work with the sorts of
-    /// values it is called on, those at the boundary between boolean and non-boolean values.
+    /// Lift a conditional through applications or the operands of a comparison.
+    /// Boolean connectives are handled recursively by replace_if.
     fn extract_one_if(&self) -> Option<(AcornValue, AcornValue, AcornValue)> {
         match self {
             AcornValue::Application(app) => {
@@ -1123,7 +1123,7 @@ impl AcornValue {
 
             AcornValue::IfThenElse(a, b, c) => Some((*a.clone(), *b.clone(), *c.clone())),
 
-            AcornValue::Binary(op, left, right) => {
+            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
                 if let Some((a, b, c)) = left.extract_one_if() {
                     Some((
                         a,
@@ -1141,7 +1141,8 @@ impl AcornValue {
                 }
             }
 
-            AcornValue::Not(_)
+            AcornValue::Binary(_, _, _)
+            | AcornValue::Not(_)
             | AcornValue::ForAll(_, _)
             | AcornValue::Exists(_, _)
             | AcornValue::Bool(_)
@@ -2136,5 +2137,38 @@ impl AcornValue {
     pub fn as_simple_constant(&self) -> Option<(ModuleId, String)> {
         self.simple_constant_name()
             .map(|name| (name.module_id, name.local_name.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod conditional_tests {
+    use super::*;
+
+    #[test]
+    fn lift_conditions_through_comparisons_only() {
+        let v = AcornValue::IfThenElse(
+            Box::new(AcornValue::Bool(true)),
+            Box::new(AcornValue::Bool(false)),
+            Box::new(AcornValue::Bool(true)),
+        );
+        for op in [
+            BinaryOp::Equals,
+            BinaryOp::NotEquals,
+            BinaryOp::And,
+            BinaryOp::Or,
+            BinaryOp::Implies,
+        ] {
+            for (left, right) in [
+                (v.clone(), AcornValue::Bool(true)),
+                (AcornValue::Bool(true), v.clone()),
+            ] {
+                let binary = AcornValue::Binary(op, Box::new(left), Box::new(right));
+                assert_eq!(
+                    binary.extract_one_if().is_some(),
+                    matches!(op, BinaryOp::Equals | BinaryOp::NotEquals)
+                );
+                binary.replace_if().validate().unwrap();
+            }
+        }
     }
 }
