@@ -58,6 +58,17 @@ pub enum TokenType {
     Asterisk,
     Percent,
     Slash,
+    Union,
+    Intersection,
+    Backslash,
+    ElemOf,
+    NotElemOf,
+    Contains,
+    NotContains,
+    SubsetEq,
+    SupersetEq,
+    Subset,
+    Superset,
     Numeral,
     Numerals,
     From,
@@ -190,6 +201,7 @@ impl TokenType {
             TokenType::Asterisk => true,
             TokenType::Percent => true,
             TokenType::Slash => true,
+            t if t.set_method().is_some() => true,
             _ => false,
         }
     }
@@ -214,6 +226,17 @@ impl TokenType {
             TokenType::Dot => 13,
             TokenType::Asterisk => 11,
             TokenType::Slash => 11,
+            TokenType::Union => 10,
+            TokenType::Intersection => 11,
+            TokenType::Backslash => 10,
+            TokenType::ElemOf => 8,
+            TokenType::NotElemOf => 8,
+            TokenType::Contains => 8,
+            TokenType::NotContains => 8,
+            TokenType::SubsetEq => 8,
+            TokenType::SupersetEq => 8,
+            TokenType::Subset => 8,
+            TokenType::Superset => 8,
             TokenType::Plus => 10,
             TokenType::Minus => 10,
             TokenType::Percent => 9,
@@ -269,8 +292,30 @@ impl TokenType {
         }
     }
 
-    // Converts a token to its magic method name, if it has on.
+    // Set notation is an alias for ordinary members. Do not reserve these names
+    // or rewrite field access when generating source from an existing proof.
+    pub(crate) fn set_method(self) -> Option<&'static str> {
+        match self {
+            Self::Union => Some("union"),
+            Self::Intersection => Some("intersection"),
+            Self::Backslash => Some("difference"),
+            Self::ElemOf => Some("contains"),
+            Self::NotElemOf => Some("not_contains"),
+            Self::Contains => Some("contains"),
+            Self::NotContains => Some("not_contains"),
+            Self::SubsetEq => Some("subset_eq"),
+            Self::SupersetEq => Some("superset_eq"),
+            Self::Subset => Some("subset"),
+            Self::Superset => Some("superset"),
+            _ => None,
+        }
+    }
+
+    // Return the method selected by an infix operator.
     pub fn to_infix_magic_method_name(&self) -> Option<&str> {
+        if let Some(name) = self.set_method() {
+            return Some(name);
+        }
         for (name, token_type) in INFIX_MAGIC_METHODS {
             if token_type == self {
                 return Some(name);
@@ -360,6 +405,17 @@ impl TokenType {
             TokenType::Asterisk => "*",
             TokenType::Percent => "%",
             TokenType::Slash => "/",
+            TokenType::Union => "∪",
+            TokenType::Intersection => "∩",
+            TokenType::Backslash => "∖",
+            TokenType::ElemOf => "∈",
+            TokenType::NotElemOf => "∉",
+            TokenType::Contains => "∋",
+            TokenType::NotContains => "∌",
+            TokenType::SubsetEq => "⊆",
+            TokenType::SupersetEq => "⊇",
+            TokenType::Subset => "⊂",
+            TokenType::Superset => "⊃",
             TokenType::Numeral => "<numeral>",
             TokenType::Numerals => "numerals",
             TokenType::From => "from",
@@ -531,6 +587,17 @@ impl Token {
             | TokenType::Asterisk
             | TokenType::Percent
             | TokenType::Slash => Some(SemanticTokenType::OPERATOR),
+            TokenType::Union
+            | TokenType::Intersection
+            | TokenType::Backslash
+            | TokenType::ElemOf
+            | TokenType::NotElemOf
+            | TokenType::Contains
+            | TokenType::NotContains
+            | TokenType::SubsetEq
+            | TokenType::SupersetEq
+            | TokenType::Subset
+            | TokenType::Superset => Some(SemanticTokenType::OPERATOR),
 
             TokenType::Let
             | TokenType::Axiom
@@ -638,6 +705,17 @@ impl Token {
                         None => TokenType::Invalid,
                     },
                     '=' => TokenType::Equals,
+                    '∪' => TokenType::Union,
+                    '∩' => TokenType::Intersection,
+                    '∖' => TokenType::Backslash,
+                    '∈' => TokenType::ElemOf,
+                    '∉' => TokenType::NotElemOf,
+                    '∋' => TokenType::Contains,
+                    '∌' => TokenType::NotContains,
+                    '⊆' => TokenType::SubsetEq,
+                    '⊇' => TokenType::SupersetEq,
+                    '⊂' => TokenType::Subset,
+                    '⊃' => TokenType::Superset,
                     '+' => TokenType::Plus,
                     '*' => TokenType::Asterisk,
                     '%' => TokenType::Percent,
@@ -856,6 +934,34 @@ impl TokenIter {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn set_symbols_preserve_byte_boundaries_and_leave_member_names_available() {
+        for (symbol, kind, name) in [
+            ("∪", TokenType::Union, "union"),
+            ("∩", TokenType::Intersection, "intersection"),
+            ("∖", TokenType::Backslash, "difference"),
+            ("∈", TokenType::ElemOf, "contains"),
+            ("∉", TokenType::NotElemOf, "not_contains"),
+            ("∋", TokenType::Contains, "contains"),
+            ("∌", TokenType::NotContains, "not_contains"),
+            ("⊆", TokenType::SubsetEq, "subset_eq"),
+            ("⊇", TokenType::SupersetEq, "superset_eq"),
+            ("⊂", TokenType::Subset, "subset"),
+            ("⊃", TokenType::Superset, "superset"),
+        ] {
+            let tokens = Token::scan(&format!("a{symbol}b"));
+            assert_eq!(tokens[1].text(), symbol);
+            assert_eq!(tokens[2].text(), "b");
+            assert_eq!(tokens[1].token_type, kind);
+            assert_eq!(kind.to_str(), symbol);
+            assert!(kind.is_binary());
+            assert_eq!(tokens[1].lsp_type(), Some(SemanticTokenType::OPERATOR));
+            assert_eq!(kind.to_infix_magic_method_name(), Some(name));
+            assert_eq!(Token::scan(name)[0].token_type, TokenType::Identifier);
+            assert_eq!(TokenType::from_magic_method_name(name), None);
+        }
+    }
+
     use super::*;
 
     #[test]

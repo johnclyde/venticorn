@@ -104,3 +104,30 @@ fn result_only_parameters_survive_a_call_and_a_function_reference() {
     roundtrip(&env, "project<Bool, Bool>", "project[Bool, Bool]");
     roundtrip(&env, "keep<Bool>(false)", "keep(false)");
 }
+
+#[test]
+fn set_operators_preserve_the_receiver_and_ordinary_fields() {
+    let mut env = Environment::new_test();
+    env.add("structure Bag {\n contains: Bool -> Bool\n not_contains: Bool -> Bool\n}\nclass Bag {\n define union(self, other: Bag) -> Bag { axiom }\n define intersection(self, other: Bag) -> Bag { axiom }\n}\nlet a: Bag = axiom\nlet b: Bag = axiom");
+    for (expr, method) in [
+        ("true ∈ a", "a.contains(true)"),
+        ("a ∋ true", "a.contains(true)"),
+        ("false ∉ b", "b.not_contains(false)"),
+        ("b ∌ false", "b.not_contains(false)"),
+        (
+            "true ∈ a ∪ b ∩ a",
+            "a.union(b.intersection(a)).contains(true)",
+        ),
+    ] {
+        let eval = |input: &str| {
+            env.bindings
+                .evaluate_value(&Expression::expect_value(input), None, &Project::new_mock())
+                .unwrap()
+        };
+        let value = eval(expr);
+        value.validate().unwrap();
+        assert_eq!(value, eval(method), "{expr}");
+        let code = env.bindings.value_to_code(&value).unwrap();
+        assert_eq!(value, eval(&code), "{code}");
+    }
+}
