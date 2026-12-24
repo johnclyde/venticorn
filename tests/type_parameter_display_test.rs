@@ -26,10 +26,10 @@ fn parameter_lists_show_bounds_without_using_display_as_identity() {
     assert_eq!(unbounded.to_string(), "A");
     assert_eq!(bounded.to_string(), foreign.to_string());
     assert_ne!(bounded, foreign);
-    assert_eq!(TypeParam::params_to_str(&[]), "<>");
+    assert_eq!(TypeParam::params_to_str(&[]), "[]");
     assert_eq!(
         TypeParam::params_to_str(&[bounded.clone(), unbounded.clone()]),
-        "<Z: Marked, A>"
+        "[Z: Marked, A]"
     );
     assert_eq!(AcornType::Variable(bounded.clone()).to_string(), "Z");
     assert_eq!(AcornType::Arbitrary(bounded.clone()).to_string(), "Z");
@@ -51,7 +51,7 @@ fn proposition_display_includes_phantom_formals_without_changing_metadata() {
     let source = Source::mock();
     let proposition = Proposition::generic(AcornValue::Bool(true), params.clone(), source.clone())
         .with_truthiness(Truthiness::Counterfactual);
-    assert_eq!(proposition.to_string(), "<T: Marked> true");
+    assert_eq!(proposition.to_string(), "[T: Marked] true");
     assert_eq!(proposition.params, params);
     assert_eq!(proposition.source, source);
     assert_eq!(proposition.truthiness(), Truthiness::Counterfactual);

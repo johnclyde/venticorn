@@ -512,7 +512,7 @@ fn generated_constructor_is_not_a_separate_section() {
 #[test]
 fn reexported_constructors_keep_adjacent_descriptions() {
     let mut project = Project::new_mock();
-    let source="inductive List<T> {\n    /// No elements.\n    nil\n    /// First element.\n    /// Remaining list.\n    cons(T, List<T>)\n}";
+    let source="inductive List[T] {\n    /// No elements.\n    nil\n    /// First element.\n    /// Remaining list.\n    cons(T, List<T>)\n}";
     let printed = venticorn::statement::Statement::parse_str(source)
         .unwrap()
         .to_string();
@@ -525,9 +525,9 @@ fn reexported_constructors_keep_adjacent_descriptions() {
         .document_type("main", "List", &mut out)
         .unwrap();
     let text = std::str::from_utf8(&out).unwrap();
-    assert!(text.contains("List.nil: List<T>"), "{text}");
+    assert!(text.contains("List.nil: List[T]"), "{text}");
     assert!(
-        text.contains("List.cons: (T, List<T>) -> List<T>"),
+        text.contains("List.cons: (T, List[T]) -> List[T]"),
         "{text}"
     );
     assert_eq!(

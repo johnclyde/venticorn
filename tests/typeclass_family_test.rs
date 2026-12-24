@@ -117,7 +117,7 @@ fn imported_family_aliases_and_reexports_keep_canonical_bounds_and_spelling() {
         )
         .unwrap();
     let code = scope.value_to_code(&value).unwrap();
-    assert!(code.contains("Reexport<T>"), "{code}");
+    assert!(code.contains("Reexport[T]"), "{code}");
     assert_eq!(
         scope
             .evaluate_value(&Expression::expect_value(&code), None, &project)

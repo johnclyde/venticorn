@@ -77,7 +77,7 @@ fn explicit_arguments_reject_wrong_counts_types_and_pending_values() {
         env.get_definition("inferred").unwrap(),
         env.get_definition("explicit").unwrap()
     );
-    env.bindings.expect_good_code("witness<Item>");
+    env.bindings.expect_good_code("witness[Item]");
     for statement in [
         "let bad: Bool = identity<Bool, Bool>(true)",
         "let bad: Bool = identity<Bool><Bool>(true)",
@@ -260,7 +260,7 @@ fn generated_phantom_witness_keeps_explicit_arguments_and_replays() {
         !code.is_empty(),
         "a nonempty witness proof must be generated"
     );
-    assert!(code.join("\n").contains("marker<Bool>"), "{code:?}");
+    assert!(code.join("\n").contains("marker[Bool]"), "{code:?}");
     let replay = format!("{} by {{\n{}\n}}", source.trim_end(), code.join("\n"));
     assert_eq!(verify_all(&replay), Outcome::Success);
     let false_body = format!(

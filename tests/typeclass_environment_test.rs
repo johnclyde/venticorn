@@ -72,8 +72,8 @@ fn test_typeclass_codegen() {
     scope.expect_good_code("f.inverse");
     scope.expect_good_code("f + f");
     // No value arguments determine the type of this constant.
-    scope.expect_good_code("qux<F>");
-    scope.expect_good_code("qux<F> and qux<F>");
+    scope.expect_good_code("qux[F]");
+    scope.expect_good_code("qux[F] and qux[F]");
 }
 
 #[test]

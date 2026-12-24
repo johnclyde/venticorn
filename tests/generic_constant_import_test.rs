@@ -55,7 +55,7 @@ fn direct_generic_imports_keep_canonical_identity_and_order_through_reexports() 
                 || text.starts_with("first<")
                 || text.starts_with("witness")
             {
-                assert!(code.contains('<'), "required actuals lost: {code}");
+                assert!(code.contains('['), "required actuals lost: {code}");
             }
             let replay = env
                 .bindings

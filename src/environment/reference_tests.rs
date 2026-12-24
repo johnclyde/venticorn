@@ -414,7 +414,7 @@ fn only_admitted_datatypes_receive_declaration_text() {
     env.bad("structure Bad {\n missing: Unknown\n}");
     for (name, text) in [
         ("Item", "type Item: axiom"),
-        ("Box", "inductive Box<T> {\n    wrap(T)\n}"),
+        ("Box", "inductive Box[T] {\n    wrap(T)\n}"),
         (
             "Pair",
             "structure Pair {\n    left: Item\n    right: Item\n}",

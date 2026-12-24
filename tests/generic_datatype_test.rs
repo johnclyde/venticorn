@@ -40,7 +40,7 @@ fn datatype_arguments_preserve_identity_and_recursive_type_operations() {
         pair,
         data("Pair", vec![data("Nat", vec![]), AcornType::Bool])
     );
-    assert_eq!(pair.to_string(), "Pair<Bool, Nat>");
+    assert_eq!(pair.to_string(), "Pair[Bool, Nat]");
     assert_eq!(
         data(
             "Wrap",

@@ -180,8 +180,8 @@ fn imported_members_keep_explicit_types_until_inference_is_possible() {
         "typeclass M: Choices {\n choose: (Bool, M) -> M\n flag: Bool -> Bool\n}",
     );
     p.mock("/mock/main.ac", "import source\ninductive Item {\n one\n}\ninstance Item: source.Choices {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}");
-    p.check_code("main", "source.Choices.choose<Item>(true)");
-    p.check_code("main", "source.Choices.flag<Item>(true)");
+    p.check_code("main", "source.Choices.choose[Item](true)");
+    p.check_code("main", "source.Choices.flag[Item](true)");
     p.check_code("main", "source.Choices.choose(true, Item.one)");
 }
 
@@ -424,8 +424,8 @@ fn quantified_goals_preserve_concrete_and_bounded_type_arguments() {
         "#,
     );
     p.check_goal_code("main", "goal1", "exists(k0: Bar) { true }");
-    p.check_goal_code("main", "goal2", "exists(k0: List<Bool>) { true }");
-    p.check_goal_code("main", "goal3", "exists(k0: List<F>) { true }");
+    p.check_goal_code("main", "goal2", "exists(k0: List[Bool]) { true }");
+    p.check_goal_code("main", "goal3", "exists(k0: List[F]) { true }");
     p.check_goal_code("main", "goal4", "exists(k0: Bool) { k0 }");
 }
 
@@ -503,13 +503,13 @@ fn selectively_imported_calls_infer_only_after_the_determining_argument() {
         "typeclass M: Choices {\n choose: (Bool, M) -> M\n flag: Bool -> Bool\n}",
     );
     p.mock("/mock/main.ac", "from source import Choices\ninductive Item {\n one\n}\ninstance Item: Choices {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}");
-    p.check_code("main", "Choices.choose<Item>(true)");
-    p.check_code("main", "Choices.flag<Item>(true)");
+    p.check_code("main", "Choices.choose[Item](true)");
+    p.check_code("main", "Choices.flag[Item](true)");
     p.check_code_into(
         "main",
         "Choices.choose<Item>(true, Item.one)",
         "Choices.choose(true, Item.one)",
     );
     p.mock("/mock/overridden.ac", "from source import Choices\ninductive Item {\n one\n}\nattributes Item {\n let choose: (Bool, Item) -> Item = axiom\n let flag: Bool -> Bool = axiom\n}\ninstance Item: Choices");
-    p.check_code("overridden", "Choices.choose<Item>(true, Item.one)");
+    p.check_code("overridden", "Choices.choose[Item](true, Item.one)");
 }

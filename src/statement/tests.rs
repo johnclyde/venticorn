@@ -36,7 +36,7 @@ fn anonymous_theorem_syntax_round_trips() {
     for source in [
         "theorem { true }",
         "theorem(a: Bool, b: Bool) { a = b or a or b }",
-        "theorem<T>(value: T) { value = value }",
+        "theorem[T](value: T) { value = value }",
         "axiom { true }",
     ] {
         let statement = Statement::parse_str(source).unwrap();
@@ -389,12 +389,12 @@ fn test_inductive_statement() {
 #[test]
 fn test_parsing_parametrized_inductive_statement() {
     ok(indoc! {"
-        inductive List<T> {
+        inductive List[T] {
             nil
-            cons(T, List<T>)
+            cons(T, List[T])
         }"});
     ok(indoc! {"
-        inductive Choice<T: Marked, U> {
+        inductive Choice[T: Marked, U] {
             left(T)
             right(U)
         }"});
@@ -414,7 +414,7 @@ fn test_inductive_fields_need_newlines() {
 #[test]
 fn test_parametric_theorem() {
     ok(indoc! {"
-        axiom recursion_base<T>(f: T -> T, a: T) {
+        axiom recursion_base[T](f: T -> T, a: T) {
             recursion(f, a, 0) = a
         }"});
 }
@@ -422,7 +422,7 @@ fn test_parametric_theorem() {
 #[test]
 fn test_parametric_definition() {
     ok(indoc! {"
-        define recursion<T>(f: T -> T, a: T, n: Nat) -> Nat {
+        define recursion[T](f: T -> T, a: T, n: Nat) -> Nat {
             axiom
         }"});
 }
@@ -605,11 +605,11 @@ fn test_parsing_structure_with_constraint_and_by() {
 
 #[test]
 fn test_parsing_parametrized_let_statements() {
-    ok("let foo<T>: T = bar<T>");
-    ok("let foo<T: Thing>: T = bar<T>");
-    ok("let same<T: Thing, U>: Bool = true");
+    ok("let foo[T]: T = bar[T]");
+    ok("let foo[T: Thing]: T = bar[T]");
+    ok("let same[T: Thing, U]: Bool = true");
     fail_with(
-        "let x<T>: T satisfy { true }",
+        "let x[T]: T satisfy { true }",
         "witness declarations cannot have type parameters",
     );
 }
@@ -671,7 +671,7 @@ fn standalone_block_statements_have_a_strict_boundary() {
 #[test]
 fn a_definition_requires_an_argument() {
     for text in [
-        "define foo<T> -> Bool { true }",
+        "define foo[T] -> Bool { true }",
         "define foo -> Bool { true }",
     ] {
         fail_with(text, "must have at least one argument");
