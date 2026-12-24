@@ -1143,7 +1143,7 @@ impl Normalizer {
             }
             panic!("expected 1 clause, got {}", renormalized.len());
         }
-        assert_eq!(clause, &renormalized[0]);
+        assert_eq!(clause, &renormalized[0], "after converting {denormalized}");
     }
 
     #[cfg(test)]
@@ -1190,6 +1190,56 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn conditional_equality_with_a_bound_predicate() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type T: axiom
+            let foo: (T -> Bool, T, T) -> Bool = axiom
+
+            theorem goal(f: T -> Bool, item: T, x: T) {
+                foo(f, item, x) = if x = item {
+                    true
+                } else {
+                    f(x)
+                }
+            }
+            "#,
+        );
+
+        let value = env
+            .nodes
+            .iter()
+            .find_map(|node| node.as_theorem().map(|(_, v)| v))
+            .unwrap();
+        let mut n = Normalizer::new();
+        let clauses = n.normalize(value, true).expect_clauses();
+        assert_eq!(
+            clauses.iter().map(Clause::len).collect::<Vec<_>>(),
+            [3, 2, 3]
+        );
+        let mut signatures = vec![];
+        for clause in &clauses {
+            let value = n.denormalize(clause);
+            value.validate().unwrap();
+            signatures.push(
+                clause
+                    .literals
+                    .iter()
+                    .map(|l| l.positive)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        assert_eq!(
+            signatures,
+            [
+                vec![false, true, true],
+                vec![false, true],
+                vec![false, true, true]
+            ]
+        );
+    }
     #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
