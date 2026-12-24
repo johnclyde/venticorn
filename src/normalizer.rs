@@ -283,6 +283,24 @@ impl Normalizer {
         Ok(Self::synthetic_value(id, ty))
     }
 
+    #[cfg(test)]
+    pub(crate) fn formula_witness(
+        &mut self,
+        stack: &[AcornType],
+        ty: AcornType,
+    ) -> Result<Term, String> {
+        let mut args = Vec::new();
+        for (i, t) in stack.iter().enumerate() {
+            let id = AtomId::try_from(i).map_err(|_| "too many quantifiers")?;
+            args.push(Term::atom(self.map.add_type(t), Atom::Variable(id)));
+        }
+        let result = self.map.add_type(&ty);
+        let signature = AcornType::functional(stack.to_vec(), ty);
+        let head = self.map.add_type(&signature);
+        let id = self.declare_synthetic_atom(signature)?;
+        Ok(Term::new(result, head, Atom::Synthetic(id), args))
+    }
+
     /// Number of distinct normalized shapes and recorded witness identities.
     /// Bare skolemization does not provide clauses and creates no index entries.
     pub fn witness_counts(&self) -> (usize, usize) {

@@ -58,6 +58,29 @@ impl QCF {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn existential_uses_only_enclosing_universals() {
+        use crate::atom::Atom;
+        use crate::term::{Term, BOOL};
+        let leaf = QCF::cnf(vec![vec![Literal::positive(Term::atom(
+            BOOL,
+            Atom::Variable(1),
+        ))]]);
+        let ty = vec![AcornType::Bool];
+        let q = QCF::forall(
+            ty.clone(),
+            QCF::exists(ty.clone(), QCF::forall(ty.clone(), leaf)),
+        );
+        let mut n = crate::normalizer::Normalizer::new();
+        let clauses = q.skolemize(&mut n).unwrap().into_clauses().unwrap();
+        assert_eq!(
+            n.get_synthetic_type(0),
+            Some(&AcornType::functional(ty, AcornType::Bool))
+        );
+        assert_eq!(clauses[0].num_quantifiers(), 1);
+        assert!(clauses[0].has_synthetic());
+    }
+
+    #[test]
     fn clausification_separates_sibling_binders() {
         let leaf = QCF::cnf(vec![vec![Literal::parse("x0")]]);
         let side = QCF::forall(vec![AcornType::Bool], leaf.clone());
@@ -177,6 +200,84 @@ mod conversion {
                     rows
                 }
             })
+        }
+    }
+}
+
+#[cfg(test)]
+mod substitution {
+    use super::*;
+    use crate::atom::{Atom, AtomId};
+    use crate::normalizer::Normalizer;
+    use crate::term::Term;
+    // A slot points either to a surviving universal or to a fully scoped
+    // witness. A replacement is already in the target context.
+    fn bind(t: &mut Term, slots: &[Term]) -> Result<(), String> {
+        for arg in &mut t.args {
+            bind(arg, slots)?;
+        }
+        if let Atom::Variable(i) = t.head {
+            let replacement = slots.get(usize::from(i)).ok_or("unknown binder")?;
+            if t.head_type != replacement.term_type {
+                return Err("binder type mismatch".into());
+            }
+            t.head = replacement.head;
+            t.head_type = replacement.head_type;
+            if !replacement.args.is_empty() {
+                let mut args = replacement.args.clone();
+                args.append(&mut t.args);
+                t.args = args;
+            }
+        }
+        Ok(())
+    }
+
+    impl QCF {
+        pub(super) fn skolemize(self, n: &mut Normalizer) -> Result<Self, String> {
+            self.resolve(n, &mut vec![], &mut vec![])
+        }
+        fn resolve(
+            self,
+            n: &mut Normalizer,
+            stack: &mut Vec<AcornType>,
+            slots: &mut Vec<Term>,
+        ) -> Result<Self, String> {
+            let outer = (stack.len(), slots.len());
+            let result = match self {
+                QCF::ForAll(types, body) => {
+                    for ty in &types {
+                        let id =
+                            AtomId::try_from(stack.len()).map_err(|_| "too many quantifiers")?;
+                        slots.push(n.term_from_value(
+                            &crate::acorn_value::AcornValue::Variable(id, ty.clone()),
+                            crate::normalizer::NewConstantType::Disallowed,
+                        )?);
+                        stack.push(ty.clone());
+                    }
+                    QCF::forall(types, body.resolve(n, stack, slots)?)
+                }
+                QCF::Exists(types, body) => {
+                    for ty in types {
+                        slots.push(n.formula_witness(stack, ty)?);
+                    }
+                    body.resolve(n, stack, slots)?
+                }
+                QCF::And(a, b) => {
+                    QCF::and(a.resolve(n, stack, slots)?, b.resolve(n, stack, slots)?)
+                }
+                QCF::Or(a, b) => QCF::or(a.resolve(n, stack, slots)?, b.resolve(n, stack, slots)?),
+                QCF::CNF(mut lists) => {
+                    for lit in lists.iter_mut().flatten() {
+                        bind(&mut lit.left, slots)?;
+                        bind(&mut lit.right, slots)?;
+                    }
+                    QCF::cnf(lists)
+                }
+                QCF::False => QCF::False,
+            };
+            stack.truncate(outer.0);
+            slots.truncate(outer.1);
+            Ok(result)
         }
     }
 }
