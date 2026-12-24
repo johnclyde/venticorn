@@ -152,6 +152,7 @@ impl ModuleCleaner {
     }
     fn try_span(&mut self, span: Range<usize>) -> Result<bool, String> {
         let mut candidate = self.text.clone();
+        let span = whole_line(&candidate, span);
         candidate.replace_range(span, "");
         if !self.verifies(&candidate)? {
             return Ok(false);
@@ -205,6 +206,9 @@ impl ModuleCleaner {
             } else {
                 stats.kept += 1;
             }
+        }
+        for span in empty_proofs(&self.text)?.into_iter().rev() {
+            self.try_span(span)?;
         }
         self.finish()?;
         self.save().map_err(|e| e.to_string())?;
@@ -346,4 +350,49 @@ fn a_redundant_nested_proof_preserves_the_declarations() {
 fn keep_comments_inside_proof_blocks() {
     let text="theorem easy { true } by {\n    forall(b: Bool) {\n        // keep this explanation\n        b = b\n    }\n}\n";
     assert!(clean_text(text).contains("// keep this explanation"));
+}
+
+/// Remove indentation and the line ending only for a standalone proof line.
+fn whole_line(text: &str, span: Range<usize>) -> Range<usize> {
+    let start = text[..span.start].rfind('\n').map_or(0, |p| p + 1);
+    let end = text[span.end..]
+        .find('\n')
+        .map_or(text.len(), |p| span.end + p + 1);
+    if text[start..span.start].trim().is_empty() && text[span.end..end].trim().is_empty() {
+        start..end
+    } else {
+        span
+    }
+}
+
+fn empty_proofs(text: &str) -> Result<Vec<Range<usize>>, String> {
+    let lines = line_starts(text);
+    let mut tokens = TokenIter::new(Token::scan(text));
+    let mut result = vec![];
+    while let (Some(s), None) = Statement::parse(&mut tokens, false).map_err(|e| e.to_string())? {
+        let body = match &s.statement {
+            StatementInfo::Theorem(s) => s.body.as_ref(),
+            StatementInfo::FunctionSatisfy(s) => s.body.as_ref(),
+            StatementInfo::Destructure(s) => s.body.as_ref(),
+            _ => None,
+        };
+        let Some(b) = body else { continue };
+        let left = lines[b.left_brace.line_number as usize] + b.left_brace.start as usize;
+        let right = lines[b.right_brace.line_number as usize] + b.right_brace.start as usize;
+        if !text[left + 1..right].trim().is_empty() {
+            continue;
+        }
+        if let Some(prefix) = text[..left].trim_end().strip_suffix("by") {
+            result.push(prefix.trim_end().len()..right + 1);
+        }
+    }
+    Ok(result)
+}
+
+#[test]
+fn preserve_crlf_and_inline_claim_delimiters() {
+    let s = "theorem easy { true } by {\r\n    true }\r\n";
+    assert_eq!(clean_text(s), "theorem easy { true }\r\n");
+    let kept = "theorem easy { true } by {\n    // by { }\n    true\n}\n";
+    assert_eq!(clean_text(kept), kept.replace("    true\n", ""));
 }
