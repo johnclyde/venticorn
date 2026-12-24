@@ -92,6 +92,18 @@ impl Term {
         }
     }
 
+    /// Rebuild an application, appending arguments to any existing partial application.
+    pub fn from_spine(spine: Vec<Term>, result: TypeId) -> Result<Term, String> {
+        let mut parts = spine.into_iter();
+        let mut head = parts.next().ok_or("missing application head")?;
+        if parts.len() == 0 && head.term_type != result {
+            return Err("wrong type for application head".into());
+        }
+        head.args.extend(parts);
+        head.term_type = result;
+        Ok(head)
+    }
+
     pub fn get_term_type(&self) -> TypeId {
         self.term_type
     }
@@ -696,4 +708,16 @@ impl Term {
                 .collect::<Result<_, _>>()?,
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn rebuild_partial_spines_in_order() {
+    let mut head = Term::parse("c0(c1)");
+    head.term_type = 4;
+    let app = Term::from_spine(vec![head.clone(), Term::parse("c2")], 2).unwrap();
+    assert_eq!(app.args, vec![Term::parse("c1"), Term::parse("c2")]);
+    assert_eq!((app.head_type, app.term_type), (head.head_type, 2));
+    assert!(Term::from_spine(vec![head], 3).is_err());
+    assert!(Term::from_spine(vec![], 3).is_err());
 }

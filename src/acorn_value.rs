@@ -20,6 +20,11 @@ pub struct FunctionApplication {
 }
 
 impl FunctionApplication {
+    /// The head followed by arguments in source order.
+    pub fn iter_spine(&self) -> impl Iterator<Item = &AcornValue> {
+        std::iter::once(self.function.as_ref()).chain(&self.args)
+    }
+
     /// Return the result type after applying these arguments.
     pub fn get_type(&self) -> AcornType {
         match self.function.get_type() {
