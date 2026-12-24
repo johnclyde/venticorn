@@ -331,3 +331,23 @@ fn generic_definition_equations_keep_canonical_owners_and_skip_alias_members() {
         venticorn::module::Module::Error(_)
     ));
 }
+
+#[test]
+fn law_conjunctions_use_the_checked_specialization_before_membership() {
+    let source = r#"
+        typeclass X: Relation {
+            related: (X, X) -> Bool
+            reflexive(x:X) { x.related(x) }
+            symmetric(x:X, y:X) { x.related(y) implies y.related(x) }
+        }
+        define same[T](x:T, y:T) -> Bool { x = y }
+        theorem self_same[T](x:T) { same(x,x) }
+        theorem symmetric[T](x:T,y:T) { same(x,y) implies same(y,x) }
+        type Item: axiom
+        instance Item: Relation {
+            let related: (Item, Item) -> Bool = same
+        }
+    "#;
+    assert_success(source);
+    assert_rejected(&source.replace("x.related(x)", "not x.related(x)"));
+}
