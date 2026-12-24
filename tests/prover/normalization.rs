@@ -368,3 +368,25 @@ fn test_proof_with_unifying_closures() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn specialize_a_single_captured_argument() {
+    let text = r#"
+    type Nat: axiom
+    let foo: (Nat -> Nat) -> Bool = axiom
+    let bar: (Nat, Nat) -> Nat = axiom
+
+    axiom ax(x: Nat) {
+        foo(function(y: Nat) {
+            bar(y, x)
+        })
+    }
+
+    theorem goal(x: Nat) {
+        foo(function(y: Nat) {
+            bar(y, x)
+        })
+    }
+    "#;
+    verify_succeeds(text);
+}
