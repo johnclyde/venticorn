@@ -33,6 +33,12 @@ impl Cnf {
 
     /// The condition is shared. Each branch may itself be a conjunction.
     pub fn cnf_if(test: Literal, yes: Self, no: Self) -> Self {
+        if test.is_true_value() {
+            return yes;
+        }
+        if test.is_false_value() {
+            return no;
+        }
         Self::from_literal(test.negate())
             .or(yes)
             .and(Self::from_literal(test).or(no))
@@ -62,6 +68,13 @@ impl Cnf {
     pub fn or(mut self, mut other: Self) -> Self {
         if self.0.is_empty() || other.0.is_empty() {
             return Self::true_value();
+        }
+        // An empty disjunction contributes no literals to any product row.
+        if self.0.len() == 1 && self.0[0].is_empty() {
+            return other;
+        }
+        if other.0.len() == 1 && other.0[0].is_empty() {
+            return self;
         }
         if self.0.len() == 1 && other.0.len() == 1 {
             self.0[0].append(&mut other.0[0]);
@@ -131,4 +144,14 @@ fn guarded_literals_select_the_enabled_arm() {
             Some(expected)
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn constant_guards_preserve_whole_disjunctions() {
+    let a = Cnf::from_literal(Literal::parse("c2")).and(Cnf::from_literal(Literal::parse("c1")));
+    let b = Cnf::from_literal(Literal::parse("c3")).or(Cnf::from_literal(Literal::parse("c4")));
+    assert_eq!(Cnf::cnf_if(Literal::true_value(), a.clone(), b.clone()), a);
+    assert_eq!(Cnf::cnf_if(Literal::false_value(), a.clone(), b.clone()), b);
+    assert_eq!(Cnf::false_value().or(a.clone()), a);
 }
