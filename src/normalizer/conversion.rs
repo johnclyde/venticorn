@@ -63,6 +63,11 @@ impl<'a> Conversion<'a> {
     }
     fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
+            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right)
+                if left.get_type() == AcornType::Bool =>
+            {
+                self.boolean_comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
+            }
             AcornValue::Binary(BinaryOp::Implies, left, right) => {
                 let a = self.signed_lists(left, !negate)?;
                 let b = self.signed_lists(right, negate)?;
@@ -113,6 +118,35 @@ impl<'a> Conversion<'a> {
                 Ok(vec![vec![literal]])
             }
         }
+    }
+
+    fn boolean_comparison(
+        &mut self,
+        left: &AcornValue,
+        right: &AcornValue,
+        different: bool,
+    ) -> Result<Lists, String> {
+        let n = self.symbols.get();
+        if let Some((a, na)) = n.try_comparison_term(left, Some(&self.stack))? {
+            if let Some((b, nb)) = n.try_comparison_term(right, Some(&self.stack))? {
+                let positive = !(different ^ na ^ nb);
+                if a.is_true() && b.is_true() {
+                    return Ok(if positive { vec![] } else { vec![vec![]] });
+                }
+                return Ok(vec![vec![Literal::new(positive, a, b)]]);
+            }
+        }
+
+        // Each occurrence gets an independent binder scope and witness set.
+        let forward = Self::or(
+            self.signed_lists(left, true)?,
+            self.signed_lists(right, different)?,
+        );
+        let backward = Self::or(
+            self.signed_lists(left, false)?,
+            self.signed_lists(right, !different)?,
+        );
+        Ok(Self::and(forward, backward))
     }
 
     fn and(mut a: Lists, b: Lists) -> Lists {
