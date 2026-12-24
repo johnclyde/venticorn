@@ -533,7 +533,7 @@ impl Normalizer {
         match value {
             AcornValue::Variable(i, var_type) => {
                 check_normalized_type(var_type)?;
-                let type_id = self.map.add_type(var_type);
+                let type_id = self.map.get_type_id(var_type)?;
                 Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
             }
             AcornValue::Application(application) => self.term_from_application(application),
@@ -1170,6 +1170,19 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unregistered_variable_type_is_rejected_during_decoding() {
+        let ty = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
+        let var = AcornValue::Variable(0, ty.clone());
+        let mut n = Normalizer::new();
+        assert!(n.read_term(&var).is_err());
+        assert!(n.map.get_type_id(&ty).is_err());
+        n.register_value(&var, NewConstantType::Local).unwrap();
+        assert_eq!(
+            n.read_term(&var).unwrap().term_type,
+            n.map.get_type_id(&ty).unwrap()
+        );
+    }
     #[test]
     fn type_lookup_never_reserves_an_identity() {
         let mut n = Normalizer::new();
