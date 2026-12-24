@@ -356,3 +356,16 @@ fn a_generic_method_can_infer_its_result_after_binding_self() {
     );
     env.add("theorem applies[A,B,C](p: Pair[A,B], f: A -> C) { p.map_first(f) = f(p.first) }");
 }
+
+#[test]
+fn incomplete_method_references_need_a_signature() {
+    let mut env = Environment::new_test();
+    env.add(PAIR);
+    env.add(
+        "attributes Pair[T,U] {\n define map_first[V](self, f: T -> V) -> V { f(self.first) }\n}",
+    );
+    env.add("let p = Pair.new(true, false)");
+    env.bad("let missing = p.map_first");
+    env.add("let inferred: (Bool -> Bool) -> Bool = p.map_first");
+    env.bad("let wrong: Bool -> Bool = p.map_first");
+}
