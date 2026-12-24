@@ -148,10 +148,9 @@ impl<'a> Conversion<'a> {
             let b = n.branching_term(right, &self.stack)?;
             return Ok(a.compare(b, !different));
         }
-        if let Some((a, na)) = n.try_comparison_term(left, Some(&self.stack))? {
-            if let Some((b, nb)) = n.try_comparison_term(right, Some(&self.stack))? {
-                let positive = !(different ^ na ^ nb);
-                return Ok(Cnf::from_literal(Literal::new(positive, a, b)));
+        if let Some(a) = n.try_comparison_term(left, Some(&self.stack))? {
+            if let Some(b) = n.try_comparison_term(right, Some(&self.stack))? {
+                return Ok(Cnf::from_literal(a.compare(b, different)));
             }
         }
 
