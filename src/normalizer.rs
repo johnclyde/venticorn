@@ -777,10 +777,8 @@ impl Normalizer {
         self.register_value(value, policy)?;
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
-        // Lower matches before extracting conditionals. A branch can contain an
-        // if-expression that depends on its pattern variables.
+        // Conditionals remain intact until their surrounding binders are in scope.
         let value = value.replace_match(0)?.expand_lambdas(0);
-        let value = value.replace_if();
         let start = self.synthetic_types.len();
         let result = Conversion::new(self).clauses(&value);
         match result {
@@ -1193,6 +1191,24 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
+        let test = AcornValue::Exists(
+            vec![AcornType::Bool],
+            Box::new(AcornValue::Variable(0, AcornType::Bool)),
+        );
+        let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], AcornType::Bool);
+        let value =
+            AcornValue::IfThenElse(Box::new(test), Box::new(flag("yes")), Box::new(flag("no")));
+        let mut n = Normalizer::new();
+        let clauses = n.normalize(&value, true).expect_clauses();
+        assert_eq!(clauses.len(), 2);
+        assert_eq!(n.synthetic_types.len(), 1);
+        assert!(clauses[0].has_any_variable());
+        assert!(!clauses[1].has_any_variable());
+        assert!(n.clauses_from_value(&value).is_err());
+        assert_eq!(n.synthetic_types.len(), 1);
+    }
     #[test]
     fn proof_conditions_propagate_negation_only_to_the_arms() {
         let n = Normalizer::new();
