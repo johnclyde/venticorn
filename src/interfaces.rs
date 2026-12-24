@@ -344,7 +344,7 @@ impl Step {
             StepReason::PreviousClaim => ("previous claim".into(), None),
             StepReason::Simplification => ("simplification".into(), None),
             StepReason::Witness => ("witness introduction".into(), None),
-            StepReason::Specialization(source) | StepReason::Skolemization(source) => {
+            StepReason::Assumption(source) | StepReason::Skolemization(source) => {
                 let location = project
                     .path_from_module_id(source.module_id())
                     .and_then(|p| Url::from_file_path(p).ok())

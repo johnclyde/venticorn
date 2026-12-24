@@ -134,7 +134,8 @@ pub enum StepReason {
     EqualityResolution(usize),
     Simplification,
     PreviousClaim,
-    Specialization(crate::source::Source),
+    /// The source of the normalized assumption, including a demanded instance.
+    Assumption(crate::source::Source),
     Witness,
     Skolemization(crate::source::Source),
 }
@@ -929,7 +930,7 @@ impl Checker {
                             .entry(atom)
                             .or_insert_with(|| info.source.clone());
                     }
-                    Some(StepReason::Specialization(info.source.clone()))
+                    Some(StepReason::Assumption(info.source.clone()))
                 } else {
                     None
                 };
@@ -2421,7 +2422,7 @@ fn explanations_require_the_complete_proof_and_preserve_specialization_sources()
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].statement, "p(a)");
     assert!(
-        matches!(&history[0].reason,StepReason::Specialization(source) if source.range.start.line==3)
+        matches!(&history[0].reason,StepReason::Assumption(source) if source.range.start.line==3)
     );
     cert.proof.as_mut().unwrap().push("p(a)".into());
     let repeated = Checker::explain_certificate(&project, &node, &cert).unwrap();
