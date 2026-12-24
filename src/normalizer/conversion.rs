@@ -111,6 +111,15 @@ impl<'a> Conversion<'a> {
                 let expanded = value.clone().replace_match(depth)?.expand_lambdas(depth);
                 self.signed_cnf(&expanded, negate)
             }
+            AcornValue::Application(app) if matches!(&*app.function, AcornValue::Lambda(..)) => {
+                // Substitution keeps lambda arguments out of the universal
+                // prefix used for fresh witnesses. The caller checks types.
+                let depth =
+                    AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda binders")?;
+                let reduced = value.clone().expand_lambdas(depth);
+                self.signed_cnf(&reduced, negate)
+            }
+
             AcornValue::Application(_) if value.contains_match() => self.match_cases(value, negate),
             AcornValue::Binary(BinaryOp::Equals | BinaryOp::NotEquals, left, _)
                 if !left.is_bool_type() && value.contains_match() =>
