@@ -145,15 +145,17 @@ impl<'a> Conversion<'a> {
                     Ok(Cnf::false_value())
                 }
             }
-            AcornValue::Application(_) if !value.is_term() => {
-                let predicate = self.branching_term(value)?;
-                Ok(predicate.compare(Branching::Plain(Term::new_true()), !negate))
-            }
-            _ => {
-                let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
-                Ok(Cnf::signed_literal(literal, negate))
-            }
+            _ => self.predicate(value, negate),
         }
+    }
+
+    fn predicate(&mut self, value: &AcornValue, negate: bool) -> Result<Cnf, String> {
+        if matches!(value, AcornValue::Application(_)) && !value.is_term() {
+            let predicate = self.branching_term(value)?;
+            return Ok(predicate.compare(Branching::Plain(Term::new_true()), !negate));
+        }
+        let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
+        Ok(Cnf::signed_literal(literal, negate))
     }
 
     fn guard(&mut self, value: &AcornValue) -> Result<Guard, String> {
