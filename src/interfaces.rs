@@ -337,6 +337,10 @@ impl Step {
         let witness = matches!(step.reason, StepReason::Skolemization(_));
         let (reason, location) = match step.reason {
             StepReason::EqualityResolution(_) => ("equality resolution".into(), None),
+            StepReason::Extensionality(_) => ("extensionality".into(), None),
+            StepReason::EqualityFactoring(_) => ("equality factoring".into(), None),
+            StepReason::Injectivity(_) => ("injectivity".into(), None),
+            StepReason::BooleanReduction(_) => ("boolean reduction".into(), None),
             StepReason::PreviousClaim => ("previous claim".into(), None),
             StepReason::Simplification => ("simplification".into(), None),
             StepReason::Witness => ("witness introduction".into(), None),

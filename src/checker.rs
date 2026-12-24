@@ -127,6 +127,10 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
 /// single source, so only report a location for an unambiguous instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepReason {
+    Extensionality(usize),
+    EqualityFactoring(usize),
+    Injectivity(usize),
+    BooleanReduction(usize),
     EqualityResolution(usize),
     Simplification,
     PreviousClaim,
@@ -943,6 +947,10 @@ impl Checker {
         enum Origin {
             Input,
             Simplified,
+            Extensionality(usize),
+            EqualityFactoring(usize),
+            Injectivity(usize),
+            BooleanReduction(usize),
             Resolution(usize),
         }
         use Origin::*;
@@ -964,7 +972,7 @@ impl Checker {
                     continue;
                 }
                 if let Some(literal) = current.extensionality() {
-                    pending.push((Clause::new(vec![literal]), Simplified));
+                    pending.push((Clause::new(vec![literal]), Extensionality(parent)));
                 }
                 pending.extend(
                     current
@@ -976,11 +984,16 @@ impl Checker {
                     current
                         .equality_factorings()
                         .into_iter()
-                        .map(|c| (c, Simplified)),
+                        .map(|c| (c, EqualityFactoring(parent))),
                 );
-                pending.extend(current.injectivities().into_iter().map(|c| (c, Simplified)));
+                pending.extend(
+                    current
+                        .injectivities()
+                        .into_iter()
+                        .map(|c| (c, Injectivity(parent))),
+                );
                 current.visit_boolean_reductions(|_, _, row| {
-                    pending.push((Clause::new(row), Simplified))
+                    pending.push((Clause::new(row), BooleanReduction(parent)))
                 });
                 self.record_clause(&current);
                 Arc::make_mut(&mut self.generalizations).insert(current, self.next);
@@ -997,12 +1010,17 @@ impl Checker {
                         current
                             .equality_factorings()
                             .into_iter()
-                            .map(|c| (c, Simplified)),
+                            .map(|c| (c, EqualityFactoring(parent))),
                     );
                 }
-                pending.extend(current.injectivities().into_iter().map(|c| (c, Simplified)));
+                pending.extend(
+                    current
+                        .injectivities()
+                        .into_iter()
+                        .map(|c| (c, Injectivity(parent))),
+                );
                 current.visit_boolean_reductions(|_, _, row| {
-                    pending.push((Clause::new(row), Simplified))
+                    pending.push((Clause::new(row), BooleanReduction(parent)))
                 });
                 self.record_clause(&current);
                 self.graph.insert_clause(&current, StepId(self.next));
@@ -1017,6 +1035,10 @@ impl Checker {
                 let reason = match origin {
                     Input => reason.clone().unwrap_or(StepReason::Simplification),
                     Simplified => StepReason::Simplification,
+                    Extensionality(id) => StepReason::Extensionality(id),
+                    EqualityFactoring(id) => StepReason::EqualityFactoring(id),
+                    Injectivity(id) => StepReason::Injectivity(id),
+                    BooleanReduction(id) => StepReason::BooleanReduction(id),
                     Resolution(id) => StepReason::EqualityResolution(id),
                 };
                 debug_assert_eq!(reasons.len(), self.next);
@@ -1569,6 +1591,16 @@ mod tests {
         checker.check_line(&[remaining]).unwrap();
         assert!(checker.check_line(&[Clause::parse("c0")]).is_err());
     }
+    #[test]
+    fn a_factored_instance_names_the_factoring_step() {
+        let mut checker = Checker::seed(&[], true);
+        checker.insert_clause(&Clause::parse("c3(x0) = c1 or c3(x0) = c2"));
+        checker
+            .check_line(&[Clause::parse("c2 != c1 or c3(c0) = c1")])
+            .unwrap();
+        assert_eq!(checker.last_reason, Some(StepReason::EqualityFactoring(0)));
+    }
+
     #[test]
     fn specialize_a_factored_universal_premise() {
         let mut checker = Checker::new();
