@@ -314,6 +314,8 @@ pub struct SelectionResponse {
     pub version: i32,
     pub id: i32,
     pub loading: bool,
+    #[serde(default)]
+    pub building: bool,
     pub failure: Option<String>,
     pub goal_name: Option<String>,
     pub goal_range: Option<Range>,

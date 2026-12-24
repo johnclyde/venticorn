@@ -71,6 +71,10 @@ pub struct BuildInfo {
 }
 
 impl BuildInfo {
+    pub fn is_building(&self) -> bool {
+        self.id.is_some() && !self.finished
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
