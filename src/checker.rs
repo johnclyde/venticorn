@@ -189,7 +189,7 @@ pub struct Checker {
     // Opt in to reproduction data. Normal replay stores no formatted history.
     insertions: Option<Vec<String>>,
     // Only interactive explanations need source copies or a line history.
-    sources: Option<std::collections::HashMap<usize, crate::source::Source>>,
+    reasons: Option<std::collections::HashMap<usize, StepReason>>,
     last_reason: Option<StepReason>,
     witness_sources: std::collections::HashMap<crate::atom::AtomId, crate::source::Source>,
     next: usize,
@@ -204,7 +204,7 @@ impl Default for Checker {
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
             insertions: None,
-            sources: None,
+            reasons: None,
             last_reason: None,
             witness_sources: Default::default(),
             next: 0,
@@ -275,11 +275,10 @@ impl Checker {
             if let Some(id) = self.generalizations.find_generalization(clause.clone()) {
                 if clauses.len() == 1 {
                     self.last_reason = self
-                        .sources
+                        .reasons
                         .as_ref()
-                        .and_then(|sources| sources.get(&id))
-                        .cloned()
-                        .map(StepReason::Specialization);
+                        .and_then(|reasons| reasons.get(&id))
+                        .cloned();
                 }
                 continue;
             }
@@ -300,9 +299,9 @@ impl Checker {
             if clause.len() > 1 || clause.literals.first().is_some_and(|l| l.is_impossible()) {
                 let mut normalized = clause.clone();
                 normalized.normalize();
-                self.insert_clause(&normalized);
+                self.insert_with_reason(&normalized, Some(StepReason::PreviousClaim));
             } else {
-                self.insert_clause(clause);
+                self.insert_with_reason(clause, Some(StepReason::PreviousClaim));
             }
         }
         Ok(())
@@ -693,7 +692,7 @@ impl Checker {
                     .proof_condition(&value)
                     .map_err(CheckError::Normalization)?;
                 for clause in &clauses {
-                    self.insert_clause(clause);
+                    self.insert_with_reason(clause, Some(StepReason::Witness));
                 }
                 self.last_reason = Some(
                     witness
@@ -877,7 +876,7 @@ impl Checker {
 
     fn seed(steps: &[crate::proof_step::ProofStep], explain: bool) -> Self {
         let mut checker = Self::new();
-        checker.sources = explain.then(Default::default);
+        checker.reasons = explain.then(Default::default);
         checker.seed_more(steps);
         checker
     }
@@ -890,20 +889,19 @@ impl Checker {
                 && step.truthiness != Truthiness::Counterfactual
                 && step.simplification_rules.is_empty()
             {
-                let id = self.next;
-                self.insert_clause(&step.clause);
-                if let (Some(sources), crate::proof_step::Rule::Assumption(info)) =
-                    (&mut self.sources, &step.rule)
+                let reason = if let (true, crate::proof_step::Rule::Assumption(info)) =
+                    (self.reasons.is_some(), &step.rule)
                 {
                     for atom in step.clause.find_synthetics() {
                         self.witness_sources
                             .entry(atom)
                             .or_insert_with(|| info.source.clone());
                     }
-                    if self.next > id && step.clause.has_any_variable() {
-                        sources.insert(id, info.source.clone());
-                    }
-                }
+                    Some(StepReason::Specialization(info.source.clone()))
+                } else {
+                    None
+                };
+                self.insert_with_reason(&step.clause, reason);
             }
         }
     }
@@ -911,11 +909,17 @@ impl Checker {
     /// Keep patterns out of the ground congruence graph. Both indexes use
     /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
+        self.insert_with_reason(clause, None);
+        true
+    }
+
+    fn insert_with_reason(&mut self, clause: &Clause, reason: Option<StepReason>) {
         // Factoring and Boolean reduction can feed each other. Expand a
         // clause only after its first insertion in the relevant evidence index.
         if let Some(history) = &mut self.insertions {
             history.push(clause.to_string());
         }
+        let first = self.next;
         let mut pending = vec![clause.clone()];
         while let Some(current) = pending.pop() {
             if current.has_any_variable() {
@@ -946,9 +950,16 @@ impl Checker {
                 self.graph.insert_clause(&current, StepId(self.next));
                 pending.extend(self.graph.take_shortened());
             }
+            if let Some(reasons) = &mut self.reasons {
+                let reason = if self.next == first {
+                    reason.clone()
+                } else {
+                    None
+                };
+                reasons.insert(self.next, reason.unwrap_or(StepReason::Simplification));
+            }
             self.next += 1;
         }
-        true
     }
 
     /// An explicit empty clause and contradictory ground relations both close a branch.
