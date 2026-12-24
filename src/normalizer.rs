@@ -1170,6 +1170,20 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn monomorphs_are_reserved_before_term_decoding() {
+        let v = |t| AcornValue::constant(ModuleId(2), "flag".into(), vec![t], AcornType::Bool);
+        let (a, b) = (v(AcornType::Bool), v(AcornType::Empty));
+        let mut n = Normalizer::new();
+        assert!(n.read_term(&b).is_err());
+        n.register_value(
+            &AcornValue::and(a.clone(), b.clone()),
+            NewConstantType::Global,
+        )
+        .unwrap();
+        assert_eq!(n.read_term(&b).unwrap().head, Atom::Monomorph(1));
+        assert_eq!(n.read_term(&a).unwrap().head, Atom::Monomorph(0));
+    }
+    #[test]
     fn registered_signatures_include_nested_argument_and_result_types() {
         let elem = AcornType::Data(
             crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
