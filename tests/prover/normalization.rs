@@ -245,3 +245,18 @@ fn test_long_if_condition() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn a_compound_guard_selects_the_correct_distinct_branch() {
+    let source = r#"
+        type Item: axiom
+        let p: Bool = axiom
+        let q: Bool = axiom
+        let a: Item = axiom
+        let b: Item = axiom
+        let selected: Item = if p or q { a } else { b }
+        theorem right_disjunct { q implies selected = a }
+        theorem neither { not p and not q implies selected = b }
+    "#;
+    verify_succeeds(source);
+}
