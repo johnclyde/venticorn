@@ -265,7 +265,7 @@ const GLOBAL_CONSTANT: u8 = 102;
 const LOCAL_CONSTANT: u8 = 103;
 const MONOMORPH: u8 = 104;
 const VARIABLE: u8 = 105;
-const SKOLEM: u8 = 106;
+const SYNTHETIC: u8 = 106;
 const TERM: u8 = 107;
 const TERM_PAIR: u8 = 108;
 const POSITIVE: u8 = 109;
@@ -297,7 +297,7 @@ impl Edge {
                 Atom::LocalConstant(_) => LOCAL_CONSTANT,
                 Atom::Monomorph(_) => MONOMORPH,
                 Atom::Variable(_) => VARIABLE,
-                Atom::Skolem(_) => SKOLEM,
+                Atom::Synthetic(_) => SYNTHETIC,
             },
             Edge::TermCategory(..) => TERM,
             Edge::PairCategory(..) => TERM_PAIR,
@@ -317,7 +317,7 @@ impl Edge {
                 Atom::LocalConstant(c) => *c,
                 Atom::Monomorph(m) => *m,
                 Atom::Variable(i) => *i,
-                Atom::Skolem(s) => *s,
+                Atom::Synthetic(s) => *s,
             },
             Edge::TermCategory(t) => *t,
             Edge::PairCategory(t) | Edge::Positive(t) | Edge::Negative(t) => *t,
@@ -334,7 +334,7 @@ impl Edge {
             LOCAL_CONSTANT => Edge::Atom(Atom::LocalConstant(id)),
             MONOMORPH => Edge::Atom(Atom::Monomorph(id)),
             VARIABLE => Edge::Atom(Atom::Variable(id)),
-            SKOLEM => Edge::Atom(Atom::Skolem(id)),
+            SYNTHETIC => Edge::Atom(Atom::Synthetic(id)),
             TERM => Edge::TermCategory(id),
             TERM_PAIR => Edge::PairCategory(id),
             POSITIVE => Edge::Positive(id),

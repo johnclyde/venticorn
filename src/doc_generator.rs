@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 //! Markdown reference pages for a loaded library.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -252,7 +253,7 @@ impl<'a> DocGenerator<'a> {
         match &name {
             LocalName::Attribute(_, member) => writeln!(output, "\n## {member}")?,
             LocalName::Unqualified(owner) => writeln!(output, "# {owner}")?,
-            LocalName::Skolem(_) | LocalName::Instance(..) => {
+            LocalName::Synthetic(_) | LocalName::Instance(..) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "this internal name has no standalone section",

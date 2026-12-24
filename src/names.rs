@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::fmt;
 
 use crate::acorn_type::{Datatype, Typeclass};
@@ -10,7 +11,7 @@ use crate::module::ModuleId;
 #[derive(Hash, Debug, Eq, PartialEq, Clone, PartialOrd, Ord)]
 pub enum LocalName {
     /// Private witness allocated during normalization. Its spelling is diagnostic.
-    Skolem(crate::atom::AtomId),
+    Synthetic(crate::atom::AtomId),
     Unqualified(String),
     /// An attribute of a local data type or typeclass.
     Attribute(String, String),
@@ -28,7 +29,7 @@ impl From<&LocalName> for LocalName {
 impl fmt::Display for LocalName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LocalName::Skolem(id) => write!(f, "s{id}"),
+            LocalName::Synthetic(id) => write!(f, "s{id}"),
             LocalName::Unqualified(name) => write!(f, "{}", name),
             LocalName::Attribute(class, attr) => write!(f, "{}.{}", class, attr),
             LocalName::Instance(class, attr, target) => {
@@ -101,21 +102,21 @@ impl fmt::Display for GlobalName {
 }
 
 impl GlobalName {
-    pub(crate) fn skolem_id(&self) -> Option<crate::atom::AtomId> {
+    pub(crate) fn synthetic_id(&self) -> Option<crate::atom::AtomId> {
         match self.local_name {
-            LocalName::Skolem(id) if self.module_id == ModuleId::UNUSED => Some(id),
+            LocalName::Synthetic(id) if self.module_id == ModuleId::UNUSED => Some(id),
             _ => None,
         }
     }
 
-    pub(crate) fn skolem(id: crate::atom::AtomId) -> Self {
-        Self::new(ModuleId::UNUSED, LocalName::Skolem(id))
+    pub(crate) fn synthetic(id: crate::atom::AtomId) -> Self {
+        Self::new(ModuleId::UNUSED, LocalName::Synthetic(id))
     }
 
     /// Reject both malformed reserved names and witnesses with a forged owner
     /// at any boundary accepting ordinary declarations.
     pub(crate) fn is_internal(&self) -> bool {
-        self.module_id == ModuleId::UNUSED || matches!(self.local_name, LocalName::Skolem(_))
+        self.module_id == ModuleId::UNUSED || matches!(self.local_name, LocalName::Synthetic(_))
     }
 
     /// The module that declared the constant, including an extension's own module.
@@ -232,9 +233,9 @@ impl DefinedName {
     fn is_witness(&self) -> bool {
         matches!(
             self,
-            Self::Local(LocalName::Skolem(_))
+            Self::Local(LocalName::Synthetic(_))
                 | Self::Constant(GlobalName {
-                    local_name: LocalName::Skolem(_),
+                    local_name: LocalName::Synthetic(_),
                     ..
                 })
         )
@@ -319,11 +320,11 @@ mod tests {
 
     #[test]
     fn witness_identity_cannot_be_recovered_from_user_spelling() {
-        let generated = LocalName::Skolem(0);
+        let generated = LocalName::Synthetic(0);
         let user = LocalName::unqualified("s0");
         assert_eq!(generated.to_string(), user.to_string());
         assert_ne!(generated, user);
-        let global = GlobalName::skolem(0);
+        let global = GlobalName::synthetic(0);
         let defined = DefinedName::from(global.clone());
         assert_eq!(defined, DefinedName::Constant(global));
         assert!(defined.to_local().is_none());

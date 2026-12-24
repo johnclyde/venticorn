@@ -32,9 +32,9 @@ pub enum Atom {
     // This does mean that you must be careful when moving values between different environments.
     Variable(AtomId),
 
-    // A skolem function or skolem constant is created by the normalizer to eliminate existential
-    // clauses. It can't be referred to directly in code.
-    Skolem(AtomId),
+    // A symbol introduced during normalization. Its identity is local
+    // to a proof and cannot be resolved as a user constant.
+    Synthetic(AtomId),
 }
 
 impl fmt::Display for Atom {
@@ -45,7 +45,7 @@ impl fmt::Display for Atom {
             Atom::LocalConstant(i) => write!(f, "c{}", i),
             Atom::Monomorph(i) => write!(f, "m{}", i),
             Atom::Variable(i) => write!(f, "x{}", i),
-            Atom::Skolem(i) => write!(f, "s{}", i),
+            Atom::Synthetic(i) => write!(f, "s{}", i),
         }
     }
 }
@@ -71,7 +71,7 @@ impl Atom {
             'g' => Some(Atom::GlobalConstant(id)),
             'c' => Some(Atom::LocalConstant(id)),
             'x' => Some(Atom::Variable(id)),
-            's' => Some(Atom::Skolem(id)),
+            's' => Some(Atom::Synthetic(id)),
             'm' => Some(Atom::Monomorph(id)),
             _ => None,
         }
@@ -178,8 +178,8 @@ impl VariablePrefix {
 
 #[test]
 fn variable_prefix_rejects_collisions_and_overflow() {
-    let selected = Atom::Skolem(4);
-    let prefix = VariablePrefix::new(&[selected, Atom::Skolem(2)]).unwrap();
+    let selected = Atom::Synthetic(4);
+    let prefix = VariablePrefix::new(&[selected, Atom::Synthetic(2)]).unwrap();
     assert_eq!(prefix.convert(selected), Ok(Atom::Variable(0)));
     assert_eq!(prefix.convert(Atom::Variable(0)), Ok(Atom::Variable(2)));
     assert_eq!(
@@ -200,7 +200,7 @@ fn parse_displayed_atoms_without_panicking_on_bad_indices() {
         Atom::LocalConstant(2),
         Atom::Variable(3),
         Atom::Monomorph(4),
-        Atom::Skolem(AtomId::MAX),
+        Atom::Synthetic(AtomId::MAX),
     ] {
         assert_eq!(Atom::parse(&atom.to_string()), Some(atom));
     }

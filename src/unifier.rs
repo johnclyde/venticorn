@@ -709,7 +709,7 @@ mod tests {
             Term::new(
                 4,
                 14,
-                Atom::Skolem(5),
+                Atom::Synthetic(5),
                 vec![head, Term::atom(2, Atom::Variable(x))],
             )
         };

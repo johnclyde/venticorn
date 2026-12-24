@@ -1155,7 +1155,7 @@ mod tests {
         let c = Clause {
             literals: vec![crate::literal::Literal::new(
                 true,
-                crate::term::Term::atom(crate::term::BOOL, crate::atom::Atom::Skolem(3)),
+                crate::term::Term::atom(crate::term::BOOL, crate::atom::Atom::Synthetic(3)),
                 crate::term::Term::new_true(),
             )],
         };
@@ -1185,7 +1185,10 @@ mod tests {
         let mut maps = [a, b];
         choices.ground(&mut maps).unwrap();
         assert_eq!(maps[0].get_mapping(1), maps[1].get_mapping(4));
-        assert_eq!(maps[0].get_mapping(1).unwrap().get_head(), &Atom::Skolem(0));
+        assert_eq!(
+            maps[0].get_mapping(1).unwrap().get_head(),
+            &Atom::Synthetic(0)
+        );
         assert!(n.get_skolem_type(0).is_none());
     }
 
