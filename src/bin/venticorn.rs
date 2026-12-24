@@ -45,8 +45,8 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Remove redundant proof lines from a verified module.
-    Clean { module: String },
+    /// Remove redundant proof steps in a module, or the whole library if omitted.
+    Clean { module: Option<String> },
     /// Start the language server.
     Serve(ServerArgs),
     /// Write library reference pages.
@@ -101,12 +101,11 @@ fn main() -> ExitCode {
             let result = std::env::current_dir()
                 .map_err(|e| e.to_string())
                 .and_then(|start| {
-                    venticorn::cleaner::ModuleCleaner::open(
+                    venticorn::cleaner::clean(
                         &start,
                         args.verification.library(),
-                        &module,
-                    )?
-                    .clean()
+                        module.as_deref(),
+                    )
                 });
             return match result {
                 Ok(stats) => {
