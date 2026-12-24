@@ -724,3 +724,9 @@ fn parse_destructuring_separately_from_function_specifications() {
     fail("let f(a, b: Nat) = pair");
     fail("let f(self) = pair");
 }
+
+#[test]
+fn destructure_a_qualified_constructor() {
+    ok("let pairs.Pair.new(first, second) = p");
+    fail("let Pair.(a, b) = p");
+}
