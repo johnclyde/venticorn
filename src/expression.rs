@@ -71,24 +71,41 @@ pub enum Expression {
 
 pub(crate) type Layout<'a> = DocBuilder<'a, Arena<'a>>;
 
+#[derive(Clone, Copy)]
+enum ExpressionLayout {
+    Flat,
+    Statement,
+    Adaptive,
+}
+
 impl Expression {
-    // Group a braced expression so its body can be nested without
-    // changing the compact spelling used for generated proof terms.
+    // Keep block structure explicit when nested inside a statement.
     pub(crate) fn layout<'a>(&'a self, a: &'a Arena<'a>) -> Layout<'a> {
+        self.layout_for(a, ExpressionLayout::Statement)
+    }
+
+    fn layout_for<'a>(&'a self, a: &'a Arena<'a>, mode: ExpressionLayout) -> Layout<'a> {
+        let line = || match mode {
+            ExpressionLayout::Flat => a.space(),
+            ExpressionLayout::Statement => a.hardline(),
+            ExpressionLayout::Adaptive => a.line(),
+        };
         let block = |body: &'a Expression| {
             a.text(" {")
-                .append(a.line().append(body.layout(a)).nest(4))
-                .append(a.line())
+                .append(line().append(body.layout_for(a, mode)).nest(4))
+                .append(line())
                 .append("}")
-                .group()
         };
-        match self {
+        let doc = match self {
             Self::Binder(token, args, body, _) => a
                 .text(token.text())
                 .append(Declaration::arguments(a, args))
                 .append(block(body)),
             Self::IfThenElse(_, cond, yes, no, _) => {
-                let head = a.text("if ").append(cond.layout(a)).append(block(yes));
+                let head = a
+                    .text("if ")
+                    .append(cond.layout_for(a, mode))
+                    .append(block(yes));
                 if let Some(no) = no {
                     head.append(" else").append(block(no))
                 } else {
@@ -99,17 +116,16 @@ impl Expression {
                 let mut inner = a.nil();
                 for (pattern, body) in cases {
                     inner = inner
-                        .append(a.line())
-                        .append(pattern.layout(a))
+                        .append(line())
+                        .append(pattern.layout_for(a, mode))
                         .append(block(body));
                 }
                 a.text("match ")
-                    .append(scrutinee.layout(a))
+                    .append(scrutinee.layout_for(a, mode))
                     .append(" {")
                     .append(inner.nest(4))
-                    .append(a.line())
+                    .append(line())
                     .append("}")
-                    .group()
             }
             Self::Singleton(token) => a.text(token.text()),
             Self::Unary(token, sub) => a
@@ -119,9 +135,9 @@ impl Expression {
                 } else {
                     " "
                 })
-                .append(sub.layout(a)),
+                .append(sub.layout_for(a, mode)),
             Self::Binary(left, token, right) => left
-                .layout(a)
+                .layout_for(a, mode)
                 .append(if token.token_type.left_space() {
                     " "
                 } else {
@@ -133,12 +149,17 @@ impl Expression {
                 } else {
                     ""
                 })
-                .append(right.layout(a)),
-            Self::Apply(left, right) => left.layout(a).append(right.layout(a)),
+                .append(right.layout_for(a, mode)),
+            Self::Apply(left, right) => left.layout_for(a, mode).append(right.layout_for(a, mode)),
             Self::Grouping(left, expr, right) => a
                 .text(left.text())
-                .append(expr.layout(a))
+                .append(expr.layout_for(a, mode))
                 .append(right.text()),
+        };
+        if matches!(mode, ExpressionLayout::Adaptive) {
+            doc.group()
+        } else {
+            doc
         }
     }
 
@@ -146,7 +167,7 @@ impl Expression {
     pub fn format_with_width(&self, width: usize) -> String {
         let a = Arena::new();
         let mut out = String::new();
-        self.layout(&a)
+        self.layout_for(&a, ExpressionLayout::Adaptive)
             .render_fmt(width, &mut out)
             .expect("writing to a String");
         out
@@ -156,7 +177,8 @@ impl Expression {
 impl fmt::Display for Expression {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let a = Arena::new();
-        self.layout(&a).render_fmt(usize::MAX, f)
+        self.layout_for(&a, ExpressionLayout::Flat)
+            .render_fmt(usize::MAX, f)
     }
 }
 
