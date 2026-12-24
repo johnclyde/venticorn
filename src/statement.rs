@@ -486,7 +486,12 @@ fn complete_variable_satisfy(
 /// Parses a statement where the "let" keyword has already been found.
 /// This might not be a LetStatement because multiple statement types can start with "let".
 fn parse_destructuring(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
-    let function = Expression::Singleton(tokens.expect_type(TokenType::Identifier)?);
+    let mut function = Expression::Singleton(tokens.expect_type(TokenType::Identifier)?);
+    while tokens.peek_type() == Some(TokenType::Dot) {
+        let dot = tokens.next().unwrap();
+        let member = Expression::Singleton(tokens.expect_type(TokenType::Identifier)?);
+        function = Expression::Binary(Box::new(function), dot, Box::new(member));
+    }
     tokens.expect_type(TokenType::LeftParen)?;
     let mut args = vec![];
     loop {
@@ -517,13 +522,13 @@ fn parse_destructuring(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
 
 fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
     // Unlike a function specification, pattern arguments have no annotations.
+    let next = tokens.peek_nth(1).map(|t| t.token_type);
     if tokens.peek_type() == Some(TokenType::Identifier)
-        && tokens
-            .peek_nth(1)
-            .is_some_and(|t| t.token_type == TokenType::LeftParen)
-        && tokens
-            .peek_nth(3)
-            .is_some_and(|t| matches!(t.token_type, TokenType::Comma | TokenType::RightParen))
+        && (next == Some(TokenType::Dot)
+            || (next == Some(TokenType::LeftParen)
+                && tokens.peek_nth(3).is_some_and(|t| {
+                    matches!(t.token_type, TokenType::Comma | TokenType::RightParen)
+                })))
     {
         return parse_destructuring(keyword, tokens);
     }

@@ -1107,3 +1107,31 @@ fn patterns_admit_only_well_typed_fresh_witnesses() {
     env.add("let f(x) = zero");
     assert_eq!(env.iter_goals().count(), 1);
 }
+
+#[test]
+fn test_env_destructuring_no_duplicate_names() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        type Nat: axiom
+        let zero: Nat = axiom
+        let f: (Nat, Nat) -> Nat = axiom
+        "#,
+    );
+    env.bad("let f(a, a) = zero");
+}
+
+#[test]
+fn test_env_destructuring_with_attribute() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        structure Pair {
+            first: Bool
+            second: Bool
+        }
+        let p: Pair = Pair.new(true, false)
+        let Pair.new(x, y) = p
+        "#,
+    );
+}
