@@ -43,16 +43,18 @@ impl Environment {
         }
     }
 
-    /// Expects the given line to be bad
-    pub fn bad(&mut self, input: &str) {
+    /// Require rejection and return the diagnostic for more precise assertions.
+    pub fn bad(&mut self, input: &str) -> String {
         let mut tokens = TokenIter::new(Token::scan_with_start_line(input, self.next_line()));
-        if let Ok((Some(statement), _)) = Statement::parse(&mut tokens, false) {
-            assert!(
-                self.add_statement(&mut Project::new_mock(), &statement)
-                    .is_err(),
-                "expected error in: {}",
-                input
-            );
+        match Statement::parse(&mut tokens, false) {
+            Ok((Some(statement), _)) => {
+                match self.add_statement(&mut Project::new_mock(), &statement) {
+                    Ok(()) => panic!("expected error in: {}", input),
+                    Err(error) => error.to_string(),
+                }
+            }
+            Ok((None, _)) => "expected a statement".to_owned(),
+            Err(error) => error.to_string(),
         }
     }
 
