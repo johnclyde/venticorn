@@ -25,6 +25,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use crate::normalization_map::NewConstantType;
+/// A conditional can occur in either argument of another application.
+#[derive(Debug, PartialEq, Eq)]
+enum Branching<T> {
+    Plain(T),
+    If(Box<(Literal, Self, Self)>),
+}
 mod conversion;
 use conversion::Conversion;
 
@@ -570,22 +576,41 @@ impl Normalizer {
         value: &AcornValue,
         stack: &[Term],
     ) -> Result<Option<(Literal, Term, Term)>, String> {
-        let AcornValue::IfThenElse(test, yes, no) = value else {
+        if !matches!(value, AcornValue::IfThenElse(..)) {
             return Ok(None);
+        }
+        let Branching::If(branch) = self.branching_term(value, stack)? else {
+            return Ok(None);
+        };
+        match *branch {
+            (test, Branching::Plain(a), Branching::Plain(b)) => Ok(Some((test, a, b))),
+            _ => Err("expected two plain branches".into()),
+        }
+    }
+
+    fn branching_term(
+        &self,
+        value: &AcornValue,
+        stack: &[Term],
+    ) -> Result<Branching<Term>, String> {
+        let AcornValue::IfThenElse(test, yes, no) = value else {
+            return self.bound_term(value, Some(stack)).map(Branching::Plain);
         };
         if !test.is_bool_type() {
             return Err("expected a Boolean condition".into());
         }
-        let condition = match test.as_ref() {
+        let guard = match test.as_ref() {
             AcornValue::Bool(b) => Literal::new(*b, Term::new_true(), Term::new_true()),
             _ => self.bound_literal(test, Some(stack))?,
         };
-        let a = self.bound_term(yes, Some(stack))?;
-        let b = self.bound_term(no, Some(stack))?;
-        if a.term_type != b.term_type {
+        if !yes.is_type(&no.get_type()) {
             return Err("conditional branches have different types".into());
         }
-        Ok(Some((condition, a, b)))
+        Ok(Branching::If(Box::new((
+            guard,
+            self.branching_term(yes, stack)?,
+            self.branching_term(no, stack)?,
+        ))))
     }
 
     /// At a Boolean equality boundary a negation flips the sign of
@@ -1131,6 +1156,19 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nested_term_branches_keep_their_own_guards() {
+        let n = Normalizer::new();
+        let x = AcornValue::Bool(true);
+        let choose =
+            |b| AcornValue::IfThenElse(Box::new(x.clone()), Box::new(b), Box::new(x.clone()));
+        let nested = choose(choose(x.clone()));
+        let Branching::If(branch) = n.branching_term(&nested, &[]).unwrap() else {
+            panic!()
+        };
+        assert!(matches!(branch.1, Branching::If(_)));
+        assert!(n.try_value_to_if_term(&nested, &[]).is_err());
+    }
     #[test]
     fn conditional_terms_preserve_the_binding_environment() {
         let n = Normalizer::new();
