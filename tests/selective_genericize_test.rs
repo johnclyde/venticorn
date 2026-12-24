@@ -147,3 +147,32 @@ fn selective_values_transform_match_binders_and_uses_consistently() {
     assert_eq!(cases[0].2.get_type(), target);
     assert_eq!(converted.genericize(&[selected]), converted);
 }
+
+#[test]
+fn nested_actuals_keep_the_declared_arity_when_generalized() {
+    let t = TypeParam::unconstrained("T");
+    let u = TypeParam::unconstrained("U");
+    let list = Datatype::new(ModuleId(11), "List".into());
+    let nested = |item| AcornType::Data(list.clone(), vec![item]);
+    let instance = |a: AcornType, b: AcornType| ConstantInstance {
+        name: GlobalName::new(ModuleId(11), LocalName::Unqualified("map".into())),
+        params: vec![a.clone(), nested(b.clone())],
+        instance_type: AcornType::functional(
+            vec![
+                nested(a.clone()),
+                AcornType::functional(vec![a], nested(b.clone())),
+            ],
+            nested(nested(b)),
+        ),
+    };
+    let original = instance(
+        AcornType::Arbitrary(t.clone()),
+        AcornType::Arbitrary(u.clone()),
+    );
+    let generalized = original.genericize(&[t.clone(), u.clone()]);
+    assert_eq!(
+        generalized,
+        instance(AcornType::Variable(t), AcornType::Variable(u))
+    );
+    assert_eq!(generalized.type_arguments().len(), 2);
+}
