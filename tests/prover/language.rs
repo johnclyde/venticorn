@@ -515,3 +515,22 @@ fn documentation_cannot_supply_or_remove_a_proof_premise() {
 fn a_pattern_cannot_assume_its_own_existence() {
     verify_fails("define constant(b: Bool) -> Bool { false }\nlet constant(x) = true");
 }
+
+#[test]
+fn test_proving_with_destructuring() {
+    let text = r#"
+    inductive Nat {
+        zero
+        suc(Nat)
+    }
+
+    let one = Nat.suc(Nat.zero)
+    let two = Nat.suc(one)
+    let Nat.suc(one_again) = two
+
+    theorem goal {
+        one_again = one
+    }
+    "#;
+    verify_succeeds(text);
+}
