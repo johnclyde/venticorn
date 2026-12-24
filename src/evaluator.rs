@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 //! Evaluate source expressions using one lexical environment and its project.
 use crate::acorn_type::{AcornType, Datatype, PotentialType, TypeParam, Typeclass};
 use crate::acorn_value::{AcornValue, BinaryOp};
@@ -117,8 +118,8 @@ impl<'ctx> Evaluator<'ctx> {
                 let Expression::Grouping(opening, inner, _) = params.as_ref() else {
                     return Err(params.error("expected type parameters in type application"));
                 };
-                if opening.token_type != TokenType::LessThan {
-                    return Err(opening.error("expected '<' for type parameters"));
+                if opening.token_type.type_argument_end().is_none() {
+                    return Err(opening.error("expected type arguments in brackets"));
                 }
                 let actuals = inner
                     .flatten_comma_separated_list()
@@ -789,7 +790,7 @@ impl<'ctx> Evaluator<'ctx> {
                     self.track_token(name, || NamedEntity::Module(id));
                     return Ok(NamedEntity::Module(id));
                 }
-                if opening.token_type == TokenType::LessThan {
+                if opening.token_type.type_argument_end().is_some() {
                     let potential = match self.evaluate_entity(stack, head)? {
                         NamedEntity::Type(t) => Some(PotentialType::Resolved(t)),
                         NamedEntity::UnresolvedType(t) => Some(PotentialType::Unresolved(t)),
