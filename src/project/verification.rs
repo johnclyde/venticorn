@@ -285,7 +285,12 @@ impl ProjectBuild<'_, '_, '_> {
             self.builder.hint_fallbacks += 1;
         }
         let start = std::time::Instant::now();
-        let outcome = prover.search(ProverParams::VERIFICATION);
+        let params = if self.builder.single_goal.is_some() {
+            ProverParams::INTERACTIVE
+        } else {
+            ProverParams::VERIFICATION
+        };
+        let outcome = prover.search(params);
         let elapsed = start.elapsed();
         if self.builder.stop_if_requested(&project.build_stopped) {
             self.builder.search_attempt_finished(&prover, elapsed);
