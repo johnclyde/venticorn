@@ -54,13 +54,58 @@ impl<'a> Conversion<'a> {
         }
     }
 
+    /// Only facts expand function equality. Proof claims retain the
+    /// original typed literal and cannot allocate new witnesses.
+    pub(super) fn fact_clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+        if let AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) =
+            value
+        {
+            if left.is_term() && right.is_term() {
+                if let AcornType::Function(signature) = left.get_type() {
+                    if *signature.return_type != AcornType::Bool {
+                        let different = matches!(op, BinaryOp::NotEquals);
+                        let cnf = self.pointwise(left, right, &signature, different)?;
+                        return Ok(Self::finish(cnf));
+                    }
+                }
+            }
+        }
+        self.clauses(&value.replace_function_equality(0))
+    }
+
+    fn pointwise(
+        &mut self,
+        left: &AcornValue,
+        right: &AcornValue,
+        signature: &crate::acorn_type::FunctionType,
+        different: bool,
+    ) -> Result<Cnf, String> {
+        let a = self.comparison_operand(left)?;
+        let b = self.comparison_operand(right)?;
+        let ty = self.symbols.get().map.get_type_id(&signature.return_type)?;
+        let start = self.stack.len();
+        let bind = if different {
+            self.push_witnesses(&signature.arg_types)
+        } else {
+            self.push_universals(&signature.arg_types)
+        };
+        let result = bind.and_then(|()| {
+            let args = &self.stack[start..];
+            Ok(a.apply(args, ty)?.compare(b.apply(args, ty)?, !different))
+        });
+        self.restore_scope(start);
+        result
+    }
+
     pub(super) fn clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        Ok(self
-            .cnf(value)?
-            .into_iter()
+        self.cnf(value).map(Self::finish)
+    }
+
+    fn finish(cnf: Cnf) -> Vec<Clause> {
+        cnf.into_iter()
             .filter(|ls| !ls.iter().any(Literal::is_tautology))
             .map(Clause::new)
-            .collect())
+            .collect()
     }
 
     pub(super) fn cnf(&mut self, value: &AcornValue) -> Result<Cnf, String> {

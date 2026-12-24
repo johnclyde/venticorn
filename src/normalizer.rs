@@ -758,10 +758,9 @@ impl Normalizer {
         } else {
             value
         };
-        let value = value.replace_function_equality(0);
         // Lower choices only once their surrounding binders are in scope.
         let start = self.synthetic_types.len();
-        let result = Conversion::new(self).clauses(&value);
+        let result = Conversion::new(self).fact_clauses(value);
         match result {
             Ok(clauses) => Ok((clauses, start..self.synthetic_types.len())),
             Err(error) => {
