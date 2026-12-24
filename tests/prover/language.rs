@@ -233,7 +233,7 @@ fn test_using_imported_axiom() {
             theorem goal(a: bar.Bar, b: bar.Bar) { bar.morph(a) = bar.morph(b) }
         "#,
     );
-    let (outcome, _) = prove_condensed(&mut p, "main", "goal");
+    let (outcome, _) = prove_with_concrete(&mut p, "main", "goal");
     assert_eq!(outcome, Outcome::Success);
 }
 
