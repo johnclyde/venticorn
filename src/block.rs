@@ -25,8 +25,6 @@ use std::sync::Arc;
 /// A proof scope with its own declarations and obligations. The enclosing
 /// environment sees the exported claim, while local helpers stay in the block.
 pub struct Block {
-    // A draft is available to editor lookup, never to a proof traversal.
-    pub(crate) is_todo: bool,
     // Advice identity does not require an exported Boolean fact.
     advisory_name: Option<String>,
     // Scope before entering any child; the containing goal uses the final block scope.
@@ -96,16 +94,11 @@ pub enum BlockParams<'a> {
     // No special params needed
     ForAll,
     Problem,
-    Todo,
 }
 
 impl Block {
     pub(crate) fn proof_nodes(&self) -> &[Node] {
-        if self.is_todo {
-            &[]
-        } else {
-            &self.env.nodes
-        }
+        &self.env.nodes
     }
 
     pub(crate) fn with_advisory_name(mut self, name: String) -> Self {
@@ -129,7 +122,6 @@ impl Block {
         body: Option<&Body>,
     ) -> compilation::Result<Block> {
         let (first_line, last_line) = (first_token.line_number, last_token.line_number);
-        let is_todo = matches!(&params, BlockParams::Todo);
         let mut subenv = env.child(first_line, body.is_none());
 
         // Inside the block, each declared type parameter is fixed but arbitrary.
@@ -266,7 +258,7 @@ impl Block {
                     Source::anonymous(env.module_id, range, goal_depth),
                 ))
             }
-            BlockParams::ForAll | BlockParams::Problem | BlockParams::Todo => None,
+            BlockParams::ForAll | BlockParams::Problem => None,
         };
 
         if let Some(goal) = &mut goal {
@@ -300,7 +292,6 @@ impl Block {
             .transpose()
             .map_err(|message| first_token.error(&message))?;
         Ok(Block {
-            is_todo,
             advisory_name: None,
             proof_scope: env.bindings.proof_scope().clone(),
             type_params: type_params.into_iter().map(|p| p.name).collect(),
@@ -798,9 +789,6 @@ impl<'a> NodeCursor<'a> {
 
     /// A node needs traversal if it has a goal or contains child nodes.
     pub fn requires_verification(&self) -> bool {
-        if self.node().get_block().is_some_and(|block| block.is_todo) {
-            return false;
-        }
         self.node().has_goal() || self.num_children() > 0
     }
 

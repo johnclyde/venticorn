@@ -311,8 +311,6 @@ pub enum StatementInfo {
     Numerals(NumeralsStatement),
     /// A collection of statements under the `problem` keyword.
     Problem(Body),
-    /// Check the contents in an isolated scope without admitting any theorem.
-    Todo(Body),
     Match(MatchStatement),
     Typeclass(TypeclassStatement),
     Instance(InstanceStatement),
@@ -1280,7 +1278,6 @@ impl Statement {
                 .text(self.first_token.text())
                 .append(" ")
                 .append(s.type_expr.layout(a)),
-            Todo(b) => a.text("todo").append(body(b)),
             Problem(b) => a.text("problem").append(body(b)),
             Typeclass(s) => {
                 let mut head = a.text("typeclass ");
@@ -1444,7 +1441,7 @@ impl Statement {
                             "the 'solve' keyword is no longer supported",
                         ));
                     }
-                    TokenType::Problem | TokenType::Todo => {
+                    TokenType::Problem => {
                         let keyword = tokens.next().unwrap();
                         let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
                         let (statements, right_brace) = parse_block(tokens)?;
@@ -1453,11 +1450,7 @@ impl Statement {
                             statements,
                             right_brace: right_brace.clone(),
                         };
-                        let statement = if keyword.token_type == TokenType::Todo {
-                            StatementInfo::Todo(body)
-                        } else {
-                            StatementInfo::Problem(body)
-                        };
+                        let statement = StatementInfo::Problem(body);
                         let s = Statement {
                             first_token: keyword,
                             last_token: right_brace,

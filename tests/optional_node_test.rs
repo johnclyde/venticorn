@@ -166,48 +166,26 @@ fn a_trailing_claimless_block_cannot_export_an_earlier_claim() {
 }
 
 #[test]
-fn todo_contents_are_checked_but_never_authorize_a_proof() {
+fn a_draft_block_cannot_hide_a_claim() {
     let mut env = Environment::test();
-    env.bad("todo {\n theorem bad { missing }\n}");
-    env.bad("todo {\n let wrong: Bool = Bool\n}");
-    env.add("todo {\n theorem later { false }\n}");
-    env.bad("let assumed = later");
-    assert!(env.nodes[0].get_fact().is_none());
+    env.bad("todo {\n theorem later { false }\n}");
+    env.bad("theorem goal { false } by {\n todo { false }\n}");
     assert_eq!(env.iter_goals().count(), 0);
-    assert!(env.path_for_line(1).is_err());
-    for source in [
-        "todo {\n axiom hidden { false }\n}\ntheorem goal { false }",
-        "theorem goal { false } by {\n todo {\n false\n }\n}",
-    ] {
-        let mut project = Project::new_mock();
-        project.mock("/mock/main.ac", source);
-        project.expect_ok("main");
-        let report = project.sync_build_report();
-        assert_eq!(report.status, BuildStatus::Warning);
-        assert_eq!((report.goals_total, report.num_success), (1, 0));
-    }
 }
 
 #[test]
-fn both_traversals_skip_nested_todos_and_keep_surrounding_goals() {
+fn both_traversals_include_claims_named_todo() {
     let mut project = Project::new_mock();
     project.mock(
         "/mock/main.ac",
-        "theorem before { true }
-todo {
-    problem { false }
-    todo { false }
-}
-theorem after { true } by {
-    todo { false }
-}",
+        "let todo: Bool = true\ntheorem before { todo }\ntheorem after { true }\n",
     );
     let id = project.expect_ok("main");
     let env = project.get_env_by_id(id).unwrap();
     let required: Vec<_> = (0..env.nodes.len())
         .map(|i| venticorn::block::NodeCursor::new(env, i).requires_verification())
         .collect();
-    assert_eq!(required, [true, false, true]);
+    assert_eq!(required, [false, true, true]);
     let goals: Vec<_> = env.iter_goals().collect();
     assert_eq!(goals.len(), 2, "{goals:?}");
     let mut fast = 0;

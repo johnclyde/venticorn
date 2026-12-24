@@ -182,8 +182,9 @@ fn test_nat_ac_statements() {
 }
 
 #[test]
-fn todo_requires_a_braced_statement_body() {
-    ok("todo {\n    theorem later {\n        false\n    }\n}");
+fn reject_legacy_draft_blocks() {
+    ok("let todo: Bool = true");
+    fail("todo {\n    theorem later {\n        false\n    }\n}");
     fail("todo");
     fail("todo {");
 }

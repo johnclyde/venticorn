@@ -78,7 +78,6 @@ pub enum TokenType {
     SelfToken,
     Inductive,
     Match,
-    Todo,
     Constraint,
     Implies,
     Typeclass,
@@ -119,7 +118,6 @@ pub fn keyword_map() -> &'static BTreeMap<&'static str, TokenType> {
             ("self", TokenType::SelfToken),
             ("inductive", TokenType::Inductive),
             ("match", TokenType::Match),
-            ("todo", TokenType::Todo),
             ("constraint", TokenType::Constraint),
             ("implies", TokenType::Implies),
             ("iff", TokenType::Iff),
@@ -425,7 +423,6 @@ impl TokenType {
             TokenType::SelfToken => "self",
             TokenType::Inductive => "inductive",
             TokenType::Match => "match",
-            TokenType::Todo => "todo",
             TokenType::Constraint => "constraint",
             TokenType::Implies => "implies",
             TokenType::Typeclass => "typeclass",
@@ -627,7 +624,6 @@ impl Token {
             | TokenType::SelfToken
             | TokenType::Inductive
             | TokenType::Match
-            | TokenType::Todo
             | TokenType::Constraint
             | TokenType::Iff
             | TokenType::Implies
@@ -973,7 +969,7 @@ mod tests {
                 TokenType::Identifier
             );
         }
-        assert_eq!(keyword_map().len(), 36);
+        assert_eq!(keyword_map().len(), 35);
         assert_eq!(keyword_map().get("lib"), Some(&TokenType::Lib));
         assert_eq!(
             TokenType::Lib.generate().lsp_type(),
@@ -998,14 +994,11 @@ mod tests {
     }
 
     #[test]
-    fn todo_has_keyword_metadata_and_preserves_identifier_boundaries() {
-        let token = TokenType::Todo.generate();
-        assert_eq!(token.text(), "todo");
-        assert_eq!(token.lsp_type(), Some(SemanticTokenType::KEYWORD));
+    fn todo_is_an_identifier() {
         let tokens = Token::scan("todo todos todo_value");
-        assert_eq!(tokens[0].token_type, TokenType::Todo);
-        assert_eq!(tokens[1].token_type, TokenType::Identifier);
-        assert_eq!(tokens[2].token_type, TokenType::Identifier);
+        assert!(tokens[..3]
+            .iter()
+            .all(|t| t.token_type == TokenType::Identifier));
     }
 
     #[test]
