@@ -94,7 +94,7 @@ impl NormalizationMap {
     }
 
     pub(crate) fn read_constant(
-        &mut self,
+        &self,
         synthetics: &[AcornType],
         c: &ConstantInstance,
     ) -> Result<Term, String> {
@@ -171,7 +171,7 @@ impl NormalizationMap {
         result
     }
 
-    pub(crate) fn known_constant(&self, constant: &ConstantInstance) -> Result<Term, String> {
+    fn known_constant(&self, constant: &ConstantInstance) -> Result<Term, String> {
         let name = constant.global_name();
         let atom = self
             .constants
