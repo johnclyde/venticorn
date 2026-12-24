@@ -361,7 +361,14 @@ fn whole_line(text: &str, span: Range<usize>) -> Range<usize> {
     if text[start..span.start].trim().is_empty() && text[span.end..end].trim().is_empty() {
         start..end
     } else {
-        span
+        // Avoid leaving trailing spaces when the proof shares a line
+        // with an opening brace. Leave inline comments and indentation alone.
+        if text[span.end..end].trim().is_empty() {
+            let left = text[..span.start].trim_end_matches([' ', '\t']).len();
+            left..span.end
+        } else {
+            span
+        }
     }
 }
 
@@ -395,4 +402,16 @@ fn preserve_crlf_and_inline_claim_delimiters() {
     assert_eq!(clean_text(s), "theorem easy { true }\r\n");
     let kept = "theorem easy { true } by {\n    // by { }\n    true\n}\n";
     assert_eq!(clean_text(kept), kept.replace("    true\n", ""));
+}
+
+#[test]
+fn trim_only_the_space_before_a_removed_trailing_claim() {
+    let s = "    } by {   true\r\n";
+    let pos = s.find("true").unwrap();
+    assert_eq!(
+        s.replace(&s[whole_line(s, pos..pos + 4)], ""),
+        "    } by {\r\n"
+    );
+    let s = "  true // reason";
+    assert_eq!(whole_line(s, 2..6), 2..6);
 }
