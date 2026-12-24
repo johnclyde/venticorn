@@ -139,6 +139,19 @@ pub enum StepReason {
     Skolemization(crate::source::Source),
 }
 
+impl StepReason {
+    fn dependency(&self) -> Option<usize> {
+        match self {
+            Self::EqualityResolution(id)
+            | Self::Extensionality(id)
+            | Self::EqualityFactoring(id)
+            | Self::Injectivity(id)
+            | Self::BooleanReduction(id) => Some(*id),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CertificateStep {
     pub statement: String,
@@ -805,6 +818,7 @@ impl Checker {
                 .map_err(CheckError::Normalization)?;
         }
         let mut scope = Cow::Borrowed(bindings);
+        let mut submitted = std::collections::HashSet::new();
         let mut replay_lines = |graph: &mut Checker,
                                 symbols: &mut crate::normalizer::Normalizer,
                                 premises: Option<&crate::normalizer::Normalizer>,
@@ -826,7 +840,7 @@ impl Checker {
                 if let Some(history) = trace.as_deref_mut() {
                     // This is presentation only. Even repeated lines must have
                     // passed the checker in the current phase.
-                    let reason = if history.iter().any(|s| s.statement == *code) {
+                    let reason = if !submitted.insert(code.clone()) {
                         StepReason::PreviousClaim
                     } else {
                         graph
@@ -834,10 +848,7 @@ impl Checker {
                             .take()
                             .unwrap_or(StepReason::Simplification)
                     };
-                    history.push(CertificateStep {
-                        statement: code.clone(),
-                        reason,
-                    });
+                    graph.push_step(history, code, reason, symbols, &scope);
                 }
             }
             Ok(lines.len())
@@ -932,6 +943,44 @@ impl Checker {
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
         self.insert_with_reason(clause, None);
         true
+    }
+
+    /// Follow only recorded one-premise inferences. The chain is strictly
+    /// decreasing in admission order, so rendering never needs recursion.
+    fn push_step(
+        &self,
+        history: &mut Vec<CertificateStep>,
+        statement: &str,
+        reason: StepReason,
+        symbols: &crate::normalizer::Normalizer,
+        bindings: &BindingMap,
+    ) {
+        let first = history.len();
+        let mut next = reason.dependency();
+        if let (Some(clauses), Some(reasons)) = (&self.clauses, &self.reasons) {
+            let mut limit = clauses.len();
+            while let Some(id) = next {
+                if id >= limit {
+                    break;
+                }
+                let Some(parent) = reasons.get(id) else { break };
+                let clause = &clauses[id];
+                let text = symbols
+                    .clause_source(bindings, clause)
+                    .unwrap_or_else(|_| format!("{clause} (internal)"));
+                history.push(CertificateStep {
+                    statement: text,
+                    reason: parent.clone(),
+                });
+                next = parent.dependency();
+                limit = id;
+            }
+            history[first..].reverse();
+        }
+        history.push(CertificateStep {
+            statement: statement.to_owned(),
+            reason,
+        });
     }
 
     fn record_clause(&mut self, clause: &Clause) {
@@ -1869,6 +1918,27 @@ mod tests {
         assert!(matches!(scope, Cow::Borrowed(_)));
         assert_eq!(c.next, 0);
     }
+    #[test]
+    fn explanation_orders_dependencies_before_the_checked_statement() {
+        let mut checker = Checker::seed(&[], true);
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let normalizer = crate::normalizer::Normalizer::new();
+        checker.clauses = Some(vec![Clause::impossible(), Clause::impossible()]);
+        checker.reasons = Some(vec![StepReason::PreviousClaim, StepReason::Injectivity(0)]);
+        let mut steps = Vec::new();
+        checker.push_step(
+            &mut steps,
+            "claim",
+            StepReason::EqualityResolution(1),
+            &normalizer,
+            &bindings,
+        );
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[0].reason, StepReason::PreviousClaim);
+        assert_eq!(steps[1].reason, StepReason::Injectivity(0));
+        assert_eq!(steps[2].statement, "claim");
+    }
+
     #[test]
     fn resolution_records_its_own_parent() {
         let mut checker = Checker::seed(&[], true);
