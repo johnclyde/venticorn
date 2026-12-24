@@ -743,13 +743,16 @@ impl ErrorSource for PartialExpression {
 fn parse_type_arguments(less_than: &Token, tokens: &mut TokenIter) -> Result<Option<Expression>> {
     let mut parens = 0usize;
     let mut angles = 0usize;
+    let mut brackets = 0usize;
     let mut length = 0usize;
     loop {
         let Some(token) = tokens.peek_nth(length) else {
             return Ok(None);
         };
         match token.token_type {
-            TokenType::GreaterThan if parens == 0 && angles == 0 => break,
+            TokenType::GreaterThan if parens == 0 && angles == 0 && brackets == 0 => break,
+            TokenType::LeftBracket => brackets += 1,
+            TokenType::RightBracket if brackets > 0 => brackets -= 1,
             TokenType::GreaterThan if angles > 0 => angles -= 1,
             TokenType::LessThan => angles += 1,
             TokenType::LeftParen => parens += 1,
@@ -1246,6 +1249,15 @@ mod tests {
         check_not_value("f[]");
         check_not_value("f[T>");
         check_not_type("List[T>");
+    }
+    #[test]
+    fn mixed_generic_arguments_do_not_consume_comparison_chains() {
+        check_type("Map<Key, List[Value]>");
+        check_type("List[Map<Key, Value>]");
+        check_value("f<List[Bool]>(x)");
+        check_value("f[List<Bool>](x)");
+        check_value("a < b and b > c");
+        check_not_type("List[Box<T]>");
     }
     #[test]
     fn test_type_parsing() {
