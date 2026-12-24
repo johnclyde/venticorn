@@ -414,8 +414,23 @@ impl<'a> Conversion<'a> {
         // Compare left with the complement of right for disequality.
         // Lower the two directions separately so quantified occurrences
         // never inherit the opposite polarity's witnesses.
+        let next = self.next_variable;
+        let witnesses = self.symbols.get().synthetic_types.len();
         let left_negative = self.signed_cnf(left, true)?;
         let right_match = self.signed_cnf(right, different)?;
+        // A reduced application may expose a signed predicate. This shortcut
+        // is valid only when neither side introduced a binder or a witness.
+        if self.next_variable == next && self.symbols.get().synthetic_types.len() == witnesses {
+            if let (Some((a, x)), Some((b, y))) =
+                (left_negative.as_signed_term(), right_match.as_signed_term())
+            {
+                return Ok(Cnf::from_literal(Literal::new(
+                    x != y,
+                    a.clone(),
+                    b.clone(),
+                )));
+            }
+        }
         let forward = left_negative.or(right_match);
         let left_positive = self.signed_cnf(left, false)?;
         let right_mismatch = self.signed_cnf(right, !different)?;
@@ -767,4 +782,24 @@ fn external_arguments_contribute_distinct_typed_variable_heads() {
     assert_eq!(c.next_variable, 4);
     let w = c.make_witnesses(&[b]).unwrap();
     assert_eq!(w[0].args, vec![f, x]);
+}
+
+#[cfg(test)]
+#[test]
+fn a_negated_predicate_lambda_compares_at_one_shared_input() {
+    let b = AcornType::Bool;
+    let ty = AcornType::functional(vec![b.clone()], b.clone());
+    let pred = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], ty.clone());
+    let body = AcornValue::apply(pred("f"), vec![AcornValue::Variable(0, b.clone())]);
+    let lam = AcornValue::lambda(vec![b], AcornValue::Not(Box::new(body)));
+    let value = AcornValue::not_equals(lam, pred("g"));
+    let mut n = Normalizer::new();
+    let clauses = n.normalize_value(&value, false).unwrap();
+    assert_eq!(clauses.len(), 1);
+    assert_eq!(clauses[0].literals.len(), 1);
+    let lit = &clauses[0].literals[0];
+    assert!(lit.positive);
+    assert_eq!(lit.left.args, lit.right.args);
+    assert_eq!(lit.left.args.len(), 1);
+    assert_eq!(n.synthetic_types.len(), 1);
 }
