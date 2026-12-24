@@ -114,9 +114,7 @@ impl<'a> Conversion<'a> {
             AcornValue::Application(app) if matches!(&*app.function, AcornValue::Lambda(..)) => {
                 // Substitution keeps lambda arguments out of the universal
                 // prefix used for fresh witnesses. The caller checks types.
-                let depth =
-                    AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda binders")?;
-                let reduced = value.clone().expand_lambdas(depth);
+                let reduced = self.reduce_application(value)?;
                 self.signed_cnf(&reduced, negate)
             }
 
@@ -201,8 +199,17 @@ impl<'a> Conversion<'a> {
         self.branching_term(value)
     }
 
+    fn reduce_application(&self, value: &AcornValue) -> Result<AcornValue, String> {
+        let depth = AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda binders")?;
+        Ok(value.clone().expand_lambdas(depth))
+    }
+
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
         if let AcornValue::Application(app) = value {
+            if app.function.is_lambda() {
+                let reduced = self.reduce_application(value)?;
+                return self.branching_term(&reduced);
+            }
             let result = app.get_type();
             check_normalized_type(&result)?;
             let ty = self.symbols.get().map.get_type_id(&result)?;
@@ -401,4 +408,35 @@ fn independent_term_conditions_cover_all_pairs() {
             )
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn lambda_in_a_term_position_preserves_the_outer_binding() {
+    let n = Normalizer::new();
+    let b = AcornType::Bool;
+    let v = |i| AcornValue::Variable(i, b.clone());
+    let body = AcornValue::IfThenElse(
+        Box::new(v(1)),
+        Box::new(v(0)),
+        Box::new(AcornValue::Bool(true)),
+    );
+    let apply = AcornValue::apply(AcornValue::lambda(vec![b.clone()], body), vec![v(0)]);
+
+    let x = Term::atom(Term::new_true().term_type, Atom::Variable(0));
+    let mut c = Conversion::proof(&n);
+    let term = c
+        .term_with_bindings(&apply, std::slice::from_ref(&x))
+        .unwrap();
+    let Branching::If(branch) = term else {
+        panic!("lost conditional")
+    };
+    assert_eq!(
+        *branch,
+        (
+            Guard::Literal(Literal::positive(x.clone())),
+            Branching::Plain(x),
+            Branching::Plain(Term::new_true())
+        )
+    );
 }
