@@ -630,6 +630,7 @@ impl Processor {
             Rule::EqualityFactoring(source)
             | Rule::EqualityResolution(source)
             | Rule::Extensionality(source)
+            | Rule::BooleanReduction(source)
             | Rule::Injectivity(source) => {
                 answer.push(("source".to_string(), ProofStepId::Active(source.id)));
             }

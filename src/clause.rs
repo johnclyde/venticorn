@@ -60,6 +60,18 @@ impl Clause {
         Some(out)
     }
 
+    pub(crate) fn visit_boolean_reductions(&self, mut emit: impl FnMut(usize, bool, Vec<Literal>)) {
+        for i in 0..self.len() {
+            for positive in [true, false] {
+                if let Some(row) = self.boolean_reduction(i, positive) {
+                    emit(i, positive, row);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+
     /// Strip a shared suffix of independent universal inputs from a
     /// positive unit. At least one head must supply the residual type.
     pub(crate) fn extensionality(&self) -> Option<Literal> {
