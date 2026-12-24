@@ -291,6 +291,13 @@ impl ErrorSource for Statement {
     }
 }
 
+/// A pattern applied to fresh witnesses, as in let f(a, b) = x.
+pub struct DestructuringStatement {
+    pub function: Expression,
+    pub args: Vec<Token>,
+    pub value: Expression,
+}
+
 /// The payload of each statement form.
 pub enum StatementInfo {
     /// Single documentation line, without the leading delimiter.
@@ -302,6 +309,7 @@ pub enum StatementInfo {
     Type(TypeStatement),
     ForAll(ForAllStatement),
     If(IfStatement),
+    Destructure(DestructuringStatement),
     VariableSatisfy(VariableSatisfyStatement),
     FunctionSatisfy(FunctionSatisfyStatement),
     Structure(StructureStatement),
@@ -477,7 +485,48 @@ fn complete_variable_satisfy(
 
 /// Parses a statement where the "let" keyword has already been found.
 /// This might not be a LetStatement because multiple statement types can start with "let".
+fn parse_destructuring(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
+    let function = Expression::Singleton(tokens.expect_type(TokenType::Identifier)?);
+    tokens.expect_type(TokenType::LeftParen)?;
+    let mut args = vec![];
+    loop {
+        let arg = tokens.expect_variable_name(false)?;
+        if arg.token_type == TokenType::SelfToken {
+            return Err(arg.error("expected a fresh witness name"));
+        }
+        args.push(arg);
+        if tokens.peek_type() != Some(TokenType::Comma) {
+            break;
+        }
+        tokens.next();
+    }
+    tokens.expect_type(TokenType::RightParen)?;
+    tokens.expect_type(TokenType::Equals)?;
+    tokens.skip_newlines();
+    let (value, last_token) = Expression::parse_value(tokens, Terminator::Is(TokenType::NewLine))?;
+    Ok(Statement {
+        first_token: keyword,
+        last_token,
+        statement: StatementInfo::Destructure(DestructuringStatement {
+            function,
+            args,
+            value,
+        }),
+    })
+}
+
 fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Statement> {
+    // Unlike a function specification, pattern arguments have no annotations.
+    if tokens.peek_type() == Some(TokenType::Identifier)
+        && tokens
+            .peek_nth(1)
+            .is_some_and(|t| t.token_type == TokenType::LeftParen)
+        && tokens
+            .peek_nth(3)
+            .is_some_and(|t| matches!(t.token_type, TokenType::Comma | TokenType::RightParen))
+    {
+        return parse_destructuring(keyword, tokens);
+    }
     match tokens.peek() {
         Some(token) => {
             if token.token_type == TokenType::LeftParen {
@@ -1204,6 +1253,12 @@ impl Statement {
                     head
                 }
             }
+            Destructure(s) => a
+                .text("let ")
+                .append(s.function.layout(a))
+                .append(params(a, &s.args, "(", ")"))
+                .append(" = ")
+                .append(s.value.layout(a)),
             VariableSatisfy(s) => {
                 let names = match s.declarations.as_slice() {
                     [one] => a.as_string(one),
