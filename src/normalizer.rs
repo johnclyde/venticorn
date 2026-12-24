@@ -31,6 +31,10 @@ enum Branching<T> {
     Plain(T),
     If(Box<(Literal, Self, Self)>),
 }
+/// A term with its outstanding choices. The same tree holds partially
+/// assembled application spines while their arguments are converted.
+type ExtendedTerm = Branching<Term>;
+
 impl<T> Branching<T> {
     fn try_map<U>(self, f: &impl Fn(T) -> Result<U, String>) -> Result<Branching<U>, String> {
         Ok(match self {
@@ -621,13 +625,11 @@ impl Normalizer {
         }
     }
 
-    fn branching_term(
-        &self,
-        value: &AcornValue,
-        stack: &[Term],
-    ) -> Result<Branching<Term>, String> {
+    fn branching_term(&self, value: &AcornValue, stack: &[Term]) -> Result<ExtendedTerm, String> {
         if let AcornValue::Application(app) = value {
-            let ty = self.map.get_type_id(&app.get_type())?;
+            let result = app.get_type();
+            check_normalized_type(&result)?;
+            let ty = self.map.get_type_id(&result)?;
             let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
             for part in app.iter_spine() {
                 parts = parts.append(self.branching_term(part, stack)?);
