@@ -936,7 +936,7 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                let literal = self.literal_from_value(value, policy)?;
+                let literal = self.literal_from_value(value, NewConstantType::Disallowed)?;
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
                 }
@@ -1415,6 +1415,11 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert!(result[0].has_any_variable());
         assert!(!result[1].has_any_variable());
+        assert_eq!(
+            result,
+            n.normalize_value(&value, NewConstantType::Disallowed)
+                .unwrap()
+        );
         assert_eq!(result[1..], n.normalize_cnf(value).unwrap());
     }
     #[test]
