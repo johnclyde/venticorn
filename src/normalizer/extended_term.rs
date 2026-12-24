@@ -98,8 +98,13 @@ impl ExtendedTerm {
             (tree, Self::Plain(term)) | (Self::Plain(term), tree) => {
                 tree.compare_term(term, positive)
             }
-            (Self::If(branch), other) => {
+            (Self::If(branch), Self::If(rhs)) => {
                 let (test, a, b) = *branch;
+                if matches!((&test,&rhs.0),(Guard::Literal(x),Guard::Literal(y)) if x==y) {
+                    let (_, c, d) = *rhs;
+                    return test.select(a.compare(c, positive), b.compare(d, positive));
+                }
+                let other = Self::If(rhs);
                 test.select(
                     a.compare(other.clone(), positive),
                     b.compare(other, positive),
