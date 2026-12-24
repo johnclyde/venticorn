@@ -1713,6 +1713,23 @@ theorem goal {
         norm.check(&env, "goal", &["g(s0) != f(s0)"]);
     }
     #[test]
+    fn test_normalizing_boolean_function_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+            let f: Nat -> Bool = axiom
+            let g: Nat -> Bool = axiom
+
+            theorem goal {
+                f = g
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["g(x0) = f(x0)", "g = f"]);
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
