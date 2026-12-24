@@ -522,6 +522,7 @@ async fn select_a_checked_goal_immediately_after_the_first_build() {
         .await
         .unwrap();
     assert_eq!(response.id, 13);
+    assert!(!response.building);
     assert!(!response.loading);
     assert_eq!(response.failure, None);
     assert_eq!(response.goal_name.as_deref(), Some("identity"));

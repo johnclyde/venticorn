@@ -223,6 +223,7 @@ impl SearchManager {
             version: params.version,
             id: params.id,
             loading: false,
+            building: workspace.build.read().await.is_building(),
             failure: None,
             goal_name: None,
             goal_range: None,
