@@ -60,7 +60,13 @@ enum Command {
         line: Option<u32>,
     },
     /// Check saved proofs without running search.
-    Reverify,
+    Reverify {
+        /// Module name or file to replay. Omit to check the whole library.
+        target: Option<String>,
+        /// Check only the selected one-based source line.
+        #[arg(long, requires = "target")]
+        line: Option<u32>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -91,7 +97,10 @@ fn main() -> ExitCode {
             args.verification = options;
             args.line = line;
         }
-        Some(Command::Reverify) => args.verification = args.verification.replay(None, None),
+        Some(Command::Reverify { target, line }) => {
+            args.verification = args.verification.replay(target, None);
+            args.line = line;
+        }
         None => {}
     }
     if args.version {
