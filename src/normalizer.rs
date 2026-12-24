@@ -618,21 +618,23 @@ impl Normalizer {
         }
     }
 
-    /// Decode an evaluated proof condition with no authority to declare symbols.
-    pub(crate) fn proof_condition(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+    fn validate_statement(value: &AcornValue) -> Result<(), String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("expected a Boolean proof statement".into());
         }
+        Ok(())
+    }
+
+    /// Decode an evaluated proof condition with no authority to declare symbols.
+    pub(crate) fn proof_condition(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+        Self::validate_statement(value)?;
         Conversion::proof(self).clauses(value)
     }
 
     /// Sort for matching, without removing duplicate or reflexive literals.
     pub(crate) fn proof_clauses(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        value.validate()?;
-        if value.get_type() != AcornType::Bool {
-            return Err("expected a Boolean proof statement".into());
-        }
+        Self::validate_statement(value)?;
         Ok(Conversion::proof(self)
             .lists(value)?
             .into_iter()
@@ -650,51 +652,24 @@ impl Normalizer {
         if value.get_type() != AcornType::Bool {
             return Err("a clause must be Boolean".into());
         }
-        self.read_clause(value)
+        let mut clauses = Conversion::proof(self).lists(value)?;
+        if clauses.len() != 1 {
+            return Err("expected a single clause".into());
+        }
+        Ok(Clause {
+            literals: clauses.pop().unwrap(),
+        })
     }
 
     /// Split a checked conjunction into source clauses without simplifying
     /// their literal positions. Each conjunct may bind its own variables.
     pub fn clauses_from_value(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        value.validate()?;
-        if value.get_type() != AcornType::Bool {
-            return Err("expected a Boolean proof statement".into());
-        }
-        let mut clauses = vec![];
-        self.read_conjunction(value, &mut clauses)?;
-        Ok(clauses)
-    }
-
-    fn read_conjunction(&self, value: &AcornValue, output: &mut Vec<Clause>) -> Result<(), String> {
-        match value {
-            AcornValue::Binary(BinaryOp::And, a, b) => {
-                self.read_conjunction(a, output)?;
-                self.read_conjunction(b, output)?;
-            }
-            AcornValue::Bool(true) => {}
-            AcornValue::Bool(false) => output.push(Clause::impossible()),
-            _ => output.push(self.read_clause(value)?),
-        }
-        Ok(())
-    }
-
-    fn read_clause(&self, mut value: &AcornValue) -> Result<Clause, String> {
-        while let AcornValue::ForAll(_, body) = value {
-            value = body;
-        }
-        let mut literals = Vec::new();
-        self.read_disjunction(value, &mut literals)?;
-        Ok(Clause { literals })
-    }
-
-    fn read_disjunction(&self, value: &AcornValue, out: &mut Vec<Literal>) -> Result<(), String> {
-        if let AcornValue::Binary(BinaryOp::Or, left, right) = value {
-            self.read_disjunction(left, out)?;
-            self.read_disjunction(right, out)
-        } else {
-            out.push(self.literal_from_value(value)?);
-            Ok(())
-        }
+        Self::validate_statement(value)?;
+        Ok(Conversion::proof(self)
+            .lists(value)?
+            .into_iter()
+            .map(|literals| Clause { literals })
+            .collect())
     }
 
     /// Reserve the existential prefix in allocation order. The remaining
