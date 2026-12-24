@@ -511,6 +511,14 @@ impl<'ctx> Evaluator<'ctx> {
                 source.error(&format!("unknown attribute '{}.{}'", owner, name))
             }
         })?;
+        if let AcornType::Variable(param) | AcornType::Arbitrary(param) = &base_type {
+            if !matches!(function.get_type(), AcornType::Function(_)) {
+                return Err(source.error(&format!(
+                    "'.{name}' is a type-level attribute. Use '{}.{name}' to access it",
+                    param.name
+                )));
+            }
+        }
         Ok(function)
     }
 
