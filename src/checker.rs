@@ -130,6 +130,11 @@ impl ReplayContext {
 
 /// Premises for a single proof attempt. No search result or learned
 /// clause is admissible as an initial fact.
+///
+/// GeneralizationSet checks instances of known clauses. TermGraph handles
+/// congruence and propagation of ground disjunctions. Witness declarations
+/// require matching existential evidence in the current phase, including
+/// the negated goal only while checking a refutation.
 #[derive(Clone)]
 pub struct Checker {
     graph: TermGraph,
