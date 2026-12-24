@@ -627,8 +627,8 @@ impl Normalizer {
         Conversion::proof(self).clauses(value)
     }
 
-    /// Keep duplicate and reflexive literals for evidence matching.
-    pub(crate) fn proof_literals(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+    /// Sort for matching, without removing duplicate or reflexive literals.
+    pub(crate) fn proof_clauses(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("expected a Boolean proof statement".into());
@@ -636,7 +636,10 @@ impl Normalizer {
         Ok(Conversion::proof(self)
             .lists(value)?
             .into_iter()
-            .map(|literals| Clause { literals })
+            .map(|mut literals| {
+                literals.sort();
+                Clause { literals }
+            })
             .collect())
     }
 
@@ -1136,14 +1139,16 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn raw_proof_literals_keep_redundancy_for_evidence_matching() {
+    fn sorted_proof_clauses_keep_redundancy_for_evidence_matching() {
         let mut n = Normalizer::new();
         let a = AcornValue::constant(ModuleId(2), "p".into(), vec![], AcornType::Bool);
         n.register_value(&a, NewConstantType::Local).unwrap();
         let eq = AcornValue::equals(a.clone(), a.clone());
         let v = AcornValue::or(eq, AcornValue::or(a.clone(), a));
         assert!(n.proof_condition(&v).unwrap().is_empty());
-        assert_eq!(n.proof_literals(&v).unwrap()[0].len(), 3);
+        let raw = n.proof_clauses(&v).unwrap();
+        assert_eq!(raw[0].len(), 3);
+        assert!(raw[0].literals.windows(2).all(|pair| pair[0] <= pair[1]));
     }
     #[test]
     fn a_proof_condition_cannot_allocate_an_existential() {
