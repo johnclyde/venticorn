@@ -220,6 +220,14 @@ fn class_headers_report_exact_declared_arity() {
     env.add(PAIR);
     for (text, expected) in [
         (
+            "attributes Pair[T] {}",
+            "type Pair expects 2 parameters, but got 1",
+        ),
+        (
+            "attributes Pair[T, U, V] {}",
+            "type Pair expects 2 parameters, but got 3",
+        ),
+        (
             "class Pair<T> {}",
             "type Pair expects 2 parameters, but got 1",
         ),
