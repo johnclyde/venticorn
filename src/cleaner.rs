@@ -75,3 +75,98 @@ fn ranges_keep_the_statement_and_closing_brace() {
     assert!(proof_ranges("theorem goal { true }").unwrap().is_empty());
     assert!(proof_ranges("theorem goal { true } by {").is_err());
 }
+
+use crate::project::{Project, ProjectConfig};
+use std::path::{Path, PathBuf};
+
+/// A private working copy. A failed trial never modifies a source file or cache.
+pub struct ModuleCleaner {
+    root: PathBuf,
+    path: PathBuf,
+    original: String,
+    text: String,
+}
+
+impl ModuleCleaner {
+    pub fn open(start: &Path, library: Option<&Path>, module: &str) -> Result<Self, String> {
+        let project = Project::with_library(start, library, ProjectConfig::fresh())
+            .map_err(|e| e.to_string())?;
+        let path = project
+            .path_from_module_name(module)
+            .map_err(|e| e.to_string())?;
+        let root = project.src_dir().to_owned();
+        if !path.is_file()
+            || path.canonicalize().map_err(|e| e.to_string())? != path
+            || !path.starts_with(&root)
+        {
+            return Err("cleaning requires a regular source file inside the library".into());
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let cleaner = Self {
+            root,
+            path,
+            original: text.clone(),
+            text,
+        };
+        if !cleaner.verifies(&cleaner.text)? {
+            return Err("original module failed verification".into());
+        }
+        Ok(cleaner)
+    }
+    fn verifies(&self, text: &str) -> Result<bool, String> {
+        let mut project = Project::with_source_directory(self.root.clone());
+        project.configure(ProjectConfig::fresh());
+        project
+            .update_file(self.path.clone(), text, 1)
+            .map_err(|e| e.to_string())?;
+        let module = project
+            .module_ref_from_path(&self.path)
+            .map_err(|e| e.to_string())?;
+        if project.get_env_by_ref(&module).is_none() {
+            return Ok(false);
+        }
+        let mut builder = project.builder(|_| {});
+        project.build(&mut builder);
+        if builder.status.is_error() {
+            return Err("verification could not complete".into());
+        }
+        Ok(builder.status.is_good())
+    }
+    pub fn source(&self) -> &str {
+        &self.text
+    }
+
+    pub fn try_delete(&mut self, span: Range<usize>) -> Result<bool, String> {
+        if !proof_ranges(&self.text)?.contains(&span) {
+            return Err("not a removable proof step".into());
+        }
+        self.try_span(span)
+    }
+    fn try_span(&mut self, span: Range<usize>) -> Result<bool, String> {
+        let mut candidate = self.text.clone();
+        candidate.replace_range(span, "");
+        if !self.verifies(&candidate)? {
+            return Ok(false);
+        }
+        self.text = candidate;
+        Ok(true)
+    }
+}
+
+#[test]
+fn trial_requires_a_proof_and_preserves_the_disk_copy() {
+    let dir = std::env::temp_dir().join(format!("venticorn-clean-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("demo.ac");
+    let text = "theorem easy { true } by {\n    true\n}\n";
+    std::fs::write(&path, text).unwrap();
+    let mut cleaner = ModuleCleaner::open(&dir, Some(&dir), "demo").unwrap();
+    assert!(cleaner.try_delete(0..text.len()).is_err());
+    assert!(!cleaner.verifies("theorem easy { false }").unwrap());
+    assert!(cleaner
+        .try_delete(proof_ranges(text).unwrap().remove(0))
+        .unwrap());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
