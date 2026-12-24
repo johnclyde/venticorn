@@ -143,7 +143,30 @@
 <main>
   {#if selection !== null && selection.steps !== null}
     <Goal goal={selection} {showLocation} />
-    <p>Saved proof checked.</p>
+    {#if selection.steps.length === 0}
+      <p>Verified without additional proof steps.</p>
+    {:else}
+      <table>
+        <caption>Checked proof</caption>
+        <thead><tr><th scope="col">Statement</th><th scope="col">Reason</th></tr></thead>
+        <tbody>
+          {#each selection.steps as step}
+            <tr>
+              <td>{step.statement}</td>
+              <td>
+                {#if step.location !== null}
+                  <button type="button" on:click={() => {
+                    if (step.location) showLocation(step.location.uri, step.location.range);
+                  }}>{step.reason}</button>
+                {:else}
+                  {step.reason}
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
   {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
@@ -206,3 +229,17 @@
     </div>
   {/if}
 </main>
+
+<style>
+  th, td, caption { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  td button {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--vscode-textLink-foreground);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  td button:hover, td button:focus-visible { text-decoration: underline; }
+</style>
