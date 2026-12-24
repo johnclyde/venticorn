@@ -147,13 +147,6 @@ impl<'a> Conversion<'a> {
             AcornValue::Not(body) => self.signed_cnf(body, !negate),
             AcornValue::ForAll(types, body) => self.quantified(types, body, !negate, negate),
             AcornValue::Exists(types, body) => self.quantified(types, body, negate, negate),
-            AcornValue::Bool(b) => {
-                if *b ^ negate {
-                    Ok(Cnf::true_value())
-                } else {
-                    Ok(Cnf::false_value())
-                }
-            }
             _ => self.predicate(value, negate),
         }
     }
@@ -163,8 +156,15 @@ impl<'a> Conversion<'a> {
             let predicate = self.branching_term(value)?;
             return Ok(predicate.compare(Branching::Plain(Term::new_true()), !negate));
         }
-        let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
-        Ok(Cnf::signed_literal(literal, negate))
+        let signed = self
+            .symbols
+            .get()
+            .try_comparison_term(value, Some(&self.stack))?
+            .ok_or_else(|| format!("Cannot convert {value} to literal"))?;
+        Ok(Cnf::from_literal(Literal::from_signed_term(
+            signed.term,
+            !(signed.negated ^ negate),
+        )))
     }
 
     fn guard(&mut self, value: &AcornValue) -> Result<Guard, String> {
