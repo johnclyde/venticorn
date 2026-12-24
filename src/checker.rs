@@ -237,6 +237,14 @@ impl Checker {
     /// Validate every part of a line against prior evidence. Interning a
     /// ground term makes congruence visible without asserting the relation.
     pub fn check_line(&mut self, clauses: &[Clause]) -> Result<(), CheckError> {
+        self.check_line_with(clauses, |clause| format!("no ground evidence for {clause}"))
+    }
+
+    fn check_line_with(
+        &mut self,
+        clauses: &[Clause],
+        describe: impl Fn(&Clause) -> String,
+    ) -> Result<(), CheckError> {
         self.last_reason = None;
         if clauses.iter().any(Clause::has_any_variable) {
             return Err(CheckError::Unsupported(
@@ -266,7 +274,7 @@ impl Checker {
                 && !self.graph.contains_disjunction(clause)
                 && !self.reduced_disjunct(clause)
             {
-                let mut why = format!("no ground evidence for {clause}");
+                let mut why = describe(clause);
                 if let Some(history) = &self.insertions {
                     why.push_str(&format!(" after {history:?}"));
                 }
@@ -636,11 +644,15 @@ impl Checker {
         let clauses = symbols
             .proof_clauses(&value)
             .map_err(CheckError::Normalization)?;
-        self.check_line(&clauses).map_err(|error| match error {
-            CheckError::Unproved(reason) => {
-                CheckError::Unproved(format!("{reason} in claim {code:?}"))
+        self.check_line_with(&clauses, |clause| {
+            if clauses.len() == 1 {
+                return format!("no ground evidence for claim {code:?}");
             }
-            error => error,
+            let value = symbols.denormalize(clause);
+            let rendered = crate::code_generator::CodeGenerator::new(bindings)
+                .value_to_code(&value)
+                .unwrap_or_else(|_| format!("{clause} (internal)"));
+            format!("no ground evidence for {rendered:?} in claim {code:?}")
         })
     }
 
@@ -897,14 +909,16 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn unproved_source_claim_identifies_both_line_and_clause() {
+    fn unproved_claim_identifies_the_missing_conjunct_in_source_names() {
         let project = Project::new_mock();
         let mut bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
         bindings.add_unqualified_constant("flag", vec![], AcornType::Bool, None, String::new());
         let mut symbols = crate::normalizer::Normalizer::new();
         let value = Checker::evaluate_source("flag", &project, &bindings).unwrap();
         symbols.term_from_value(&value, true).unwrap();
-        let clause = symbols.clause_from_value(&value).unwrap();
+        bindings.add_unqualified_constant("ready", vec![], AcornType::Bool, None, String::new());
+        let ready = Checker::evaluate_source("ready", &project, &bindings).unwrap();
+        symbols.term_from_value(&ready, true).unwrap();
         let mut scope = Cow::Borrowed(&bindings);
         let mut checker = Checker::new();
         let error = checker
@@ -913,9 +927,21 @@ mod tests {
         let CheckError::Unproved(reason) = error else {
             panic!("{error:?}")
         };
+        assert_eq!(reason, r#"no ground evidence for claim "flag""#);
+        checker.insert_clause(&symbols.clause_from_value(&ready).unwrap());
+        let error = checker
+            .check_code(
+                "ready and flag",
+                &project,
+                &mut scope,
+                &symbols.clone(),
+                &mut symbols,
+            )
+            .unwrap_err();
         assert!(
-            reason.contains("flag") && reason.contains(&clause.to_string()),
-            "{reason}"
+            matches!(error, CheckError::Unproved(ref why)
+            if why.contains(r#""flag""#) && why.contains("ready and flag")),
+            "{error:?}"
         );
     }
     #[test]
