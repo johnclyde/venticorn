@@ -873,6 +873,9 @@ fn parse_partial_expressions(
                     return Err(token.error("unexpected token in type"));
                 }
             }
+            if matches!(token.token_type, TokenType::Equals | TokenType::NotEquals) {
+                tokens.skip_newlines();
+            }
             partials.push_back(PartialExpression::Binary(token));
             continue;
         }
