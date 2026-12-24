@@ -212,7 +212,44 @@ impl ModuleCleaner {
         }
         self.finish()?;
         self.save().map_err(|e| e.to_string())?;
+        self.certificates(false)?;
+        self.certificates(true)?;
         Ok(stats)
+    }
+
+    // Use a fresh project for the second pass. Only certificates that
+    // actually reached the store can satisfy strict replay.
+    fn certificates(&self, strict: bool) -> Result<(), String> {
+        use crate::persistent_cache::CachePolicy;
+        if std::fs::read_to_string(&self.path).map_err(|e| e.to_string())? != self.text {
+            return Err("source changed before certificate verification".into());
+        }
+        let mut project = Project::with_source_directory(self.root.clone());
+        project.configure(ProjectConfig {
+            use_certs: true,
+            verify: strict,
+            check_hashes: false,
+            cache_policy: if strict {
+                CachePolicy::ReadOnly
+            } else {
+                CachePolicy::ReadWrite
+            },
+        });
+        project
+            .add_target_by_path(&self.path)
+            .map_err(|e| e.to_string())?;
+        let mut builder = project.builder(|_| {});
+        builder.clean_certs = !strict;
+        project.build(&mut builder);
+        if !builder.status.is_good() {
+            return Err(if strict {
+                "cleaned certificates failed replay"
+            } else {
+                "could not clean certificates"
+            }
+            .into());
+        }
+        Ok(())
     }
 
     fn finish(&self) -> Result<(), String> {
@@ -332,8 +369,10 @@ fn clean_text(source: &str) -> String {
     let output = std::fs::read_to_string(&path).unwrap();
     assert_eq!(output, cleaner.source());
     assert_eq!(cleaner.clean().unwrap().removed, 0);
-    std::fs::remove_file(path).unwrap();
-    std::fs::remove_dir(dir).unwrap();
+    assert!(dir
+        .join(".venticorn-cache/certificates/demo.jsonl")
+        .is_file());
+    std::fs::remove_dir_all(dir).unwrap();
     output
 }
 
