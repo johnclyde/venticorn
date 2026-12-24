@@ -716,9 +716,8 @@ impl Checker {
     /// Keep patterns out of the ground congruence graph. Both indexes use
     /// the same sequence of premise identifiers.
     pub fn insert_clause(&mut self, clause: &Clause) -> bool {
-        // Resolution drops a literal. Factoring replaces a positive equality
-        // with a disequality. Eliminating a shared function reduces term size.
-        // Each inference decreases (length, positives, total term size).
+        // Factoring and Boolean reduction can feed each other. Expand a
+        // clause only after its first insertion in the relevant evidence index.
         if let Some(history) = &mut self.insertions {
             history.push(clause.to_string());
         }
@@ -734,6 +733,7 @@ impl Checker {
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
                 pending.extend(current.injectivities());
+                current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
                 Arc::make_mut(&mut self.generalizations).insert(current, self.next);
             } else {
                 if let [unit] = current.literals.as_slice() {
@@ -747,6 +747,7 @@ impl Checker {
                     pending.extend(current.equality_factorings());
                 }
                 pending.extend(current.injectivities());
+                current.visit_boolean_reductions(|_, _, row| pending.push(Clause::new(row)));
                 self.graph.insert_clause(&current, StepId(self.next));
                 pending.extend(self.graph.take_shortened());
             }

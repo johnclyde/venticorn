@@ -808,6 +808,29 @@ impl ActiveSet {
         Self::equality_resolution_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::equality_factoring_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::injectivity_inferences(&activated_step.clause, activated_id, &mut emit);
+        // A positive unit from the library is already a rewrite rule. Splitting
+        // every definition here floods unrelated searches with alternatives.
+        // Keep both directions for guards, disequalities and local evidence.
+        let library_equation = activated_step.truthiness == Truthiness::Factual
+            && matches!(activated_step.clause.literals.as_slice(), [lit] if lit.positive);
+        if !library_equation {
+            activated_step
+                .clause
+                .visit_boolean_reductions(|literal, left_positive, row| {
+                    let (clause, trace) = Clause::with_trace(row);
+                    emit(
+                        clause,
+                        Rule::BooleanReduction(DirectInfo {
+                            id: activated_id,
+                            detail: Some(DirectDetail::Boolean {
+                                literal,
+                                left_positive,
+                            }),
+                        }),
+                        trace,
+                    );
+                });
+        }
 
         // Ground replay can refer to an original universal premise. A
         // specialization of a derived equation cannot stand in for it.

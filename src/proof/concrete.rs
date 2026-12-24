@@ -114,6 +114,27 @@ impl Proof<'_> {
                 self.reconstruct_literals(step, output, &[equality], trace, None, choices)?;
             return Ok(inputs.eliminations);
         }
+        if let Rule::BooleanReduction(info) = &step.rule {
+            let Some(crate::proof_step::DirectDetail::Boolean {
+                literal,
+                left_positive,
+            }) = info.detail
+            else {
+                return Err(CodeGenError::internal("missing Boolean reduction position"));
+            };
+            // Regenerate the two literals from the premise. Never accept a
+            // split supplied by a trace without checking its signs and types.
+            let row = self
+                .input_clause(source_id)?
+                .boolean_reduction(literal, left_positive)
+                .ok_or_else(|| CodeGenError::internal("invalid Boolean reduction"))?;
+            let TraceInputs {
+                base,
+                mut eliminations,
+            } = self.reconstruct_literals(step, output, &row, trace, None, choices)?;
+            eliminations.push((source_id, base));
+            return Ok(eliminations);
+        }
         if let Rule::Injectivity(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
@@ -1355,6 +1376,74 @@ mod tests {
         let mut wrong = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
         wrong.add_step(ProofStepId::Active(id), &other);
         assert!(wrong.reconstruct_step(step, VariableMap::new()).is_err());
+    }
+
+    #[test]
+    fn boolean_replay_requires_the_original_pivot_and_sign() {
+        use crate::atom::Atom;
+        use crate::literal::Literal;
+        use crate::proof_step::DirectDetail;
+        use crate::term::{Term, BOOL};
+        let mut original = ProofStep::mock("c0 = c1");
+        original.clause = Clause::new(vec![Literal::equals(
+            Term::atom(BOOL, Atom::GlobalConstant(0)),
+            Term::atom(BOOL, Atom::GlobalConstant(1)),
+        )]);
+        let reductions = |step| {
+            crate::active_set::ActiveSet::new()
+                .activate(step)
+                .1
+                .into_iter()
+                .filter(|s| matches!(s.rule, Rule::BooleanReduction(_)))
+                .count()
+        };
+        assert_eq!(reductions(original.clone()), 0);
+        let mut guarded = original.clone();
+        guarded
+            .clause
+            .literals
+            .push(Literal::negative(Term::atom(BOOL, Atom::GlobalConstant(2))));
+        assert_eq!(reductions(guarded), 2);
+        let mut unequal = original.clone();
+        unequal.clause.literals[0].positive = false;
+        assert_eq!(reductions(unequal), 2);
+        original.truthiness = crate::proof_step::Truthiness::Hypothetical;
+        let mut set = crate::active_set::ActiveSet::new();
+        let (id, steps) = set.activate(original.clone());
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Active(id), &original);
+        let mut seen = 0;
+        for step in steps
+            .iter()
+            .filter(|step| matches!(step.rule, Rule::BooleanReduction(_)))
+        {
+            seen += 1;
+            assert_eq!(step.proof_size, original.proof_size);
+            let inputs = proof.reconstruct_step(step, VariableMap::new()).unwrap();
+            assert_eq!(inputs.len(), 1);
+            assert_eq!(inputs[0].0, ProofStepId::Active(id));
+            for invalid_index in [false, true] {
+                let mut bad = step.clone();
+                let Rule::BooleanReduction(info) = &mut bad.rule else {
+                    unreachable!()
+                };
+                let Some(DirectDetail::Boolean {
+                    literal,
+                    left_positive,
+                }) = &mut info.detail
+                else {
+                    unreachable!()
+                };
+                if invalid_index {
+                    *literal += 1;
+                } else {
+                    *left_positive = !*left_positive;
+                }
+                assert!(proof.reconstruct_step(&bad, VariableMap::new()).is_err());
+            }
+        }
+        assert_eq!(seen, 2);
     }
 
     #[test]

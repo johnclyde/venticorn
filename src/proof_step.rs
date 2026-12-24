@@ -126,6 +126,10 @@ pub struct DirectInfo {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectDetail {
+    Boolean {
+        literal: usize,
+        left_positive: bool,
+    },
     Function {
         literal: usize,
         argument: usize,
@@ -159,6 +163,7 @@ pub enum Rule {
     EqualityFactoring(DirectInfo),
     EqualityResolution(DirectInfo),
     Injectivity(DirectInfo),
+    BooleanReduction(DirectInfo),
     Extensionality(DirectInfo),
     Specialization(SpecializationInfo),
 
@@ -177,6 +182,7 @@ impl Rule {
             Rule::Specialization(info) => Some(info.pattern_id),
             Rule::Rewrite(info) => Some(info.target_id),
             Rule::Extensionality(info)
+            | Rule::BooleanReduction(info)
             | Rule::Injectivity(info)
             | Rule::EqualityResolution(info)
             | Rule::EqualityFactoring(info) => Some(info.id),
@@ -199,6 +205,7 @@ impl Rule {
             Rule::EqualityFactoring(rewritten)
             | Rule::EqualityResolution(rewritten)
             | Rule::Extensionality(rewritten)
+            | Rule::BooleanReduction(rewritten)
             | Rule::Injectivity(rewritten) => vec![ProofStepId::Active(rewritten.id)],
             Rule::Specialization(info) => vec![ProofStepId::Active(info.pattern_id)],
             Rule::MultipleRewrite(multi_rewrite_info) => {
@@ -225,6 +232,7 @@ impl Rule {
             Rule::EqualityResolution(_) => "Equality Resolution",
             Rule::Extensionality(_) => "Extensionality",
             Rule::Injectivity(_) => "Injectivity",
+            Rule::BooleanReduction(_) => "Boolean Reduction",
             Rule::Specialization(_) => "Specialization",
             Rule::MultipleRewrite(..) => "Multiple Rewrite",
             Rule::PassiveContradiction(..) => "Passive Contradiction",
@@ -273,7 +281,8 @@ pub struct ProofStep {
 
     // The number of proof steps that this proof step depends on.
     // The size includes this proof step itself, but does not count assumptions and definitions.
-    // So the size for any assumption or definition is zero.
+    // Boolean reduction just selects a clause of the same proposition and
+    // carries the size of its premise. Assumptions and definitions start at zero.
     // This does not deduplicate among different branches, so it may be an overestimate.
     pub proof_size: u32,
 
@@ -415,13 +424,15 @@ impl ProofStep {
     pub fn direct(activated_step: &ProofStep, rule: Rule, clause: Clause) -> ProofStep {
         // Direct implication does not add to depth.
         let depth = activated_step.depth;
+        let proof_size =
+            activated_step.proof_size + u32::from(!matches!(rule, Rule::BooleanReduction(_)));
         let printable = clause.is_printable();
         ProofStep {
             clause,
             truthiness: activated_step.truthiness,
             rule,
             simplification_rules: vec![],
-            proof_size: activated_step.proof_size + 1,
+            proof_size,
             depth,
             printable,
             trace: None,
