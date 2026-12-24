@@ -406,6 +406,29 @@ impl Checker {
         CertificateReplay::new(project, node).check(certificate)
     }
 
+    /// Minimize a fully checked proof. Each tentative deletion uses fresh
+    /// proof state and may only share the immutable prefix of the module.
+    pub fn clean_cert(
+        project: &Project,
+        node: &NodeCursor<'_>,
+        mut cert: Certificate,
+    ) -> Result<Certificate, CheckError> {
+        let mut replay = CertificateReplay::new(project, node);
+        let mut cache = ReplayCache::new(project);
+        replay.check_cached(&cert, &mut cache)?;
+        let mut index = 0;
+        while index < cert.proof.as_ref().unwrap().len() {
+            let line = cert.proof.as_mut().unwrap().remove(index);
+            if replay.check_cached(&cert, &mut cache).is_err() {
+                cert.proof.as_mut().unwrap().insert(index, line);
+                index += 1;
+            }
+        }
+        // Check the exact result again without any prefix cache.
+        replay.check(&cert)?;
+        Ok(cert)
+    }
+
     /// Return explanations only after successful replay of the entire proof.
     pub fn explain_certificate(
         project: &Project,
@@ -1147,6 +1170,27 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn minimize_only_valid_certificates() {
+        let mut project = Project::new_mock();
+        project.mock("/mock/main.ac", "theorem goal { true }\n");
+        let module = project.expect_ok("main");
+        let node = project
+            .get_env_by_id(module)
+            .unwrap()
+            .get_node_by_name("goal");
+        let cert = |lines| crate::certificate::Certificate {
+            goal: node.goal().unwrap().name,
+            proof: lines,
+        };
+        let clean = |lines| Checker::clean_cert(&project, &node, cert(lines));
+        assert!(clean(None).is_err());
+        assert!(clean(Some(vec!["true".into(), "unknown_name".into()])).is_err());
+        let result = clean(Some(vec!["true".into(), "true".into()])).unwrap();
+        assert_eq!(result.proof, Some(vec![]));
+        Checker::check_cert(&project, &node, &result).unwrap();
+    }
+
     #[test]
     fn unproved_claim_identifies_the_missing_conjunct_in_source_names() {
         let project = Project::new_mock();
