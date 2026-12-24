@@ -1245,6 +1245,8 @@ mod tests {
         check_type("List[List[T]]");
         check_type("Pair[Foo, (Foo, Bar) -> Baz[Qux]]");
         check_value("List[Pair[T1, T2]].new(nil)");
+        check_value("List[Pair[T1, T2]].new(nil).map[Bool](f)");
+        check_not_value("List[Pair[T1, T2>].new(nil)");
         check_value("map(add[Int], myList)");
         check_not_value("f[]");
         check_not_value("f[T>");
