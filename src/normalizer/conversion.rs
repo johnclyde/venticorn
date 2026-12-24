@@ -89,9 +89,9 @@ impl<'a> Conversion<'a> {
         } else {
             self.push_universals(&signature.arg_types)
         };
-        let result = bind.and_then(|()| {
+        let result = bind.map(|()| {
             let args = &self.stack[start..];
-            Ok(a.apply(args, ty)?.compare(b.apply(args, ty)?, !different))
+            a.apply(args, ty).compare(b.apply(args, ty), !different)
         });
         self.restore_scope(start);
         result
@@ -272,6 +272,7 @@ impl<'a> Conversion<'a> {
             check_normalized_type(&result)?;
             let ty = self.symbols.get().map.get_type_id(&result)?;
             if matches!(app.function.as_ref(), AcornValue::IfThenElse(..))
+                && !app.args.is_empty()
                 && app.args.iter().all(AcornValue::is_term)
             {
                 let heads = self.branching_term(&app.function)?;
@@ -280,7 +281,7 @@ impl<'a> Conversion<'a> {
                     .iter()
                     .map(|arg| self.symbols.get().bound_term(arg, Some(&self.stack)))
                     .collect::<Result<Vec<_>, _>>()?;
-                return heads.apply(&args, ty);
+                return Ok(heads.apply(&args, ty));
             }
             let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
             for part in app.iter_spine() {

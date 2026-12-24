@@ -66,8 +66,20 @@ impl Guard {
 }
 
 impl ExtendedTerm {
-    pub(super) fn apply(self, args: &[Term], result: TypeId) -> Result<Self, String> {
-        self.try_map(&|head| head.apply_args(args.iter().cloned(), result))
+    /// The caller has resolved a nonempty argument list against the signature.
+    pub(super) fn apply(self, args: &[Term], result: TypeId) -> Self {
+        debug_assert!(!args.is_empty());
+        match self {
+            Self::Plain(head) => Self::Plain(head.apply_args(args.iter().cloned(), result)),
+            Self::If(branch) => {
+                let (guard, yes, no) = *branch;
+                Self::If(Box::new((
+                    guard,
+                    yes.apply(args, result),
+                    no.apply(args, result),
+                )))
+            }
+        }
     }
 
     pub(super) fn predicate(self, negate: bool) -> Cnf {
