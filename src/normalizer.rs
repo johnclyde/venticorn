@@ -25,6 +25,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use crate::normalization_map::NewConstantType;
+mod conversion;
+use conversion::Conversion;
 
 #[derive(Debug)]
 pub enum Normalization {
@@ -327,9 +329,8 @@ impl Normalizer {
         value
             .validate()
             .map_err(|error| format!("validation error: {} while normalizing: {}", error, value))?;
-        let (lowered, created) = scratch.lower_value(value, NewConstantType::Local)?;
+        let (clauses, created) = scratch.lower_value(value, NewConstantType::Local)?;
         let start = created.start;
-        let clauses = scratch.normalize_cnf(lowered)?;
         if &scratch.synthetic_types[start..] != types.as_slice() {
             return Ok(None);
         }
@@ -500,16 +501,20 @@ impl Normalizer {
 
     /// Constructs a new term from a function application
     /// Function applications that are nested like f(x)(y) are flattened to f(x, y)
-    fn term_from_application(&self, application: &FunctionApplication) -> Result<Term, String> {
+    fn term_from_application(
+        &self,
+        application: &FunctionApplication,
+        bindings: Option<&[Term]>,
+    ) -> Result<Term, String> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.get_type_id(&application_type)?;
-        let func_term = self.read_term(&application.function)?;
+        let func_term = self.bound_term(&application.function, bindings)?;
         let head = func_term.head;
         let head_type = func_term.head_type;
         let mut args = func_term.args;
         for arg in &application.args {
-            args.push(self.read_term(arg)?);
+            args.push(self.bound_term(arg, bindings)?);
         }
         Ok(Term::new(term_type, head_type, head, args))
     }
@@ -529,13 +534,26 @@ impl Normalizer {
 
     /// Decode a term using only previously registered constant identities.
     fn read_term(&self, value: &AcornValue) -> Result<Term, String> {
+        self.bound_term(value, None)
+    }
+
+    fn bound_term(&self, value: &AcornValue, bindings: Option<&[Term]>) -> Result<Term, String> {
         match value {
             AcornValue::Variable(i, var_type) => {
                 check_normalized_type(var_type)?;
                 let type_id = self.map.get_type_id(var_type)?;
-                Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
+                match bindings {
+                    None => Ok(Term::atom(type_id, Atom::Variable(*i))),
+                    Some(stack) => stack
+                        .get(usize::from(*i))
+                        .filter(|term| term.term_type == type_id)
+                        .cloned()
+                        .ok_or_else(|| format!("unbound or mistyped variable {i}")),
+                }
             }
-            AcornValue::Application(application) => self.term_from_application(application),
+            AcornValue::Application(application) => {
+                self.term_from_application(application, bindings)
+            }
             AcornValue::Constant(c) => self.map.read_constant(&self.synthetic_types, c),
             AcornValue::Bool(true) => Ok(Term::new_true()),
             _ => Err(format!("Cannot convert {} to term", value)),
@@ -552,7 +570,11 @@ impl Normalizer {
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
-    fn comparison_term(&self, mut value: &AcornValue) -> Result<(Term, bool), String> {
+    fn comparison_term(
+        &self,
+        mut value: &AcornValue,
+        bindings: Option<&[Term]>,
+    ) -> Result<(Term, bool), String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
@@ -560,7 +582,7 @@ impl Normalizer {
         }
         match value {
             AcornValue::Bool(b) => Ok((Term::new_true(), negated ^ !b)),
-            _ => Ok((self.read_term(value)?, negated)),
+            _ => Ok((self.bound_term(value, bindings)?, negated)),
         }
     }
 
@@ -569,21 +591,29 @@ impl Normalizer {
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
     /// to do rewrite-type lookups, on the larger literal first.
     pub(crate) fn literal_from_value(&self, value: &AcornValue) -> Result<Literal, String> {
+        self.bound_literal(value, None)
+    }
+    fn bound_literal(
+        &self,
+        value: &AcornValue,
+        bindings: Option<&[Term]>,
+    ) -> Result<Literal, String> {
         match value {
-            AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
-                Ok(Literal::positive(self.read_term(value)?))
+            AcornValue::Variable(..) | AcornValue::Constant(_) | AcornValue::Application(_) => {
+                Ok(Literal::positive(self.bound_term(value, bindings)?))
             }
-            AcornValue::Application(app) => Ok(Literal::positive(self.term_from_application(app)?)),
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
-                let (a, neg_a) = self.comparison_term(left)?;
-                let (b, neg_b) = self.comparison_term(right)?;
+                let (a, neg_a) = self.comparison_term(left, bindings)?;
+                let (b, neg_b) = self.comparison_term(right, bindings)?;
                 Ok(Literal::new(
                     matches!(op, BinaryOp::Equals) ^ neg_a ^ neg_b,
                     a,
                     b,
                 ))
             }
-            AcornValue::Not(subvalue) => Ok(Literal::negative(self.read_term(subvalue)?)),
+            AcornValue::Not(subvalue) => {
+                Ok(Literal::negative(self.bound_term(subvalue, bindings)?))
+            }
             _ => Err(format!("Cannot convert {} to literal", value)),
         }
     }
@@ -648,6 +678,7 @@ impl Normalizer {
     /// Returns Ok(Some(cnf)) if it can be turned into CNF.
     /// Returns Ok(None) if it's an impossibility.
     /// Returns an error if we failed in some user-reportable way.
+    #[cfg(test)]
     fn into_literal_lists(&self, value: &AcornValue) -> Result<Option<Vec<Vec<Literal>>>, String> {
         match value {
             AcornValue::Binary(BinaryOp::And, left, right) => {
@@ -695,6 +726,7 @@ impl Normalizer {
     }
 
     // Turns a value that is already in CNF into clauses.
+    #[cfg(test)]
     fn normalize_cnf(&self, value: AcornValue) -> Result<Vec<Clause>, String> {
         let mut universal = vec![];
         let value = value.remove_forall(&mut universal);
@@ -713,6 +745,7 @@ impl Normalizer {
         }
     }
 
+    #[cfg(test)]
     fn normalize_literal_lists(&self, literal_lists: Vec<Vec<Literal>>) -> Vec<Clause> {
         let mut clauses = vec![];
         for literals in literal_lists {
@@ -740,7 +773,7 @@ impl Normalizer {
         &mut self,
         value: &AcornValue,
         policy: NewConstantType,
-    ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
+    ) -> Result<(Vec<Clause>, std::ops::Range<usize>), String> {
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
         // Lower matches before extracting conditionals. A branch can contain an
@@ -749,7 +782,15 @@ impl Normalizer {
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
         self.register_value(&value, policy)?;
-        self.skolemize_with_ids(&vec![], value)
+        let start = self.synthetic_types.len();
+        let result = Conversion::new(self).clauses(&value);
+        match result {
+            Ok(clauses) => Ok((clauses, start..self.synthetic_types.len())),
+            Err(error) => {
+                self.synthetic_types.truncate(start);
+                Err(error)
+            }
+        }
     }
 
     /// Publish only a complete group of newly declared witnesses. A bare
@@ -789,10 +830,9 @@ impl Normalizer {
         value: &AcornValue,
         policy: NewConstantType,
     ) -> Result<Vec<Clause>, String> {
-        let (value, created) = self.lower_value(value, policy)?;
+        let (clauses, created) = self.lower_value(value, policy)?;
         let start = created.start;
         let result = (|| {
-            let clauses = self.normalize_cnf(value)?;
             if !created.is_empty() {
                 self.define_synthetic_atoms(created, &clauses)?;
             }
@@ -1158,6 +1198,23 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sibling_binders_keep_distinct_variables_when_distributed() {
+        let each = || {
+            AcornValue::forall(
+                vec![AcornType::Bool],
+                AcornValue::Variable(0, AcornType::Bool),
+            )
+        };
+        let mut n = Normalizer::new();
+        let clauses = n
+            .normalize_value(&AcornValue::or(each(), each()), false)
+            .unwrap();
+        assert_eq!(clauses.len(), 1);
+        let literals = &clauses[0].literals;
+        assert_eq!(literals.len(), 2);
+        assert_ne!(literals[0].left.head, literals[1].left.head);
+    }
     #[test]
     fn monomorphs_are_reserved_before_term_decoding() {
         let v = |t| AcornValue::constant(ModuleId(2), "flag".into(), vec![t], AcornType::Bool);
