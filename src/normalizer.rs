@@ -179,6 +179,8 @@ impl SyntheticDefinition {
     pub fn ids(&self) -> &[AtomId] {
         &self.ids
     }
+    /// One definition may expand into several clauses. They share the
+    /// same existential witnesses, with universal variables local to each clause.
     pub fn clauses(&self) -> &[Clause] {
         &self.clauses
     }
@@ -1257,6 +1259,10 @@ mod tests {
         let query = |a, b| AcornValue::exists(vec![AcornType::Bool; 2], AcornValue::and(a, b));
         n.normalize_value(&query(var(0), var(1).negate()), true)
             .unwrap();
+        let info = n.get_synthetic_info(0).unwrap();
+        assert_eq!(info.clauses().len(), 2);
+        assert!(std::ptr::eq(info, n.get_synthetic_info(1).unwrap()));
+        assert_eq!(info.to_string().matches(" and ").count(), 1);
         assert!(n
             .has_synthetic_definition(&query(var(1).negate(), var(0)))
             .unwrap());
