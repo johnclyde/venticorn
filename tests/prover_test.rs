@@ -14,3 +14,6 @@ mod language;
 
 #[path = "prover/normalization.rs"]
 mod normalization;
+
+#[path = "prover/attributes.rs"]
+mod attributes;
