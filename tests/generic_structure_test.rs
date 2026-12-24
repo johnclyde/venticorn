@@ -199,7 +199,7 @@ fn generated_generic_structure_witness_proof_replays_with_a_false_control() {
             assert_eq!(outcome, Outcome::Success);
             assert!(!code.is_empty(), "witness proof must be nonempty");
             assert!(
-                code.join("\n").contains("Marker.new<"),
+                code.join("\n").contains("Marker.new["),
                 "phantom witness must preserve actuals: {code:?}"
             );
             let replay = format!("{source} by {{\n{}\n}}", code.join("\n"));

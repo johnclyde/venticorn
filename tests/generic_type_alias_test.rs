@@ -58,7 +58,7 @@ fn direct_generic_type_imports_keep_the_defining_module() {
             .unwrap();
         let code = env.bindings.value_to_code(&value).unwrap();
         if text.starts_with("forall") {
-            assert_eq!(code, text);
+            assert_eq!(code, "forall(x0: Pair[Bool, Bool]) { true }");
         }
         let replay = env
             .bindings
@@ -121,7 +121,7 @@ fn generated_types_prefer_exact_then_family_aliases_without_losing_actuals() {
     for (input, expected) in [
         (
             "function(x0: pair.Pair<Bool, Bool>) { x0 }",
-            "function(x0: Family<Bool, Bool>) { x0 }",
+            "function(x0: Family[Bool, Bool]) { x0 }",
         ),
         (
             "function(x0: pair.Pair<Bool, Bool -> Bool>) { x0 }",
@@ -133,7 +133,7 @@ fn generated_types_prefer_exact_then_family_aliases_without_losing_actuals() {
         ),
         (
             "function(x0: pair.Pair<pair.Pair<Bool, Bool>, Bool>) { x0 }",
-            "function(x0: Family<Family<Bool, Bool>, Bool>) { x0 }",
+            "function(x0: Family[Family[Bool, Bool], Bool]) { x0 }",
         ),
     ] {
         let value = env

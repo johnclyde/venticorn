@@ -464,7 +464,14 @@ fn infix_methods_infer_the_result_parameter_from_the_right_operand() {
         define alt_mul<T, U>(items: List<T>, f: T -> U) -> List<U> {
             items * f
         }
+        theorem nested[T,U](items: List[T], f: T -> List[U]) {
+            items.mul(f) = items * f
+        }
         "#,
     );
+    env.add(
+        "define nested_map[T,U](items: List[T], f: T -> List[U]) -> List[List[U]] { items.mul(f) }",
+    );
+    env.bad("define flat[T,U](items: List[T], f: T -> List[U]) -> List[U] { items.mul(f) }");
     env.bad("define wrong[T](items: List[T], f: T -> Bool) -> List[T] { items * f }");
 }

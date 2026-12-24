@@ -234,7 +234,7 @@ fn known_full_context_errors_and_inconsistency_are_not_hidden_by_a_subset() {
             "let unused: Bool = axiom\naxiom yes { unused }\naxiom no { not unused }\n",
             BuildStatus::Warning,
         ),
-        ("axiom unsupported { f(false) }\n", BuildStatus::Error),
+        ("axiom ill_typed { f(f) }\n", BuildStatus::Error),
     ] {
         let mut project = Project::new_mock();
         let facts = format!("{FACTS}let f: Bool -> Bool = axiom\n");
@@ -242,13 +242,21 @@ fn known_full_context_errors_and_inconsistency_are_not_hidden_by_a_subset() {
         good(&run(&project, false), 1);
         edit(
             &mut project,
-            &format!("{facts}{extra}theorem goal {{ first }}"),
+            &format!("{facts}axiom valid {{ f(false) }}\ntheorem goal {{ first }}"),
             1,
         );
+        good(&run(&project, false), 1);
+        project
+            .update_file(
+                PathBuf::from("/mock/main.ac"),
+                &format!("{facts}{extra}theorem goal {{ first }}"),
+                2,
+            )
+            .unwrap();
         let result = run(&project, false);
         assert_eq!(result.status, expected, "{extra}");
         if expected == BuildStatus::Error {
-            // The unsupported axiom fails during setup, before any goal search.
+            // The ill-typed axiom fails during setup, before any goal search.
             assert_eq!(result.counts, (0, 0, 0, 0, 0, 0, 0));
             assert!(result.cache.is_none());
             let errors: Vec<_> = result

@@ -105,7 +105,7 @@ fn explicit_class_members_keep_their_identity_across_overrides() {
         "Item.flag",
         "Item.item.check",
     ] {
-        roundtrip_member(&env, spelling, spelling);
+        roundtrip_member(&env, spelling, &spelling.replace("<Item>", "[Item]"));
     }
 }
 
@@ -119,6 +119,6 @@ fn independent_providers_are_never_shortened_to_ambiguous_receivers() {
         "Foo.check<Item>(Item.item)",
         "Second.check<Item>(Item.item)",
     ] {
-        roundtrip_member(&env, spelling, spelling);
+        roundtrip_member(&env, spelling, &spelling.replace("<Item>", "[Item]"));
     }
 }
