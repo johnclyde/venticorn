@@ -233,33 +233,14 @@ impl SearchManager {
             Err(error) => response.failure = Some(error),
             Ok(None) => response.loading = true,
             Ok(Some((project, module_ref))) => {
-                let Some(env) = project.get_env_by_ref(&module_ref) else {
-                    response.failure = Some("could not load the selected module".into());
-                    return response;
-                };
-                if let Ok(path) = env.path_for_line(params.selected_line) {
-                    let cursor = NodeCursor::from_path(env, &path);
-                    if let Ok(goal) = cursor.goal() {
-                        response.goal_range = Some(goal.range());
-                        response.goal_name = Some(goal.name.clone());
-                        if let Some(store) = project.saved_certificates(&module_ref) {
-                            let replay =
-                                crate::processor::CertificateReplay::new(&project, &cursor);
-                            response.steps = store
-                                .certs
-                                .iter()
-                                .filter(|cert| cert.goal == goal.name && cert.has_proof())
-                                .find_map(|cert| replay.explain(cert).ok())
-                                .map(|steps| {
-                                    steps
-                                        .into_iter()
-                                        .map(|step| {
-                                            crate::interfaces::Step::checked(step, &project)
-                                        })
-                                        .collect()
-                                });
-                            response.has_cached_proof = response.steps.is_some();
-                        }
+                match project.select_goal(&module_ref, params.selected_line) {
+                    Err(e) => response.failure = Some(e),
+                    Ok(None) => {}
+                    Ok(Some(goal)) => {
+                        response.goal_name = Some(goal.name);
+                        response.goal_range = Some(goal.range);
+                        response.has_cached_proof = goal.steps.is_some();
+                        response.steps = goal.steps;
                     }
                 }
             }

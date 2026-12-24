@@ -36,6 +36,8 @@ use crate::token_map::TokenInfo;
 use crate::verifier::VerifierMode;
 
 mod guidance;
+mod selection;
+pub use selection::SelectedGoal;
 mod verification;
 
 #[derive(Default)]

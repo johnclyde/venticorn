@@ -220,3 +220,23 @@ fn unsaved_symlink_overlay_excludes_the_named_module_and_its_importers() {
     assert_eq!(project.sync_build_report().status, BuildStatus::Good);
     assert_eq!(library.records().len(), 3);
 }
+
+#[test]
+fn selection_distinguishes_unproved_and_trivial_goals() {
+    use venticorn::module::ModuleRef;
+    let library = Library::new();
+    library.write("main.ac", "theorem identity { true }");
+    let mut project = library.project(CachePolicy::ReadWrite);
+    project.use_certs = true;
+    let module = ModuleRef::Name("main".into());
+    let goal = project.select_goal(&module, 0).unwrap().unwrap();
+    assert_eq!(goal.name, "identity");
+    assert!(goal.steps.is_none());
+    assert_eq!(project.sync_build_report().status, BuildStatus::Good);
+    assert!(project
+        .select_goal(&module, 0)
+        .unwrap()
+        .unwrap()
+        .steps
+        .is_some());
+}
