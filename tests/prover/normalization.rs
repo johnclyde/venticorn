@@ -103,3 +103,23 @@ fn test_anonymous_const_true() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn generic_empty_set_with_a_constant_membership_function() {
+    let text = r#"
+    structure Set[T] {
+        contains: T -> Bool
+    }
+
+    attributes Set[K] {
+        let empty = Set[K].new(function(x: K) { false })
+    }
+
+    theorem goal[K] {
+        exists(d: Set[K]) {
+            d = Set[K].empty
+        }
+    }
+    "#;
+    verify_succeeds(text);
+}
