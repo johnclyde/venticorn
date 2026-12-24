@@ -32,6 +32,7 @@ pub(super) struct Conversion<'a> {
     // An argument can itself be a variable. Only universal binders supply
     // new parameters for a witness, never aliases passed to a lambda.
     universals: Vec<usize>,
+    external_vars: Vec<Term>,
     next_variable: usize,
 }
 
@@ -41,6 +42,7 @@ impl<'a> Conversion<'a> {
             symbols: Symbols::Facts(symbols),
             stack: vec![],
             universals: vec![],
+            external_vars: vec![],
             next_variable: 0,
         }
     }
@@ -50,6 +52,7 @@ impl<'a> Conversion<'a> {
             symbols: Symbols::Proof(symbols),
             stack: vec![],
             universals: vec![],
+            external_vars: vec![],
             next_variable: 0,
         }
     }
@@ -199,17 +202,27 @@ impl<'a> Conversion<'a> {
         value: &AcornValue,
         stack: &[Term],
     ) -> Result<ExtendedTerm, String> {
-        self.next_variable = stack
-            .iter()
-            .filter_map(Term::max_variable)
-            .max()
-            .map_or(0, |i| usize::from(i) + 1);
+        self.next_variable = 0;
         self.stack = stack.to_vec();
-        self.universals = stack
-            .iter()
-            .enumerate()
-            .filter_map(|(i, t)| t.is_variable().then_some(i))
-            .collect();
+        self.external_vars.clear();
+        // External bindings can contain applied variables or share a
+        // variable. Recover each free head just once, in first-use order.
+        self.universals.clear();
+        let mut seen = HashMap::new();
+        for t in stack {
+            for (id, ty) in t.iter_vars() {
+                match seen.insert(id, ty) {
+                    Some(old) if old != ty => {
+                        return Err(format!("inconsistent type for variable {id}"))
+                    }
+                    Some(_) => continue,
+                    None => {
+                        self.external_vars.push(Term::atom(ty, Atom::Variable(id)));
+                        self.next_variable = self.next_variable.max(usize::from(id) + 1);
+                    }
+                }
+            }
+        }
         self.branching_term(value)
     }
 
@@ -434,9 +447,10 @@ impl<'a> Conversion<'a> {
     fn make_witnesses(&mut self, types: &[AcornType]) -> Result<Vec<Term>, String> {
         let mut terms = Vec::with_capacity(types.len());
         let args: Vec<_> = self
-            .universals
+            .external_vars
             .iter()
-            .map(|&i| self.stack[i].clone())
+            .cloned()
+            .chain(self.universals.iter().map(|&i| self.stack[i].clone()))
             .collect();
         let params: Vec<_> = args
             .iter()
@@ -637,7 +651,8 @@ fn lambda_parameters_are_bound_simultaneously() {
         )))
     );
     assert_eq!(c.stack, args);
-    assert_eq!(c.universals, vec![0, 1]);
+    assert_eq!(c.external_vars, args);
+    assert!(c.universals.is_empty());
 }
 
 #[cfg(test)]
@@ -732,4 +747,24 @@ fn predicate_inequality_and_negated_equality_share_one_witness_tuple() {
     assert_eq!(lit.left.args, lit.right.args);
     assert_eq!(lit.left.args.len(), 2);
     assert_ne!(lit.left.args[0], lit.left.args[1]);
+}
+
+#[cfg(test)]
+#[test]
+fn external_arguments_contribute_distinct_typed_variable_heads() {
+    let mut n = Normalizer::new();
+    let b = AcornType::Bool;
+    let ty = n
+        .map
+        .add_type(&AcornType::functional(vec![b.clone()], b.clone()));
+    let id = Term::new_true().term_type;
+    let x = Term::atom(id, Atom::Variable(1));
+    let f = Term::atom(ty, Atom::Variable(3));
+    let app = Term::new(id, ty, f.head, vec![x.clone()]);
+    let mut c = Conversion::new(&mut n);
+    c.term_with_bindings(&AcornValue::Bool(true), &[app, x.clone()])
+        .unwrap();
+    assert_eq!(c.next_variable, 4);
+    let w = c.make_witnesses(&[b]).unwrap();
+    assert_eq!(w[0].args, vec![f, x]);
 }
