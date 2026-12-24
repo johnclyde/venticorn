@@ -247,7 +247,7 @@ impl<'a> CodeGenerator<'a> {
             return if previous == ty {
                 Ok(name.clone())
             } else {
-                Err(Error::skolem(name))
+                Err(Error::synthetic(name))
             };
         }
         loop {
@@ -269,7 +269,7 @@ impl<'a> CodeGenerator<'a> {
         if !ids.is_empty() {
             let groups = normalizer
                 .find_covering_skolem_info(ids)
-                .map_err(Error::Skolem)?;
+                .map_err(Error::Synthetic)?;
             for group in groups {
                 let first = group.ids()[0];
                 if self.witnesses.contains_key(&first) {
@@ -279,13 +279,13 @@ impl<'a> CodeGenerator<'a> {
                 for &id in group.ids() {
                     let ty = normalizer
                         .get_skolem_type(id)
-                        .ok_or_else(|| Error::Skolem(format!("s{id}")))?;
+                        .ok_or_else(|| Error::Synthetic(format!("s{id}")))?;
                     let name = self.reserve_witness(id, ty)?;
                     declarations.push(format!("{name}: {}", self.type_to_expr(ty)?));
                 }
                 let condition = normalizer
                     .denormalize_skolems(first)
-                    .map_err(Error::Skolem)?;
+                    .map_err(Error::Synthetic)?;
                 let code = self.render_value(&condition)?;
                 let names = match declarations.as_slice() {
                     [only] => only.clone(),
@@ -305,7 +305,7 @@ impl<'a> CodeGenerator<'a> {
         normalizer: &crate::normalizer::Normalizer,
         lines: &mut Vec<String>,
     ) -> Result<(), Error> {
-        self.define_witnesses(&clause.find_skolems(), normalizer, lines)
+        self.define_witnesses(&clause.find_synthetics(), normalizer, lines)
     }
 
     /// Always leave a clean binder stack after success or failure. Bound
@@ -326,7 +326,7 @@ impl<'a> CodeGenerator<'a> {
     /// Render a canonical name without reconstructing its identity from display text.
     pub(crate) fn name_to_expr(&self, name: &GlobalName) -> Result<Expression, Error> {
         if name.is_internal() {
-            return Err(Error::skolem(&name.to_string()));
+            return Err(Error::synthetic(&name.to_string()));
         }
         let module = name.declaring_module();
         let spelling = name.to_string();
@@ -512,7 +512,7 @@ impl<'a> CodeGenerator<'a> {
                     return Ok(Expression::generate_identifier(name));
                 }
             }
-            return Err(Error::skolem(&format!("s{id}")));
+            return Err(Error::synthetic(&format!("s{id}")));
         }
         // An imported signature may support inference even when we lack
         // the full member inventory required to switch to receiver syntax.
@@ -696,7 +696,7 @@ use crate::module::ModuleId;
 #[derive(Debug)]
 pub enum Error {
     // Trouble expressing a skolem function created during normalization.
-    Skolem(String),
+    Synthetic(String),
 
     // Trouble referencing a module that has not been directly imported.
     UnimportedModule(ModuleId, String),
@@ -722,8 +722,8 @@ impl Error {
         Self::InternalError(message.into())
     }
 
-    pub fn skolem(s: &str) -> Error {
-        Error::Skolem(s.to_string())
+    pub fn synthetic(s: &str) -> Error {
+        Error::Synthetic(s.to_string())
     }
 
     pub fn unnamed_type(acorn_type: &AcornType) -> Error {
@@ -736,7 +736,7 @@ impl Error {
 
     pub fn error_type(&self) -> &'static str {
         match self {
-            Error::Skolem(_) => "Skolem",
+            Error::Synthetic(_) => "Skolem",
             Error::UnimportedModule(..) => "UnimportedModule",
             Error::UnnamedType(_) => "UnnamedType",
             Error::UnhandledValue(_) => "UnhandledValue",
@@ -750,7 +750,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::Skolem(s) => {
+            Error::Synthetic(s) => {
                 write!(f, "could not find a name for the skolem constant: {}", s)
             }
             Error::UnimportedModule(_, name) => {

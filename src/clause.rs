@@ -388,7 +388,7 @@ impl Clause {
     }
 
     /// Witnesses in first-use order, including function heads and arguments.
-    pub fn find_skolems(&self) -> Vec<AtomId> {
+    pub fn find_synthetics(&self) -> Vec<AtomId> {
         fn visit(term: &crate::term::Term, ids: &mut Vec<AtomId>) {
             if let Atom::Synthetic(id) = term.get_head() {
                 if !ids.contains(id) {
@@ -407,8 +407,8 @@ impl Clause {
         ids
     }
 
-    pub fn has_skolem(&self) -> bool {
-        self.literals.iter().any(|x| x.has_skolem())
+    pub fn has_synthetic(&self) -> bool {
+        self.literals.iter().any(|x| x.has_synthetic())
     }
 
     pub fn has_local_constant(&self) -> bool {
@@ -439,7 +439,7 @@ impl Clause {
         if self.len() > 1 {
             return false;
         }
-        if self.has_skolem() {
+        if self.has_synthetic() {
             return false;
         }
         true
@@ -598,9 +598,9 @@ fn variable_prefix_preserves_function_types_and_nested_sharing() {
         rewritten.literals,
         vec![Literal::new(false, result.clone(), result)]
     );
-    assert!(clause.has_skolem());
-    assert_eq!(clause.find_skolems(), vec![8]);
-    assert!(rewritten.find_skolems().is_empty());
+    assert!(clause.has_synthetic());
+    assert_eq!(clause.find_synthetics(), vec![8]);
+    assert!(rewritten.find_synthetics().is_empty());
 }
 
 #[test]

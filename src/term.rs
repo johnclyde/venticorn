@@ -252,12 +252,12 @@ impl Term {
         false
     }
 
-    pub fn has_skolem(&self) -> bool {
+    pub fn has_synthetic(&self) -> bool {
         if matches!(self.head, Atom::Synthetic(_)) {
             return true;
         }
         for arg in &self.args {
-            if arg.has_skolem() {
+            if arg.has_synthetic() {
                 return true;
             }
         }
