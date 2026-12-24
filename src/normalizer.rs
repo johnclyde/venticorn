@@ -1478,6 +1478,35 @@ mod tests {
         );
     }
     #[test]
+    fn test_normalizing_lambda_inside_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let z: Nat = axiom
+            let f: (Nat, Nat) -> Bool = axiom
+            let g: Nat -> Nat = axiom
+            let h: (Nat, Nat) -> Nat = axiom
+
+            theorem goal(a: Nat) {
+                f(a) = function(b: Nat) {
+                    g(h(a, b)) = z
+                }
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &[
+                "not f(x0, x1) or g(h(x0, x1)) = z",
+                "g(h(x0, x1)) != z or f(x0, x1)",
+            ],
+        );
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
