@@ -55,9 +55,8 @@ pub use saturation::proof;
 pub mod proof_scope;
 pub mod proof_step;
 pub mod proposition;
+pub mod prover;
 pub mod saturation;
-/// Existing imports of the prover continue to resolve to the same types.
-pub use saturation as prover;
 pub use saturation::rewrite_tree;
 pub use saturation::score;
 pub use saturation::scorer;

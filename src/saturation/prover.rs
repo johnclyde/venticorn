@@ -27,6 +27,7 @@ use crate::module::ModuleId;
 use crate::normalizer::{NormalizedGoal, Normalizer};
 use crate::project::Project;
 use crate::proof_step::{ProofStep, ProofStepId, Rule, Truthiness};
+use crate::prover::ProverMode;
 use crate::term_graph::TermGraphContradiction;
 
 /// Coordinate normalization, clause search and proof extraction for one scope.
@@ -73,6 +74,18 @@ pub struct ProverParams {
     pub activation_limit: i32,
     pub seconds: f32,
     pub shallow_only: bool,
+}
+
+impl From<ProverMode> for ProverParams {
+    fn from(mode: ProverMode) -> Self {
+        match mode {
+            ProverMode::Interactive => Self::INTERACTIVE,
+            ProverMode::Verification => Self::VERIFICATION,
+            ProverMode::Guided => Self::GUIDED,
+            ProverMode::EditorSlice => Self::EDITOR_SLICE,
+            ProverMode::Test => Self::TEST,
+        }
+    }
 }
 
 impl ProverParams {
@@ -829,6 +842,11 @@ impl Processor {
             || self.search.passive_set.has_contradiction()
     }
 
+    /// Use the engine's limits for the requested search policy.
+    pub fn search_mode(&mut self, mode: ProverMode) -> Outcome {
+        self.search(mode.into())
+    }
+
     /// Run or resume proof search using the specified bounds.
     pub fn search(&mut self, params: ProverParams) -> Outcome {
         self.search.search_for_contradiction(params)
@@ -838,12 +856,12 @@ impl Processor {
     // Designed to be called multiple times in succession.
     // The time-based limit is set low, so that it feels interactive.
     pub fn partial_search(&mut self) -> Outcome {
-        self.search(ProverParams::EDITOR_SLICE)
+        self.search_mode(ProverMode::EditorSlice)
     }
 
     /// Allow deeper verification attempts with a separate wall-clock backstop.
     pub fn verification_search(&mut self) -> Outcome {
-        self.search(ProverParams::VERIFICATION)
+        self.search_mode(ProverMode::Verification)
     }
 
     // A fast search, for testing.
@@ -858,7 +876,7 @@ impl Processor {
 
     // A fast search that only uses shallow steps, for testing.
     pub fn quick_shallow_search(&mut self) -> Outcome {
-        self.search(ProverParams::TEST)
+        self.search_mode(ProverMode::Test)
     }
 
     // Stop at the nonfactual activation budget (Constrained), time limit (Timeout),
