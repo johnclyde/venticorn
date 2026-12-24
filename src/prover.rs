@@ -1,14 +1,16 @@
 // Modified for Venticorn.
 
+pub mod active_set;
+
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::Url;
 
+use self::active_set::ActiveSet;
 #[cfg(test)]
 use crate::acorn_value::AcornValue;
-use crate::active_set::ActiveSet;
 use crate::binding_map::BindingMap;
 use crate::builder::BuildError;
 use crate::clause::Clause;
