@@ -332,9 +332,8 @@ impl Unifier {
         false
     }
 
-    // F(t) can match f(a, ..., t') by binding F to the prefix f(a, ...).
-    // In well-typed terms the common result and argument determine the
-    // remaining unary function type. Keep prefix variables in their own scope.
+    // Match F(x, y) against f(a, x, y) by binding F to f(a).
+    // Preserve the prefix's original scope and unify every trailing argument.
     fn unify_partial(
         &mut self,
         short_scope: Scope,
@@ -342,18 +341,29 @@ impl Unifier {
         long_scope: Scope,
         long: &Term,
     ) -> bool {
-        let (Atom::Variable(id), [arg]) = (short.head, short.args.as_slice()) else {
+        let Atom::Variable(id) = short.head else {
             return false;
         };
-        let Some((last, prefix)) = long.args.split_last() else {
+        let n = short.args.len();
+        if n == 0 || n >= long.args.len() {
             return false;
-        };
-        if prefix.is_empty() || last.term_type != arg.term_type {
+        }
+        let (prefix, suffix) = long.args.split_at(long.args.len() - n);
+        if short
+            .args
+            .iter()
+            .zip(suffix)
+            .any(|(a, b)| a.term_type != b.term_type)
+        {
             return false;
         }
         let function = Term::new(short.head_type, long.head_type, long.head, prefix.to_vec());
         self.unify_variable(short_scope, id, long_scope, &function)
-            && self.unify_internal(short_scope, arg, long_scope, last)
+            && short
+                .args
+                .iter()
+                .zip(suffix)
+                .all(|(a, b)| self.unify_internal(short_scope, a, long_scope, b))
     }
 
     /// Only input scopes may introduce variables into a unification.
@@ -698,6 +708,39 @@ mod tests {
         assert_eq!(format!("{}", new1), "g0(x0, x1)");
         let new2 = u.apply(Scope::RIGHT, &term2);
         assert_eq!(format!("{}", new2), "g0(x0, x1)");
+    }
+
+    #[test]
+    fn multi_argument_prefixes_respect_every_repeated_variable() {
+        let a = Term::atom(2, Atom::LocalConstant(0));
+        let x = Term::atom(2, Atom::Variable(1));
+        let pattern = Term::new(4, 11, Atom::Variable(0), vec![x.clone(), x]);
+        let mut full = Term::new(
+            4,
+            10,
+            Atom::Monomorph(2),
+            vec![a.clone(), a.clone(), a.clone()],
+        );
+        let prefix = Term::new(11, 10, full.head, vec![a]);
+        for matches in [true, false] {
+            let mut u = Unifier::new();
+            assert_eq!(u.unify(Scope::LEFT, &pattern, Scope::RIGHT, &full), matches);
+            assert_eq!(
+                Unifier::new().unify(Scope::RIGHT, &full, Scope::LEFT, &pattern),
+                matches
+            );
+            let mut binding = crate::variable_map::VariableMap::new();
+            assert_eq!(binding.match_ground_instance(&pattern, &full), matches);
+            if matches {
+                assert_eq!(u.get_mapping(Scope::LEFT, 0), Some(&prefix));
+                assert_eq!(binding.get_mapping(0), Some(&prefix));
+            }
+            full.args[2].head = Atom::LocalConstant(1);
+        }
+        full.args[2].head = Atom::LocalConstant(0);
+        full.args[1].term_type = 3;
+        assert!(!Unifier::new().unify(Scope::LEFT, &pattern, Scope::RIGHT, &full));
+        assert!(!crate::variable_map::VariableMap::new().match_ground_instance(&pattern, &full));
     }
 
     #[test]

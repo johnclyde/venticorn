@@ -173,6 +173,14 @@ impl Proof<'_> {
                 base: map,
                 eliminations: mut inputs,
             } = self.reconstruct_literals(step, output, &intermediate, trace, None, choices)?;
+            // The common arguments disappear from the reduced literal. They
+            // still need a typed instance in the original premise. All slots
+            // from the intermediate trace have already been grounded.
+            let mut map = map;
+            if choices.0.is_some() {
+                map.keep_unmapped(source).map_err(CodeGenError::internal)?;
+                choices.ground(std::slice::from_mut(&mut map))?;
+            }
             if !source
                 .literals
                 .iter()
