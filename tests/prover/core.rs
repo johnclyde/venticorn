@@ -2388,3 +2388,29 @@ fn pointwise_equality_substitutes_function_arguments() {
 
     check_proof_and_certificate(&mut p, "main", "goal");
 }
+
+#[test]
+fn extensionality_preserves_a_fixed_partial_application() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type Foo: axiom
+
+        let f: (Foo, Foo) -> Foo = axiom
+        let g: Foo = axiom
+        let h: Foo -> Foo = axiom
+        let p: (Foo -> Foo, Foo -> Foo) -> Foo = axiom
+
+        axiom rule1(x: Foo) {
+            f(g, x) = h(x)
+        }
+
+        theorem goal {
+            p(f(g), h) = p(h, f(g))
+        }
+        "#,
+    );
+
+    check_proof_and_certificate(&mut p, "main", "goal");
+}
