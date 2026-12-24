@@ -283,24 +283,6 @@ impl Normalizer {
         Ok(Self::synthetic_value(id, ty))
     }
 
-    #[cfg(test)]
-    pub(crate) fn formula_witness(
-        &mut self,
-        stack: &[AcornType],
-        ty: AcornType,
-    ) -> Result<Term, String> {
-        let mut args = Vec::new();
-        for (i, t) in stack.iter().enumerate() {
-            let id = AtomId::try_from(i).map_err(|_| "too many quantifiers")?;
-            args.push(Term::atom(self.map.add_type(t), Atom::Variable(id)));
-        }
-        let result = self.map.add_type(&ty);
-        let signature = AcornType::functional(stack.to_vec(), ty);
-        let head = self.map.add_type(&signature);
-        let id = self.declare_synthetic_atom(signature)?;
-        Ok(Term::new(result, head, Atom::Synthetic(id), args))
-    }
-
     /// Number of distinct normalized shapes and recorded witness identities.
     /// Bare skolemization does not provide clauses and creates no index entries.
     pub fn witness_counts(&self) -> (usize, usize) {
@@ -1249,6 +1231,33 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn functional_witness_keeps_outer_and_inner_arguments_distinct() {
+        let ty = AcornType::Bool;
+        let predicate = AcornType::functional(vec![ty.clone()], ty.clone());
+        let application = AcornValue::apply(
+            AcornValue::Variable(1, predicate.clone()),
+            vec![AcornValue::Variable(2, ty.clone())],
+        );
+        let value = AcornValue::forall(
+            vec![ty.clone()],
+            AcornValue::exists(
+                vec![predicate.clone()],
+                AcornValue::forall(vec![ty.clone()], application),
+            ),
+        );
+        let mut n = Normalizer::new();
+        let clauses = n.normalize_value(&value, false).unwrap();
+        let head = &clauses[0].literals[0].left;
+        assert_eq!(head.head, crate::atom::Atom::Synthetic(0));
+        assert_eq!(head.args.len(), 2);
+        assert_eq!(head.args[0].atomic_variable(), Some(0));
+        assert_eq!(head.args[1].atomic_variable(), Some(1));
+        assert_eq!(
+            n.get_synthetic_type(0),
+            Some(&AcornType::functional(vec![ty], predicate))
+        );
+    }
     #[test]
     fn test_functional_skolemization() {
         // This matches a pattern that failed in finite_constraint proving
