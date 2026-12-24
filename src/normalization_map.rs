@@ -113,7 +113,7 @@ impl NormalizationMap {
             if synthetics.get(usize::from(index)) != Some(&c.instance_type) {
                 return Err("unknown skolem identifier or mismatched type".into());
             }
-            let type_id = self.add_type(&c.instance_type);
+            let type_id = self.get_type_id(&c.instance_type)?;
             let constant_atom = Atom::Synthetic(index);
             Ok(Term::new(type_id, type_id, constant_atom, vec![]))
         } else if c.params.is_empty() {
