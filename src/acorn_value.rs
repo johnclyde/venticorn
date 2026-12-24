@@ -926,7 +926,8 @@ impl AcornValue {
         }
     }
 
-    /// Replaces functional comparisons with comparisons between primitive values.
+    /// Explicit expansion for clients and reference checks. Fact conversion now
+    /// lowers a comparison where its binders are in scope.
     /// f = g is equivalent to forall(x) { f(x) = g(x) }
     /// f != g is equivalent to exists(x) { f(x) != g(x) }
     pub fn replace_function_equality(&self, stack_size: AtomId) -> AcornValue {

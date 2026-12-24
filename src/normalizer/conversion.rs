@@ -60,19 +60,37 @@ impl<'a> Conversion<'a> {
     /// Only facts expand function equality. Proof claims retain the
     /// original typed literal and cannot allocate new witnesses.
     pub(super) fn fact_clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        if let AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) =
-            value
-        {
-            if left.is_term() && right.is_term() {
-                if let AcornType::Function(signature) = left.get_type() {
-                    let different = matches!(op, BinaryOp::NotEquals);
-                    let cnf = self.pointwise(left, right, &signature, different)?;
-                    return Ok(Self::finish(cnf));
-                }
-                return self.clauses(value);
-            }
+        self.clauses(value)
+    }
+
+    /// Lower a functional comparison in its current lexical scope instead of
+    /// rewriting every ancestor. A negated equality needs a shared input
+    /// witnessing disagreement. Proof claims cannot allocate such witnesses.
+    fn compare_functions(
+        &mut self,
+        left: &AcornValue,
+        right: &AcornValue,
+        signature: &crate::acorn_type::FunctionType,
+        different: bool,
+    ) -> Result<Cnf, String> {
+        if left.is_term() && right.is_term() {
+            return self.pointwise(left, right, signature, different);
         }
-        self.clauses(&value.replace_function_equality(0))
+        let depth = AtomId::try_from(self.stack.len()).map_err(|_| "too many function binders")?;
+        let width = AtomId::try_from(signature.arg_types.len())
+            .map_err(|_| "too many function arguments")?;
+        let end = depth
+            .checked_add(width)
+            .ok_or("too many function binders")?;
+        let apply = |f: &AcornValue| {
+            let args = (depth..end)
+                .zip(&signature.arg_types)
+                .map(|(id, ty)| AcornValue::Variable(id, ty.clone()))
+                .collect();
+            AcornValue::apply(f.clone().insert_stack(depth, width), args)
+        };
+        let body = AcornValue::equals(apply(left), apply(right));
+        self.quantified(&signature.arg_types, &body, !different, different)
     }
 
     fn pointwise(
@@ -404,6 +422,11 @@ impl<'a> Conversion<'a> {
             return Err("expected terms of the same type in a comparison".into());
         }
         if !boolean {
+            if matches!(self.symbols, Symbols::Facts(_)) {
+                if let AcornType::Function(signature) = left.get_type() {
+                    return self.compare_functions(left, right, &signature, different);
+                }
+            }
             let a = self.comparison_operand(left)?;
             let b = self.comparison_operand(right)?;
             return Ok(a.compare(b, !different));
