@@ -211,10 +211,37 @@ theorem flip_flip(f: Real -> Bool) {
 
 theorem lb_imp_flip_ub(f: Real -> Bool, x: Real) {
     is_lower_bound(f, x) implies is_upper_bound(flip(f), -x)
+} by {
+    forall(y: Real) {
+        if flip(f, y) {
+            f(-y)
+            x <= -y
+            -x >= y
+        }
+    }
+}
+
+theorem neg_lte(a: Real, b: Real) {
+    -a <= b implies -b <= a
+} by {
+    a + -a <= a + b
+    Real.0 <= a + b
+    Real.0 + -b <= a + b + -b
+    -b <= a + (b + -b)
+    -b <= a + Real.0
+    -b <= a
 }
 
 theorem ub_imp_flip_lb(f: Real -> Bool, x: Real) {
     is_upper_bound(f, x) implies is_lower_bound(flip(f), -x)
+} by {
+    forall(y: Real) {
+        if flip(f, y) {
+            f(-y)
+            -y <= x
+            -x <= y
+        }
+    }
 }
 
 theorem glb_imp_flip_lub(f: Real -> Bool, x: Real) {

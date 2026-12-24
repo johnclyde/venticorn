@@ -106,3 +106,7 @@ instance Rat: PartialOrder {
 }
 
 instance Rat: LinearOrder
+
+theorem lte_antisymm(a: Rat, b: Rat) {
+    a <= b and b <= a implies a = b
+}
