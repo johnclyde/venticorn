@@ -3,10 +3,31 @@ use super::*;
 
 type Lists = Vec<Vec<Literal>>;
 
+/// Only the fact path can reserve existential identities.
+enum Symbols<'a> {
+    Facts(&'a mut Normalizer),
+    Proof(&'a Normalizer),
+}
+
+impl Symbols<'_> {
+    fn get(&self) -> &Normalizer {
+        match self {
+            Self::Facts(n) => n,
+            Self::Proof(n) => n,
+        }
+    }
+    fn declare(&mut self, ty: AcornType) -> Result<AtomId, String> {
+        match self {
+            Self::Facts(n) => n.declare_synthetic_atom(ty),
+            Self::Proof(_) => Err("a proof claim cannot create a witness".into()),
+        }
+    }
+}
+
 /// One stack slot per source binder. Variable IDs remain fresh across sibling
 /// branches because distribution may put both branches in the same clause.
 pub(super) struct Conversion<'a> {
-    symbols: &'a mut Normalizer,
+    symbols: Symbols<'a>,
     stack: Vec<Term>,
     next_variable: usize,
 }
@@ -14,7 +35,15 @@ pub(super) struct Conversion<'a> {
 impl<'a> Conversion<'a> {
     pub(super) fn new(symbols: &'a mut Normalizer) -> Self {
         Self {
-            symbols,
+            symbols: Symbols::Facts(symbols),
+            stack: vec![],
+            next_variable: 0,
+        }
+    }
+
+    pub(super) fn proof(symbols: &'a Normalizer) -> Self {
+        Self {
+            symbols: Symbols::Proof(symbols),
             stack: vec![],
             next_variable: 0,
         }
@@ -39,7 +68,7 @@ impl<'a> Conversion<'a> {
                             .map_err(|_| "too many bound variables")?;
                         self.next_variable += 1;
                         self.stack.push(Term::atom(
-                            self.symbols.map.get_type_id(ty)?,
+                            self.symbols.get().map.get_type_id(ty)?,
                             Atom::Variable(id),
                         ));
                     }
@@ -53,13 +82,13 @@ impl<'a> Conversion<'a> {
                         .collect();
                     let params: Vec<_> = args
                         .iter()
-                        .map(|arg| self.symbols.map.get_type(arg.term_type).clone())
+                        .map(|arg| self.symbols.get().map.get_type(arg.term_type).clone())
                         .collect();
                     for ty in types {
                         let signature = AcornType::functional(params.clone(), ty.clone());
-                        let atom = self.symbols.declare_synthetic_atom(signature.clone())?;
-                        let head = self.symbols.map.get_type_id(&signature)?;
-                        let result = self.symbols.map.get_type_id(ty)?;
+                        let atom = self.symbols.declare(signature.clone())?;
+                        let head = self.symbols.get().map.get_type_id(&signature)?;
+                        let result = self.symbols.get().map.get_type_id(ty)?;
                         self.stack.push(Term::new(
                             result,
                             head,
@@ -95,6 +124,7 @@ impl<'a> Conversion<'a> {
             AcornValue::Bool(false) => Ok(vec![vec![]]),
             _ => Ok(vec![vec![self
                 .symbols
+                .get()
                 .bound_literal(value, Some(&self.stack))?]]),
         }
     }
