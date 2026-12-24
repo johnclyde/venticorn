@@ -516,7 +516,7 @@ impl BindingMap {
         }
         result
             .imported_inference_prefixes
-            .retain(|name, _| result.module_to_name.contains_key(&name.module_id));
+            .retain(|name, _| scope.imports().contains(&name.module_id));
         result.numerals = self
             .numerals_history
             .iter()
@@ -1403,9 +1403,17 @@ impl BindingMap {
     }
 
     /// All other modules that we directly depend on, besides this one.
-    /// Sorted by the name of the import, so that the order will be consistent.
+    /// Record each provider once, including imports without a module alias.
     pub fn direct_dependencies(&self) -> Vec<ModuleId> {
-        self.name_to_module.values().copied().collect()
+        let mut deps = self.proof_scope.imports().to_vec();
+        deps.sort_by_key(|id| {
+            self.module_paths
+                .get(id)
+                .and_then(|paths| paths.get(id))
+                .map(AsRef::<str>::as_ref)
+                .or_else(|| self.module_name(*id))
+        });
+        deps
     }
 
     pub fn set_default(&mut self, module: ModuleId, type_name: String) {
@@ -1725,8 +1733,14 @@ impl BindingMap {
     }
 
     pub(crate) fn import_named_module(&mut self, local: &str, path: String, owner: &Self) {
+        self.import_module(local, owner.module_id());
+        self.import_dependency(path, owner);
+    }
+
+    /// Expose the source path for generated code independently of local spellings.
+    pub(crate) fn import_dependency(&mut self, path: String, owner: &Self) {
         let id = owner.module_id();
-        self.import_module(local, id);
+        self.proof_scope.import(id);
         // A diamond exposes the same canonical path through each direct provider.
         // Keep providers separate so pruning a later import preserves earlier paths.
         let mut paths = HashMap::new();
@@ -3170,6 +3184,25 @@ mod tests {
         assert_eq!(early.module_path(other.module_id()), None);
         assert_eq!(main.module_name(leaf.module_id()), Some("leaf"));
         assert_eq!(main.module_path(other.module_id()), Some("nested.other"));
+    }
+
+    #[test]
+    fn importing_a_dependency_leaves_the_module_name_available() {
+        let mut main = BindingMap::new(ModuleId(4));
+        let foo = BindingMap::new(ModuleId(5));
+        let other = BindingMap::new(ModuleId(6));
+        main.import_dependency("z.foo".into(), &foo);
+        main.import_dependency("a.foo".into(), &other);
+        main.import_dependency("z.foo".into(), &foo);
+        assert!(!main.name_in_use("foo"));
+        assert_eq!(
+            main.direct_dependencies(),
+            [other.module_id(), foo.module_id()]
+        );
+        assert!(matches!(
+            main.module_spelling(foo.module_id()),
+            Some(ModuleSpelling::Library("z.foo"))
+        ));
     }
 
     #[test]
