@@ -686,13 +686,15 @@ impl Normalizer {
         value: &AcornValue,
         policy: NewConstantType,
     ) -> Result<(Vec<Clause>, std::ops::Range<usize>), String> {
+        // Preserve the original names and residual types even when lowering
+        // drops an unused argument or expands a partial application.
+        self.register_value(value, policy)?;
         let value = value.replace_function_equality(0);
         let value = value.expand_lambdas(0);
         // Lower matches before extracting conditionals. A branch can contain an
         // if-expression that depends on its pattern variables.
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
-        self.register_value(&value, policy)?;
         let start = self.synthetic_types.len();
         let result = Conversion::new(self).clauses(&value);
         match result {
@@ -784,8 +786,6 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                // Pointwise expansion can erase partial application result types.
-                self.register_value(value, policy)?;
                 let literal = self.bound_literal(value, None)?;
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
