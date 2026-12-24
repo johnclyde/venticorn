@@ -119,6 +119,13 @@ impl Cnf {
         lit.is_boolean().then_some((&lit.left, lit.positive))
     }
 
+    /// Match a single predicate against its exact opposite at the same arguments.
+    pub(crate) fn match_negated(&self, other: &Self) -> Option<(&crate::term::Term, bool)> {
+        let (term, sign) = self.as_signed_term()?;
+        let (other_term, other_sign) = other.as_signed_term()?;
+        (sign != other_sign && term == other_term).then_some((term, sign))
+    }
+
     /// Equivalence of formulas under the same fixed assignment.
     pub fn equals(self, other: Self) -> Self {
         self.compare(other, false)
@@ -387,4 +394,26 @@ fn signed_predicates_require_exactly_one_boolean_literal() {
     ] {
         assert_eq!(Cnf::parse(text).as_signed_term(), None);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn complementary_predicates_require_matching_arguments_and_opposite_signs() {
+    let value = Cnf::parse("c0(x0)");
+    let other = value.negate();
+    assert_eq!(value.match_negated(&other), value.as_signed_term());
+    assert_eq!(other.match_negated(&value), other.as_signed_term());
+    for wrong in [
+        "c0(x0)",
+        "not c0(x1)",
+        "not c1(x0)",
+        "not c0(x0) or c2",
+        "not c0(x0) and c2",
+        "true",
+        "false",
+    ] {
+        assert!(value.match_negated(&Cnf::parse(wrong)).is_none());
+    }
+    let equation = Cnf::parse("c0 = c1");
+    assert!(equation.match_negated(&equation.negate()).is_none());
 }

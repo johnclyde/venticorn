@@ -421,12 +421,15 @@ impl<'a> Conversion<'a> {
         let witnesses = self.symbols.get().synthetic_types.len();
         let left_negative = self.signed_cnf(left, true)?;
         let right_match = self.signed_cnf(right, different)?;
-        // A reduced application may expose a signed predicate. This shortcut
-        // is valid only when neither side introduced a binder or a witness.
+        // An application can expose a single predicate in just one polarity.
+        // Keep separate scopes for quantified occurrences in each direction.
+        let left_positive = self.signed_cnf(left, false)?;
+        let right_mismatch = self.signed_cnf(right, !different)?;
         if self.next_variable == next && self.symbols.get().synthetic_types.len() == witnesses {
-            if let (Some((a, x)), Some((b, y))) =
-                (left_negative.as_signed_term(), right_match.as_signed_term())
-            {
+            if let (Some((a, x)), Some((b, y))) = (
+                left_negative.match_negated(&left_positive),
+                right_match.match_negated(&right_mismatch),
+            ) {
                 return Ok(Cnf::from_literal(Literal::new(
                     x != y,
                     a.clone(),
@@ -435,8 +438,6 @@ impl<'a> Conversion<'a> {
             }
         }
         let forward = left_negative.or(right_match);
-        let left_positive = self.signed_cnf(left, false)?;
-        let right_mismatch = self.signed_cnf(right, !different)?;
         Ok(forward.and(left_positive.or(right_mismatch)))
     }
 
