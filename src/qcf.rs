@@ -57,6 +57,26 @@ impl QCF {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clausification_separates_sibling_binders() {
+        let leaf = QCF::cnf(vec![vec![Literal::parse("x0")]]);
+        let side = QCF::forall(vec![AcornType::Bool], leaf.clone());
+        assert!(leaf.clone().into_clauses().is_err());
+        assert!(QCF::exists(vec![AcornType::Bool], leaf)
+            .into_clauses()
+            .is_err());
+        let clauses = QCF::or(side.clone(), side.clone()).into_clauses().unwrap();
+        assert_eq!(clauses, vec![crate::clause::Clause::parse("x0 or x1")]);
+        assert!(QCF::or(side.clone(), QCF::cnf(vec![]))
+            .into_clauses()
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            QCF::and(side, QCF::False).into_clauses().unwrap(),
+            vec![crate::clause::Clause::impossible()]
+        );
+    }
+
     use super::*;
     #[test]
     fn truth_falsehood_and_bound_leaves_remain_distinct() {
@@ -69,5 +89,94 @@ mod tests {
             QCF::forall(types.clone(), leaf.clone()),
             QCF::exists(types, leaf)
         );
+    }
+}
+
+// This alternative conversion is exercised only against the production normalizer.
+#[cfg(test)]
+mod conversion {
+    use super::*;
+    use crate::atom::{Atom, AtomId};
+    use crate::clause::Clause;
+    use crate::term::Term;
+
+    fn remap(term: &mut Term, slots: &[AtomId]) -> Result<(), String> {
+        if let Atom::Variable(i) = term.head {
+            term.head = Atom::Variable(
+                *slots
+                    .get(usize::from(i))
+                    .ok_or("unbound formula variable")?,
+            );
+        }
+        for arg in &mut term.args {
+            remap(arg, slots)?;
+        }
+        Ok(())
+    }
+
+    impl QCF {
+        pub(super) fn into_clauses(self) -> Result<Vec<Clause>, String> {
+            Ok(self
+                .lists(&mut vec![], &mut 0)?
+                .into_iter()
+                .map(|row| {
+                    if row.is_empty() {
+                        Clause::impossible()
+                    } else {
+                        Clause::new(row)
+                    }
+                })
+                .collect())
+        }
+        // Sibling branches share the outer scope, but allocate fresh inner slots.
+        fn lists(
+            self,
+            slots: &mut Vec<AtomId>,
+            next: &mut usize,
+        ) -> Result<Vec<Vec<Literal>>, String> {
+            Ok(match self {
+                QCF::ForAll(types, body) => {
+                    let base = slots.len();
+                    for _ in types {
+                        slots.push(
+                            AtomId::try_from(*next).map_err(|_| "too many formula variables")?,
+                        );
+                        *next += 1;
+                    }
+                    let rows = body.lists(slots, next)?;
+                    slots.truncate(base);
+                    rows
+                }
+                QCF::Exists(..) => return Err("unresolved existential".into()),
+                QCF::False => vec![vec![]],
+                QCF::CNF(mut rows) => {
+                    for lit in rows.iter_mut().flatten() {
+                        remap(&mut lit.left, slots)?;
+                        remap(&mut lit.right, slots)?;
+                    }
+                    rows
+                }
+                QCF::And(a, b) => {
+                    let mut left = a.lists(slots, next)?;
+                    left.extend(b.lists(slots, next)?);
+                    if left.iter().any(Vec::is_empty) {
+                        vec![vec![]]
+                    } else {
+                        left
+                    }
+                }
+                QCF::Or(a, b) => {
+                    let left = a.lists(slots, next)?;
+                    let right = b.lists(slots, next)?;
+                    let mut rows = vec![];
+                    for l in &left {
+                        for r in &right {
+                            rows.push(l.iter().chain(r).cloned().collect());
+                        }
+                    }
+                    rows
+                }
+            })
+        }
     }
 }
