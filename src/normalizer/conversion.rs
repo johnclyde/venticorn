@@ -63,6 +63,15 @@ impl<'a> Conversion<'a> {
     }
     fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
+            AcornValue::Binary(BinaryOp::Implies, left, right) => {
+                let a = self.signed_lists(left, !negate)?;
+                let b = self.signed_lists(right, negate)?;
+                Ok(if negate {
+                    Self::and(a, b)
+                } else {
+                    Self::or(a, b)
+                })
+            }
             AcornValue::Not(body) => self.signed_lists(body, !negate),
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();
