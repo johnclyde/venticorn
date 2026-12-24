@@ -2341,8 +2341,8 @@ fn exported_witness_certificate_replays_after_reloading_the_project() {
 }
 
 #[test]
-fn conjunction_inside_a_constructor_is_a_recoverable_normalization_error() {
-    let error = verify(
+fn conjunction_inside_a_constructor_is_a_well_formed_proof_goal() {
+    let result = verify(
         r#"
         structure BoxedBool {
             value: Bool
@@ -2354,14 +2354,29 @@ fn conjunction_inside_a_constructor_is_a_recoverable_normalization_error() {
 
         theorem boxed_and_comm(a: BoxedBool, b: BoxedBool) {
             boxed_and(a, b) = boxed_and(b, a)
+        } by {
+            if a.value {
+                if b.value {
+                    boxed_and(a, b).value
+                    boxed_and(b, a).value
+                    boxed_and(a, b).value = boxed_and(b, a).value
+                } else {
+                    not boxed_and(a, b).value
+                    not boxed_and(b, a).value
+                    boxed_and(a, b).value = boxed_and(b, a).value
+                }
+                boxed_and(a, b).value = boxed_and(b, a).value
+            } else {
+                not boxed_and(a, b).value
+                not boxed_and(b, a).value
+                boxed_and(a, b).value = boxed_and(b, a).value
+            }
+            boxed_and(a, b).value = boxed_and(b, a).value
         }
     "#,
     )
-    .unwrap_err();
-    assert!(
-        error.contains("Cannot convert") && error.contains("and") && error.contains("to term"),
-        "{error}"
-    );
+    .expect("a Boolean constructor argument must normalize");
+    assert_eq!(result, Outcome::Success);
 }
 
 #[test]
