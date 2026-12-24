@@ -142,12 +142,12 @@
 
 <main>
   {#if selection !== null && selection.steps !== null}
-    <h1 class="header">{selection.goalName}</h1>
+    <Goal goal={selection} {showLocation} />
     <p>Saved proof checked.</p>
   {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
-    <Goal {searchResponse} {showLocation} />
+    <Goal goal={searchResponse} {showLocation} />
     <hr />
     <br />
     <ProofStatus status={searchResponse.status} on:click={insertProof} />

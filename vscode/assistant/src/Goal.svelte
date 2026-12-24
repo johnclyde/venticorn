@@ -1,23 +1,23 @@
 <!-- Modified for Venticorn: wrapping headings and keyboard-accessible navigation. -->
 <script lang="ts">
-  export let searchResponse: SearchResponse;
+  export let goal: Pick<SearchResponse, "goalName" | "goalRange" | "uri">;
   export let showLocation: (uri: string, range: Range) => void;
 
   function callback() {
-    if (searchResponse.goalRange !== null) {
-      showLocation(searchResponse.uri, searchResponse.goalRange);
+    if (goal.goalRange !== null) {
+      showLocation(goal.uri, goal.goalRange);
     }
   }
 </script>
 
-{#if searchResponse.goalName === null}
+{#if goal.goalName === null}
   <h1 class="header">There is no goal.</h1>
-{:else if searchResponse.goalRange === null}
-  <h1 class="header">{searchResponse.goalName}</h1>
+{:else if goal.goalRange === null}
+  <h1 class="header">{goal.goalName}</h1>
 {:else}
   <h1 class="header">
     <button class="goal-link" type="button" on:click={callback}
-      >{searchResponse.goalName}</button
+      >{goal.goalName}</button
     >
   </h1>
 {/if}
