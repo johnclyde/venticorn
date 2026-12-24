@@ -672,91 +672,6 @@ impl Normalizer {
         }
     }
 
-    /// Converts a value that is already in CNF into lists of literals.
-    /// Each Vec<Literal> is a disjunction, an "or" node.
-    /// The outer list is a conjunction requiring every disjunction to hold.
-    /// Returns Ok(Some(cnf)) if it can be turned into CNF.
-    /// Returns Ok(None) if it's an impossibility.
-    /// Returns an error if we failed in some user-reportable way.
-    #[cfg(test)]
-    fn into_literal_lists(&self, value: &AcornValue) -> Result<Option<Vec<Vec<Literal>>>, String> {
-        match value {
-            AcornValue::Binary(BinaryOp::And, left, right) => {
-                let mut left = match self.into_literal_lists(left)? {
-                    Some(left) => left,
-                    None => return Ok(None),
-                };
-                let right = match self.into_literal_lists(right)? {
-                    Some(right) => right,
-                    None => return Ok(None),
-                };
-                left.extend(right);
-                Ok(Some(left))
-            }
-            AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let left = self.into_literal_lists(left)?;
-                let right = self.into_literal_lists(right)?;
-                match (left, right) {
-                    (None, None) => Ok(None),
-                    (Some(result), None) | (None, Some(result)) => Ok(Some(result)),
-                    (Some(left), Some(right)) => {
-                        let mut results = vec![];
-                        for left_result in &left {
-                            for right_result in &right {
-                                let mut combined = left_result.clone();
-                                combined.extend(right_result.clone());
-                                results.push(combined);
-                            }
-                        }
-                        Ok(Some(results))
-                    }
-                }
-            }
-            AcornValue::Bool(true) => Ok(Some(vec![])),
-            AcornValue::Bool(false) => Ok(None),
-            _ => {
-                let literal = self.literal_from_value(value)?;
-                if literal.is_tautology() {
-                    Ok(Some(vec![]))
-                } else {
-                    Ok(Some(vec![vec![literal]]))
-                }
-            }
-        }
-    }
-
-    // Turns a value that is already in CNF into clauses.
-    #[cfg(test)]
-    fn normalize_cnf(&self, value: AcornValue) -> Result<Vec<Clause>, String> {
-        let mut universal = vec![];
-        let value = value.remove_forall(&mut universal);
-        match self.into_literal_lists(&value) {
-            Ok(Some(lists)) => Ok(self.normalize_literal_lists(lists)),
-            Ok(None) => Ok(vec![Clause::impossible()]),
-            Err(s) => {
-                // value is essentially a subvalue with the universal quantifiers removed,
-                // so reconstruct it to display it nicely.
-                let reconstructed = AcornValue::forall(universal, value);
-                Err(format!(
-                    "\nerror converting {} to CNF:\n{}",
-                    reconstructed, s
-                ))
-            }
-        }
-    }
-
-    #[cfg(test)]
-    fn normalize_literal_lists(&self, literal_lists: Vec<Vec<Literal>>) -> Vec<Clause> {
-        let mut clauses = vec![];
-        for literals in literal_lists {
-            assert!(literals.len() > 0);
-            let clause = Clause::new(literals);
-            // println!("clause: {}", clause);
-            clauses.push(clause);
-        }
-        clauses
-    }
-
     /// Reserve the existential prefix in allocation order. The remaining
     /// variables are universal within their respective clauses.
     pub fn generalize_witnesses(clauses: &[Clause], ids: &[AtomId]) -> Result<Vec<Clause>, String> {
@@ -1462,7 +1377,10 @@ mod tests {
             n.normalize_value(&value, NewConstantType::Disallowed)
                 .unwrap()
         );
-        assert_eq!(result[1..], n.normalize_cnf(value).unwrap());
+        assert_eq!(
+            result[1..],
+            Conversion::new(&mut n).clauses(&value).unwrap()
+        );
     }
     #[test]
     fn pointwise_expansion_and_function_equality_have_distinct_uses() {
@@ -1475,9 +1393,9 @@ mod tests {
             |name: &str| AcornValue::constant(ModuleId(2), name.into(), vec![], signature.clone());
         let value = AcornValue::equals(term("f"), term("g"));
         let mut n = Normalizer::new();
-        assert!(n.normalize_cnf(value.clone()).is_err());
+        assert!(Conversion::new(&mut n).clauses(&value).is_err());
         n.register_value(&value, NewConstantType::Global).unwrap();
-        let direct = n.normalize_cnf(value.clone()).unwrap();
+        let direct = Conversion::new(&mut n).clauses(&value).unwrap();
         let expanded = n.convert_then_normalize(&value, false.into()).unwrap();
         assert_eq!((direct.len(), expanded.len()), (1, 1));
         assert!(!direct[0].has_any_variable());
@@ -1558,7 +1476,7 @@ mod tests {
     }
     #[test]
     fn raw_disjunctions_preserve_repeated_literals_in_source_order() {
-        let mut n = Normalizer::new();
+        let n = Normalizer::new();
         let a = AcornValue::Variable(0, AcornType::Bool);
         let b = AcornValue::Variable(1, AcornType::Bool);
         let clause = n
