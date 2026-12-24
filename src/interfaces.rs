@@ -47,14 +47,10 @@ impl ProgressResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ProgressParams {}
 
-// The SearchParams are sent from extension to language server to start searching for a proof.
-//
-// NOTE: this struct defines the format used for the params in JavaScript as well.
-//  See:
-//  the SearchParams interface in extension.ts
+/// Identifies one saved selection. Interactive search uses the same wire format.
 #[derive(Debug, Eq, PartialEq, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SearchParams {
+pub struct SelectionParams {
     // Which document
     pub uri: Url,
     pub version: i32,
@@ -304,8 +300,8 @@ pub struct InfoResponse {
     pub result: Option<InfoResult>,
 }
 
-/// Selection identifies a saved goal without creating or replacing a search.
-pub type SelectionParams = SearchParams;
+/// Compatibility name for clients explicitly requesting a search.
+pub type SearchParams = SelectionParams;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
