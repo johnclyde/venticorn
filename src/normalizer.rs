@@ -2908,12 +2908,13 @@ mod prepared_instance_normalization_tests {
         }
         let (_, value) = node.node().as_theorem().unwrap();
         // Inspect canonical identity before the normalizer eliminates tautologies.
-        let mut quantifiers = vec![];
-        let body = value.clone().remove_forall(&mut quantifiers);
+        let AcornValue::ForAll(quantifiers, body) = value else {
+            panic!("expected a universal premise")
+        };
         normalizer
-            .register_value(&body, NewConstantType::Local)
+            .register_value(body, NewConstantType::Local)
             .unwrap();
-        let literal = normalizer.bound_literal(&body, None).unwrap();
+        let literal = normalizer.bound_literal(body, None).unwrap();
         assert!(literal.is_tautology());
         let clause = Clause::new(vec![literal]);
         assert_eq!(
@@ -2928,10 +2929,11 @@ mod prepared_instance_normalization_tests {
         );
         let denormalized = normalizer.denormalize(&clause);
         denormalized.validate().unwrap();
-        let mut roundtrip_quantifiers = vec![];
-        let roundtrip_body = denormalized.remove_forall(&mut roundtrip_quantifiers);
+        let AcornValue::ForAll(roundtrip_quantifiers, roundtrip_body) = &denormalized else {
+            panic!("expected a universal result")
+        };
         assert_eq!(roundtrip_quantifiers, quantifiers);
-        let roundtrip = normalizer.bound_literal(&roundtrip_body, None).unwrap();
+        let roundtrip = normalizer.bound_literal(roundtrip_body, None).unwrap();
         assert_eq!(Clause::new(vec![roundtrip]), clause);
         assert!(normalizer
             .normalize(value, true)

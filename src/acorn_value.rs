@@ -1096,44 +1096,6 @@ impl AcornValue {
         }
     }
 
-    /// For an "if" among three boolean values, replace it with an equivalent value that
-    /// doesn't use if-then-else nodes.
-    fn if_replacement(a: AcornValue, b: AcornValue, c: AcornValue) -> AcornValue {
-        let (a, b, c) = (a.replace_if(), b.replace_if(), c.replace_if());
-        let not_a_imp_c = AcornValue::implies(a.clone().negate(), c);
-        let a_imp_b = AcornValue::implies(a, b);
-        AcornValue::and(a_imp_b, not_a_imp_c)
-    }
-
-    /// Replaces all "if" nodes by extracting them into boolean values and then replacing them.
-    /// This should only be called on boolean values.
-    pub fn replace_if(self) -> AcornValue {
-        assert!(self.is_bool_type());
-
-        match self {
-            AcornValue::Binary(op, left, right) if left.is_bool_type() => {
-                // The subvalues are still boolean, so we can recurse.
-                let new_left = left.replace_if();
-                let new_right = right.replace_if();
-                return AcornValue::Binary(op, Box::new(new_left), Box::new(new_right));
-            }
-
-            AcornValue::IfThenElse(a, b, c) => AcornValue::if_replacement(*a, *b, *c),
-
-            AcornValue::Not(value) => AcornValue::Not(Box::new(value.replace_if())),
-            AcornValue::ForAll(quants, value) => {
-                AcornValue::ForAll(quants, Box::new(value.replace_if()))
-            }
-            AcornValue::Exists(quants, value) => {
-                AcornValue::Exists(quants, Box::new(value.replace_if()))
-            }
-            AcornValue::Lambda(args, value) => {
-                AcornValue::Lambda(args, Box::new(value.replace_if()))
-            }
-            _ => self,
-        }
-    }
-
     /// Extract a match without crossing a binder. Each returned case result contains
     /// the surrounding expression, with its existing binders shifted past the case's
     /// newly introduced variables. Variables below stack_size remain in their scope.
@@ -1301,35 +1263,6 @@ impl AcornValue {
                 }
                 Ok(AcornValue::reduce(BinaryOp::And, conjuncts))
             }
-        }
-    }
-
-    /// Removes all "forall" nodes, collecting the quantified types into quantifiers.
-    pub fn remove_forall(self, quantifiers: &mut Vec<AcornType>) -> AcornValue {
-        match self {
-            AcornValue::Binary(BinaryOp::And, left, right) => {
-                let original_num_quants = quantifiers.len() as AtomId;
-                let new_left = left.remove_forall(quantifiers);
-                let added_quants = quantifiers.len() as AtomId - original_num_quants;
-
-                let shifted_right = right.insert_stack(original_num_quants, added_quants);
-                let new_right = shifted_right.remove_forall(quantifiers);
-                AcornValue::Binary(BinaryOp::And, Box::new(new_left), Box::new(new_right))
-            }
-            AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let original_num_quants = quantifiers.len() as AtomId;
-                let new_left = left.remove_forall(quantifiers);
-                let added_quants = quantifiers.len() as AtomId - original_num_quants;
-
-                let shifted_right = right.insert_stack(original_num_quants, added_quants);
-                let new_right = shifted_right.remove_forall(quantifiers);
-                AcornValue::Binary(BinaryOp::Or, Box::new(new_left), Box::new(new_right))
-            }
-            AcornValue::ForAll(new_quants, value) => {
-                quantifiers.extend(new_quants);
-                value.remove_forall(quantifiers)
-            }
-            _ => self,
         }
     }
 
