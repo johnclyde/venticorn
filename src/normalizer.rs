@@ -1191,6 +1191,62 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_if_then_else_with_true_branch_under_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            let d: Bool = axiom
+
+            theorem goal {
+                a = if b {
+                    true
+                } else {
+                    d
+                }
+            }
+            "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &["not a or d or b", "not b or a", "not d or b or a"],
+        );
+    }
+    #[test]
+    fn test_if_then_else_under_equality() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            let a: Bool = axiom
+            let b: Bool = axiom
+            let c: Bool = axiom
+            let d: Bool = axiom
+
+            theorem goal {
+                a = if b {
+                    c
+                } else {
+                    d
+                }
+            }
+            "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &[
+                "not b or not a or c",
+                "not a or d or b",
+                "not c or not b or a",
+                "not d or b or a",
+            ],
+        );
+    }
+    #[test]
     fn conditional_equality_with_a_bound_predicate() {
         let mut env = Environment::test();
         env.add(
