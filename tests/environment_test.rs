@@ -1135,3 +1135,11 @@ fn test_env_destructuring_with_attribute() {
         "#,
     );
 }
+
+#[test]
+fn pattern_witnesses_remain_out_of_scope_during_their_proof() {
+    let mut env = Environment::new_test();
+    env.add("define id(b: Bool) -> Bool { b }");
+    env.bad("let id(a) = true by {\n a\n}");
+    assert!(!env.bindings.has_constant_name("a"));
+}
