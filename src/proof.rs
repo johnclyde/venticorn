@@ -245,13 +245,16 @@ impl<'a> Proof<'a> {
         }
     }
 
-    /// Add a new step, which becomes a node in the graph.
+    /// Index a step once, independently of its optional presentation.
     pub fn add_step(&mut self, id: ProofStepId, step: &'a ProofStep) {
-        if self.nodes.is_empty() {
-            self.positions.insert(id, self.all_steps.len());
-            self.all_steps.push((id, step));
-            return;
+        if !self.nodes.is_empty() {
+            self.add_presentation_node(id, step);
         }
+        self.positions.insert(id, self.all_steps.len());
+        self.all_steps.push((id, step));
+    }
+
+    fn add_presentation_node(&mut self, id: ProofStepId, step: &'a ProofStep) {
         let value = match id {
             ProofStepId::Final => NodeValue::Contradiction,
             ProofStepId::Active(_) | ProofStepId::Passive(_) => NodeValue::Clause(&step.clause),
@@ -281,9 +284,6 @@ impl<'a> Proof<'a> {
             let premise = NodeId::try_from(self.positions[&i] + 1).expect("too many proof steps");
             insert_edge(&mut self.nodes, premise, node_id);
         }
-
-        self.positions.insert(id, self.all_steps.len());
-        self.all_steps.push((id, step));
     }
 
     fn proof_step(&self, id: ProofStepId) -> Option<&'a ProofStep> {
