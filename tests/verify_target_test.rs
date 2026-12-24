@@ -1683,3 +1683,27 @@ fn select_reads_checked_proofs_by_module_and_file_without_searching() {
         assert!(!select(target, line).status.success());
     }
 }
+
+#[test]
+fn strict_verification_checks_sources_before_reusing_cached_proofs() {
+    let fixture = Fixture::new("strict_policy");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("honest.ac"), "// axiom\ntheorem fine { true }").unwrap();
+    fs::write(lib.join("assumed.ac"), "axiom assumed { true }").unwrap();
+    fs::write(
+        lib.join("consumer.ac"),
+        "import assumed\ntheorem fine { true }",
+    )
+    .unwrap();
+    assert!(fixture.run(&["--strict", "honest"]).status.success());
+    assert!(fixture.run(&["--cache", "consumer"]).status.success());
+    for module in ["assumed", "consumer"] {
+        let result = fixture.run(&["--strict", "--cache", module]);
+        assert!(!result.status.success(), "{}", text(&result));
+        assert!(
+            text(&result).contains("axiom keyword is not allowed"),
+            "{}",
+            text(&result)
+        );
+    }
+}

@@ -49,6 +49,7 @@ impl VerifierOutput {
 
 #[derive(Clone, Default)]
 struct RunOptions {
+    strict: bool,
     training_dir: Option<std::path::PathBuf>,
     line: Option<u32>,
     verbose: bool,
@@ -96,6 +97,12 @@ impl Verifier {
                 ..Default::default()
             },
         }
+    }
+
+    /// Reject explicit axioms throughout the selected dependency closure.
+    pub fn with_strict(mut self, enabled: bool) -> Self {
+        self.options.strict = enabled;
+        self
     }
 
     /// Deliver proof output through the same handler as other build messages.
@@ -201,6 +208,10 @@ impl Verifier {
         let filtered = config.uses_hints_only();
         let mut project = Project::with_library(start, self.library.as_deref(), config)
             .map_err(|error| format!("error loading library: {}", error))?;
+        project.reject_axioms = self.options.strict;
+        if self.options.strict {
+            project.check_hashes = false;
+        }
         let targeted = self.target.is_some();
         let mut load_failure = None;
         if let Some(target) = &self.target {
@@ -330,6 +341,10 @@ impl PreparedVerification<'_> {
 
 #[derive(Default, clap::Args)]
 pub struct VerificationArgs {
+    /// Reject explicit axioms, including those in imported modules.
+    #[clap(long)]
+    strict: bool,
+
     /// Replay saved certificates read-only and export each checked proof to a new file.
     #[clap(long,value_name="DIR",conflicts_with_all=["cache","filtered","no_cache","append_to"])]
     generate_training: Option<std::path::PathBuf>,
@@ -451,6 +466,7 @@ impl VerificationArgs {
         let mut verifier = Verifier::with_config(config, self.module.or(self.target), false);
         verifier.named_module = named_module;
         verifier.library = self.library;
+        verifier.options.strict = self.strict;
         verifier.options.training_dir = self.generate_training;
         verifier.append_to = self.append_to;
         verifier

@@ -80,6 +80,17 @@ impl ProjectBuild<'_, '_, '_> {
         // The first phase is the "loading phase". We load modules and look for errors.
         // If there are errors, we won't try to do proving.
         let mut envs = vec![];
+        if project.reject_axioms {
+            // A selected target may report only a secondary import error.
+            // Include the primary source diagnostic from its dependency.
+            for (id, error) in project.errors() {
+                let module = &project.modules[id.index()].descriptor;
+                if !error.secondary && !project.targets.contains(module) {
+                    self.builder
+                        .log_loading_error_at(module, &project.display_path(module), error);
+                }
+            }
+        }
         for target in &targets {
             let module = project.get_module_by_ref(target);
             match module {

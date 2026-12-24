@@ -174,6 +174,7 @@ pub struct Project {
 
     /// Reprove each goal and require an independently checked refutation.
     pub use_certs: bool,
+    pub(crate) reject_axioms: bool,
     verify: bool,
 }
 
@@ -321,6 +322,7 @@ impl Project {
             workspace_targets: HashSet::new(),
             module_caches: Arc::new(Mutex::new(ModuleCacheSet::default())),
             cache_policy: CachePolicy::MemoryOnly,
+            reject_axioms: false,
             persistent_cache: None,
             build_stopped: Arc::new(CancellationToken::new()),
             check_hashes: true,
@@ -1599,7 +1601,17 @@ impl Project {
 
         let mut env = Environment::new(module_id);
         let tokens = Token::scan(&text);
-        let module = if let Err(e) = env.add_tokens(self, tokens) {
+        // Enforce the source policy before admitting cached evidence. The
+        // lexer distinguishes a keyword from comments and identifiers.
+        let forbidden = if self.reject_axioms {
+            tokens.iter().find(|t| t.token_type == TokenType::Axiom)
+        } else {
+            None
+        };
+        let module = if let Some(token) = forbidden {
+            use crate::compilation::ErrorSource;
+            Module::Error(token.error("axiom keyword is not allowed in strict mode"))
+        } else if let Err(e) = env.add_tokens(self, tokens) {
             Module::Error(e)
         } else {
             Module::Ok(env)
