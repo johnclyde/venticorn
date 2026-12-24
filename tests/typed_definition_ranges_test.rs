@@ -23,6 +23,7 @@ class State {
 let earlier: Bool = true
 let alias: Bool = earlier
 from library import Export, value
+import library
 ";
     project.mock("/mock/main.ac", source);
     let module = project.expect_ok("main");
@@ -45,7 +46,8 @@ from library import Export, value
         ("let later", "State.l", "later"),
         ("let alias", "ali", "alias"),
         ("from library", "Exp", "Export"),
-        ("from library", "library.v", "value"),
+        ("from library", "val", "value"),
+        ("import library", "library.v", "value"),
     ] {
         let at = line(declaration);
         assert!(
