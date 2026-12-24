@@ -473,29 +473,27 @@ impl<'a> Builder<'a> {
         assert_eq!(self.module(), module);
         let info = self.current_module.take().expect("no current module");
         let completed = (self.metrics.goals_done - info.goals_started_at) as usize;
-        if info.good
-            && info.expected_goals == Some(completed)
-            && info.verified.len() == completed
-            && info.goals.len() == completed
+        let (Some(hash), Some(cache)) = (info.hash, self.new_cache.as_mut()) else {
+            return;
+        };
+        if !info.good
+            || info.expected_goals != Some(completed)
+            || info.verified.len() != completed
+            || info.goals.len() != completed
         {
-            if let Some(hash) = info.hash {
-                if let Some(cache) = &mut self.new_cache {
-                    cache.insert_completed(
-                        info.module_ref,
-                        hash,
-                        info.direct_dependencies,
-                        info.verified,
-                        info.goals,
-                        info.theorem_premises
-                            .into_iter()
-                            .filter_map(|(name, premises)| {
-                                premises.map(|premises| (name, premises))
-                            })
-                            .collect(),
-                    );
-                }
-            }
+            return;
         }
+        cache.insert_completed(
+            info.module_ref,
+            hash,
+            info.direct_dependencies,
+            info.verified,
+            info.goals,
+            info.theorem_premises
+                .into_iter()
+                .filter_map(|(name, premises)| premises.map(|premises| (name, premises)))
+                .collect(),
+        );
     }
 
     // Cache metadata is only exposed after every target finishes. In particular, a
