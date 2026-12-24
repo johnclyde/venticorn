@@ -643,6 +643,20 @@ impl Normalizer {
         }
     }
 
+    /// Probe a plain operand without allocating witnesses. Unsupported structure
+    /// can be handled by the caller, while ill-typed bindings remain errors.
+    fn try_plain_term(
+        &self,
+        value: &AcornValue,
+        bindings: Option<&[Term]>,
+    ) -> Result<Option<Term>, String> {
+        if value.is_term() {
+            self.bound_term(value, bindings).map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
@@ -657,18 +671,13 @@ impl Normalizer {
             value = inner;
         }
         match value {
-            AcornValue::Application(_) if !value.is_term() => Ok(None),
             AcornValue::Bool(b) => Ok(Some(SignedTerm {
                 term: Term::new_true(),
                 negated: negated ^ !b,
             })),
-            AcornValue::Variable(..) | AcornValue::Constant(_) | AcornValue::Application(_) => {
-                Ok(Some(SignedTerm {
-                    term: self.bound_term(value, bindings)?,
-                    negated,
-                }))
-            }
-            _ => Ok(None),
+            _ => Ok(self
+                .try_plain_term(value, bindings)?
+                .map(|term| SignedTerm { term, negated })),
         }
     }
 

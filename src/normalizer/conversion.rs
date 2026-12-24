@@ -290,13 +290,13 @@ impl<'a> Conversion<'a> {
     }
 
     fn comparison_operand(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
-        if value.is_term() {
-            self.symbols
-                .get()
-                .bound_term(value, Some(&self.stack))
-                .map(Branching::Plain)
-        } else {
-            self.branching_term(value)
+        match self
+            .symbols
+            .get()
+            .try_plain_term(value, Some(&self.stack))?
+        {
+            Some(term) => Ok(Branching::Plain(term)),
+            None => self.branching_term(value),
         }
     }
 
