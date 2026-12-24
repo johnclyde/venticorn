@@ -33,3 +33,29 @@ fn context_uses_loaded_bounds_and_rejects_stale_lines() {
     goal.module_id = venticorn::module::ModuleId(u16::MAX);
     assert!(GoalContext::from_project_and_goal(&project, &goal).is_none());
 }
+
+#[test]
+fn flat_records_preserve_indentation_and_optional_sections() {
+    use venticorn::certificate::Certificate;
+    let context = GoalContext {
+        theorem_prefix_lines: Some(vec!["theorem result {".into()]),
+        goal_lines: vec!["  p implies q".into()],
+        hypothesis: Some("p".into()),
+        counterfactual: "not q".into(),
+    };
+    let mut out = Vec::new();
+    context.write_to(&mut out).unwrap();
+    Certificate::placeholder("pending".into())
+        .write_proof_to(&mut out)
+        .unwrap();
+    assert_eq!(
+        out,
+        b"@T\ntheorem result {\n@G\n  p implies q\n@H\np\n@C\nnot q\n"
+    );
+    out.clear();
+    Certificate::new("empty".into(), Some(vec![]))
+        .write_proof_to(&mut out)
+        .unwrap();
+    assert_eq!(out, b"@P\n");
+    assert!(context.write_to(&mut [0u8; 2][..]).is_err());
+}
