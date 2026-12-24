@@ -230,10 +230,23 @@ impl Environment {
     }
 
     pub fn add_definition_named(&mut self, project: &Project, name: &LocalName) {
+        self.try_add_definition_named(project, name)
+            .expect("validated definition");
+    }
+
+    pub(crate) fn try_add_definition_named(
+        &mut self,
+        project: &Project,
+        name: &LocalName,
+    ) -> Result<(), String> {
         let Some((potential, definition)) = self.bindings.definition_entry(name) else {
-            return;
+            return Ok(());
         };
-        let range = *self.bindings.definition_ranges.get(name).unwrap();
+        let range = *self
+            .bindings
+            .definition_ranges
+            .get(name)
+            .ok_or_else(|| format!("missing declaration range for {name}"))?;
         let source = Source::constant_definition(
             self.module_id,
             range,
@@ -241,9 +254,9 @@ impl Environment {
             potential.clone().to_generic_value(),
             name.to_string(),
         );
-        let definition = DefinitionFact::new(potential.clone(), definition.clone(), source)
-            .expect("a validated declaration must have a consistent defining equation");
+        let definition = DefinitionFact::new(potential.clone(), definition.clone(), source)?;
         self.push_node(Node::definition(project, self, definition));
+        Ok(())
     }
 
     // Compatibility entry points retain the existing public signatures.
@@ -272,7 +285,7 @@ impl Environment {
         constant_type: AcornType,
         definition: Option<AcornValue>,
         range: Range,
-    ) {
+    ) -> Result<(), String> {
         self.bindings.insert_declaration(
             GlobalName::new(self.module_id, name.clone()),
             params,
@@ -281,7 +294,7 @@ impl Environment {
             None,
         );
         self.bindings.definition_ranges.insert(name.clone(), range);
-        self.add_definition_named(project, &name);
+        self.try_add_definition_named(project, &name)
     }
 
     pub fn get_definition(&self, name: &str) -> Option<&AcornValue> {
