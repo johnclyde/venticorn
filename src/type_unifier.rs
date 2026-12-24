@@ -120,12 +120,16 @@ impl<'a> TypeUnifier<'a> {
     /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
     pub(crate) fn resolve_with_inference(
         mut self,
-        unresolved: UnresolvedConstant,
-        args: Vec<AcornValue>,
+        mut unresolved: UnresolvedConstant,
+        mut args: Vec<AcornValue>,
         arg_sources: &[&Expression],
         expected_type: Option<&AcornType>,
         source: &dyn ErrorSource,
     ) -> compilation::Result<AcornValue> {
+        let offset = usize::from(unresolved.receiver.is_some());
+        if let Some(receiver) = unresolved.receiver.take() {
+            args.insert(0, *receiver);
+        }
         if unresolved.generic_type.has_arbitrary() {
             return Err(source.error("generic function cannot capture arbitrary types"));
         }
@@ -141,7 +145,10 @@ impl<'a> TypeUnifier<'a> {
                 )));
             }
             for (i, (arg, expected)) in args.iter().zip(&ft.arg_types).enumerate() {
-                let arg_source: &dyn ErrorSource = arg_sources.get(i).map_or(source, |expr| *expr);
+                let arg_source: &dyn ErrorSource = i
+                    .checked_sub(offset)
+                    .and_then(|j| arg_sources.get(j))
+                    .map_or(source, |expr| *expr);
                 self.match_argument(expected, &arg.get_type(), i + 1, arg_source)?;
             }
         }

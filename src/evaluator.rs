@@ -462,6 +462,17 @@ impl<'ctx> Evaluator<'ctx> {
         instance: AcornValue,
         name: &str,
     ) -> compilation::Result<AcornValue> {
+        let function = self.instance_member(source, &instance, name)?;
+        self.bindings
+            .apply_potential(source, function, vec![instance], None)
+    }
+
+    fn instance_member(
+        &self,
+        source: &dyn ErrorSource,
+        instance: &AcornValue,
+        name: &str,
+    ) -> compilation::Result<PotentialValue> {
         let base_type = instance.get_type();
         let (module, owner, function) = match &base_type {
             AcornType::Data(class, _) => (
@@ -500,8 +511,34 @@ impl<'ctx> Evaluator<'ctx> {
                 source.error(&format!("unknown attribute '{}.{}'", owner, name))
             }
         })?;
+        Ok(function)
+    }
+
+    fn bind_member(
+        &self,
+        source: &dyn ErrorSource,
+        instance: AcornValue,
+        name: &str,
+    ) -> compilation::Result<PotentialValue> {
+        let mut function = self.instance_member(source, &instance, name)?;
+        if let PotentialValue::Unresolved(method) = &mut function {
+            let AcornType::Function(signature) = &method.generic_type else {
+                return Err(source.error("expected a method"));
+            };
+            let receiver_type = signature
+                .arg_types
+                .first()
+                .ok_or_else(|| source.error("expected a receiver"))?;
+            let mut inference = TypeUnifier::new(self.bindings.proof_scope());
+            inference.match_argument(receiver_type, &instance.get_type(), 1, source)?;
+            if inference.len() < method.params.len() {
+                method.receiver = Some(Box::new(instance));
+                return Ok(function);
+            }
+        }
         self.bindings
             .apply_potential(source, function, vec![instance], None)
+            .map(PotentialValue::Resolved)
     }
 
     /// Evaluates a single name, which may be namespaced to another named entity.
@@ -529,10 +566,9 @@ impl<'ctx> Evaluator<'ctx> {
             Some(NamedEntity::Unresolved(_)) => {
                 Err(name_token.error("cannot access members of unresolved types"))
             }
-            Some(NamedEntity::Value(instance)) => {
-                let value = self.evaluate_instance_attribute(name_token, instance, name)?;
-                Ok(NamedEntity::Value(value))
-            }
+            Some(NamedEntity::Value(instance)) => self
+                .bind_member(name_token, instance, name)
+                .map(NamedEntity::new),
             Some(NamedEntity::Type(t)) => {
                 if let AcornType::Variable(param) | AcornType::Arbitrary(param) = &t {
                     if let Some(class) = &param.typeclass {
@@ -868,7 +904,7 @@ impl<'ctx> Evaluator<'ctx> {
         expected_type: Option<&AcornType>,
         source: &dyn ErrorSource,
     ) -> compilation::Result<AcornValue> {
-        let AcornType::Function(ft) = &unresolved.generic_type else {
+        let AcornType::Function(ft) = &unresolved.remaining_type() else {
             return Err(source.error("expected a function"));
         };
         if arg_exprs.len() > ft.arg_types.len() {

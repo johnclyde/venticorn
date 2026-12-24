@@ -11,6 +11,8 @@ pub struct UnresolvedConstant {
     /// Complete formal parameters remain in declaration order, including phantom bounds.
     pub(crate) params: Vec<TypeParam>,
     pub(crate) generic_type: AcornType,
+    // Preserve the full declaration until the method arguments supply the missing types.
+    pub(crate) receiver: Option<Box<AcornValue>>,
 }
 
 impl UnresolvedConstant {
@@ -19,7 +21,15 @@ impl UnresolvedConstant {
             name,
             params,
             generic_type,
+            receiver: None,
         }
+    }
+
+    pub(crate) fn remaining_type(&self) -> AcornType {
+        if let (Some(_), AcornType::Function(ft)) = (&self.receiver, &self.generic_type) {
+            return ft.applied_type(1);
+        }
+        self.generic_type.clone()
     }
 
     /// Borrow the same canonical identity before and after specialization.
@@ -30,7 +40,11 @@ impl UnresolvedConstant {
     /// Keep every declared formal as a variable, including bounds and phantom parameters.
     pub fn to_generic_value(self) -> AcornValue {
         let params = self.params.into_iter().map(AcornType::Variable).collect();
-        AcornValue::constant_named(self.name, params, self.generic_type)
+        let head = AcornValue::constant_named(self.name, params, self.generic_type);
+        match self.receiver {
+            Some(receiver) => AcornValue::apply(head, vec![*receiver]),
+            None => head,
+        }
     }
 
     /// Check arity and the captured proof scope before substituting any argument.
@@ -62,10 +76,10 @@ impl UnresolvedConstant {
             .map(|(formal, actual)| (formal.name.clone(), actual.clone()))
             .collect::<Vec<_>>();
         let instance_type = self.generic_type.instantiate(&substitutions);
-        Ok(AcornValue::constant_named(
-            self.global_name().clone(),
-            actuals,
-            instance_type,
-        ))
+        let head = AcornValue::constant_named(self.global_name().clone(), actuals, instance_type);
+        match &self.receiver {
+            Some(receiver) => head.check_apply(vec![*receiver.clone()], None, source),
+            None => Ok(head),
+        }
     }
 }

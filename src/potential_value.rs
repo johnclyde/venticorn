@@ -63,7 +63,7 @@ impl PotentialValue {
     /// Pending declarations expose their generic signature only to inference.
     pub fn get_type(&self) -> AcornType {
         match self {
-            PotentialValue::Unresolved(unresolved) => unresolved.generic_type.clone(),
+            PotentialValue::Unresolved(unresolved) => unresolved.remaining_type(),
             PotentialValue::Resolved(value) => value.get_type(),
         }
     }
