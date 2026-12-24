@@ -1730,3 +1730,20 @@ fn a_targeted_rebuild_preserves_the_rest_of_a_full_inventory() {
     assert_eq!(original, fs::read(root.join("broken.jsonl")).unwrap());
     assert!(fixture.run(&["--reverify", "broken"]).status.success());
 }
+
+#[test]
+fn a_complete_build_retires_deleted_modules_from_the_inventory() {
+    let fixture = Fixture::new("retire_deleted");
+    let lib = fixture.0.join("library");
+    fs::write(lib.join("broken.ac"), "theorem fine { true }").unwrap();
+    let root = lib.join(".venticorn-cache/certificates");
+    let inventory = || venticorn::manifest::Manifest::load(&root).unwrap();
+    assert!(fixture.run(&["--certs"]).status.success());
+    assert!(inventory().contains("broken"));
+    fs::remove_file(lib.join("broken.ac")).unwrap();
+    assert!(fixture.run(&["--certs", "main"]).status.success());
+    assert!(inventory().contains("broken"));
+    assert!(fixture.run(&["--certs"]).status.success());
+    assert!(!inventory().contains("broken"));
+    assert!(inventory().contains("main"));
+}
