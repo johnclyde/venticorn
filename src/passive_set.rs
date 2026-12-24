@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use crate::clause::{Clause, LiteralTrace};
 use crate::features::Features;
 use crate::fingerprint::FingerprintSpecializer;
@@ -7,8 +8,9 @@ use crate::score::Score;
 use crate::scorer::{default_scorer, Scorer};
 use crate::term::Term;
 use crate::variable_map::VariableMap;
+use fxhash::FxHashMap as HashMap;
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 // The PassiveSet stores a bunch of clauses.
@@ -120,7 +122,7 @@ impl PassiveSet {
             clauses: vec![],
             queue: BTreeSet::new(),
             literals: FingerprintSpecializer::new(),
-            singles: HashMap::new(),
+            singles: HashMap::default(),
             contradiction: None,
             all_shallow: true,
             scorer: default_scorer().into(),

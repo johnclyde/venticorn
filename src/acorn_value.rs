@@ -1209,6 +1209,10 @@ impl AcornValue {
         }
     }
 
+    pub(crate) fn compare_match_arms(left: &Self, right: &Self) -> bool {
+        matches!(left, Self::Match(..)) || matches!(right, Self::Match(..))
+    }
+
     /// For a Boolean context C, an exhaustive match is equivalent to the conjunction
     /// of forall(case variables) { scrutinee = pattern -> C(case result) }.
     /// Keep quantifiers in their original scope; only lift matches within that scope.
@@ -1220,11 +1224,17 @@ impl AcornValue {
             return Err("match lowering requires a Boolean context".to_string());
         }
         match self {
-            AcornValue::Binary(op, left, right) if left.is_bool_type() => Ok(AcornValue::Binary(
-                op,
-                Box::new(left.replace_match(stack_size)?),
-                Box::new(right.replace_match(stack_size)?),
-            )),
+            AcornValue::Binary(op, left, right)
+                if left.is_bool_type()
+                    && !(matches!(op, BinaryOp::Equals | BinaryOp::NotEquals)
+                        && Self::compare_match_arms(&left, &right)) =>
+            {
+                Ok(AcornValue::Binary(
+                    op,
+                    Box::new(left.replace_match(stack_size)?),
+                    Box::new(right.replace_match(stack_size)?),
+                ))
+            }
             AcornValue::Not(value) => {
                 Ok(AcornValue::Not(Box::new(value.replace_match(stack_size)?)))
             }

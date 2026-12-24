@@ -1,10 +1,12 @@
+// Modified for Venticorn.
 use std::collections::HashMap;
 use std::fmt;
 
 use crate::acorn_type::AcornType;
-use crate::acorn_value::AcornValue;
+use crate::acorn_value::{AcornValue, ConstantInstance};
 use crate::fact::Fact;
 use crate::names::GlobalName;
+use crate::potential_value::PotentialValue;
 use crate::proof_step::Truthiness;
 use crate::proposition::{MonomorphicProposition, Proposition};
 use crate::type_unifier::{TypeUnifier, UnificationError};
@@ -111,6 +113,9 @@ pub struct Monomorphizer {
 
     /// Facts, goals and definitions request concrete instances in declaration order.
     constant_info: HashMap<GlobalName, GenericConstantInfo>,
+    /// Concrete definitions can hide generic calls. Follow them only when the
+    /// defined constant occurs in a requested expression.
+    dependencies: HashMap<GlobalName, Vec<ConstantInstance>>,
 }
 
 impl Monomorphizer {
@@ -124,6 +129,7 @@ impl Monomorphizer {
             prop_info: vec![],
             output: vec![],
             constant_info: HashMap::new(),
+            dependencies: HashMap::new(),
         }
     }
 
@@ -133,12 +139,29 @@ impl Monomorphizer {
 
     /// Adds a fact that could be either generic or monomorphic.
     pub fn add_fact(&mut self, fact: Fact) {
+        self.insert_fact(fact, true);
+    }
+
+    /// Index the fact itself even when its concrete mentions should
+    /// not trigger specializations of unrelated generic laws.
+    pub(crate) fn insert_fact(&mut self, fact: Fact, demand: bool) {
         match fact {
             Fact::Proposition(proposition) => {
-                self.add_proposition(proposition);
+                if !demand
+                    && matches!(
+                        proposition.source.source_type,
+                        crate::source::SourceType::TypeDefinition(..)
+                    )
+                {
+                    self.index_member_equation(&proposition.value);
+                }
+                self.add_proposition(proposition, demand);
             }
             Fact::Definition(definition) => {
-                self.add_proposition(Arc::new(definition.into_proposition()))
+                if !demand {
+                    self.index_definition(&definition);
+                }
+                self.add_proposition(Arc::new(definition.into_proposition()), demand)
             }
             // Only the immutable scope establishes bounds. An imported or
             // replayed relation cannot enlarge it or produce a proposition.
@@ -155,12 +178,65 @@ impl Monomorphizer {
         }
     }
 
-    fn add_proposition(&mut self, proposition: Arc<Proposition>) {
+    // A concrete definition can hide a generic call, directly or through
+    // an earlier definition. Dependencies request instances, never facts.
+    fn index_definition(&mut self, definition: &crate::fact::DefinitionFact) {
+        let PotentialValue::Resolved(AcornValue::Constant(c)) = definition.potential() else {
+            return;
+        };
+        if !c.params.is_empty() {
+            return;
+        }
+        let mut uses = vec![];
+        definition.definition().find_constants(
+            &|x| {
+                !x.is_generic()
+                    && (!x.params.is_empty() || self.dependencies.contains_key(x.global_name()))
+            },
+            &mut uses,
+        );
+        if !uses.is_empty() {
+            self.dependencies.entry(c.key()).or_default().extend(uses);
+        }
+    }
+
+    // For a member defined as foo<Bar>(x) = qux, a goal about qux can
+    // need a generic law about foo. Index this direction only on concrete
+    // names. The usual substitution checks still enforce the proof scope.
+    fn index_member_equation(&mut self, mut value: &AcornValue) {
+        while let AcornValue::ForAll(_, body) = value {
+            value = body
+        }
+        let AcornValue::Binary(crate::acorn_value::BinaryOp::Equals, lhs, rhs) = value else {
+            return;
+        };
+        let mut head = lhs.as_ref();
+        while let AcornValue::Application(app) = head {
+            head = &app.function
+        }
+        let AcornValue::Constant(member) = head else {
+            return;
+        };
+        if member.params.is_empty() || member.is_generic() {
+            return;
+        }
+        rhs.for_each_constant(&mut |c| {
+            if c.params.is_empty() && !c.is_generic() {
+                let demands = self.dependencies.entry(c.key()).or_default();
+                if !demands.contains(member) {
+                    demands.push(member.clone())
+                }
+            }
+        });
+    }
+
+    fn add_proposition(&mut self, proposition: Arc<Proposition>, demand: bool) {
         if proposition.validate_params().is_err() {
             return;
         }
-        // Directly admitted facts can expose concrete instances needed by definitions.
-        self.add_monomorphs(&proposition.value);
+        if demand {
+            self.add_monomorphs(&proposition.value);
+        }
 
         let i = self.prop_info.len();
         let mut instances = vec![];
@@ -307,12 +383,18 @@ impl Monomorphizer {
 
     /// Make sure that we are generating any monomorphizations that are used in this value.
     pub fn add_monomorphs(&mut self, value: &AcornValue) {
-        let mut monomorphs = vec![];
-        value.find_constants(
-            &|c| !c.params.is_empty() && !c.is_generic(),
-            &mut monomorphs,
-        );
-        for c in monomorphs {
+        value.for_each_constant(&mut |c| self.demand_constant(c));
+    }
+
+    fn demand_constant(&mut self, c: &ConstantInstance) {
+        if c.params.is_empty() {
+            // Consume before descending, so even recursive definitions are visited once.
+            if let Some(uses) = self.dependencies.remove(c.global_name()) {
+                for dep in uses {
+                    self.demand_constant(&dep);
+                }
+            }
+        } else if !c.is_generic() {
             self.monomorphize_matching_props(
                 c.global_name(),
                 &ConstantParams::new(c.type_arguments().cloned().collect()),

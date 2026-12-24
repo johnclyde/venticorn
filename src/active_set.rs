@@ -1,4 +1,6 @@
-use std::collections::{HashMap, HashSet};
+// Modified for Venticorn.
+use fxhash::FxHashMap as HashMap;
+use std::collections::HashSet;
 
 use crate::clause::{Clause, LiteralTrace};
 use crate::fingerprint::FingerprintUnifier;
@@ -106,7 +108,7 @@ impl ActiveSet {
             negative_res_targets: FingerprintUnifier::new(),
             graph: TermGraph::new(),
             subterms: vec![],
-            subterm_map: HashMap::new(),
+            subterm_map: HashMap::default(),
             subterm_unifier: FingerprintUnifier::new(),
             rewrite_tree: RewriteTree::new(),
         }

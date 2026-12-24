@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, HashMap};
+// Modified for Venticorn.
+use fxhash::FxHashMap as HashMap;
+use std::collections::BTreeMap;
 
 use crate::atom::Atom;
 use crate::literal::Literal;
@@ -89,6 +91,14 @@ struct TermFingerprint {
 }
 
 impl TermFingerprint {
+    /// All keys with a fixed root are contiguous. The first suffix
+    /// component is Below at the lower bound, even for a leaf.
+    fn first(ty: TypeId, head: Atom) -> Self {
+        let mut components = [FingerprintComponent::Below; PATHS.len()];
+        components[0] = FingerprintComponent::Something(ty, head);
+        Self { components }
+    }
+
     pub fn new(term: &Term) -> TermFingerprint {
         let mut components = [FingerprintComponent::Nothing; PATHS.len()];
         for (i, path) in PATHS.iter().enumerate() {
@@ -139,15 +149,38 @@ impl<T> FingerprintUnifier<T> {
         let fingerprint = TermFingerprint::new(term);
         let mut result = vec![];
 
-        // TODO: do smart tree things instead of this dumb exhaustive search
-        for (f, values) in &self.tree {
-            if fingerprint.could_unify(f) {
-                for v in values {
-                    result.push(v);
+        // A variable can unify with any head. A fixed head can only
+        // unify with itself or a variable of the same result type.
+        let mut scan = |head| {
+            let start = TermFingerprint::first(term.term_type, head);
+            for (f, values) in self.tree.range(start..) {
+                if f.components[0] != FingerprintComponent::Something(term.term_type, head) {
+                    break;
+                }
+                if fingerprint.could_unify(f) {
+                    result.extend(values.iter());
                 }
             }
+        };
+        let variable = Atom::Variable(0);
+        if term.head.is_variable() {
+            for (f, values) in self
+                .tree
+                .range(TermFingerprint::first(term.term_type, Atom::True)..)
+            {
+                if !matches!(f.components[0],FingerprintComponent::Something(ty,_) if ty==term.term_type)
+                {
+                    break;
+                }
+                if fingerprint.could_unify(f) {
+                    result.extend(values.iter());
+                }
+            }
+        } else {
+            // Preserve full traversal order, even for synthetic heads.
+            scan(variable.min(term.head));
+            scan(variable.max(term.head));
         }
-
         result
     }
 }
@@ -182,7 +215,7 @@ pub struct FingerprintSpecializer<T> {
 impl<T> FingerprintSpecializer<T> {
     pub fn new() -> FingerprintSpecializer<T> {
         FingerprintSpecializer {
-            trees: HashMap::new(),
+            trees: HashMap::default(),
         }
     }
 
@@ -206,8 +239,18 @@ impl<T> FingerprintSpecializer<T> {
             None => return result,
         };
 
-        // TODO: do smart tree things instead of this dumb exhaustive search
-        for (f, values) in tree {
+        let variable = left.head.is_variable();
+        let first = LiteralFingerprint {
+            left: TermFingerprint::first(
+                left.term_type,
+                if variable { Atom::True } else { left.head },
+            ),
+            right: TermFingerprint::first(0, Atom::True),
+        };
+        for (f, values) in tree.range(first..) {
+            if !variable && f.left.components[0] != fingerprint.left.components[0] {
+                break;
+            }
             if fingerprint.could_specialize(f) {
                 for v in values {
                     result.push(v);
@@ -221,6 +264,55 @@ impl<T> FingerprintSpecializer<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indexed_candidates_match_a_full_scan_in_order() {
+        let mut terms = vec![
+            Term::parse("c2(x0, x1)"),
+            Term::parse("c2(c1, x0)"),
+            Term::parse("c2(x0, x1)"),
+        ];
+        for ty in [0, 1, TypeId::MAX] {
+            for head in [
+                Atom::True,
+                Atom::GlobalConstant(0),
+                Atom::LocalConstant(2),
+                Atom::Monomorph(0),
+                Atom::Variable(4),
+                Atom::Synthetic(u16::MAX),
+            ] {
+                terms.push(Term::atom(ty, head));
+            }
+        }
+        let mut all = FingerprintUnifier::new();
+        let mut literals = FingerprintSpecializer::new();
+        let mut inputs = vec![];
+        for (i, t) in terms.iter().enumerate() {
+            all.insert(t, i);
+            let lit = Literal::new(i % 2 == 0, t.clone(), Term::new_true());
+            literals.insert(&lit, i);
+            inputs.push(lit);
+        }
+        for t in &terms {
+            let key = TermFingerprint::new(t);
+            let expected: Vec<_> = all
+                .tree
+                .iter()
+                .filter(|(k, _)| key.could_unify(k))
+                .flat_map(|(_, v)| v)
+                .collect();
+            assert_eq!(all.find_unifying(t), expected);
+        }
+        for lit in inputs {
+            let key = LiteralFingerprint::new(&lit.left, &lit.right);
+            let expected: Vec<_> = literals.trees[&lit.left.term_type]
+                .iter()
+                .filter(|(k, _)| key.could_specialize(k))
+                .flat_map(|(_, v)| v)
+                .collect();
+            assert_eq!(literals.find_specializing(&lit.left, &lit.right), expected);
+        }
+    }
 
     #[test]
     fn test_fingerprint() {

@@ -1,5 +1,7 @@
 // Modified for Venticorn.
-use std::collections::{BTreeSet, HashMap};
+use fxhash::FxHashMap;
+use std::collections::BTreeSet;
+use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hash;
 
@@ -283,10 +285,10 @@ pub struct TermGraph {
     origins: HashMap<ClauseId, StepId>,
 
     // Keying the compounds so that we can check if a composition belongs to an existing group.
-    compound_map: HashMap<CompoundKey, TermId>,
+    compound_map: FxHashMap<CompoundKey, TermId>,
 
     // Each term has its decomposition stored so that we can look it back up again
-    decompositions: HashMap<Decomposition, TermId>,
+    decompositions: FxHashMap<Decomposition, TermId>,
 
     // Drain newly discovered relations only after group indexes are consistent.
     pending: Vec<SemanticOperation>,
@@ -312,8 +314,8 @@ impl TermGraph {
             compounds: Vec::new(),
             clauses: GroundClauseSet::new(),
             origins: HashMap::new(),
-            compound_map: HashMap::new(),
-            decompositions: HashMap::new(),
+            compound_map: FxHashMap::default(),
+            decompositions: FxHashMap::default(),
             pending: Vec::new(),
             shortened: None,
             contradiction: None,
