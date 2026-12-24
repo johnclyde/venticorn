@@ -488,3 +488,30 @@ fn infix_methods_infer_the_result_parameter_from_the_right_operand() {
     env.bad("define flat[T,U](items: List[T], f: T -> List[U]) -> List[U] { items.mul(f) }");
     env.bad("define wrong[T](items: List[T], f: T -> Bool) -> List[T] { items * f }");
 }
+
+const SET_PRODUCT: &str = r#"
+        structure Set[K] {
+            contains: K -> Bool
+        }
+        structure Pair[K1, K2] {
+            first: K1
+            second: K2
+        }
+        define elem_in_product[K1,K2](a1: Set[K1], a2: Set[K2], p: Pair[K1,K2]) -> Bool {
+            a1.contains(p.first) and a2.contains(p.second)
+        }
+        attributes Set[K1] {
+            define mul[K2](self, a: Set[K2]) -> Set[Pair[K1,K2]] {
+                Set[Pair[K1,K2]].new(elem_in_product(self, a))
+            }
+        }
+ "#;
+
+#[test]
+fn set_products_infer_both_element_types_in_order() {
+    let mut env = Environment::new_test();
+    env.add(SET_PRODUCT);
+    env.add("define product[A,B](a:Set[A], b:Set[B]) -> Set[Pair[A,B]] { a * b }");
+    env.add("theorem notation[A,B](a:Set[A], b:Set[B]) { a.mul(b) = a * b }");
+    env.bad("define reversed[A,B](a:Set[A], b:Set[B]) -> Set[Pair[B,A]] { a.mul(b) }");
+}
