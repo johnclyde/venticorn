@@ -366,7 +366,14 @@ impl<'a> Conversion<'a> {
     }
 
     fn push_witnesses(&mut self, types: &[AcornType]) -> Result<(), String> {
-        // A witness depends only on the universal variables in scope.
+        let terms = self.make_witnesses(types)?;
+        self.stack.extend(terms);
+        Ok(())
+    }
+
+    /// Construct a whole group against the same outer scope.
+    fn make_witnesses(&mut self, types: &[AcornType]) -> Result<Vec<Term>, String> {
+        let mut terms = Vec::with_capacity(types.len());
         let args: Vec<_> = self
             .universals
             .iter()
@@ -381,11 +388,9 @@ impl<'a> Conversion<'a> {
             let atom = self.symbols.declare(signature.clone())?;
             let head = self.symbols.get().map.get_type_id(&signature)?;
             let result = self.symbols.get().map.get_type_id(ty)?;
-            self.stack
-                .push(Term::new(result, head, Atom::Synthetic(atom), args.clone()));
+            terms.push(Term::new(result, head, Atom::Synthetic(atom), args.clone()));
         }
-
-        Ok(())
+        Ok(terms)
     }
 }
 
@@ -497,4 +502,20 @@ fn witness_dependencies_exclude_an_alias_of_a_universal() {
     assert_eq!(c.universals, [0]);
     c.restore_scope(0);
     assert!(c.universals.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn witness_group_does_not_extend_its_own_scope() {
+    let mut n = Normalizer::new();
+    let mut c = Conversion::new(&mut n);
+    c.push_universals(&[AcornType::Bool]).unwrap();
+    let w = c
+        .make_witnesses(&[AcornType::Bool, AcornType::Bool])
+        .unwrap();
+    assert_eq!(c.stack.len(), 1);
+    assert_ne!(w[0].head, w[1].head);
+    for t in w {
+        assert_eq!(t.args, c.stack);
+    }
 }
