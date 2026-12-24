@@ -618,7 +618,7 @@ impl Environment {
         };
         if let Some(body) = &definition {
             self.bindings
-                .validate_references(body)
+                .validate_references_in(body, Some((&constant_name, &param_names, &constant_type)))
                 .map_err(|message| ds.name_token.error(&message))?;
         }
         self.define_constant(

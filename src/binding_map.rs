@@ -1306,9 +1306,31 @@ impl BindingMap {
     /// Check local references by canonical identity. Imported names can have
     /// the same spelling as a local definition with different parameters.
     pub(crate) fn validate_references(&self, value: &AcornValue) -> Result<(), String> {
+        self.validate_references_in(value, None)
+    }
+
+    // Before publication the recursive name is visible only in its own body.
+    pub(crate) fn validate_references_in(
+        &self,
+        value: &AcornValue,
+        pending: Option<(&LocalName, &[TypeParam], &AcornType)>,
+    ) -> Result<(), String> {
         let mut result = Ok(());
         value.for_each_constant(&mut |reference| {
             if result.is_err() || reference.name.declaring_module() != self.module_id {
+                return;
+            }
+            if let Some((_, formals, _)) =
+                pending.filter(|(name, _, _)| *name == &reference.name.local_name)
+            {
+                if formals.len() != reference.params.len() {
+                    result = Err(format!(
+                        "recursive reference to {} expects {} type arguments, found {}",
+                        reference.name,
+                        formals.len(),
+                        reference.params.len()
+                    ));
+                }
                 return;
             }
             let Some(info) = self.stored_info(&reference.name.local_name) else {
@@ -3040,6 +3062,23 @@ impl BindingMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recursive_reference_is_checked_before_its_declaration_is_visible() {
+        let bindings = BindingMap::new(ModuleId(4));
+        let name = LocalName::from_legacy("List.map");
+        let formals = [TypeParam::unconstrained("T"), TypeParam::unconstrained("U")];
+        let bad = AcornValue::constant(
+            ModuleId(4),
+            "List.map".into(),
+            vec![AcornType::Bool],
+            AcornType::Bool,
+        );
+        assert!(bindings
+            .validate_references_in(&bad, Some((&name, &formals, &AcornType::Bool)))
+            .is_err());
+        assert!(!bindings.name_in_use("List.map"));
+    }
 
     #[test]
     fn check_phantom_argument_counts_without_matching_unrelated_modules() {
