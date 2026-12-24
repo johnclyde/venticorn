@@ -1,17 +1,8 @@
 // Modified for Venticorn.
-
-pub mod active_set;
-
-pub mod dataset;
-#[cfg(feature = "onnx")]
-pub mod ort_model;
-pub mod passive_set;
-pub mod score;
-pub mod scorer;
-
-pub mod features;
-pub mod fingerprint;
-pub mod rewrite_tree;
+//! Saturation uses the given-clause algorithm. Each iteration selects a
+//! passive clause, moves it into the active set and generates consequences
+//! against active clauses. Scoring controls selection order. Only inference
+//! rules contribute evidence for a contradiction.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
@@ -19,8 +10,8 @@ use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::Url;
 
-use self::active_set::ActiveSet;
-use self::passive_set::PassiveSet;
+use super::active_set::ActiveSet;
+use super::passive_set::PassiveSet;
 #[cfg(test)]
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;

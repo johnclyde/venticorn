@@ -452,7 +452,7 @@ mod membership_fact_tests {
     use crate::project::Project;
     use crate::proof_scope::ProofScope;
     use crate::proposition::{Source, SourceType};
-    use crate::prover::{Outcome, Prover};
+    use crate::saturation::{Outcome, Prover};
 
     #[test]
     fn nested_demands_report_the_missing_instance_and_discard_partial_bindings() {

@@ -382,7 +382,7 @@ mod explicit_parameters_tests {
     use crate::monomorphizer::Monomorphizer;
     use crate::normalizer::Normalizer;
     use crate::project::Project;
-    use crate::prover::{Outcome, Prover};
+    use crate::saturation::{Outcome, Prover};
 
     fn setup() -> (TypeParam, AcornType, ProofScope, ProofScope, ProofScope) {
         let class = Typeclass {

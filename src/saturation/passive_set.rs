@@ -2,10 +2,10 @@
 use crate::clause::{Clause, LiteralTrace};
 use crate::literal::Literal;
 use crate::proof_step::ProofStep;
-use crate::prover::features::Features;
-use crate::prover::fingerprint::FingerprintSpecializer;
-use crate::prover::score::Score;
-use crate::prover::scorer::{default_scorer, Scorer};
+use crate::saturation::features::Features;
+use crate::saturation::fingerprint::FingerprintSpecializer;
+use crate::saturation::score::Score;
+use crate::saturation::scorer::{default_scorer, Scorer};
 use crate::term::Term;
 use crate::variable_map::VariableMap;
 use fxhash::FxHashMap as HashMap;

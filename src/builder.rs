@@ -14,7 +14,7 @@ use crate::features::Features;
 use crate::goal::Goal;
 use crate::module::{ModuleHash, ModuleRef};
 use crate::module_cache_set::{CachedGoal, PremiseSet};
-use crate::prover::{Outcome, Prover};
+use crate::saturation::{Outcome, Prover};
 
 static NEXT_BUILD_ID: AtomicU32 = AtomicU32::new(1);
 

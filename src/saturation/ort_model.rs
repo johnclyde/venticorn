@@ -9,8 +9,8 @@ use ort::execution_providers::CPUExecutionProvider;
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 
-use crate::prover::features::Features;
-use crate::prover::scorer::Scorer;
+use crate::saturation::features::Features;
+use crate::saturation::scorer::Scorer;
 
 // Keep complete small batches as keys. Single-row and multi-row inference
 // can round differently. A collision evicts an entry, never substitutes it.

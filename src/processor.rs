@@ -3,7 +3,7 @@
 //! source symbol. Decode a proof with the processor that found it, including
 //! after a filtered search falls back to the full set of facts.
 pub(crate) use crate::checker::CertificateReplay;
-pub use crate::prover::Processor;
+pub use crate::saturation::Processor;
 
 use crate::{builder::BuildError, goal::Goal, project::Project, proof_scope::ProofScope};
 
@@ -53,7 +53,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn request_cancellation_does_not_cancel_a_sibling_or_revive_an_old_build() {
-    use crate::prover::{Outcome, ProverParams};
+    use crate::saturation::{Outcome, ProverParams};
     use tokio_util::sync::CancellationToken;
     let mut project = Project::new_mock();
     let token = CancellationToken::new();
@@ -74,7 +74,7 @@ fn request_cancellation_does_not_cancel_a_sibling_or_revive_an_old_build() {
 #[cfg(test)]
 #[test]
 fn explicit_tokens_interrupt_independently_or_allow_an_unbound_search() {
-    use crate::prover::{Outcome, ProverParams};
+    use crate::saturation::{Outcome, ProverParams};
     use tokio_util::sync::CancellationToken;
     let mut free = Processor::with_tokens(Default::default(), []);
     assert_eq!(free.search(ProverParams::PARTIAL), Outcome::Exhausted);
