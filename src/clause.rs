@@ -607,6 +607,55 @@ impl ClauseTrace {
     pub fn into_inner(self) -> Vec<LiteralTrace> {
         self.0
     }
+    /// Validate a normalization trace. Simplification traces may additionally
+    /// remove literals using evidence and must be checked during replay.
+    pub fn validate(&self, inputs: &[Literal], result: &Clause) {
+        use crate::term::Term;
+        use std::collections::HashMap;
+        fn compare(
+            a: &Term,
+            b: &Term,
+            vars: &mut HashMap<AtomId, AtomId>,
+            reverse: &mut HashMap<AtomId, AtomId>,
+        ) {
+            assert_eq!(
+                (a.term_type, a.head_type, a.args.len()),
+                (b.term_type, b.head_type, b.args.len())
+            );
+            match (a.head, b.head) {
+                (Atom::Variable(x), Atom::Variable(y)) => {
+                    assert_eq!(*vars.entry(x).or_insert(y), y);
+                    assert_eq!(*reverse.entry(y).or_insert(x), x);
+                }
+                _ => assert_eq!(a.head, b.head),
+            }
+            for (x, y) in a.args.iter().zip(&b.args) {
+                compare(x, y, vars, reverse);
+            }
+        }
+        assert_eq!(self.len(), inputs.len());
+        let mut covered = vec![false; result.len()];
+        let (mut vars, mut reverse) = (HashMap::new(), HashMap::new());
+        for (entry, lit) in self.iter().zip(inputs) {
+            match *entry {
+                LiteralTrace::Output { index, flipped } => {
+                    let target = &result.literals[index];
+                    assert_eq!(lit.positive, target.positive);
+                    let (left, right) = lit.oriented_terms(!flipped);
+                    compare(left, &target.left, &mut vars, &mut reverse);
+                    compare(right, &target.right, &mut vars, &mut reverse);
+                    covered[index] = true;
+                }
+                LiteralTrace::Impossible => assert!(lit.is_impossible()),
+                LiteralTrace::Eliminated { .. } => panic!("elimination requires proof evidence"),
+            }
+        }
+        assert!(
+            covered.into_iter().all(|b| b),
+            "unaccounted output in {result}"
+        );
+    }
+
     pub(crate) fn advance(&mut self, changes: &[LiteralTrace]) {
         Self::compose_entries(&mut self.0, changes)
     }
@@ -624,6 +673,26 @@ impl std::ops::Deref for ClauseTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn normalization_traces_cover_every_output_and_preserve_sign() {
+        let inputs = vec![
+            Literal::parse("c1 = c2"),
+            Literal::parse("x0 != x0"),
+            Literal::parse("c3 != c4"),
+            Literal::parse("c1 = c2"),
+        ];
+        let (clause, trace) = Clause::normalize_with_trace(inputs.clone());
+        assert_eq!(clause, Clause::new(inputs.clone()));
+        clause.validate();
+        trace.validate(&inputs, &clause);
+        let mut wrong = clause.clone();
+        wrong.literals[0].positive ^= true;
+        assert!(std::panic::catch_unwind(|| trace.validate(&inputs, &wrong)).is_err());
+        wrong = clause;
+        wrong.literals.push(Literal::parse("c5 = c6"));
+        assert!(std::panic::catch_unwind(|| trace.validate(&inputs, &wrong)).is_err());
+    }
+
     #[test]
     fn atom_order_includes_nested_heads_and_both_sides() {
         let clause = Clause::parse("c1(x4,c2(x3)) = x3");
