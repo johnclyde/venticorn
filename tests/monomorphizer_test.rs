@@ -137,6 +137,9 @@ fn incomplete_fact_substitutions_wait_without_panicking_or_emitting() {
     mono.add_fact(fact(value, Truthiness::Factual));
     mono.add_monomorphs(&predicate("f", vec![AcornType::Bool]));
     assert!(mono.take_facts().is_empty());
+    // Matching the other occurrence separately cannot fill the missing slots.
+    mono.add_monomorphs(&predicate("g", vec![AcornType::Bool]));
+    assert!(mono.take_facts().is_empty());
 }
 
 #[test]
