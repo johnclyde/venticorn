@@ -515,3 +515,12 @@ fn set_products_infer_both_element_types_in_order() {
     env.add("theorem notation[A,B](a:Set[A], b:Set[B]) { a.mul(b) = a * b }");
     env.bad("define reversed[A,B](a:Set[A], b:Set[B]) -> Set[Pair[B,A]] { a.mul(b) }");
 }
+
+#[test]
+fn repeated_products_preserve_the_nested_receiver() {
+    let mut env = Environment::new_test();
+    env.add(SET_PRODUCT);
+    env.add("define nested[K,L](a:Set[K], b:Set[L], c:Set[L]) -> Set[Pair[Pair[K,L],L]] { a.mul(b).mul(c) }");
+    env.add("define diagonal[K](a:Set[K], b:Set[K]) -> Set[Pair[K,K]] { a.mul(b) }");
+    env.bad("define flat[K,L](a:Set[K], b:Set[L], c:Set[L]) -> Set[Pair[K,L]] { a.mul(b).mul(c) }");
+}
