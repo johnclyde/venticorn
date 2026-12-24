@@ -1261,7 +1261,7 @@ fn test_concrete_proof_with_equality_resolution() {
 }
 
 #[test]
-fn test_concrete_proof_with_function_elimination() {
+fn test_concrete_proof_with_injectivity() {
     let mut p = Project::new_mock();
     p.mock(
         "/mock/main.ac",

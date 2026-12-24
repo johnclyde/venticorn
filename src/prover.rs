@@ -629,7 +629,7 @@ impl Processor {
             }
             Rule::EqualityFactoring(source)
             | Rule::EqualityResolution(source)
-            | Rule::FunctionElimination(source) => {
+            | Rule::Injectivity(source) => {
                 answer.push(("source".to_string(), ProofStepId::Active(source.id)));
             }
             Rule::Specialization(info) => {

@@ -28,9 +28,11 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
-    /// A disequality of applications forces the only differing argument
+    /// The injectivity rule uses the contrapositive of congruence. It
+    /// assumes no function is injective. A disequality of applications
+    /// forces the only differing argument
     /// to differ as well. Retain the location and orientation for traces.
-    pub(crate) fn visit_function_eliminations(
+    pub(crate) fn visit_injectivities(
         &self,
         mut emit: impl FnMut(usize, usize, Vec<Literal>, bool),
     ) {
@@ -48,7 +50,7 @@ impl Clause {
                 continue;
             }
 
-            // We can do function elimination when precisely one of the arguments is different.
+            // We can do injectivity inference when precisely one of the arguments is different.
             let mut different_index = None;
             for (j, arg) in target.left.args.iter().enumerate() {
                 if arg != &target.right.args[j] {
@@ -73,9 +75,9 @@ impl Clause {
         }
     }
 
-    pub fn function_eliminations(&self) -> Vec<Clause> {
+    pub fn injectivities(&self) -> Vec<Clause> {
         let mut results = vec![];
-        self.visit_function_eliminations(|_, _, literals, _| {
+        self.visit_injectivities(|_, _, literals, _| {
             let clause = Clause::new(literals);
             if !clause.is_tautology() {
                 results.push(clause);

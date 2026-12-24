@@ -99,11 +99,11 @@ impl Proof<'_> {
             .trace_source()
             .ok_or_else(|| CodeGenError::internal("unexpected inference trace"))?;
         let source_id = ProofStepId::Active(source_id);
-        if let Rule::FunctionElimination(info) = &step.rule {
+        if let Rule::Injectivity(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
                 return Err(CodeGenError::internal(
-                    "missing function elimination position",
+                    "missing injectivity inference position",
                 ));
             };
             let id = source_id;
@@ -125,7 +125,7 @@ impl Proof<'_> {
                     .enumerate()
                     .any(|(index, (a, b))| (index == argument) != (a != b))
             {
-                return Err(CodeGenError::internal("invalid function elimination"));
+                return Err(CodeGenError::internal("invalid injectivity inference"));
             }
             let mut intermediate = source.literals.clone();
             intermediate[literal] = crate::literal::Literal {
@@ -898,7 +898,7 @@ impl Proof<'_> {
                 .ok_or_else(|| CodeGenError::internal("missing refutation step"))?;
             // Congruence already accounts for rewriting equal terms and for
             // a function disequality with just one differing argument.
-            if matches!(step.rule, Rule::Rewrite(_) | Rule::FunctionElimination(_)) {
+            if matches!(step.rule, Rule::Rewrite(_) | Rule::Injectivity(_)) {
                 continue;
             }
             let implicit = ConcreteStepId::assumption(id, step) == Some(instance.id)
@@ -1316,7 +1316,7 @@ mod tests {
     }
 
     #[test]
-    fn replay_function_elimination_after_substitution() {
+    fn replay_injectivity_after_substitution() {
         let mut set = crate::active_set::ActiveSet::new();
         let original = ProofStep::mock("c3(c1, x0) != c3(c1, c2) or c4(x0)");
         let (id, steps) = set.activate(original.clone());
@@ -1325,7 +1325,7 @@ mod tests {
         proof.add_step(ProofStepId::Active(id), &original);
         let step = steps
             .iter()
-            .find(|s| matches!(s.rule, Rule::FunctionElimination(_)))
+            .find(|s| matches!(s.rule, Rule::Injectivity(_)))
             .unwrap();
         let mut map = VariableMap::new();
         map.set(0, crate::term::Term::parse("c5"));
@@ -1335,7 +1335,7 @@ mod tests {
             Some(Clause::parse("c3(c1, c5) != c3(c1, c2) or c4(c5)"))
         );
         let mut wrong = step.clone();
-        if let Rule::FunctionElimination(info) = &mut wrong.rule {
+        if let Rule::Injectivity(info) = &mut wrong.rule {
             info.detail = Some(crate::proof_step::DirectDetail::Function {
                 literal: 0,
                 argument: 0,

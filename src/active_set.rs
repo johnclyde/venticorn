@@ -494,17 +494,17 @@ impl ActiveSet {
     }
 
     /// Derive argument disequalities while retaining the other alternatives.
-    pub fn function_elimination(clause: &Clause) -> Vec<Clause> {
+    pub fn injectivity(clause: &Clause) -> Vec<Clause> {
         let mut output = Vec::new();
-        Self::function_elimination_inferences(clause, 0, |clause, _, _| output.push(clause));
+        Self::injectivity_inferences(clause, 0, |clause, _, _| output.push(clause));
         output
     }
-    fn function_elimination_inferences(
+    fn injectivity_inferences(
         clause: &Clause,
         id: usize,
         mut emit: impl FnMut(Clause, Rule, Vec<LiteralTrace>),
     ) {
-        clause.visit_function_eliminations(|i, j, literals, flipped| {
+        clause.visit_injectivities(|i, j, literals, flipped| {
             let positions = (0..literals.len())
                 .map(|index| LiteralTrace::Output {
                     index,
@@ -514,7 +514,7 @@ impl ActiveSet {
             let (clause, trace) = Clause::new_with_trace(literals, positions);
             emit(
                 clause,
-                Rule::FunctionElimination(DirectInfo {
+                Rule::Injectivity(DirectInfo {
                     id,
                     detail: Some(DirectDetail::Function {
                         literal: i,
@@ -807,7 +807,7 @@ impl ActiveSet {
         };
         Self::equality_resolution_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::equality_factoring_inferences(&activated_step.clause, activated_id, &mut emit);
-        Self::function_elimination_inferences(&activated_step.clause, activated_id, &mut emit);
+        Self::injectivity_inferences(&activated_step.clause, activated_id, &mut emit);
 
         self.find_resolutions(&activated_step, &mut output);
 
@@ -911,9 +911,9 @@ mod tests {
         let (_, steps) = set.activate(ProofStep::mock("c3(c1, x0) != c3(c1, c2) or c4(x0)"));
         let step = steps
             .iter()
-            .find(|s| matches!(s.rule, Rule::FunctionElimination(_)))
+            .find(|s| matches!(s.rule, Rule::Injectivity(_)))
             .unwrap();
-        let Rule::FunctionElimination(info) = &step.rule else {
+        let Rule::Injectivity(info) = &step.rule else {
             unreachable!()
         };
         assert_eq!(
@@ -924,9 +924,7 @@ mod tests {
             })
         );
         assert_eq!(step.clause, Clause::parse("c2 != x0 or c4(x0)"));
-        assert!(
-            ActiveSet::function_elimination(&Clause::parse("c3(c1, x0) != c3(c2, c4)")).is_empty()
-        );
+        assert!(ActiveSet::injectivity(&Clause::parse("c3(c1, x0) != c3(c2, c4)")).is_empty());
     }
     #[test]
     fn equality_resolution_records_the_pivot_and_survivor() {
@@ -1180,7 +1178,7 @@ mod tests {
         let support_id = set.insert(support.clone());
         let inspiration = ProofStep::new_direct(
             &support,
-            Rule::FunctionElimination(support_id.into()),
+            Rule::Injectivity(support_id.into()),
             Clause::parse("c1(c2) = c4"),
         );
         let inspiration_id = set.insert(inspiration);
