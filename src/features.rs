@@ -1,10 +1,12 @@
-use ndarray::{Array1, Array2, Axis};
+// Modified for Venticorn.
+use ndarray::{Array1, Array2};
 
 use crate::proof_step::{ProofStep, Truthiness};
 
 // Features of a proof step that can be used to score it.
 // This is like a feature vector but in struct rather than vector form.
 // Try to only use bools, i32s, and f32s.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub struct Features {
     pub is_contradiction: bool,
 
@@ -66,14 +68,11 @@ impl Features {
         let num_rows = features_slice.len();
         assert_ne!(num_rows, 0);
 
-        let mut array2 = Array2::zeros((num_rows, NUM_FEATURES));
-
-        // Fill the Array2 with the feature vectors
-        for (i, features) in features_slice.iter().enumerate() {
-            let feature_row = features.to_array();
-            array2.index_axis_mut(Axis(0), i).assign(&feature_row);
+        let mut values = Vec::with_capacity(num_rows * NUM_FEATURES);
+        for features in features_slice {
+            values.extend_from_slice(&features.to_floats());
         }
-
-        array2
+        Array2::from_shape_vec((num_rows, NUM_FEATURES), values)
+            .expect("each feature vector has the same width")
     }
 }

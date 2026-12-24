@@ -1,4 +1,5 @@
 // Modified for Venticorn: embed the default scorer model in the executable.
+use std::cell::RefCell;
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -10,6 +11,20 @@ use ort::session::Session;
 
 use crate::features::Features;
 use crate::scorer::Scorer;
+
+// Keep complete small batches as keys. Single-row and multi-row inference
+// can round differently. A collision evicts an entry, never substitutes it.
+const MAX_ROWS: usize = 4;
+const CACHE_SIZE: usize = 4096;
+struct Batch {
+    rows: Box<[Features]>,
+    scores: Box<[f32]>,
+}
+
+thread_local! {
+    static BUNDLED_SCORES: RefCell<Vec<Option<Batch>>> =
+        RefCell::new((0..CACHE_SIZE).map(|_| None).collect());
+}
 
 // The OrtModel uses ort to load an onnx model and uses it to score feature vectors.
 pub struct OrtModel {
@@ -94,6 +109,31 @@ impl Scorer for OrtModel {
     }
 
     fn score_batch(&self, features: &[Features]) -> Result<Vec<f32>, Box<dyn Error>> {
+        // Only the immutable embedded model can share a worker's cached scores.
+        if features.len() > MAX_ROWS
+            || !matches!(BUNDLED.get(), Some(Ok(session)) if Arc::ptr_eq(session, &self.session))
+        {
+            return self.run_batch(features);
+        }
+        let slot = fxhash::hash64(&features) as usize % CACHE_SIZE;
+        BUNDLED_SCORES.with(|cache| {
+            if let Some(entry) = &cache.borrow()[slot] {
+                if entry.rows.as_ref() == features {
+                    return Ok(entry.scores.to_vec());
+                }
+            }
+            let scores = self.run_batch(features)?;
+            cache.borrow_mut()[slot] = Some(Batch {
+                rows: features.into(),
+                scores: scores.as_slice().into(),
+            });
+            Ok(scores)
+        })
+    }
+}
+
+impl OrtModel {
+    fn run_batch(&self, features: &[Features]) -> Result<Vec<f32>, Box<dyn Error>> {
         let array = Features::to_array2(features);
         let inputs = ort::inputs![array]?;
         let outputs = self.session.run(inputs)?;
@@ -137,6 +177,31 @@ mod tests {
         assert_eq!(
             bundled.score(&features).unwrap(),
             file.score(&features).unwrap()
+        );
+    }
+
+    #[test]
+    fn cached_batches_match_direct_inference_for_each_order_and_size() {
+        let model = OrtModel::load().unwrap();
+        let a = Features::new(&ProofStep::mock("c0(c3) = c2"));
+        let mut b = a;
+        b.depth += 1;
+        for rows in [&[a][..], &[a, b], &[b, a], &[a, b, a, b], &[a, b, b, b, a]] {
+            let expected = model.run_batch(rows).unwrap();
+            for _ in 0..2 {
+                assert_eq!(model.score_batch(rows).unwrap(), expected);
+            }
+        }
+        let slot = fxhash::hash64(&[a][..]) as usize % CACHE_SIZE;
+        BUNDLED_SCORES.with(|cache| {
+            cache.borrow_mut()[slot] = Some(Batch {
+                rows: Box::new([b]),
+                scores: Box::new([f32::NAN]),
+            })
+        });
+        assert_eq!(
+            model.score_batch(&[a]).unwrap(),
+            model.run_batch(&[a]).unwrap()
         );
     }
 
