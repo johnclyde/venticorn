@@ -17,8 +17,10 @@ impl<'a> Builder<'a> {
     pub(crate) fn bind<'p, 'b>(&'b mut self, project: &'p Project) -> ProjectBuild<'p, 'b, 'a> {
         ProjectBuild {
             project,
-            reverify: project.verify || self.reverify,
-            check_hashes: project.check_hashes && self.check_hashes,
+            reverify: project.verify || self.reverify || self.training_output.is_some(),
+            check_hashes: project.check_hashes
+                && self.check_hashes
+                && self.training_output.is_none(),
             builder: self,
         }
     }
@@ -339,6 +341,17 @@ impl ProjectBuild<'_, '_, '_> {
         let Some(cert) = checked else {
             return Ok(false);
         };
+        if let Some(writer) = self.builder.training_output.as_mut() {
+            let context = crate::goal_context::GoalContext::from_project_and_goal(project, goal)
+                .ok_or_else(|| BuildError::goal(goal, "cannot render training context"))?;
+            context
+                .write_to(&mut *writer)
+                .and_then(|_| cert.write_proof_to(&mut *writer))
+                .and_then(|_| writer.flush())
+                .map_err(|e| {
+                    BuildError::goal(goal, format!("cannot write training record: {e}"))
+                })?;
+        }
         self.builder.log_certificate(&cert);
         proofs.output.certs.push(cert);
         self.builder.certificate_finished(goal);
