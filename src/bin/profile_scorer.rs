@@ -8,10 +8,10 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use venticorn::features::Features;
-use venticorn::ort_model::OrtModel;
 use venticorn::proof_step::ProofStep;
-use venticorn::scorer::Scorer;
+use venticorn::prover::features::Features;
+use venticorn::prover::ort_model::OrtModel;
+use venticorn::prover::scorer::Scorer;
 
 fn main() {
     let m = 10;
