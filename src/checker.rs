@@ -72,6 +72,23 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
     }
 
     pub(crate) fn check(&mut self, certificate: &Certificate) -> Result<(), CheckError> {
+        self.run(certificate, None)
+    }
+
+    pub(crate) fn explain(
+        &self,
+        certificate: &Certificate,
+    ) -> Result<Vec<CertificateStep>, CheckError> {
+        let mut steps = Vec::new();
+        self.run(certificate, Some(&mut steps))?;
+        Ok(steps)
+    }
+
+    fn run(
+        &self,
+        certificate: &Certificate,
+        trace: Option<&mut Vec<CertificateStep>>,
+    ) -> Result<(), CheckError> {
         let goal = self.node.goal().map_err(CheckError::Unsupported)?;
         if goal.name != certificate.goal {
             return Err(CheckError::Unsupported("certificate goal mismatch".into()));
@@ -80,18 +97,33 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
             .proof
             .as_deref()
             .ok_or_else(|| CheckError::Unproved("certificate has no proof".into()))?;
-        Checker::check_in_context(
-            self.project,
-            self.node,
-            goal,
-            Replay {
-                direct: None,
-                indirect: lines,
-                generated: false,
-            },
-        )
-        .map(|_| ())
+        Checker::prepare_replay(self.project, self.node, goal, trace.is_some())?
+            .check(
+                self.project,
+                Replay {
+                    direct: None,
+                    indirect: lines,
+                    generated: false,
+                },
+                trace,
+            )
+            .map(|_| ())
     }
+}
+
+/// The evidence checked for one submitted line. Mixed clauses share no
+/// single source, so only report a location for an unambiguous instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepReason {
+    Simplification,
+    Specialization(crate::source::Source),
+    Witness,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CertificateStep {
+    pub statement: String,
+    pub reason: StepReason,
 }
 
 /// The checker owns the complete starting scope for one attempt.
@@ -104,7 +136,12 @@ struct ReplayContext {
 }
 
 impl ReplayContext {
-    fn check(self, project: &Project, proof: Replay<'_>) -> Result<usize, CheckError> {
+    fn check(
+        self,
+        project: &Project,
+        proof: Replay<'_>,
+        trace: Option<&mut Vec<CertificateStep>>,
+    ) -> Result<usize, CheckError> {
         self.checker.replay(
             proof,
             project,
@@ -112,6 +149,7 @@ impl ReplayContext {
             self.symbols,
             &self.negated,
             self.explicit_false,
+            trace,
         )
     }
 }
@@ -136,6 +174,9 @@ pub struct Checker {
     units: std::collections::HashSet<crate::literal::Literal>,
     // Opt in to reproduction data. Normal replay stores no formatted history.
     insertions: Option<Vec<String>>,
+    // Only interactive explanations need source copies or a line history.
+    sources: Option<std::collections::HashMap<usize, crate::source::Source>>,
+    last_reason: Option<StepReason>,
     next: usize,
 }
 
@@ -148,6 +189,8 @@ impl Default for Checker {
             disjunctions: std::collections::HashSet::new(),
             units: Default::default(),
             insertions: None,
+            sources: None,
+            last_reason: None,
             next: 0,
         }
     }
@@ -191,6 +234,7 @@ impl Checker {
     /// Validate every part of a line against prior evidence. Interning a
     /// ground term makes congruence visible without asserting the relation.
     pub fn check_line(&mut self, clauses: &[Clause]) -> Result<(), CheckError> {
+        self.last_reason = None;
         if clauses.iter().any(Clause::has_any_variable) {
             return Err(CheckError::Unsupported(
                 "expected a ground statement".into(),
@@ -201,12 +245,21 @@ impl Checker {
             // A counterexample may entail the opposite of an instance
             // of a universal premise. The instance is still justified.
             // Insert it below so the graph detects that contradiction.
-            if self.graph.evaluate_clause(clause) != Some(true)
-                && self
-                    .generalizations
-                    .find_generalization(clause.clone())
-                    .is_none()
-                && !self.disjunctions.contains(clause)
+            if self.graph.evaluate_clause(clause) == Some(true) {
+                continue;
+            }
+            if let Some(id) = self.generalizations.find_generalization(clause.clone()) {
+                if clauses.len() == 1 {
+                    self.last_reason = self
+                        .sources
+                        .as_ref()
+                        .and_then(|sources| sources.get(&id))
+                        .cloned()
+                        .map(StepReason::Specialization);
+                }
+                continue;
+            }
+            if !self.disjunctions.contains(clause)
                 && !self.graph.contains_disjunction(clause)
                 && !self.reduced_disjunct(clause)
             {
@@ -299,6 +352,15 @@ impl Checker {
         CertificateReplay::new(project, node).check(certificate)
     }
 
+    /// Return explanations only after successful replay of the entire proof.
+    pub fn explain_certificate(
+        project: &Project,
+        node: &NodeCursor<'_>,
+        certificate: &Certificate,
+    ) -> Result<Vec<CertificateStep>, CheckError> {
+        CertificateReplay::new(project, node).explain(certificate)
+    }
+
     /// Replay only under the negated goal, even for an empty sequence.
     pub fn check_refutation(
         project: &Project,
@@ -355,13 +417,14 @@ impl Checker {
         context: crate::goal::Goal,
         proof: Replay<'_>,
     ) -> Result<usize, CheckError> {
-        Self::prepare_replay(project, node, context)?.check(project, proof)
+        Self::prepare_replay(project, node, context, false)?.check(project, proof, None)
     }
 
     fn prepare_replay(
         project: &Project,
         node: &crate::block::NodeCursor<'_>,
         context: crate::goal::Goal,
+        explain: bool,
     ) -> Result<ReplayContext, CheckError> {
         use crate::{normalizer::Normalizer, source::SourceType};
         if context.has_generic() {
@@ -408,7 +471,7 @@ impl Checker {
                 .map_err(CheckError::Normalization)?;
         }
         let (hypothesis, negated) = prop.value.negate_goal();
-        let mut checker = Self::from_assumptions(&steps);
+        let mut checker = Self::seed(&steps, explain);
         if let Some(value) = hypothesis {
             let clauses = symbols
                 .normalize_value(&value, true)
@@ -449,6 +512,7 @@ impl Checker {
                 normalizer.clone(),
                 negated,
                 false,
+                None,
             )
             .map(|_| ())
     }
@@ -556,6 +620,7 @@ impl Checker {
                 for clause in &clauses {
                     self.insert_clause(clause);
                 }
+                self.last_reason = Some(StepReason::Witness);
                 return Ok(());
             }
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
@@ -589,6 +654,7 @@ impl Checker {
         normalizer: crate::normalizer::Normalizer,
         negated: &AcornValue,
         explicit_false: bool,
+        mut trace: Option<&mut Vec<CertificateStep>>,
     ) -> Result<usize, CheckError> {
         // A branch that ends in explicit false can already be closed
         // at an intermediate claim. Use the same lexical rule as search.
@@ -654,6 +720,15 @@ impl Checker {
                         }
                         other => other,
                     })?;
+                if let Some(history) = trace.as_deref_mut() {
+                    history.push(CertificateStep {
+                        statement: code.clone(),
+                        reason: graph
+                            .last_reason
+                            .take()
+                            .unwrap_or(StepReason::Simplification),
+                    });
+                }
             }
             Ok(lines.len())
         };
@@ -706,15 +781,28 @@ impl Checker {
     /// Seed from normalized inputs before search. Counterfactual statements
     /// belong to the goal, and derived steps cannot justify themselves.
     pub fn from_assumptions(steps: &[crate::proof_step::ProofStep]) -> Self {
+        Self::seed(steps, false)
+    }
+
+    fn seed(steps: &[crate::proof_step::ProofStep], explain: bool) -> Self {
         use crate::proof_step::Truthiness;
         let mut checker = Self::new();
+        checker.sources = explain.then(Default::default);
         for step in steps {
             if step.rule.is_assumption()
                 && !step.rule.is_negated_goal()
                 && step.truthiness != Truthiness::Counterfactual
                 && step.simplification_rules.is_empty()
             {
+                let id = checker.next;
                 checker.insert_clause(&step.clause);
+                if let (Some(sources), crate::proof_step::Rule::Assumption(info)) =
+                    (&mut checker.sources, &step.rule)
+                {
+                    if checker.next > id && step.clause.has_any_variable() {
+                        sources.insert(id, info.source.clone());
+                    }
+                }
             }
         }
         checker
@@ -1919,4 +2007,25 @@ fn an_induction_predicate_is_not_a_proof_of_its_own_application() {
         assert!(Checker::check_refutation(&project, &node, &[claim.into()]).is_err());
     }
     assert!(Checker::check_refutation(&project, &node, &[]).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn explanations_require_the_complete_proof_and_preserve_specialization_sources() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", "type T: axiom\nlet a: T = axiom\nlet p: T -> Bool = axiom\naxiom all(x:T) { p(x) }\ntheorem target { p(a) }");
+    let id = project.expect_ok("main");
+    let node = project
+        .get_env_by_id(id)
+        .unwrap()
+        .get_node_by_name("target");
+    let mut cert = Certificate::new("target".into(), Some(vec!["p(a)".into()]));
+    let history = Checker::explain_certificate(&project, &node, &cert).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].statement, "p(a)");
+    assert!(
+        matches!(&history[0].reason,StepReason::Specialization(source) if source.range.start.line==3)
+    );
+    cert.proof.as_mut().unwrap().push("unbound".into());
+    assert!(Checker::explain_certificate(&project, &node, &cert).is_err());
 }
