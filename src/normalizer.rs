@@ -790,7 +790,13 @@ impl Normalizer {
         self.register_value(value, policy)?;
         // Reduce explicit calls before comparison introduces new arguments.
         // Conversion reduces calls introduced by pointwise comparison in scope.
-        let value = value.clone().expand_lambdas(0);
+        let expanded;
+        let value = if value.contains_lambda() {
+            expanded = value.clone().expand_lambdas(0);
+            &expanded
+        } else {
+            value
+        };
         let value = value.replace_function_equality(0);
         // Lower choices only once their surrounding binders are in scope.
         let start = self.synthetic_types.len();

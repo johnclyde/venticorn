@@ -1428,26 +1428,38 @@ impl AcornValue {
         }
     }
 
+    /// Search subexpressions without building an intermediate syntax tree.
+    fn contains_value(&self, test: fn(&Self) -> bool) -> bool {
+        if test(self) {
+            return true;
+        }
+        match self {
+            Self::Match(scrutinee, cases) => {
+                scrutinee.contains_value(test)
+                    || cases.iter().any(|(_, pattern, value)| {
+                        pattern.contains_value(test) || value.contains_value(test)
+                    })
+            }
+            Self::Application(app) => app.iter_spine().any(|part| part.contains_value(test)),
+            Self::Lambda(_, body)
+            | Self::ForAll(_, body)
+            | Self::Exists(_, body)
+            | Self::Not(body) => body.contains_value(test),
+            Self::Binary(_, left, right) => left.contains_value(test) || right.contains_value(test),
+            Self::IfThenElse(c, a, b) => {
+                c.contains_value(test) || a.contains_value(test) || b.contains_value(test)
+            }
+            Self::Variable(..) | Self::Constant(..) | Self::Bool(_) => false,
+        }
+    }
+
     /// Whether a match remains anywhere in the value, including function arguments.
     pub fn contains_match(&self) -> bool {
-        match self {
-            AcornValue::Match(..) => true,
-            AcornValue::Application(application) => {
-                application.function.contains_match()
-                    || application.args.iter().any(AcornValue::contains_match)
-            }
-            AcornValue::Lambda(_, body)
-            | AcornValue::ForAll(_, body)
-            | AcornValue::Exists(_, body)
-            | AcornValue::Not(body) => body.contains_match(),
-            AcornValue::Binary(_, left, right) => left.contains_match() || right.contains_match(),
-            AcornValue::IfThenElse(condition, if_value, else_value) => {
-                condition.contains_match()
-                    || if_value.contains_match()
-                    || else_value.contains_match()
-            }
-            AcornValue::Variable(..) | AcornValue::Constant(..) | AcornValue::Bool(_) => false,
-        }
+        self.contains_value(|v| matches!(v, Self::Match(..)))
+    }
+
+    pub(crate) fn contains_lambda(&self) -> bool {
+        self.contains_value(Self::is_lambda)
     }
 
     /// Visit every type-bearing location, including phantom actuals and match binders.
