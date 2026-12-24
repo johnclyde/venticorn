@@ -89,6 +89,20 @@ impl ExtendedTerm {
         }
     }
 
+    /// Distribute each argument as it becomes available. Keep the head
+    /// first so that nested choices retain their evaluation order.
+    pub(super) fn apply_branches(
+        self,
+        args: impl ExactSizeIterator<Item = Result<Self, String>>,
+        ty: TypeId,
+    ) -> Result<Self, String> {
+        let mut parts = Branching::Plain(Vec::with_capacity(1 + args.len())).append(self);
+        for arg in args {
+            parts = parts.append(arg?);
+        }
+        parts.try_map(&|row| Term::from_spine(row, ty))
+    }
+
     pub(super) fn predicate(self, negate: bool) -> Cnf {
         match self {
             Self::Plain(t) => Cnf::from_literal(Literal::from_signed_term(t, !negate)),

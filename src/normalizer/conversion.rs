@@ -274,11 +274,9 @@ impl<'a> Conversion<'a> {
                 .collect::<Result<Vec<_>, _>>()?;
             return Ok(heads.apply(&args, ty));
         }
-        let mut parts = Branching::Plain(Vec::with_capacity(1 + app.args.len()));
-        for part in app.iter_spine() {
-            parts = parts.append(self.branching_term(part)?);
-        }
-        parts.try_map(&|args| Term::from_spine(args, ty))
+        let head = self.branching_term(&app.function)?;
+        let arguments = app.args.iter().map(|arg| self.branching_term(arg));
+        head.apply_branches(arguments, ty)
     }
 
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
