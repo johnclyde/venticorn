@@ -789,6 +789,26 @@ impl Checker {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn boolean_reductions_stop_at_existing_evidence() {
+        use crate::atom::Atom;
+        use crate::literal::Literal;
+        use crate::term::{Term, BOOL};
+        let t = |id| Term::atom(BOOL, Atom::GlobalConstant(id));
+        let clause = Clause::new(vec![
+            Literal::equals(t(0), t(1)),
+            Literal::equals(t(0), t(2)),
+        ]);
+        let mut checker = Checker::new();
+        checker.insert_clause(&clause);
+        let count = checker.next;
+        assert!(count > 1);
+        for _ in 0..3 {
+            checker.insert_clause(&clause);
+        }
+        assert_eq!(checker.next, count);
+        assert!(!checker.check_clause(&Clause::new(vec![Literal::positive(t(0))])));
+    }
+    #[test]
     fn a_single_observation_cannot_identify_functions() {
         let mut checker = Checker::new();
         let conclusion = Clause::parse("c1 = c2");
