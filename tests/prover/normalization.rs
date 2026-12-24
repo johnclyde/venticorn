@@ -260,3 +260,16 @@ fn a_compound_guard_selects_the_correct_distinct_branch() {
     "#;
     verify_succeeds(source);
 }
+
+#[test]
+fn a_curried_signature_accepts_repeated_application() {
+    verify_succeeds(
+        r#"
+        type Nat: axiom
+        define foo(n: Nat, f: Nat -> Nat -> Nat) -> Nat {
+            f(n)(n)
+        }
+        theorem goal(n: Nat, f: (Nat, Nat) -> Nat) { foo(n, f) = f(n, n) }
+    "#,
+    );
+}

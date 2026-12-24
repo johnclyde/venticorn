@@ -1065,7 +1065,20 @@ fn find_last_operator(partials: &VecDeque<PartialExpression>) -> Result<Option<u
         }
     });
 
-    match operators.max() {
+    // At equal precedence the first arrow is the root of the result
+    // chain. Other operators, including application, still group left.
+    let root = operators.reduce(|left, right| {
+        if left.0 > right.0
+            || (left.0 == right.0
+                && matches!(&partials[left.1],
+            PartialExpression::Binary(token) if token.token_type == TokenType::RightArrow))
+        {
+            left
+        } else {
+            right
+        }
+    });
+    match root {
         Some((neg_precedence, index)) => {
             if neg_precedence == 0 {
                 return Err(partials[index].error(&format!(
@@ -1306,6 +1319,16 @@ mod tests {
         };
         assert!(matches!(*domain, Expression::Grouping(..)));
         check_type("(A -> B) -> C");
+    }
+
+    #[test]
+    fn type_arrows_group_to_the_right() {
+        let parsed = Expression::expect_parse("A -> B -> C", ExpressionType::Type);
+        let Expression::Binary(left, _, right) = parsed else {
+            panic!("expected an arrow")
+        };
+        assert_eq!(left.to_string(), "A");
+        assert_eq!(right.to_string(), "B -> C");
     }
 
     #[test]
