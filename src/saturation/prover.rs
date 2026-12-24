@@ -4,8 +4,8 @@
 //! against active clauses. Scoring controls selection order. Only inference
 //! rules contribute evidence for a contradiction.
 
+pub use crate::prover::Outcome;
 use std::collections::{BTreeSet, HashSet};
-use std::fmt;
 use tokio_util::sync::CancellationToken;
 
 use tower_lsp::lsp_types::Url;
@@ -122,39 +122,6 @@ impl ProverParams {
         seconds: 0.1,
         ..Self::QUICK
     };
-}
-
-/// Result of one search. Only success establishes the requested goal.
-#[derive(Debug, PartialEq, Eq, Clone)]
-pub enum Outcome {
-    /// The prover established the goal under the current assumptions.
-    Success,
-    /// No further eligible clauses remain in this search.
-    Exhausted,
-    /// The assumptions alone produced an unexpected contradiction.
-    Inconsistent,
-    /// An external stop request ended the search.
-    Interrupted,
-    /// The elapsed time budget expired.
-    Timeout,
-    /// A deterministic search limit was reached.
-    Constrained,
-    /// Legacy setup diagnostic for callers using the infallible setup methods.
-    Error(String),
-}
-
-impl fmt::Display for Outcome {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Outcome::Success => write!(f, "Success"),
-            Outcome::Exhausted => write!(f, "Exhausted"),
-            Outcome::Inconsistent => write!(f, "Inconsistent"),
-            Outcome::Interrupted => write!(f, "Interrupted"),
-            Outcome::Timeout => write!(f, "Timeout"),
-            Outcome::Constrained => write!(f, "Constrained"),
-            Outcome::Error(error) => write!(f, "Error: {}", error),
-        }
-    }
 }
 
 impl SearchState {
