@@ -547,12 +547,9 @@ impl Checker {
             _ => return Err(CheckError::Unsupported("expected a proof claim".into())),
         };
         let value = Self::evaluate_claim(&claim, project, bindings)?;
-        let mut clauses = symbols
-            .proof_literals(&value)
+        let clauses = symbols
+            .proof_clauses(&value)
             .map_err(CheckError::Normalization)?;
-        for clause in &mut clauses {
-            clause.literals.sort();
-        }
         self.check_line(&clauses)
     }
 
