@@ -414,3 +414,26 @@ fn recursive_calls_preserve_both_method_arguments_in_definition_order() {
     );
     assert_eq!(refs[0].instance_type, definition.get_type());
 }
+
+#[test]
+fn recursive_generic_methods_keep_unused_receiver_formals() {
+    let mut env = Environment::new_test();
+    env.add("inductive Chain[A, B] {\n end\n link(A, Chain[A, B])\n}");
+    env.add("attributes Chain[A, B] {\n define fold[C](self, empty: C, f: (A, C) -> C) -> C {\n match self {\n Chain.end { empty }\n Chain.link(x, tail) { f(x, tail.fold(empty, f)) }\n }\n }\n}");
+    let (body, params) = env
+        .bindings
+        .get_definition_and_params("Chain.fold")
+        .unwrap();
+    assert_eq!(
+        params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        ["A", "B", "C"]
+    );
+    let mut calls = vec![];
+    body.find_constants(
+        &|c| c.name.local_name.to_string() == "Chain.fold",
+        &mut calls,
+    );
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].instance_type, body.get_type());
+    assert_eq!(calls[0].params.len(), 3);
+}
