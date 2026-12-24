@@ -259,6 +259,16 @@ impl Literal {
             .max(self.right.least_unused_variable())
     }
 
+    /// Check the local invariants without constructing a second literal.
+    pub fn validate(&self) {
+        self.validate_type();
+        assert_ne!(
+            self.left.extended_kbo_cmp(&self.right),
+            Ordering::Less,
+            "reversed literal {self}"
+        );
+    }
+
     pub fn validate_type(&self) {
         if self.left.term_type != self.right.term_type {
             panic!(

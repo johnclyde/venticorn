@@ -7,6 +7,13 @@ use crate::literal::Literal;
 pub struct Cnf(Vec<Vec<Literal>>);
 
 impl Cnf {
+    /// Rows keep source order until conversion to standalone clauses.
+    pub fn validate(&self) {
+        for literal in self.0.iter().flatten() {
+            literal.validate();
+        }
+    }
+
     pub fn true_value() -> Self {
         Self(vec![])
     }
@@ -154,4 +161,21 @@ fn constant_guards_preserve_whole_disjunctions() {
     assert_eq!(Cnf::cnf_if(Literal::true_value(), a.clone(), b.clone()), a);
     assert_eq!(Cnf::cnf_if(Literal::false_value(), a.clone(), b.clone()), b);
     assert_eq!(Cnf::false_value().or(a.clone()), a);
+}
+
+#[cfg(test)]
+#[test]
+fn validation_distinguishes_ordered_clauses_from_raw_rows() {
+    let mut row = vec![Literal::parse("c0 = c2"), Literal::parse("c1 = c2")];
+    row.sort();
+    let clause = crate::clause::Clause::new(row.clone());
+    clause.validate();
+    row.reverse();
+    Cnf(vec![row.clone()]).validate();
+    assert!(
+        std::panic::catch_unwind(|| crate::clause::Clause { literals: row }.validate()).is_err()
+    );
+    let mut lit = Literal::parse("c0 = c1");
+    lit.flip();
+    assert!(std::panic::catch_unwind(|| lit.validate()).is_err());
 }
