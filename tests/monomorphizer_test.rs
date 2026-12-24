@@ -418,3 +418,30 @@ fn shorter_demands_extend_the_generation_budget_without_repeating_facts() {
     mono.add_monomorphs(&demand(9));
     assert!(mono.take_facts().is_empty());
 }
+
+#[test]
+fn an_indirect_shortcut_does_not_restart_the_specialization_tree() {
+    let mut mono = Monomorphizer::new();
+    for i in 0..14 {
+        let t = variable("T");
+        mono.add_fact(fact(
+            AcornValue::new_and(
+                claim(&format!("hop{i}"), vec![t.clone()]),
+                claim(&format!("hop{}", i + 1), vec![t]),
+            ),
+            Truthiness::Factual,
+        ));
+    }
+    mono.add_monomorphs(&predicate("hop0", vec![AcornType::Bool]));
+    assert_eq!(mono.take_facts().len(), 11);
+    let t = variable("T");
+    mono.add_fact(fact(
+        AcornValue::new_and(claim("short", vec![t.clone()]), claim("hop9", vec![t])),
+        Truthiness::Factual,
+    ));
+    mono.take_facts();
+    mono.add_monomorphs(&predicate("short", vec![AcornType::Bool]));
+    assert!(mono.take_facts().is_empty());
+    mono.add_monomorphs(&predicate("hop9", vec![AcornType::Bool]));
+    assert_eq!(mono.take_facts().len(), 3);
+}
