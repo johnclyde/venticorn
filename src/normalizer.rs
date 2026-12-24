@@ -15,7 +15,7 @@ use crate::monomorphizer::Monomorphizer;
 use crate::names::GlobalName;
 #[cfg(test)]
 use crate::names::LocalName;
-use crate::normalization_map::NormalizationMap;
+use crate::normalization_map::{check_normalized_type, NormalizationMap};
 use crate::proof_scope::ProofScope;
 use crate::proof_step::{ProofStep, Truthiness};
 use crate::proposition::MonomorphicProposition;
@@ -34,38 +34,6 @@ pub enum Normalization {
 
     // A user-visible error.
     Error(String),
-}
-
-// Check the first-order type boundary before assigning prover type IDs.
-fn check_normalized_type(acorn_type: &AcornType) -> Result<(), String> {
-    match acorn_type {
-        AcornType::Data(_, actuals) => {
-            for actual in actuals {
-                check_normalized_type(actual)?;
-            }
-            Ok(())
-        }
-        AcornType::Function(function) => {
-            if function.arg_types.is_empty() {
-                return Err(format!("Function type {} has no arguments", function));
-            }
-            for argument in &function.arg_types {
-                check_normalized_type(argument)?;
-            }
-            if function.return_type.is_functional() {
-                return Err(format!(
-                    "Function type has a functional return type: {}",
-                    function
-                ));
-            }
-            check_normalized_type(&function.return_type)
-        }
-        AcornType::Variable(..) => Err(format!(
-            "Type variables must be instantiated before normalization: {}",
-            acorn_type
-        )),
-        AcornType::Bool | AcornType::Empty | AcornType::Arbitrary(..) => Ok(()),
-    }
 }
 
 impl Normalization {
@@ -556,7 +524,7 @@ impl Normalizer {
         policy: impl Into<NewConstantType>,
     ) -> Result<Term, String> {
         let policy = policy.into();
-        self.add_constants(value, policy)?;
+        self.register_value(value, policy)?;
         self.read_term(value)
     }
 
@@ -569,73 +537,17 @@ impl Normalizer {
                 Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
             }
             AcornValue::Application(application) => self.term_from_application(application),
-            AcornValue::Constant(c) => self.read_constant(c),
+            AcornValue::Constant(c) => self.map.read_constant(&self.synthetic_types, c),
             AcornValue::Bool(true) => Ok(Term::new_true()),
             _ => Err(format!("Cannot convert {} to term", value)),
         }
     }
-    fn read_constant(&mut self, c: &crate::acorn_value::ConstantInstance) -> Result<Term, String> {
-        check_normalized_type(&c.instance_type)?;
-        for argument in &c.params {
-            check_normalized_type(argument)?;
-        }
-        if c.global_name().is_internal() {
-            if !c.params.is_empty() {
-                return Err("skolem witnesses cannot have type arguments".into());
-            }
-            let index = c
-                .global_name()
-                .synthetic_id()
-                .ok_or("invalid structured skolem name")?;
-            if self.get_synthetic_type(index) != Some(&c.instance_type) {
-                return Err("unknown skolem identifier or mismatched type".into());
-            }
-            let type_id = self.map.add_type(&c.instance_type);
-            let constant_atom = Atom::Synthetic(index);
-            Ok(Term::new(type_id, type_id, constant_atom, vec![]))
-        } else if c.params.is_empty() {
-            self.map.known_constant(c)
-        } else {
-            self.map
-                .known_monomorph(c)
-                .ok_or_else(|| format!("unrecognized instance: {c}"))
-        }
-    }
-
-    fn register_constant(
-        &mut self,
-        c: &crate::acorn_value::ConstantInstance,
-        policy: NewConstantType,
-    ) -> Result<(), String> {
-        if policy == NewConstantType::Disallowed || c.global_name().is_internal() {
-            return self.read_constant(c).map(|_| ());
-        }
-        check_normalized_type(&c.instance_type)?;
-        for arg in &c.params {
-            check_normalized_type(arg)?;
-        }
-        if c.params.is_empty() {
-            self.map
-                .term_from_constant(c, policy == NewConstantType::Local)?;
-        } else {
-            self.map.term_from_monomorph(c);
-        }
-        Ok(())
-    }
-
-    /// Register resolved occurrences in the same order as the lowered value.
-    pub(crate) fn add_constants(
+    pub(crate) fn register_value(
         &mut self,
         value: &AcornValue,
         policy: NewConstantType,
     ) -> Result<(), String> {
-        let mut result = Ok(());
-        value.for_each_constant(&mut |c| {
-            if result.is_ok() {
-                result = self.register_constant(c, policy);
-            }
-        });
-        result
+        self.map.add_from(&self.synthetic_types, value, policy)
     }
 
     /// At a Boolean equality boundary a negation flips the sign of
@@ -848,7 +760,7 @@ impl Normalizer {
         let value = value.replace_match(0)?.expand_lambdas(0);
         let value = value.replace_if();
         let value = value.move_negation_inwards(true, false);
-        self.add_constants(&value, policy)?;
+        self.register_value(&value, policy)?;
         self.skolemize_with_ids(&vec![], value)
     }
 
@@ -1293,7 +1205,7 @@ mod tests {
             AcornValue::or(Normalizer::synthetic_value(5, AcornType::Bool), flag("b")),
         );
         let mut n = Normalizer::new();
-        assert!(n.add_constants(&value, NewConstantType::Local).is_err());
+        assert!(n.register_value(&value, NewConstantType::Local).is_err());
         let known = n
             .term_from_value(&flag("a"), NewConstantType::Disallowed)
             .unwrap();
@@ -1446,7 +1358,7 @@ mod tests {
         let value = AcornValue::equals(term("f"), term("g"));
         let mut n = Normalizer::new();
         assert!(n.normalize_cnf(value.clone()).is_err());
-        n.add_constants(&value, NewConstantType::Global).unwrap();
+        n.register_value(&value, NewConstantType::Global).unwrap();
         let direct = n.normalize_cnf(value.clone()).unwrap();
         let expanded = n.convert_then_normalize(&value, false.into()).unwrap();
         assert_eq!((direct.len(), expanded.len()), (1, 1));
@@ -1630,7 +1542,7 @@ mod tests {
                         t.clone()
                     };
                     let value = AcornValue::Binary(op.clone(), Box::new(a), Box::new(b));
-                    n.add_constants(&value, NewConstantType::Local).unwrap();
+                    n.register_value(&value, NewConstantType::Local).unwrap();
                     let lit = n.literal_from_value(&value).unwrap();
                     assert_eq!(lit.positive, (op == BinaryOp::Equals) ^ left ^ right);
                     assert!(lit.right.is_true());
@@ -2597,7 +2509,7 @@ mod prepared_instance_normalization_tests {
         let mut quantifiers = vec![];
         let body = value.clone().remove_forall(&mut quantifiers);
         normalizer
-            .add_constants(&body, NewConstantType::Local)
+            .register_value(&body, NewConstantType::Local)
             .unwrap();
         let literal = normalizer.literal_from_value(&body).unwrap();
         assert!(literal.is_tautology());

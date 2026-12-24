@@ -11,6 +11,38 @@ use crate::names::GlobalName;
 use crate::term::{Term, TypeId};
 use crate::type_map::TypeMap;
 
+// Check the first-order type boundary before assigning prover type IDs.
+pub(crate) fn check_normalized_type(acorn_type: &AcornType) -> Result<(), String> {
+    match acorn_type {
+        AcornType::Data(_, actuals) => {
+            for actual in actuals {
+                check_normalized_type(actual)?;
+            }
+            Ok(())
+        }
+        AcornType::Function(function) => {
+            if function.arg_types.is_empty() {
+                return Err(format!("Function type {} has no arguments", function));
+            }
+            for argument in &function.arg_types {
+                check_normalized_type(argument)?;
+            }
+            if function.return_type.is_functional() {
+                return Err(format!(
+                    "Function type has a functional return type: {}",
+                    function
+                ));
+            }
+            check_normalized_type(&function.return_type)
+        }
+        AcornType::Variable(..) => Err(format!(
+            "Type variables must be instantiated before normalization: {}",
+            acorn_type
+        )),
+        AcornType::Bool | AcornType::Empty | AcornType::Arbitrary(..) => Ok(()),
+    }
+}
+
 /// Control which constants may be introduced while converting a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NewConstantType {
@@ -59,6 +91,74 @@ impl NormalizationMap {
     /// Compatibility spelling for callers already using typed constant names.
     pub fn add_constant_named(&mut self, name: GlobalName, local: bool) -> Atom {
         self.add_constant(name, local)
+    }
+
+    pub(crate) fn read_constant(
+        &mut self,
+        synthetics: &[AcornType],
+        c: &ConstantInstance,
+    ) -> Result<Term, String> {
+        check_normalized_type(&c.instance_type)?;
+        for argument in &c.params {
+            check_normalized_type(argument)?;
+        }
+        if c.global_name().is_internal() {
+            if !c.params.is_empty() {
+                return Err("skolem witnesses cannot have type arguments".into());
+            }
+            let index = c
+                .global_name()
+                .synthetic_id()
+                .ok_or("invalid structured skolem name")?;
+            if synthetics.get(usize::from(index)) != Some(&c.instance_type) {
+                return Err("unknown skolem identifier or mismatched type".into());
+            }
+            let type_id = self.add_type(&c.instance_type);
+            let constant_atom = Atom::Synthetic(index);
+            Ok(Term::new(type_id, type_id, constant_atom, vec![]))
+        } else if c.params.is_empty() {
+            self.known_constant(c)
+        } else {
+            self.known_monomorph(c)
+                .ok_or_else(|| format!("unrecognized instance: {c}"))
+        }
+    }
+
+    fn register_constant(
+        &mut self,
+        synthetics: &[AcornType],
+        c: &ConstantInstance,
+        policy: NewConstantType,
+    ) -> Result<(), String> {
+        if policy == NewConstantType::Disallowed || c.global_name().is_internal() {
+            return self.read_constant(synthetics, c).map(|_| ());
+        }
+        check_normalized_type(&c.instance_type)?;
+        for arg in &c.params {
+            check_normalized_type(arg)?;
+        }
+        if c.params.is_empty() {
+            self.term_from_constant(c, policy == NewConstantType::Local)?;
+        } else {
+            self.term_from_monomorph(c);
+        }
+        Ok(())
+    }
+
+    /// Register resolved occurrences in the same order as the lowered value.
+    pub(crate) fn add_from(
+        &mut self,
+        synthetics: &[AcornType],
+        value: &AcornValue,
+        policy: NewConstantType,
+    ) -> Result<(), String> {
+        let mut result = Ok(());
+        value.for_each_constant(&mut |c| {
+            if result.is_ok() {
+                result = self.register_constant(synthetics, c, policy);
+            }
+        });
+        result
     }
 
     pub(crate) fn known_constant(&self, constant: &ConstantInstance) -> Result<Term, String> {
