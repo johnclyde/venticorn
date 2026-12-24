@@ -9,8 +9,14 @@ pub struct Cnf(Vec<Vec<Literal>>);
 impl Cnf {
     /// Rows keep source order until conversion to standalone clauses.
     pub fn validate(&self) {
-        for literal in self.0.iter().flatten() {
-            literal.validate();
+        for (row, literals) in self.0.iter().enumerate() {
+            for literal in literals {
+                assert!(
+                    literal.is_normalized(),
+                    "reversed literal {literal} in row {row}"
+                );
+                literal.validate_type();
+            }
         }
     }
 

@@ -303,7 +303,11 @@ impl Clause {
     /// Check a normalized clause, not an intermediate proof row.
     pub fn validate(&self) {
         for literal in &self.literals {
-            literal.validate();
+            assert!(
+                literal.is_normalized(),
+                "reversed literal {literal} in clause {self}"
+            );
+            literal.validate_type();
             assert!(
                 !literal.is_impossible() && !literal.is_tautology(),
                 "redundant literal in {self}"
