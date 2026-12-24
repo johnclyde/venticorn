@@ -267,8 +267,8 @@ impl Environment {
         project: &mut Project,
         condition: AcornValue,
         range: Range,
-        first_line: u32,
-        last_line: u32,
+        first_token: &Token,
+        last_token: &Token,
         body: &Body,
         if_claim: Option<AcornValue>,
     ) -> compilation::Result<Option<AcornValue>> {
@@ -282,8 +282,8 @@ impl Environment {
             vec![],
             vec![],
             BlockParams::Conditional(&condition, range),
-            first_line,
-            last_line,
+            first_token,
+            last_token,
             Some(body),
         )?;
         let (outer_claim, claim_range) = block.externalize_last_claim(self, &body.right_brace)?;
@@ -323,7 +323,7 @@ impl Environment {
         ));
         self.add_line_types(
             LineType::Node(index),
-            first_line,
+            first_token.line_number,
             body.right_brace.line_number,
         );
         Ok(last_claim)
@@ -759,8 +759,8 @@ impl Environment {
                 type_params.clone(),
                 block_args,
                 BlockParams::Theorem(ts.name(), range, premise, goal),
-                statement.first_line(),
-                statement.last_line(),
+                &statement.first_token,
+                &statement.last_token,
                 ts.body.as_ref(),
             )?)
         };
@@ -873,8 +873,8 @@ impl Environment {
                 return_type.clone(),
                 fss.condition.range(),
             ),
-            statement.first_line(),
-            statement.last_line(),
+            &statement.first_token,
+            &statement.last_token,
             fss.body.as_ref(),
         )?;
 
@@ -996,8 +996,8 @@ impl Environment {
                 vec![], // no type params
                 vec![], // no args, because we already handled them
                 params,
-                statement.first_line(),
-                statement.last_line(),
+                &statement.first_token,
+                &statement.last_token,
                 ss.body.as_ref(),
             )?;
             (Some(unbound), Some(block))
@@ -2417,8 +2417,8 @@ impl Environment {
                 vec![],
                 vec![],
                 BlockParams::Instance(goal, range),
-                statement.first_line(),
-                statement.last_line(),
+                &statement.first_token,
+                &statement.last_token,
                 instance.proof.as_ref(),
             )?;
             // The relation reflects this declaration; its lowered law is never a premise
@@ -2600,8 +2600,8 @@ impl Environment {
             vec![],
             args,
             BlockParams::ForAll,
-            statement.first_line(),
-            statement.last_line(),
+            &statement.first_token,
+            &statement.last_token,
             Some(&fas.body),
         )?;
 
@@ -2637,8 +2637,8 @@ impl Environment {
             project,
             condition.clone(),
             range,
-            statement.first_line(),
-            statement.last_line(),
+            &statement.first_token,
+            &statement.last_token,
             &is.body,
             None,
         )?;
@@ -2647,8 +2647,8 @@ impl Environment {
                 project,
                 condition.negate(),
                 range,
-                else_body.left_brace.line_number as u32,
-                else_body.right_brace.line_number as u32,
+                &else_body.left_brace,
+                &else_body.right_brace,
                 else_body,
                 if_claim,
             )?;
@@ -2757,8 +2757,8 @@ impl Environment {
             vec![],
             vec![],
             params,
-            statement.first_line(),
-            statement.last_line(),
+            &statement.first_token,
+            &statement.last_token,
             Some(body),
         )?;
 
@@ -2811,8 +2811,8 @@ impl Environment {
                 vec![],
                 vec![],
                 params,
-                body.left_brace.line_number,
-                body.right_brace.line_number,
+                &body.left_brace,
+                &body.right_brace,
                 Some(body),
             )?;
             let (claim, _) = block.externalize_last_claim(self, &body.right_brace)?;

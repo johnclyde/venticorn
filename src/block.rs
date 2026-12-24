@@ -124,10 +124,11 @@ impl Block {
         type_params: Vec<TypeParam>,
         args: Vec<(String, AcornType)>,
         params: BlockParams,
-        first_line: u32,
-        last_line: u32,
+        first_token: &Token,
+        last_token: &Token,
         body: Option<&Body>,
     ) -> compilation::Result<Block> {
+        let (first_line, last_line) = (first_token.line_number, last_token.line_number);
         let is_todo = matches!(&params, BlockParams::Todo);
         let mut subenv = env.child(first_line, body.is_none());
 
@@ -154,10 +155,9 @@ impl Block {
             let value = subenv.bindings.bind_parameter(arg_name, specific_arg_type);
             if needs_internal_args {
                 internal_args.push(
-                    value
-                        .clone()
-                        .resolved()
-                        .expect("block arguments have no type parameters"),
+                    value.clone().resolved().ok_or_else(|| {
+                        first_token.error("expected a monomorphic block argument")
+                    })?,
                 );
             }
         }
@@ -186,7 +186,9 @@ impl Block {
                     // Within the theorem block, the theorem is treated like a function,
                     // with propositions to define its identity.
                     // This makes it less annoying to define inductive hypotheses.
-                    subenv.add_definition_named(project, &LocalName::unqualified(name));
+                    subenv
+                        .try_add_definition_named(project, &LocalName::unqualified(name))
+                        .map_err(|message| first_token.error(&message))?;
                 }
 
                 if let Some((unbound_premise, premise_range)) = premise {
@@ -240,11 +242,9 @@ impl Block {
                 let mut arg_values = vec![];
                 for (arg_name, arg_type) in pattern_args {
                     let value = subenv.bindings.bind_parameter(&arg_name, arg_type).clone();
-                    arg_values.push(
-                        value
-                            .resolved()
-                            .expect("pattern arguments have no type parameters"),
-                    );
+                    arg_values.push(value.resolved().ok_or_else(|| {
+                        first_token.error("expected a monomorphic pattern argument")
+                    })?);
                 }
                 let applied = AcornValue::apply(constructor, arg_values);
                 let equality = AcornValue::equals(scrutinee, applied);

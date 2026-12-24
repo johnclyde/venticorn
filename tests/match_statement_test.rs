@@ -75,8 +75,8 @@ fn nullary_match_case_blocks_assume_the_constructor_equality() {
         vec![],
         vec![],
         params,
-        0,
-        0,
+        &venticorn::token::TokenType::LeftBrace.generate(),
+        &venticorn::token::TokenType::RightBrace.generate(),
         None,
     )
     .unwrap();
@@ -198,8 +198,8 @@ fn match_case_blocks_keep_variables_local_and_retain_body_goals() {
         vec![],
         vec![],
         params,
-        body.left_brace.line_number,
-        body.right_brace.line_number,
+        &body.left_brace,
+        &body.right_brace,
         Some(body),
     )
     .unwrap();
