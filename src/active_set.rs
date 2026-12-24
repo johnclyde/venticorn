@@ -21,7 +21,7 @@ pub struct ActiveSet {
     steps: Vec<ProofStep>,
 
     // The long clauses (ie more than one literal) that we have proven.
-    long_clauses: HashSet<Clause>,
+    long_clauses: fxhash::FxHashSet<Clause>,
 
     // The short clauses (ie just one literal) that we have proven.
     literal_set: LiteralSet,
@@ -102,7 +102,7 @@ impl ActiveSet {
     pub fn new() -> ActiveSet {
         ActiveSet {
             steps: vec![],
-            long_clauses: HashSet::new(),
+            long_clauses: fxhash::FxHashSet::default(),
             literal_set: LiteralSet::new(),
             positive_res_targets: FingerprintUnifier::new(),
             negative_res_targets: FingerprintUnifier::new(),
@@ -614,56 +614,72 @@ impl ActiveSet {
             return None;
         }
 
-        // Filter out any literals that are known to be true
-        let mut new_rules = vec![];
-        let initial_num_literals = step.clause.literals.len();
-        let mut output_literals = vec![];
-        let track_assumption = step.trace.is_none() && step.rule.is_assumption();
-        let mut incremental = (track_assumption || step.trace.is_some())
-            .then(|| Vec::with_capacity(initial_num_literals));
-        let literals = if track_assumption {
-            step.clause.literals.clone()
-        } else {
-            std::mem::take(&mut step.clause.literals)
+        // Most candidates survive unchanged. Scan by reference until a
+        // reduction is needed, keeping the original allocation and trace.
+        let mut first = None;
+        for (index, literal) in step.clause.literals.iter().enumerate() {
+            match self.evaluate_literal(literal) {
+                Some((true, _)) => return None,
+                Some((false, trace)) => {
+                    first = Some((index, trace));
+                    break;
+                }
+                None => {}
+            }
+        }
+        let Some((start, first_trace)) = first else {
+            return Some(step);
         };
-        for literal in literals {
-            match self.evaluate_literal(&literal) {
+        let track_assumption = step.trace.is_none() && step.rule.is_assumption();
+        if track_assumption {
+            step.trace_assumption();
+        }
+        let mut output_literals = std::mem::take(&mut step.clause.literals);
+        let mut incremental = (track_assumption || step.trace.is_some())
+            .then(|| Vec::with_capacity(output_literals.len()));
+        let mut new_rules = vec![];
+        let mut input = 0;
+        let mut kept = 0;
+        let mut redundant = false;
+        output_literals.retain(|literal| {
+            if redundant {
+                return false;
+            }
+            let result = match input.cmp(&start) {
+                std::cmp::Ordering::Less => None,
+                std::cmp::Ordering::Equal => Some((false, first_trace)),
+                std::cmp::Ordering::Greater => self.evaluate_literal(literal),
+            };
+            input += 1;
+            match result {
                 Some((true, _)) => {
-                    // This literal is already known to be true.
-                    // Thus, the whole clause is a tautology.
-                    return None;
+                    redundant = true;
+                    false
                 }
                 Some((false, trace)) => {
-                    // This literal is already known to be false.
-                    // Thus, we can just omit it from the disjunction.
                     if let Some(entries) = &mut incremental {
-                        entries.push(trace)
+                        entries.push(trace);
                     }
                     if let Some(id) = trace.step_id() {
                         new_rules.push((id, self.get_step(id)));
                     }
-                    continue;
+                    false
                 }
                 None => {
                     if let Some(entries) = &mut incremental {
+                        let index = kept;
+                        kept += 1;
                         entries.push(LiteralTrace::Output {
-                            index: output_literals.len(),
+                            index,
                             flipped: false,
                         });
                     }
-                    output_literals.push(literal);
+                    true
                 }
             }
-        }
-
-        if output_literals.len() == initial_num_literals {
-            // This proof step hasn't changed.
-            step.clause.literals = output_literals;
-            return Some(step);
-        }
-
-        if track_assumption {
-            step.trace_assumption();
+        });
+        if redundant {
+            return None;
         }
         let (simplified_clause, trace) =
             step.reduce_literals(output_literals, incremental.as_deref().unwrap_or_default());
@@ -919,6 +935,20 @@ mod tests {
                 .is_none());
         }
     }
+    #[test]
+    fn unchanged_assumptions_keep_their_literals_and_need_no_trace() {
+        let set = ActiveSet::new();
+        let premise = ProofStep::mock("c0 = c3 or c1 = c3 or c2 = c3");
+        let storage = premise.clause.literals.as_ptr();
+        let unchanged = set.simplify(premise).unwrap();
+        assert_eq!(storage, unchanged.clause.literals.as_ptr());
+        assert!(unchanged.literal_trace().is_empty());
+        let Rule::Assumption(info) = unchanged.rule else {
+            panic!("expected an assumption")
+        };
+        assert!(info.original.is_none());
+    }
+
     #[test]
     fn active_reductions_keep_the_first_assumption() {
         let mut set = ActiveSet::new();
