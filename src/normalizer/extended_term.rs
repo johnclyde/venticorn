@@ -66,6 +66,13 @@ impl Guard {
 }
 
 impl ExtendedTerm {
+    pub(super) fn into_plain(self) -> Result<Term, String> {
+        match self {
+            Self::Plain(t) => Ok(t),
+            Self::If(_) => Err("expected a plain term, found a conditional".into()),
+        }
+    }
+
     /// The caller has resolved a nonempty argument list against the signature.
     pub(super) fn apply(self, args: &[Term], result: TypeId) -> Self {
         debug_assert!(!args.is_empty());

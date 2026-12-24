@@ -600,12 +600,10 @@ impl Normalizer {
         let Branching::If(branch) = conversion.term_with_bindings(value, stack)? else {
             return Ok(None);
         };
-        match *branch {
-            (Guard::Literal(test), Branching::Plain(a), Branching::Plain(b)) => {
-                Ok(Some((test, a, b)))
-            }
-            _ => Err("expected two plain branches".into()),
-        }
+        let (Guard::Literal(test), a, b) = *branch else {
+            return Err("expected a literal condition".into());
+        };
+        Ok(Some((test, a.into_plain()?, b.into_plain()?)))
     }
 
     /// Probe a plain operand without allocating witnesses. Unsupported structure
