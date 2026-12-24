@@ -117,8 +117,10 @@ impl<'a> Conversion<'a> {
                 self.signed_cnf(&expanded, negate)
             }
             AcornValue::Application(app) if Self::has_lambda_head(app) => {
-                // Substitution keeps lambda arguments out of the universal
-                // prefix used for fresh witnesses. The caller checks types.
+                if let Some(cnf) = self.apply_lambda(app, |c, body| c.signed_cnf(body, negate))? {
+                    return Ok(cnf);
+                }
+                // Partial and curried calls still need capture-free substitution.
                 let reduced = self.reduce_application(value)?;
                 self.signed_cnf(&reduced, negate)
             }
@@ -216,6 +218,37 @@ impl<'a> Conversion<'a> {
         head.is_lambda()
     }
 
+    /// Bind a saturated lambda without copying its body. Arguments are
+    /// read in the caller's scope, before any parameter becomes visible.
+    fn apply_lambda<T>(
+        &mut self,
+        app: &FunctionApplication,
+        lower: impl FnOnce(&mut Self, &AcornValue) -> Result<T, String>,
+    ) -> Result<Option<T>, String> {
+        let AcornValue::Lambda(params, body) = app.function.as_ref() else {
+            return Ok(None);
+        };
+        if params.len() != app.args.len() || !app.args.iter().all(AcornValue::is_term) {
+            return Ok(None);
+        }
+        let start = self.stack.len();
+        let result = (|| {
+            for (arg, param) in app.args.iter().zip(params) {
+                let term = self
+                    .symbols
+                    .get()
+                    .bound_term(arg, Some(&self.stack[..start]))?;
+                if term.term_type != self.symbols.get().map.get_type_id(param)? {
+                    return Err("wrong lambda argument type".into());
+                }
+                self.stack.push(term);
+            }
+            lower(self, body)
+        })();
+        self.restore_scope(start);
+        result.map(Some)
+    }
+
     fn reduce_application(&self, value: &AcornValue) -> Result<AcornValue, String> {
         let depth = AtomId::try_from(self.stack.len()).map_err(|_| "too many lambda binders")?;
         Ok(value.clone().expand_lambdas(depth))
@@ -224,6 +257,9 @@ impl<'a> Conversion<'a> {
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
         if let AcornValue::Application(app) = value {
             if Self::has_lambda_head(app) {
+                if let Some(term) = self.apply_lambda(app, Self::branching_term)? {
+                    return Ok(term);
+                }
                 let reduced = self.reduce_application(value)?;
                 return self.branching_term(&reduced);
             }
@@ -518,4 +554,18 @@ fn witness_group_does_not_extend_its_own_scope() {
     for t in w {
         assert_eq!(t.args, c.stack);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn lambda_aliases_leave_scope_even_on_failure() {
+    let n = Normalizer::new();
+    let mut c = Conversion::proof(&n);
+    let b = AcornType::Bool;
+    let app = AcornValue::apply(
+        AcornValue::lambda(vec![b.clone()], AcornValue::Variable(1, b)),
+        vec![AcornValue::Bool(true)],
+    );
+    assert!(c.branching_term(&app).is_err());
+    assert!(c.stack.is_empty() && c.universals.is_empty());
 }
