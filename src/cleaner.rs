@@ -423,3 +423,51 @@ fn remove_only_verified_empty_quantified_blocks() {
     let comment = "theorem easy { true } by {\n    // forall(x: Bool) { }\n}\n";
     assert_eq!(clean_text(comment), comment);
 }
+
+/// Clean one selected module, or visit all library modules in a stable order.
+pub fn clean(
+    start: &Path,
+    library: Option<&Path>,
+    module: Option<&str>,
+) -> Result<CleanStats, String> {
+    if let Some(name) = module {
+        return ModuleCleaner::open(start, library, name)?.clean();
+    }
+    let mut project =
+        Project::with_library(start, library, ProjectConfig::fresh()).map_err(|e| e.to_string())?;
+    project.add_src_targets().map_err(|e| e.to_string())?;
+    if !project.sync_build().0.is_good() {
+        return Err("original library failed verification".into());
+    }
+    let mut names = project.target_names();
+    names.sort();
+    let root = project.src_dir().to_owned();
+    drop(project);
+    let mut total = CleanStats::default();
+    for name in names {
+        let stats = ModuleCleaner::open(&root, Some(&root), &name)?
+            .clean()
+            .map_err(|e| format!("{name}: {e}"))?;
+        total.removed += stats.removed;
+        total.kept += stats.kept;
+    }
+    Ok(total)
+}
+
+#[test]
+fn clean_all_visits_imported_modules_once_and_skips_exercises() {
+    let dir = std::env::temp_dir().join(format!("venticorn-clean-all-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir(dir.join("problems")).unwrap();
+    let sample = "theorem easy { true } by {\n    true\n}\n";
+    std::fs::write(dir.join("a.ac"), sample).unwrap();
+    std::fs::write(dir.join("b.ac"), format!("import a\n{sample}")).unwrap();
+    std::fs::write(dir.join("problems/task.ac"), sample).unwrap();
+    let stats = clean(&dir, Some(&dir), None).unwrap();
+    assert_eq!(stats.removed, 2);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("problems/task.ac")).unwrap(),
+        sample
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

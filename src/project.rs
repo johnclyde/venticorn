@@ -999,6 +999,13 @@ impl Project {
         }
     }
 
+    pub(crate) fn target_names(&self) -> Vec<String> {
+        self.targets
+            .iter()
+            .filter_map(|m| m.import_name().map(str::to_owned))
+            .collect()
+    }
+
     /// Use the resolved identity, including canonical file and import aliases.
     pub(crate) fn only_target(&self) -> Result<&ModuleRef, String> {
         if self.targets.len() != 1 {
