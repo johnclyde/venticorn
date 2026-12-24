@@ -199,6 +199,25 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
     assert_eq!(proofs.certs.len(), 1);
     assert_eq!(proofs.certs[0].goal, "fine");
     assert!(proofs.certs[0].has_proof());
+    let select = || {
+        fx.workspace.handle_selection_request(SelectionParams {
+            uri: fx.url("main.ac"),
+            version: 1,
+            id: 7,
+            selected_line: 0,
+        })
+    };
+    assert!(select().await.unwrap().has_cached_proof);
+    let mut edited = proofs;
+    let original = edited.certs[0].clone();
+    edited.certs[0].proof = Some(vec!["unknown".into()]);
+    edited.save(&file).unwrap();
+    assert!(!select().await.unwrap().has_cached_proof);
+    edited.certs.push(original.clone());
+    edited.save(&file).unwrap();
+    assert!(select().await.unwrap().has_cached_proof);
+    edited.certs = vec![original];
+    edited.save(&file).unwrap();
     let mut fresh = Project::from_library_root(fx.root.clone()).unwrap();
     fresh.configure(crate::project::ProjectConfig {
         use_certs: true,
