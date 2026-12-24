@@ -1444,3 +1444,39 @@ fn a_warning_cannot_publish_a_new_digest_or_replace_a_proof() {
     assert!(!fx.run(&["--reverify", "main"]).status.success());
     assert_eq!(snapshot(), saved);
 }
+
+#[test]
+fn reverting_a_failed_edit_restores_every_saved_occurrence() {
+    let fx = Fixture::new("certificate_undo");
+    let lib = fx.0.join("library");
+    let path = lib.join("main.ac");
+    let cache = lib.join(".venticorn-cache/certificates");
+    let original = "theorem first { true }\ntheorem second { true }\ntheorem third { true }";
+    fs::write(&path, original).unwrap();
+    assert!(fx.run(&["main"]).status.success());
+    let file = cache.join("main.jsonl");
+    let saved = fs::read(&file).unwrap();
+    assert_eq!(String::from_utf8_lossy(&saved).lines().count(), 3);
+    fs::write(
+        &path,
+        "theorem first { true }\ntheorem replacement { false }",
+    )
+    .unwrap();
+    let failed = fx.run(&["main"]);
+    assert!(
+        !failed.status.success() && text(&failed).contains("1/2 OK"),
+        "{}",
+        text(&failed)
+    );
+    assert_eq!(fs::read(&file).unwrap(), saved);
+    fs::write(&path, original).unwrap();
+    let restored = fx.run(&["--reverify", "main"]);
+    let log = text(&restored);
+    assert!(
+        restored.status.success()
+            && log.contains("3 cached certificates")
+            && log.lines().any(|s| s == "0 searches performed"),
+        "{log}"
+    );
+    assert_eq!(fs::read(&file).unwrap(), saved);
+}
