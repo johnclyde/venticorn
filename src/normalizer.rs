@@ -590,7 +590,7 @@ impl Normalizer {
     /// Swaps left and right if needed, to sort.
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
     /// to do rewrite-type lookups, on the larger literal first.
-    pub(crate) fn literal_from_value(&self, value: &AcornValue) -> Result<Literal, String> {
+    fn literal_from_value(&self, value: &AcornValue) -> Result<Literal, String> {
         self.bound_literal(value, None)
     }
     fn bound_literal(
@@ -1113,6 +1113,44 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn proof_conditions_preserve_true_false_and_universal_bindings() {
+        let n = Normalizer::new();
+        assert!(n
+            .proof_condition(&AcornValue::Bool(true))
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            n.proof_condition(&AcornValue::Bool(false)).unwrap(),
+            [Clause::impossible()]
+        );
+        let v = AcornValue::forall(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        assert!(n.proof_condition(&v).unwrap()[0].has_any_variable());
+    }
+    #[test]
+    fn nested_literals_cannot_register_their_own_constants() {
+        let c = AcornValue::constant(
+            crate::module::ModuleId(2),
+            "flag".into(),
+            vec![],
+            AcornType::Bool,
+        );
+        let value = AcornValue::and(
+            AcornValue::Bool(true),
+            AcornValue::forall(vec![AcornType::Bool], c),
+        );
+        let mut n = Normalizer::new();
+        assert!(n.proof_condition(&value).is_err());
+        assert!(n
+            .register_value(&value, NewConstantType::Disallowed)
+            .is_err());
+        n.register_value(&value, NewConstantType::Local).unwrap();
+        let first = n.proof_condition(&value).unwrap();
+        assert_eq!(first, n.proof_condition(&value).unwrap());
+    }
     #[test]
     fn sorted_proof_clauses_keep_redundancy_for_evidence_matching() {
         let mut n = Normalizer::new();
