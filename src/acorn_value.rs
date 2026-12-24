@@ -52,8 +52,8 @@ impl FunctionApplication {
             ));
         }
         for (i, (value, expected)) in self.args.iter().zip(&function.arg_types).enumerate() {
-            let actual = value.get_type();
-            if actual != *expected {
+            if !value.is_type(expected) {
+                let actual = value.get_type();
                 return Err(format!(
                     "argument {} has type {}, but expected {}",
                     i, actual, expected
@@ -361,12 +361,30 @@ impl AcornValue {
         }
     }
 
+    /// Compare the result type of a checked value without copying stored types.
+    pub fn is_type(&self, expected: &AcornType) -> bool {
+        match self {
+            Self::Variable(_, ty) => ty == expected,
+            Self::Constant(c) => &c.instance_type == expected,
+            Self::IfThenElse(_, yes, _) => yes.is_type(expected),
+            Self::Match(_, cases) => cases.first().is_some_and(|(_, _, v)| v.is_type(expected)),
+            // A lambda returning a function has a flattened signature.
+            Self::Lambda(..) | Self::Application(_) => self.get_type() == *expected,
+            Self::Binary(..)
+            | Self::Not(_)
+            | Self::ForAll(..)
+            | Self::Exists(..)
+            | Self::Bool(_) => *expected == AcornType::Bool,
+        }
+    }
+
     pub fn check_type(
         &self,
         expected: Option<&AcornType>,
         source: &dyn ErrorSource,
     ) -> compilation::Result<()> {
         match expected {
+            Some(expected) if self.is_type(expected) => Ok(()),
             Some(expected) => self.get_type().check_eq(Some(expected), source),
             None => Ok(()),
         }
@@ -1534,7 +1552,7 @@ impl AcornValue {
                         .and_then(|_| result.validate_against_stack(stack));
                     stack.truncate(original_len);
                     checked?;
-                    if pattern.get_type() != scrutinee_type {
+                    if !pattern.is_type(&scrutinee_type) {
                         return Err(
                             "match pattern has a different type from its scrutinee".to_string()
                         );
@@ -2171,4 +2189,22 @@ mod conditional_tests {
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn compare_nested_lambda_types_after_flattening() {
+    let ty = AcornType::Bool;
+    let value = AcornValue::Lambda(
+        vec![ty.clone()],
+        Box::new(AcornValue::Lambda(
+            vec![ty.clone()],
+            Box::new(AcornValue::Variable(1, ty.clone())),
+        )),
+    );
+    assert!(value.is_type(&AcornType::functional(
+        vec![ty.clone(), ty.clone()],
+        ty.clone()
+    )));
+    assert!(!value.is_type(&AcornType::functional(vec![ty.clone()], ty)));
 }
