@@ -569,41 +569,62 @@ impl Normalizer {
             AcornValue::Application(application) => {
                 Ok(self.term_from_application(application, policy)?)
             }
-            AcornValue::Constant(c) => {
-                check_normalized_type(&c.instance_type)?;
-                for argument in &c.params {
-                    check_normalized_type(argument)?;
-                }
-                if c.global_name().is_internal() {
-                    if !c.params.is_empty() {
-                        return Err("skolem witnesses cannot have type arguments".into());
-                    }
-                    let index = c
-                        .global_name()
-                        .synthetic_id()
-                        .ok_or("invalid structured skolem name")?;
-                    if self.get_synthetic_type(index) != Some(&c.instance_type) {
-                        return Err("unknown skolem identifier or mismatched type".into());
-                    }
-                    let type_id = self.map.add_type(&c.instance_type);
-                    let constant_atom = Atom::Synthetic(index);
-                    Ok(Term::new(type_id, type_id, constant_atom, vec![]))
-                } else if c.params.is_empty() {
-                    self.map.constant_for_policy(c, policy)
-                } else {
-                    if policy == NewConstantType::Disallowed {
-                        return self
-                            .map
-                            .known_monomorph(c)
-                            .ok_or_else(|| format!("unrecognized instance: {c}"));
-                    }
-                    Ok(self.map.term_from_monomorph(c))
-                }
-            }
+            AcornValue::Constant(c) => self.constant_term(c, policy),
             AcornValue::Bool(true) => Ok(Term::new_true()),
             _ => Err(format!("Cannot convert {} to term", value)),
         }
     }
+    fn constant_term(
+        &mut self,
+        c: &crate::acorn_value::ConstantInstance,
+        policy: NewConstantType,
+    ) -> Result<Term, String> {
+        check_normalized_type(&c.instance_type)?;
+        for argument in &c.params {
+            check_normalized_type(argument)?;
+        }
+        if c.global_name().is_internal() {
+            if !c.params.is_empty() {
+                return Err("skolem witnesses cannot have type arguments".into());
+            }
+            let index = c
+                .global_name()
+                .synthetic_id()
+                .ok_or("invalid structured skolem name")?;
+            if self.get_synthetic_type(index) != Some(&c.instance_type) {
+                return Err("unknown skolem identifier or mismatched type".into());
+            }
+            let type_id = self.map.add_type(&c.instance_type);
+            let constant_atom = Atom::Synthetic(index);
+            Ok(Term::new(type_id, type_id, constant_atom, vec![]))
+        } else if c.params.is_empty() {
+            self.map.constant_for_policy(c, policy)
+        } else {
+            if policy == NewConstantType::Disallowed {
+                return self
+                    .map
+                    .known_monomorph(c)
+                    .ok_or_else(|| format!("unrecognized instance: {c}"));
+            }
+            Ok(self.map.term_from_monomorph(c))
+        }
+    }
+
+    /// Register resolved occurrences in the same order as the lowered value.
+    pub(crate) fn add_constants(
+        &mut self,
+        value: &AcornValue,
+        policy: NewConstantType,
+    ) -> Result<(), String> {
+        let mut result = Ok(());
+        value.for_each_constant(&mut |c| {
+            if result.is_ok() {
+                result = self.constant_term(c, policy).map(|_| ());
+            }
+        });
+        result
+    }
+
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
@@ -1238,6 +1259,23 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn registration_stops_at_the_first_unknown_witness() {
+        let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], AcornType::Bool);
+        let value = AcornValue::and(
+            flag("a"),
+            AcornValue::or(Normalizer::synthetic_value(5, AcornType::Bool), flag("b")),
+        );
+        let mut n = Normalizer::new();
+        assert!(n.add_constants(&value, NewConstantType::Local).is_err());
+        let known = n
+            .term_from_value(&flag("a"), NewConstantType::Disallowed)
+            .unwrap();
+        assert!(matches!(known.head, Atom::LocalConstant(_)));
+        assert!(n
+            .term_from_value(&flag("b"), NewConstantType::Disallowed)
+            .is_err());
+    }
     #[test]
     fn constant_visits_keep_repetitions_and_branch_order() {
         let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], AcornType::Bool);
