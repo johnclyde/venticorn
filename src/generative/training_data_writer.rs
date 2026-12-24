@@ -1,6 +1,7 @@
 // Modified for Venticorn.
 //! One checked training record per file. Existing output is never replaced.
-use crate::{certificate::Certificate, goal_context::GoalContext};
+use super::goal_context::GoalContext;
+use crate::certificate::Certificate;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
