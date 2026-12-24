@@ -570,16 +570,12 @@ impl Normalizer {
                 Ok(Term::new(type_id, type_id, Atom::Variable(*i), vec![]))
             }
             AcornValue::Application(application) => self.term_from_application(application),
-            AcornValue::Constant(c) => self.constant_term(c, NewConstantType::Disallowed),
+            AcornValue::Constant(c) => self.read_constant(c),
             AcornValue::Bool(true) => Ok(Term::new_true()),
             _ => Err(format!("Cannot convert {} to term", value)),
         }
     }
-    fn constant_term(
-        &mut self,
-        c: &crate::acorn_value::ConstantInstance,
-        policy: NewConstantType,
-    ) -> Result<Term, String> {
+    fn read_constant(&mut self, c: &crate::acorn_value::ConstantInstance) -> Result<Term, String> {
         check_normalized_type(&c.instance_type)?;
         for argument in &c.params {
             check_normalized_type(argument)?;
@@ -599,16 +595,33 @@ impl Normalizer {
             let constant_atom = Atom::Synthetic(index);
             Ok(Term::new(type_id, type_id, constant_atom, vec![]))
         } else if c.params.is_empty() {
-            self.map.constant_for_policy(c, policy)
+            self.map.known_constant(c)
         } else {
-            if policy == NewConstantType::Disallowed {
-                return self
-                    .map
-                    .known_monomorph(c)
-                    .ok_or_else(|| format!("unrecognized instance: {c}"));
-            }
-            Ok(self.map.term_from_monomorph(c))
+            self.map
+                .known_monomorph(c)
+                .ok_or_else(|| format!("unrecognized instance: {c}"))
         }
+    }
+
+    fn register_constant(
+        &mut self,
+        c: &crate::acorn_value::ConstantInstance,
+        policy: NewConstantType,
+    ) -> Result<(), String> {
+        if policy == NewConstantType::Disallowed || c.global_name().is_internal() {
+            return self.read_constant(c).map(|_| ());
+        }
+        check_normalized_type(&c.instance_type)?;
+        for arg in &c.params {
+            check_normalized_type(arg)?;
+        }
+        if c.params.is_empty() {
+            self.map
+                .term_from_constant(c, policy == NewConstantType::Local)?;
+        } else {
+            self.map.term_from_monomorph(c);
+        }
+        Ok(())
     }
 
     /// Register resolved occurrences in the same order as the lowered value.
@@ -620,7 +633,7 @@ impl Normalizer {
         let mut result = Ok(());
         value.for_each_constant(&mut |c| {
             if result.is_ok() {
-                result = self.constant_term(c, policy).map(|_| ());
+                result = self.register_constant(c, policy);
             }
         });
         result
