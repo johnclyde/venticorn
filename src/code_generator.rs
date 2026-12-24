@@ -363,6 +363,9 @@ impl<'a> CodeGenerator<'a> {
                 "name is declared after the selected goal".into(),
             ));
         }
+        if let LocalName::Specialized(ty, member) = &name.local_name {
+            return Ok(self.type_to_expr(ty)?.add_dot_str(member));
+        }
         if let LocalName::Attribute(receiver, member) = &name.local_name {
             if let Some(class) = self.bindings.get_typeclass_for_name(receiver) {
                 if self.bindings.typeclass_extension_owner(class, member) == Some(module) {

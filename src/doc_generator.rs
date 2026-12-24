@@ -251,7 +251,9 @@ impl<'a> DocGenerator<'a> {
             local_name: name,
         } = declaration;
         match &name {
-            LocalName::Attribute(_, member) => writeln!(output, "\n## {member}")?,
+            LocalName::Attribute(_, member) | LocalName::Specialized(_, member) => {
+                writeln!(output, "\n## {member}")?
+            }
             LocalName::Unqualified(owner) => writeln!(output, "# {owner}")?,
             LocalName::Synthetic(_) | LocalName::Instance(..) => {
                 return Err(io::Error::new(

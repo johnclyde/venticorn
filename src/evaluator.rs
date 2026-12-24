@@ -474,6 +474,9 @@ impl<'ctx> Evaluator<'ctx> {
         name: &str,
     ) -> compilation::Result<PotentialValue> {
         let base_type = instance.get_type();
+        if let Some(exact) = self.bindings.exact_member(self.project, &base_type, name) {
+            return Ok(exact.clone());
+        }
         let (module, owner, function) = match &base_type {
             AcornType::Data(class, _) => (
                 class.module_id,
@@ -594,6 +597,15 @@ impl<'ctx> Evaluator<'ctx> {
                             name_token.text(),
                         )?;
                         return Ok(NamedEntity::Value(value));
+                    }
+                    if !actuals.is_empty() {
+                        let ty = AcornType::Data(datatype.clone(), actuals.clone());
+                        if let Some(value) = self.bindings.exact_member(self.project, &ty, name) {
+                            return Ok(match value.clone() {
+                                PotentialValue::Resolved(v) => NamedEntity::Value(v),
+                                PotentialValue::Unresolved(u) => NamedEntity::Unresolved(u),
+                            });
+                        }
                     }
                     let attribute =
                         self.evaluate_datatype_attribute(name_token, &datatype, name)?;

@@ -108,6 +108,7 @@ pub struct BindingMap {
 
     /// Ordered member spellings for completion, separate from canonical class requirements.
     member_names: HashMap<String, BTreeMap<String, ()>>,
+    specialized_names: HashMap<Datatype, HashSet<String>>,
     /// Includes local aliases, but excludes qualified member spellings.
     unqualified_names: BTreeMap<String, ()>,
 
@@ -306,6 +307,7 @@ impl BindingMap {
             instance_attribute_definitions: HashMap::new(),
             constant_spellings: HashMap::new(),
             member_names: HashMap::new(),
+            specialized_names: HashMap::new(),
             unqualified_names: BTreeMap::new(),
             constant_to_alias: HashMap::new(),
             name_to_module: BTreeMap::new(),
@@ -378,6 +380,15 @@ impl BindingMap {
         let member = match name {
             LocalName::Synthetic(_) => None,
             LocalName::Attribute(owner, member) => Some((owner.clone(), member.clone())),
+            LocalName::Specialized(ty, member) => {
+                if let AcornType::Data(owner, _) = ty.as_ref() {
+                    self.specialized_names
+                        .entry(owner.clone())
+                        .or_default()
+                        .insert(member.clone());
+                }
+                Some((ty.to_string(), member.clone()))
+            }
             LocalName::Instance(class, member, target) => {
                 Some((format!("{}.{}", target, class.name), member.clone()))
             }
@@ -2484,6 +2495,54 @@ impl BindingMap {
 
     fn extension(&self, datatype: &Datatype, member: &str) -> Option<&Extension> {
         self.extensions.get(datatype)?.get(member)
+    }
+
+    /// The same member can belong to different closed receivers, but a blanket
+    /// declaration cannot overlap one of those receivers, in either order.
+    pub(crate) fn check_receiver_member(
+        &self,
+        project: &Project,
+        datatype: &Datatype,
+        key: &LocalName,
+        token: &Token,
+    ) -> compilation::Result<()> {
+        self.check_extension(datatype, token.text(), project, token)?;
+        let source = self.bindings_for_module(datatype.module_id, project);
+        let conflict = |bindings: &Self| {
+            if let LocalName::Specialized(..) = key {
+                let blanket = LocalName::attribute(&datatype.name, token.text());
+                return bindings.stored_info(key).is_some()
+                    || bindings.stored_info(&blanket).is_some();
+            }
+            bindings
+                .specialized_names
+                .get(datatype)
+                .is_some_and(|names| names.contains(token.text()))
+        };
+        if conflict(self) || (self.module_id != datatype.module_id && source.is_some_and(conflict))
+        {
+            return Err(token.error("attribute conflicts with an existing declaration"));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn exact_member<'a>(
+        &'a self,
+        project: &'a Project,
+        ty: &AcornType,
+        member: &str,
+    ) -> Option<&'a PotentialValue> {
+        let AcornType::Data(data, params) = ty else {
+            return None;
+        };
+        if params.is_empty() {
+            return None;
+        }
+        let key = LocalName::Specialized(Box::new(ty.clone()), member.to_owned());
+        self.value_ref(&key).or_else(|| {
+            self.bindings_for_module(data.module_id, project)?
+                .value_ref(&key)
+        })
     }
 
     pub(crate) fn check_extension(
