@@ -117,7 +117,9 @@ impl<'a> TypeUnifier<'a> {
         })
     }
 
-    /// Apply a pending declaration while keeping its ordered actuals and source argument ranges.
+    /// Infer all type arguments together from the original signature. A bound
+    /// receiver supplies the first argument, leaving the remaining parameter
+    /// positions and their source ranges in declaration order.
     pub(crate) fn resolve_with_inference(
         mut self,
         mut unresolved: UnresolvedConstant,
