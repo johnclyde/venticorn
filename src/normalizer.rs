@@ -1108,6 +1108,15 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn negation_preserves_the_compound_comparison_fallback() {
+        let n = Normalizer::new();
+        let pair = AcornValue::and(AcornValue::Bool(true), AcornValue::Bool(false));
+        let not_pair = AcornValue::Not(Box::new(pair));
+        assert_eq!(n.try_comparison_term(&not_pair, None).unwrap(), None);
+        let value = AcornValue::equals(not_pair, AcornValue::Bool(true));
+        assert!(n.proof_condition(&value).unwrap().is_empty());
+    }
+    #[test]
     fn compound_boolean_comparisons_cover_both_directions() {
         let n = Normalizer::new();
         for a in [true, false] {
