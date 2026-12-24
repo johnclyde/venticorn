@@ -267,6 +267,8 @@ impl Workspace {
             }
             if let Some(build_id) = build_id {
                 state.write().await.finish(generation, build_id);
+            } else {
+                state.write().await.finish_empty(generation);
             }
         });
     }
