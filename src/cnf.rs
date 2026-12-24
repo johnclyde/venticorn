@@ -16,9 +16,33 @@ impl Cnf {
     pub fn from_literal(value: Literal) -> Self {
         Self::signed_literal(value, false)
     }
-    pub(crate) fn signed_literal(value: Literal, negate: bool) -> Self {
-        Self(value.into_literal_lists(negate))
+    pub(crate) fn signed_literal(mut value: Literal, negate: bool) -> Self {
+        value.positive ^= negate;
+        if value.is_true_value() {
+            Self::true_value()
+        } else if value.is_false_value() {
+            Self::false_value()
+        } else {
+            Self(vec![vec![value]])
+        }
     }
+    /// Extract a guard without losing the distinction between true and false.
+    pub fn into_literal(self) -> Option<Literal> {
+        let mut rows = self.0;
+        if rows.is_empty() {
+            return Some(Literal::true_value());
+        }
+        if rows.len() != 1 {
+            return None;
+        }
+        let mut row = rows.pop()?;
+        match row.len() {
+            0 => Some(Literal::false_value()),
+            1 => row.pop(),
+            _ => None,
+        }
+    }
+
     pub fn and(mut self, other: Self) -> Self {
         self.0.extend(other.0);
         self
@@ -69,4 +93,15 @@ impl IntoIterator for Cnf {
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()
     }
+}
+
+#[cfg(test)]
+#[test]
+fn guard_extraction_distinguishes_constants_from_compounds() {
+    let a = Cnf::from_literal(Literal::parse("c0"));
+    let b = Cnf::from_literal(Literal::parse("c1"));
+    assert!(Cnf::true_value().into_literal().unwrap().is_true_value());
+    assert!(Cnf::false_value().into_literal().unwrap().is_false_value());
+    assert!(a.clone().and(b.clone()).into_literal().is_none());
+    assert!(a.or(b).into_literal().is_none());
 }
