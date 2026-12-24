@@ -540,3 +540,23 @@ fn lambda_aliases_leave_scope_even_on_failure() {
     assert!(c.branching_term(&app).is_err());
     assert!(c.stack.is_empty() && c.universals.is_empty());
 }
+
+#[cfg(test)]
+#[test]
+fn a_signed_lambda_result_cannot_be_used_as_an_unsigned_argument() {
+    let n = Normalizer::new();
+    let b = AcornType::Bool;
+    let lambda = |x| AcornValue::lambda(vec![b.clone()], x);
+    let inner = AcornValue::apply(
+        lambda(AcornValue::Not(Box::new(AcornValue::Variable(
+            0,
+            b.clone(),
+        )))),
+        vec![AcornValue::Bool(true)],
+    );
+    let mut c = Conversion::proof(&n);
+    assert_eq!(c.cnf(&inner).unwrap(), Cnf::false_value());
+    assert_eq!(c.signed_cnf(&inner, true).unwrap(), Cnf::true_value());
+    assert!(c.branching_term(&inner).is_err());
+    assert!(c.stack.is_empty());
+}
