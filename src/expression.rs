@@ -280,11 +280,16 @@ impl Declaration {
 #[derive(Debug)]
 pub struct TypeParamExpr {
     pub name: Token,
+    /// Only attribute headers admit a closed type application here.
+    pub(crate) application: Option<Expression>,
     pub typeclass: Option<Expression>,
 }
 
 impl fmt::Display for TypeParamExpr {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        if let Some(expr) = &self.application {
+            return write!(f, "{expr}");
+        }
         write!(f, "{}", self.name)?;
         if let Some(class) = &self.typeclass {
             write!(f, ": {}", class)?;
@@ -301,6 +306,10 @@ impl ErrorSource for TypeParamExpr {
 
 impl TypeParamExpr {
     pub fn parse_list(tokens: &mut TokenIter) -> Result<Vec<Self>> {
+        Self::parse_args(tokens, false)
+    }
+
+    pub(crate) fn parse_args(tokens: &mut TokenIter, receiver: bool) -> Result<Vec<Self>> {
         let Some(close) = tokens.peek_type().and_then(TokenType::type_argument_end) else {
             return Ok(vec![]);
         };
@@ -308,6 +317,18 @@ impl TypeParamExpr {
         let mut params = vec![];
         loop {
             let name = tokens.expect_type(TokenType::Identifier)?;
+            let application = if receiver && tokens.peek_type() == Some(TokenType::LeftBracket) {
+                let left = tokens.next().unwrap();
+                let (inner, right) =
+                    Expression::parse_type(tokens, Terminator::Is(TokenType::RightBracket))?;
+                let group = Expression::Grouping(left, Box::new(inner), right);
+                Some(Expression::Apply(
+                    Box::new(Expression::Singleton(name.clone())),
+                    Box::new(group),
+                ))
+            } else {
+                None
+            };
             let terminator = tokens.expect_token()?;
             let (typeclass, terminator) = if terminator.token_type == TokenType::Colon {
                 let (class, terminator) =
@@ -316,7 +337,11 @@ impl TypeParamExpr {
             } else {
                 (None, terminator)
             };
-            params.push(Self { name, typeclass });
+            params.push(Self {
+                name,
+                typeclass,
+                application,
+            });
             match terminator.token_type {
                 end if end == close => return Ok(params),
                 TokenType::Comma => {}

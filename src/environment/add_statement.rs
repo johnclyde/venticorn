@@ -1701,7 +1701,7 @@ impl Environment {
         if attributes
             .type_params
             .iter()
-            .any(|p| self.bindings.has_type_name(p.name.text()))
+            .any(|p| p.application.is_some() || self.bindings.has_type_name(p.name.text()))
         {
             let mut actuals = Vec::with_capacity(declared.len());
             for arg in &attributes.type_params {
@@ -1709,7 +1709,9 @@ impl Environment {
                     return Err(arg.error("expected concrete types for all receiver parameters"));
                 }
                 let expr = crate::expression::Expression::Singleton(arg.name.clone());
-                let ty = self.evaluator(project).evaluate_type(&expr)?;
+                let ty = self
+                    .evaluator(project)
+                    .evaluate_type(arg.application.as_ref().unwrap_or(&expr))?;
                 if ty.has_arbitrary() || ty.has_generic() {
                     return Err(arg.error("a specific attribute requires a closed type"));
                 }
