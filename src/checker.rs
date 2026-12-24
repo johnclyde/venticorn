@@ -550,7 +550,12 @@ impl Checker {
         let clauses = symbols
             .proof_clauses(&value)
             .map_err(CheckError::Normalization)?;
-        self.check_line(&clauses)
+        self.check_line(&clauses).map_err(|error| match error {
+            CheckError::Unproved(reason) => {
+                CheckError::Unproved(format!("{reason} in claim {code:?}"))
+            }
+            error => error,
+        })
     }
 
     fn evaluate_claim(
@@ -788,6 +793,28 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unproved_source_claim_identifies_both_line_and_clause() {
+        let project = Project::new_mock();
+        let mut bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        bindings.add_unqualified_constant("flag", vec![], AcornType::Bool, None, String::new());
+        let mut symbols = crate::normalizer::Normalizer::new();
+        let value = Checker::evaluate_source("flag", &project, &bindings).unwrap();
+        symbols.term_from_value(&value, true).unwrap();
+        let clause = symbols.clause_from_value(&value).unwrap();
+        let mut scope = Cow::Borrowed(&bindings);
+        let mut checker = Checker::new();
+        let error = checker
+            .check_code("flag", &project, &mut scope, &symbols.clone(), &mut symbols)
+            .unwrap_err();
+        let CheckError::Unproved(reason) = error else {
+            panic!("{error:?}")
+        };
+        assert!(
+            reason.contains("flag") && reason.contains(&clause.to_string()),
+            "{reason}"
+        );
+    }
     #[test]
     fn boolean_reductions_stop_at_existing_evidence() {
         use crate::atom::Atom;
