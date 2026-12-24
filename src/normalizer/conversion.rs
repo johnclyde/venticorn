@@ -118,14 +118,7 @@ impl<'a> Conversion<'a> {
     }
 
     pub(super) fn clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        self.cnf(value).map(Self::finish)
-    }
-
-    fn finish(cnf: Cnf) -> Vec<Clause> {
-        cnf.into_iter()
-            .filter(|ls| !ls.iter().any(Literal::is_tautology))
-            .map(Clause::new)
-            .collect()
+        self.cnf(value).map(Cnf::into_clauses)
     }
 
     pub(super) fn cnf(&mut self, value: &AcornValue) -> Result<Cnf, String> {
