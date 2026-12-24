@@ -485,7 +485,7 @@ impl Checker {
         }
         let exists = AcornValue::exists(types.clone(), condition);
         if !premises
-            .has_exact_synthetic_info(&exists)
+            .has_synthetic_definition(&exists)
             .map_err(CheckError::Normalization)?
         {
             return Err(CheckError::Unproved(
