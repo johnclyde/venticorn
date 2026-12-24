@@ -755,21 +755,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Log the start of a search without publishing a diagnostic or verified range.
-    pub(crate) fn searching(&mut self, project: &crate::project::Project, goal: &Goal) {
-        if !self.verbose {
-            return;
-        }
-        let message = format!(
-            "{}, line {}: {} - searching for a proof",
-            project.display_path(self.module()),
-            goal.first_line + 1,
-            goal.name
-        );
-        let event = self.make_event(goal.range(), message, None);
-        (self.event_handler)(event);
-    }
-
     /// Report an informational message and mark the goal range as verified.
     /// Call only after the prover has established the goal.
     pub fn log_goal_info(&mut self, goal_context: &Goal, message: &str) {
