@@ -865,3 +865,22 @@ fn predicate_lambdas_compare_at_one_shared_input() {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn scoped_witness_retains_nonconsecutive_outer_variables() {
+    let mut n = Normalizer::new();
+    let b = AcornType::Bool;
+    let mut c = Conversion::new(&mut n);
+    c.push_universals(std::slice::from_ref(&b)).unwrap();
+    c.push_universals(std::slice::from_ref(&b)).unwrap();
+    c.restore_scope(1);
+    c.push_universals(std::slice::from_ref(&b)).unwrap();
+    let term = c.make_witness(&b).unwrap();
+    assert_eq!(term.args, c.stack);
+    assert_eq!(term.args[1].head, Atom::Variable(2));
+    assert_eq!(
+        c.symbols.get().get_synthetic_type(0),
+        Some(&AcornType::functional(vec![b.clone(), b.clone()], b))
+    );
+}
