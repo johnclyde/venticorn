@@ -84,3 +84,23 @@ impl UnresolvedConstant {
         }
     }
 }
+
+impl std::fmt::Display for UnresolvedConstant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.name)?;
+        if !self.params.is_empty() {
+            write!(f, "[")?;
+            for (i, param) in self.params.iter().enumerate() {
+                if i > 0 {
+                    write!(f, ", ")?;
+                }
+                write!(f, "{}", param.name)?;
+            }
+            write!(f, "]")?;
+        }
+        if let Some(receiver) = &self.receiver {
+            write!(f, "({receiver})")?;
+        }
+        Ok(())
+    }
+}

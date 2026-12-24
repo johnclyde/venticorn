@@ -255,3 +255,12 @@ mod tests {
         assert_eq!(declaration.params, [TypeParam::unconstrained("Phantom")]);
     }
 }
+
+impl std::fmt::Display for PotentialValue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Resolved(value) => write!(f, "{value}"),
+            Self::Unresolved(value) => write!(f, "{value}"),
+        }
+    }
+}
