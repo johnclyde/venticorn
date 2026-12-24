@@ -2458,3 +2458,31 @@ fn a_guarded_equality_cannot_be_used_without_its_guard() {
         Outcome::Exhausted | Outcome::Timeout
     ));
 }
+
+#[test]
+fn implied_boolean_equality_supports_substitution() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        let a: Bool = axiom
+        let b: Bool = axiom
+        let c: Bool = axiom
+        let f: Bool -> Bool = axiom
+
+        axiom rule1 {
+            a implies (b = c)
+        }
+
+        axiom rule2 {
+            a
+        }
+
+        theorem goal {
+            f(b) = f(c)
+        }
+        "#,
+    );
+
+    check_proof_and_certificate(&mut p, "main", "goal");
+}
