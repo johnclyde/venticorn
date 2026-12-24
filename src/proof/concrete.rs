@@ -99,6 +99,21 @@ impl Proof<'_> {
             .trace_source()
             .ok_or_else(|| CodeGenError::internal("unexpected inference trace"))?;
         let source_id = ProofStepId::Active(source_id);
+        if let Rule::Extensionality(_) = &step.rule {
+            // A single ground instance would not justify extensionality.
+            // Require a universal premise present in the original context.
+            let premise = self
+                .proof_step(source_id)
+                .and_then(ProofStep::initial_assumption)
+                .filter(|p| self.input_clause(source_id).ok() == Some(*p))
+                .ok_or_else(|| CodeGenError::internal("missing universal equality premise"))?;
+            let equality = premise
+                .extensionality()
+                .ok_or_else(|| CodeGenError::internal("invalid extensionality premise"))?;
+            let inputs =
+                self.reconstruct_literals(step, output, &[equality], trace, None, choices)?;
+            return Ok(inputs.eliminations);
+        }
         if let Rule::Injectivity(info) = &step.rule {
             let Some(crate::proof_step::DirectDetail::Function { literal, argument }) = info.detail
             else {
@@ -491,11 +506,13 @@ impl RequiredInstances {
         step: &ProofStep,
         inputs: &[(ProofStepId, VariableMap)],
     ) -> Result<(), CodeGenError> {
-        if step
-            .dependencies()
-            .iter()
-            .any(|dep| !inputs.iter().any(|(p, _)| p == dep))
-        {
+        if step.dependencies().iter().any(|dep| {
+            // This source was checked as a universal clause by
+            // reconstruct_step_ref, never as a single instance.
+            let universal = matches!(&step.rule, Rule::Extensionality(info)
+                if step.trace.is_some() && *dep == ProofStepId::Active(info.id));
+            !universal && !inputs.iter().any(|(p, _)| p == dep)
+        }) {
             return Err(CodeGenError::internal("trace omits a dependency"));
         }
         for (p, binding) in inputs {
@@ -696,7 +713,7 @@ impl Proof<'_> {
                         ));
                     }
                     premises.into_iter().zip(maps).collect()
-                } else if step.trace.is_some() {
+                } else if step.trace.is_some() || matches!(step.rule, Rule::Extensionality(_)) {
                     self.reconstruct_step_ref(step, &map, choices)?
                 } else {
                     if step.clause.has_any_variable() && !step.rule.is_assumption() {
@@ -898,7 +915,10 @@ impl Proof<'_> {
                 .ok_or_else(|| CodeGenError::internal("missing refutation step"))?;
             // Congruence already accounts for rewriting equal terms and for
             // a function disequality with just one differing argument.
-            if matches!(step.rule, Rule::Rewrite(_) | Rule::Injectivity(_)) {
+            if matches!(
+                step.rule,
+                Rule::Rewrite(_) | Rule::Injectivity(_) | Rule::Extensionality(_)
+            ) {
                 continue;
             }
             let implicit = ConcreteStepId::assumption(id, step) == Some(instance.id)
@@ -1313,6 +1333,28 @@ mod tests {
         let mut wrong = step.clone();
         wrong.trace.as_mut().unwrap().swap(0, 1);
         assert!(proof.reconstruct_step(&wrong, map).is_err());
+    }
+
+    #[test]
+    fn replay_extensionality_requires_the_original_equation() {
+        let mut set = crate::active_set::ActiveSet::new();
+        let original = ProofStep::mock("c2(x0) = c1(x0)");
+        let (id, steps) = set.activate(original.clone());
+        let step = steps
+            .iter()
+            .find(|s| matches!(s.rule, Rule::Extensionality(_)))
+            .unwrap();
+        let n = Normalizer::new();
+        let mut proof = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        proof.add_step(ProofStepId::Active(id), &original);
+        proof.reconstruct_step(step, VariableMap::new()).unwrap();
+        let mut forged = step.clone();
+        forged.clause = Clause::parse("c3 = c1");
+        assert!(proof.reconstruct_step(&forged, VariableMap::new()).is_err());
+        let other = ProofStep::mock("c2(c0) = c1(c0)");
+        let mut wrong = Proof::new(&n, &AcornValue::Bool(false), Difficulty::Simple);
+        wrong.add_step(ProofStepId::Active(id), &other);
+        assert!(wrong.reconstruct_step(step, VariableMap::new()).is_err());
     }
 
     #[test]

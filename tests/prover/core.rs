@@ -1096,14 +1096,18 @@ fn test_concrete_proof_with_multiple_rewrite() {
     );
 
     let c = checked_concrete_proof(&mut p, "main", "goal");
-    assert_eq!(
-        c.direct,
+    // The heuristic search closes all three rewrites with a single
+    // extensional equality. Both traces must replay in the checker.
+    let expected = if cfg!(feature = "onnx") {
         vec![
             "g(y) = f(y)",
             "g(g(y)) = f(g(y))",
-            "g(g(g(y))) = f(g(g(y)))"
+            "g(g(g(y))) = f(g(g(y)))",
         ]
-    );
+    } else {
+        vec!["g = f"]
+    };
+    assert_eq!(c.direct, expected);
     assert_eq!(c.indirect, Vec::<String>::new());
 }
 
@@ -2358,4 +2362,29 @@ fn conjunction_inside_a_constructor_is_a_recoverable_normalization_error() {
         error.contains("Cannot convert") && error.contains("and") && error.contains("to term"),
         "{error}"
     );
+}
+
+#[test]
+fn pointwise_equality_substitutes_function_arguments() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type Foo: axiom
+
+        let f: Foo -> Foo = axiom
+        let g: Foo -> Foo = axiom
+        let h: (Foo -> Foo, Foo -> Foo) -> Foo = axiom
+
+        axiom rule1(x: Foo) {
+            f(x) = g(x)
+        }
+
+        theorem goal {
+            h(f, g) = h(g, f)
+        }
+        "#,
+    );
+
+    check_proof_and_certificate(&mut p, "main", "goal");
 }

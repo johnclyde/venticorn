@@ -809,6 +809,17 @@ impl ActiveSet {
         Self::equality_factoring_inferences(&activated_step.clause, activated_id, &mut emit);
         Self::injectivity_inferences(&activated_step.clause, activated_id, &mut emit);
 
+        // Ground replay can refer to an original universal premise. A
+        // specialization of a derived equation cannot stand in for it.
+        if let Some(literal) = activated_step
+            .initial_assumption()
+            .filter(|source| *source == &activated_step.clause)
+            .and_then(Clause::extensionality)
+        {
+            let (clause, trace) = Clause::with_trace(vec![literal]);
+            emit(clause, Rule::Extensionality(activated_id.into()), trace);
+        }
+
         self.find_resolutions(&activated_step, &mut output);
 
         if activated_step.clause.len() == 1 {

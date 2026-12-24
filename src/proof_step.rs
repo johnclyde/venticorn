@@ -159,6 +159,7 @@ pub enum Rule {
     EqualityFactoring(DirectInfo),
     EqualityResolution(DirectInfo),
     Injectivity(DirectInfo),
+    Extensionality(DirectInfo),
     Specialization(SpecializationInfo),
 
     // A contradiction found by repeatedly rewriting identical terms.
@@ -175,7 +176,8 @@ impl Rule {
             Rule::Resolution(info) => Some(info.long_id),
             Rule::Specialization(info) => Some(info.pattern_id),
             Rule::Rewrite(info) => Some(info.target_id),
-            Rule::Injectivity(info)
+            Rule::Extensionality(info)
+            | Rule::Injectivity(info)
             | Rule::EqualityResolution(info)
             | Rule::EqualityFactoring(info) => Some(info.id),
             _ => None,
@@ -196,6 +198,7 @@ impl Rule {
             ],
             Rule::EqualityFactoring(rewritten)
             | Rule::EqualityResolution(rewritten)
+            | Rule::Extensionality(rewritten)
             | Rule::Injectivity(rewritten) => vec![ProofStepId::Active(rewritten.id)],
             Rule::Specialization(info) => vec![ProofStepId::Active(info.pattern_id)],
             Rule::MultipleRewrite(multi_rewrite_info) => {
@@ -220,6 +223,7 @@ impl Rule {
             Rule::Rewrite(_) => "Rewrite",
             Rule::EqualityFactoring(_) => "Equality Factoring",
             Rule::EqualityResolution(_) => "Equality Resolution",
+            Rule::Extensionality(_) => "Extensionality",
             Rule::Injectivity(_) => "Injectivity",
             Rule::Specialization(_) => "Specialization",
             Rule::MultipleRewrite(..) => "Multiple Rewrite",

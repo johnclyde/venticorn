@@ -28,6 +28,36 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
+    /// A unit f(x0,...,xn) = g(x0,...,xn) quantifies independently
+    /// over all inputs. No fixed argument or diagonal suffices.
+    pub(crate) fn extensionality(&self) -> Option<Literal> {
+        use crate::term::Term;
+        let [unit] = self.literals.as_slice() else {
+            return None;
+        };
+        let (a, b) = (&unit.left, &unit.right);
+        if !unit.positive
+            || a.head == b.head
+            || a.head.is_variable()
+            || b.head.is_variable()
+            || a.term_type != b.term_type
+            || a.head_type != b.head_type
+            || a.args.is_empty()
+            || a.args != b.args
+        {
+            return None;
+        }
+        for (index, arg) in a.args.iter().enumerate() {
+            if usize::from(arg.atomic_variable()?) != index {
+                return None;
+            }
+        }
+        Some(Literal::equals(
+            Term::atom(a.head_type, a.head),
+            Term::atom(b.head_type, b.head),
+        ))
+    }
+
     /// The injectivity rule uses the contrapositive of congruence. It
     /// assumes no function is injective. A disequality of applications
     /// forces the only differing argument
@@ -653,4 +683,22 @@ fn signed_relations_round_trip_after_sorting() {
             .0,
         original.extract_polarity().0
     );
+}
+
+#[test]
+fn extensionality_requires_independent_inputs() {
+    let yes = Clause::parse("c1(x0, x1) = c2(x0, x1)");
+    assert_eq!(yes.extensionality(), Some(Literal::parse("c1 = c2")));
+    for no in [
+        "c1(x0) != c2(x0)",
+        "c1(c0) = c2(c0)",
+        "c1(x0, x0) = c2(x0, x0)",
+        "c1(x0) = c2(x1)",
+        "c1(x0) = c2(x0) or c3",
+        "c1(x0(c0)) = c2(x0(c0))",
+        "x0(x0) = c2(x0)",
+        "c1(x0, x1) = c2(x1, x0)",
+    ] {
+        assert_eq!(Clause::parse(no).extensionality(), None, "{no}");
+    }
 }

@@ -729,6 +729,9 @@ impl Checker {
                 if !self.indexed.insert(current.clone()) {
                     continue;
                 }
+                if let Some(literal) = current.extensionality() {
+                    pending.push(Clause::new(vec![literal]));
+                }
                 pending.extend(current.equality_resolutions());
                 pending.extend(current.equality_factorings());
                 pending.extend(current.injectivities());
@@ -785,6 +788,15 @@ impl Checker {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_single_observation_cannot_identify_functions() {
+        let mut checker = Checker::new();
+        let conclusion = Clause::parse("c1 = c2");
+        checker.insert_clause(&Clause::parse("c1(c3) = c2(c3)"));
+        assert!(!checker.check_clause(&conclusion));
+        checker.insert_clause(&Clause::parse("c1(x0) = c2(x0)"));
+        assert!(checker.check_clause(&conclusion));
+    }
     #[test]
     fn closed_branches_require_lexical_permission_for_intermediate_goals() {
         let mut project = Project::new_mock();
