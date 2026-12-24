@@ -286,10 +286,10 @@ test("local workspace roots are passed as one literal server argument", async ()
   const root = "/workspace with spaces/proofs";
   const extension = loadExtension({ workspaceFolders: [{ uri: { scheme: "file", fsPath: root } }] });
   await extension.activate(extension.context);
-  assert.deepEqual(Array.from(extension.state.serverOptions.run.args), ["--extension-root", "/installed extension", "--workspace-root", root]);
+  assert.deepEqual(Array.from(extension.state.serverOptions.run.args), ["serve", "--extension-root", "/installed extension", "--workspace-root", root]);
   const remote = loadExtension({ workspaceFolders: [{ uri: { scheme: "vscode-remote", fsPath: "/remote" } }] });
   await remote.activate(remote.context);
-  assert.deepEqual(Array.from(remote.state.serverOptions.run.args), ["--extension-root", "/installed extension"]);
+  assert.deepEqual(Array.from(remote.state.serverOptions.run.args), ["serve", "--extension-root", "/installed extension"]);
 });
 
 test("New Venticorn File opens the language mode even when the server is unavailable", async () => {
