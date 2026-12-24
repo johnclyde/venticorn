@@ -678,3 +678,19 @@ fn a_definition_requires_an_argument() {
     }
     ok("let foo: Bool = true");
 }
+
+#[test]
+fn attributes_accept_method_parameters() {
+    ok(indoc! {"
+        attributes Pair[T, U] {
+            define swap(self) -> Pair[U, T] {
+                Pair.new(self.second, self.first)
+            }
+        }"});
+    ok(indoc! {"
+        attributes List[T] {
+            define map[U](self, f: T -> U) -> List[U] {
+                axiom
+            }
+        }"});
+}
