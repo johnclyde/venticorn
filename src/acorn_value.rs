@@ -378,6 +378,11 @@ impl AcornValue {
         }
     }
 
+    /// Whether the value has a Boolean result.
+    pub fn is_bool_type(&self) -> bool {
+        self.is_type(&AcornType::Bool)
+    }
+
     pub fn check_type(
         &self,
         expected: Option<&AcornType>,
@@ -1183,10 +1188,10 @@ impl AcornValue {
     /// Replaces all "if" nodes by extracting them into boolean values and then replacing them.
     /// This should only be called on boolean values.
     pub fn replace_if(self) -> AcornValue {
-        assert_eq!(self.get_type(), AcornType::Bool);
+        assert!(self.is_bool_type());
 
         match self {
-            AcornValue::Binary(op, left, right) if (left.get_type() == AcornType::Bool) => {
+            AcornValue::Binary(op, left, right) if left.is_bool_type() => {
                 // The subvalues are still boolean, so we can recurse.
                 let new_left = left.replace_if();
                 let new_right = right.replace_if();
@@ -1330,17 +1335,15 @@ impl AcornValue {
         if !self.contains_match() {
             return Ok(self);
         }
-        if self.get_type() != AcornType::Bool {
+        if !self.is_bool_type() {
             return Err("match lowering requires a Boolean context".to_string());
         }
         match self {
-            AcornValue::Binary(op, left, right) if left.get_type() == AcornType::Bool => {
-                Ok(AcornValue::Binary(
-                    op,
-                    Box::new(left.replace_match(stack_size)?),
-                    Box::new(right.replace_match(stack_size)?),
-                ))
-            }
+            AcornValue::Binary(op, left, right) if left.is_bool_type() => Ok(AcornValue::Binary(
+                op,
+                Box::new(left.replace_match(stack_size)?),
+                Box::new(right.replace_match(stack_size)?),
+            )),
             AcornValue::Not(value) => {
                 Ok(AcornValue::Not(Box::new(value.replace_match(stack_size)?)))
             }
