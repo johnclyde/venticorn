@@ -708,3 +708,32 @@ fn recursive_list_method_matches_its_function_form() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn mapping_a_nonempty_list_reduces_to_the_recursive_method() {
+    let text = r#"
+    inductive List<T> {
+        nil
+        cons(T, List<T>)
+    }
+
+
+    attributes List<T> {
+        define map<U>(self, f: T -> U) -> List<U> {
+            match self {
+                List.nil {
+                    List.nil<U>
+                }
+                List.cons(head, tail) {
+                    List.cons(f(head), tail.map(f))
+                }
+            }
+        }
+    }
+
+    theorem goal<T, U>(head: T, tail: List<T>, f: T -> U) {
+        List.cons(head, tail).map(f) = List.cons(f(head), tail.map(f))
+    }
+    "#;
+    verify_succeeds(text);
+}
