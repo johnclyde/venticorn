@@ -47,8 +47,9 @@ impl VerifierOutput {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct RunOptions {
+    training_dir: Option<std::path::PathBuf>,
     line: Option<u32>,
     verbose: bool,
     dataset: bool,
@@ -233,7 +234,7 @@ impl Verifier {
 
         Ok(PreparedVerification {
             project: MaybeOwned::Owned(Box::new(project)),
-            options: self.options,
+            options: self.options.clone(),
             targeted,
             filtered,
             load_failure,
@@ -294,6 +295,11 @@ impl PreparedVerification<'_> {
             }
             builder.select_target_line(line, project)?;
         }
+        if let Some(dir) = self.options.training_dir.as_ref() {
+            builder
+                .set_training_output_dir(dir)
+                .map_err(|err| format!("cannot open training output {}: {err}", dir.display()))?;
+        }
         if self.options.dataset {
             builder.create_dataset();
         }
@@ -324,6 +330,10 @@ impl PreparedVerification<'_> {
 
 #[derive(clap::Args)]
 pub struct VerificationArgs {
+    /// Replay saved certificates read-only and export each checked proof to a new file.
+    #[clap(long,value_name="DIR",conflicts_with_all=["cache","filtered","no_cache","append_to"])]
+    generate_training: Option<std::path::PathBuf>,
+
     /// Select the library root or source directory, overriding VENTICORN_LIBRARY.
     #[clap(long = "lib", value_name = "DIR")]
     library: Option<std::path::PathBuf>,
@@ -373,23 +383,24 @@ impl VerificationArgs {
 
     /// Line searches and dataset collection need actual search output.
     pub fn verifier_for_run(self, search_output: bool) -> Verifier {
+        let replay = self.verify || self.generate_training.is_some();
         let fresh = search_output
             || self.target.as_deref() == Some("-")
             || self.cache
             || self.filtered
             || self.no_cache
-            || self.verify;
+            || replay;
         let mut config = if fresh {
             ProjectConfig::fresh()
         } else {
             ProjectConfig::default()
         };
-        config.use_certs |= self.certs || self.verify;
+        config.use_certs |= self.certs || replay;
         if self.filtered || self.cache || (self.certs && !self.no_cache) {
             config.cache_policy = CachePolicy::ReadWrite;
             config.check_hashes = self.cache;
         }
-        if self.verify {
+        if replay {
             config.verify = true;
             config.cache_policy = CachePolicy::ReadOnly;
         }
@@ -397,6 +408,7 @@ impl VerificationArgs {
         let mut verifier = Verifier::with_config(config, self.module.or(self.target), false);
         verifier.named_module = named_module;
         verifier.library = self.library;
+        verifier.options.training_dir = self.generate_training;
         verifier.append_to = self.append_to;
         verifier
     }
