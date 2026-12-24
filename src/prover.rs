@@ -9,6 +9,10 @@ pub mod passive_set;
 pub mod score;
 pub mod scorer;
 
+pub mod features;
+pub mod fingerprint;
+pub mod rewrite_tree;
+
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use tokio_util::sync::CancellationToken;

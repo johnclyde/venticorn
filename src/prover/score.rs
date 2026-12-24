@@ -1,7 +1,7 @@
 use ordered_float::OrderedFloat;
 
-use crate::features::Features;
-use crate::scorer::Scorer;
+use crate::prover::features::Features;
+use crate::prover::scorer::Scorer;
 
 // Each proof step has a score, which encapsulates all heuristic judgments about
 // the proof step.

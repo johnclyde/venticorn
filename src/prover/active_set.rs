@@ -3,11 +3,11 @@ use fxhash::FxHashMap as HashMap;
 use std::collections::HashSet;
 
 use crate::clause::{Clause, LiteralTrace};
-use crate::fingerprint::FingerprintUnifier;
 use crate::literal::Literal;
 use crate::pattern_tree::LiteralSet;
 use crate::proof_step::{DirectDetail, DirectInfo, ProofStep, Rule, Truthiness};
-use crate::rewrite_tree::{Rewrite, RewriteTree};
+use crate::prover::fingerprint::FingerprintUnifier;
+use crate::prover::rewrite_tree::{Rewrite, RewriteTree};
 use crate::term::Term;
 use crate::term_graph::{StepId, TermGraph, TermId};
 use crate::unifier::{Scope, Unifier};
