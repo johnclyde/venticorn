@@ -563,6 +563,31 @@ impl Normalizer {
         self.map.add_from(&self.synthetic_types, value, policy)
     }
 
+    /// Read a conditional in a term position without declaring symbols.
+    /// An ordinary term is distinct from a malformed conditional.
+    pub fn try_value_to_if_term(
+        &self,
+        value: &AcornValue,
+        stack: &[Term],
+    ) -> Result<Option<(Literal, Term, Term)>, String> {
+        let AcornValue::IfThenElse(test, yes, no) = value else {
+            return Ok(None);
+        };
+        if test.get_type() != AcornType::Bool {
+            return Err("expected a Boolean condition".into());
+        }
+        let condition = match test.as_ref() {
+            AcornValue::Bool(b) => Literal::new(*b, Term::new_true(), Term::new_true()),
+            _ => self.bound_literal(test, Some(stack))?,
+        };
+        let a = self.bound_term(yes, Some(stack))?;
+        let b = self.bound_term(no, Some(stack))?;
+        if a.term_type != b.term_type {
+            return Err("conditional branches have different types".into());
+        }
+        Ok(Some((condition, a, b)))
+    }
+
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
@@ -1106,6 +1131,24 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn conditional_terms_preserve_the_binding_environment() {
+        let n = Normalizer::new();
+        let v = AcornValue::Variable(0, AcornType::Bool);
+        let branch = AcornValue::IfThenElse(
+            Box::new(v.clone()),
+            Box::new(v.clone()),
+            Box::new(AcornValue::Bool(true)),
+        );
+        assert!(n.try_value_to_if_term(&v, &[]).unwrap().is_none());
+        assert!(n.try_value_to_if_term(&branch, &[]).is_err());
+        let x = Term::atom(crate::term::BOOL, Atom::Variable(7));
+        assert_eq!(
+            n.try_value_to_if_term(&branch, std::slice::from_ref(&x))
+                .unwrap(),
+            Some((Literal::positive(x.clone()), x, Term::new_true()))
+        );
+    }
     #[test]
     fn negation_preserves_the_compound_comparison_fallback() {
         let n = Normalizer::new();
