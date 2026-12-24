@@ -879,7 +879,7 @@ fn parse_attributes_statement(keyword: Token, tokens: &mut TokenIter) -> Result<
     } else {
         (None, first)
     };
-    let type_params = TypeParamExpr::parse_list(tokens)?;
+    let type_params = TypeParamExpr::parse_args(tokens, true)?;
     let left_brace = tokens.expect_type(TokenType::LeftBrace)?;
     let (statements, right_brace) = parse_block(tokens)?;
     let body = Body {

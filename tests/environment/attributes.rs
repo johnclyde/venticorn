@@ -485,3 +485,62 @@ fn concrete_methods_are_distinct_even_when_their_names_match() {
     env.bad("let invalid: Bool = Boxed[Size].flag(c)");
     env.bad("attributes Boxed[T] {\n define flag(self) -> Bool { true }\n}");
 }
+
+#[test]
+fn test_nested_specific_parametrization() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        inductive List[T] {
+            nil
+            cons(T, List[T])
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+
+        attributes Set[List[Color]] {
+            define check_colors(self) -> Bool {
+                true  // simplified for testing
+            }
+        }
+        "#,
+    );
+}
+
+#[test]
+fn test_double_nested_parametrization() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Color {
+            red
+            blue
+        }
+        inductive Size {
+            small
+            large
+        }
+        inductive List[T] {
+            nil
+            cons(T, List[T])
+        }
+        structure Set[K] {
+            contains: K -> Bool
+        }
+        structure Map[K, V] {
+            get: K -> V
+        }
+
+        attributes Map[List[Color], Set[Size]] {
+            define complex_method(self) -> Bool {
+                true
+            }
+        }
+        "#,
+    );
+}
