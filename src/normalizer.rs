@@ -125,12 +125,12 @@ fn combine_clauses(
 /// Exact normalized shape of a witness group within one normalizer.
 /// Types matter even if simplification removed every use of a witness.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SkolemKey {
+pub struct SyntheticKey {
     types: Vec<AcornType>,
     clauses: Vec<Clause>,
 }
 
-impl SkolemKey {
+impl SyntheticKey {
     pub fn new(clauses: &[Clause], ids: &[AtomId], types: &[AcornType]) -> Result<Self, String> {
         if ids.is_empty() || ids.len() != types.len() {
             return Err("expected one type per witness".into());
@@ -152,12 +152,12 @@ impl SkolemKey {
 /// One allocation group. Its concrete symbols remain distinct from the
 /// symbols of any later normalization, including an identical statement.
 #[derive(Debug)]
-pub struct SkolemInfo {
+pub struct SyntheticInfo {
     ids: Vec<AtomId>,
     clauses: Vec<Clause>,
 }
 
-impl std::fmt::Display for SkolemInfo {
+impl std::fmt::Display for SyntheticInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "witnesses {:?} satisfying ", self.ids)?;
         if self.clauses.is_empty() {
@@ -173,7 +173,7 @@ impl std::fmt::Display for SkolemInfo {
     }
 }
 
-impl SkolemInfo {
+impl SyntheticInfo {
     pub fn ids(&self) -> &[AtomId] {
         &self.ids
     }
@@ -184,8 +184,8 @@ impl SkolemInfo {
 
 #[derive(Clone, Default)]
 struct WitnessIndex {
-    by_id: HashMap<AtomId, Arc<SkolemInfo>>,
-    by_shape: HashMap<SkolemKey, Arc<SkolemInfo>>,
+    by_id: HashMap<AtomId, Arc<SyntheticInfo>>,
+    by_shape: HashMap<SyntheticKey, Arc<SyntheticInfo>>,
 }
 
 #[derive(Clone)]
@@ -204,7 +204,7 @@ pub struct Normalizer {
 
     /// Types of the skolem functions produced
     /// Some of them are just constants, so we store an AcornType rather than a FunctionType
-    skolem_types: Vec<AcornType>,
+    synthetic_types: Vec<AcornType>,
     witnesses: WitnessIndex,
 
     map: NormalizationMap,
@@ -218,7 +218,7 @@ impl Normalizer {
     pub(crate) fn with_scope(scope: ProofScope) -> Self {
         Normalizer {
             monomorphizer: Monomorphizer::with_scope(scope),
-            skolem_types: vec![],
+            synthetic_types: vec![],
             witnesses: WitnessIndex::default(),
             map: NormalizationMap::new(),
         }
@@ -261,16 +261,16 @@ impl Normalizer {
         self.map.check_clause(clause);
     }
 
-    fn skolem_value(index: AtomId, ty: AcornType) -> AcornValue {
+    fn synthetic_value(index: AtomId, ty: AcornType) -> AcornValue {
         let name = GlobalName::synthetic(index);
         AcornValue::constant_named(name, vec![], ty)
     }
 
-    fn new_skolem_value(&mut self, acorn_type: AcornType) -> Result<AcornValue, String> {
-        let index = AtomId::try_from(self.skolem_types.len())
+    fn new_synthetic_value(&mut self, acorn_type: AcornType) -> Result<AcornValue, String> {
+        let index = AtomId::try_from(self.synthetic_types.len())
             .map_err(|_| "too many skolem constants".to_owned())?;
-        self.skolem_types.push(acorn_type.clone());
-        Ok(Self::skolem_value(index, acorn_type))
+        self.synthetic_types.push(acorn_type.clone());
+        Ok(Self::synthetic_value(index, acorn_type))
     }
 
     /// Number of distinct normalized shapes and recorded witness identities.
@@ -286,11 +286,11 @@ impl Normalizer {
         if matches!(signature, AcornType::Empty) {
             return Err("cannot introduce an arbitrary value of the empty type".into());
         }
-        let id = AtomId::try_from(self.skolem_types.len()).map_err(|_| "too many witnesses")?;
-        self.skolem_types.push(signature);
+        let id = AtomId::try_from(self.synthetic_types.len()).map_err(|_| "too many witnesses")?;
+        self.synthetic_types.push(signature);
         self.witnesses.by_id.insert(
             id,
-            Arc::new(SkolemInfo {
+            Arc::new(SyntheticInfo {
                 ids: vec![id],
                 clauses: vec![],
             }),
@@ -306,28 +306,28 @@ impl Normalizer {
     }
 
     /// The full signature includes the surrounding universal arguments.
-    pub fn get_skolem_type(&self, id: AtomId) -> Option<&AcornType> {
-        self.skolem_types.get(usize::from(id))
+    pub fn get_synthetic_type(&self, id: AtomId) -> Option<&AcornType> {
+        self.synthetic_types.get(usize::from(id))
     }
 
     /// Look up the actual allocation, never another instance of the same shape.
-    pub fn get_skolem_info(&self, id: AtomId) -> Option<&SkolemInfo> {
+    pub fn get_synthetic_info(&self, id: AtomId) -> Option<&SyntheticInfo> {
         self.witnesses.by_id.get(&id).map(AsRef::as_ref)
     }
 
     /// The shape index includes every declared type, even for unused binders.
     /// A malformed query is distinct from a well-formed declaration with no premise.
-    pub fn has_exact_skolem_info(&self, value: &AcornValue) -> Result<bool, String> {
-        Ok(self.find_exact_skolem_info(value)?.is_some())
+    pub fn has_exact_synthetic_info(&self, value: &AcornValue) -> Result<bool, String> {
+        Ok(self.find_exact_synthetic_info(value)?.is_some())
     }
 
     /// Match an existential declaration against a previously recorded group.
     /// Freshen the query on a scratch copy so lookup cannot add its own
     /// evidence or alter the identities of existing constants.
-    pub fn find_exact_skolem_info(
+    pub fn find_exact_synthetic_info(
         &self,
         value: &AcornValue,
-    ) -> Result<Option<&SkolemInfo>, String> {
+    ) -> Result<Option<&SyntheticInfo>, String> {
         let AcornValue::Exists(types, _) = value else {
             return Ok(None);
         };
@@ -339,7 +339,7 @@ impl Normalizer {
         // out of the scratch context so a lookup cannot supply evidence.
         let mut scratch = Self {
             map: self.map.clone(),
-            skolem_types: self.skolem_types.clone(),
+            synthetic_types: self.synthetic_types.clone(),
             ..Self::new()
         };
         // This existential is Boolean by construction. Lower it once without
@@ -350,24 +350,27 @@ impl Normalizer {
         let (lowered, created) = scratch.lower_value(value)?;
         let start = created.start;
         let clauses = scratch.normalize_cnf(lowered, true.into())?;
-        if &scratch.skolem_types[start..] != types.as_slice() {
+        if &scratch.synthetic_types[start..] != types.as_slice() {
             return Ok(None);
         }
-        let ids = (start..scratch.skolem_types.len())
+        let ids = (start..scratch.synthetic_types.len())
             .map(AtomId::try_from)
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(|_| "witness index overflow")?;
-        let key = SkolemKey::new(&clauses, &ids, types)?;
+        let key = SyntheticKey::new(&clauses, &ids, types)?;
         Ok(self.witnesses.by_shape.get(&key).map(AsRef::as_ref))
     }
 
     /// Cover the requested witnesses once each, in order of first use.
-    pub fn find_covering_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>, String> {
+    pub fn find_covering_synthetic_info(
+        &self,
+        ids: &[AtomId],
+    ) -> Result<Vec<&SyntheticInfo>, String> {
         let mut seen = std::collections::HashSet::new();
         let mut groups = Vec::new();
         for id in ids {
             let info = self
-                .get_skolem_info(*id)
+                .get_synthetic_info(*id)
                 .ok_or_else(|| format!("no definition for witness {id}"))?;
             if seen.insert(info.ids[0]) {
                 groups.push(info);
@@ -377,15 +380,15 @@ impl Normalizer {
     }
 
     /// Compatibility entry point for callers requesting a cover by ID.
-    pub fn find_skolem_info(&self, ids: &[AtomId]) -> Result<Vec<&SkolemInfo>, String> {
-        self.find_covering_skolem_info(ids)
+    pub fn find_synthetic_info(&self, ids: &[AtomId]) -> Result<Vec<&SyntheticInfo>, String> {
+        self.find_covering_synthetic_info(ids)
     }
 
     /// Rebuild the defining conjunction while leaving its witness names
     /// internal. Each clause binds its own universal variables.
-    pub fn denormalize_skolems(&self, id: AtomId) -> Result<AcornValue, String> {
+    pub fn denormalize_synthetics(&self, id: AtomId) -> Result<AcornValue, String> {
         let info = self
-            .get_skolem_info(id)
+            .get_synthetic_info(id)
             .ok_or_else(|| format!("no definition for witness {id}"))?;
         let value = info
             .clauses()
@@ -397,7 +400,7 @@ impl Normalizer {
         Ok(value)
     }
 
-    pub fn is_skolem(&self, atom: &Atom) -> bool {
+    pub fn is_synthetic(&self, atom: &Atom) -> bool {
         matches!(atom, Atom::Synthetic(_))
     }
 
@@ -434,11 +437,11 @@ impl Normalizer {
         stack: &Vec<AcornType>,
         value: AcornValue,
     ) -> Result<(AcornValue, std::ops::Range<usize>), String> {
-        let checkpoint = self.skolem_types.len();
+        let checkpoint = self.synthetic_types.len();
         match self.skolemize_inner(stack, value) {
-            Ok(value) => Ok((value, checkpoint..self.skolem_types.len())),
+            Ok(value) => Ok((value, checkpoint..self.synthetic_types.len())),
             Err(error) => {
-                self.skolem_types.truncate(checkpoint);
+                self.synthetic_types.truncate(checkpoint);
                 Err(error)
             }
         }
@@ -470,7 +473,7 @@ impl Normalizer {
                 let mut replacements = vec![];
                 for quant in quants {
                     let skolem_type = AcornType::functional(stack.clone(), quant);
-                    let skolem_fn = self.new_skolem_value(skolem_type)?;
+                    let skolem_fn = self.new_synthetic_value(skolem_type)?;
                     let replacement = AcornValue::apply(skolem_fn, args.clone());
                     replacements.push(replacement);
                 }
@@ -563,7 +566,7 @@ impl Normalizer {
                         .global_name()
                         .synthetic_id()
                         .ok_or("invalid structured skolem name")?;
-                    if self.get_skolem_type(index) != Some(&c.instance_type) {
+                    if self.get_synthetic_type(index) != Some(&c.instance_type) {
                         return Err("unknown skolem identifier or mismatched type".into());
                     }
                     let type_id = self.map.add_type(&c.instance_type);
@@ -834,8 +837,8 @@ impl Normalizer {
                 .map(AtomId::try_from)
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(|_| "witness index overflow")?;
-            let key = SkolemKey::new(&clauses, &ids, &self.skolem_types[created])?;
-            let info = Arc::new(SkolemInfo {
+            let key = SyntheticKey::new(&clauses, &ids, &self.synthetic_types[created])?;
+            let info = Arc::new(SyntheticInfo {
                 ids,
                 clauses: clauses.clone(),
             });
@@ -846,7 +849,7 @@ impl Normalizer {
             Ok(clauses)
         })();
         if result.is_err() {
-            self.skolem_types.truncate(start);
+            self.synthetic_types.truncate(start);
         }
         result
     }
@@ -1078,8 +1081,8 @@ impl Normalizer {
                 AcornValue::Variable(*i, acorn_type)
             }
             Atom::Synthetic(i) => {
-                let acorn_type = self.skolem_types[*i as usize].clone();
-                Self::skolem_value(*i, acorn_type)
+                let acorn_type = self.synthetic_types[*i as usize].clone();
+                Self::synthetic_value(*i, acorn_type)
             }
         }
     }
@@ -1210,17 +1213,17 @@ mod tests {
         n.normalize_value(&query(var(0), var(1).negate()), true)
             .unwrap();
         assert!(n
-            .has_exact_skolem_info(&query(var(1).negate(), var(0)))
+            .has_exact_synthetic_info(&query(var(1).negate(), var(0)))
             .unwrap());
         assert!(!n
-            .has_exact_skolem_info(&query(var(0).negate(), var(1)))
+            .has_exact_synthetic_info(&query(var(0).negate(), var(1)))
             .unwrap());
         assert_eq!(n.witness_counts(), (1, 2));
     }
     #[test]
     fn high_witness_ids_stay_distinct_from_universal_variables() {
         let mut n = Normalizer::new();
-        n.skolem_types
+        n.synthetic_types
             .resize(usize::from(AtomId::MAX), AcornType::Bool);
         let value = AcornValue::exists(
             vec![AcornType::Bool],
@@ -1228,7 +1231,7 @@ mod tests {
         );
         let clauses = n.normalize_value(&value, true).unwrap();
         assert_eq!(
-            n.get_skolem_info(AtomId::MAX).unwrap().ids(),
+            n.get_synthetic_info(AtomId::MAX).unwrap().ids(),
             &[AtomId::MAX]
         );
         let generalized = Normalizer::generalize_witnesses(&clauses, &[AtomId::MAX]).unwrap();
@@ -1308,11 +1311,11 @@ mod tests {
             AcornValue::Variable(0, AcornType::Bool),
         );
         n.normalize_value(&query, true).unwrap();
-        let info = n.find_exact_skolem_info(&query).unwrap().unwrap();
+        let info = n.find_exact_synthetic_info(&query).unwrap().unwrap();
         assert_eq!(info.ids(), &[0]);
         assert!(info.to_string().contains("s0"));
         n.normalize_value(&query, true).unwrap();
-        assert_eq!(n.get_skolem_info(1).unwrap().ids(), &[1]);
+        assert_eq!(n.get_synthetic_info(1).unwrap().ids(), &[1]);
         assert_eq!(n.witness_counts(), (1, 2));
     }
     #[test]
@@ -1398,25 +1401,25 @@ mod tests {
             )
         };
         n.normalize_value(&query(1), true).unwrap();
-        assert!(n.has_exact_skolem_info(&query(1)).unwrap());
-        assert!(!n.has_exact_skolem_info(&query(0)).unwrap());
+        assert!(n.has_exact_synthetic_info(&query(1)).unwrap());
+        assert!(!n.has_exact_synthetic_info(&query(0)).unwrap());
     }
     #[test]
     fn exact_witness_lookup_cannot_register_its_own_query() {
         let mut n = Normalizer::new();
         let ty = AcornType::Bool;
         let value = AcornValue::exists(vec![ty.clone()], AcornValue::Variable(0, ty.clone()));
-        assert!(n.find_exact_skolem_info(&value).unwrap().is_none());
+        assert!(n.find_exact_synthetic_info(&value).unwrap().is_none());
         assert_eq!(n.witness_counts(), (0, 0));
         n.normalize_value(&value, true).unwrap();
         assert_eq!(
-            n.find_exact_skolem_info(&value).unwrap().unwrap().ids(),
+            n.find_exact_synthetic_info(&value).unwrap().unwrap().ids(),
             [0]
         );
         let other = AcornValue::exists(vec![ty.clone()], AcornValue::Variable(0, ty).negate());
-        assert!(n.find_exact_skolem_info(&other).unwrap().is_none());
+        assert!(n.find_exact_synthetic_info(&other).unwrap().is_none());
         assert!(n
-            .find_exact_skolem_info(&AcornValue::Bool(true))
+            .find_exact_synthetic_info(&AcornValue::Bool(true))
             .unwrap()
             .is_none());
         assert_eq!(n.witness_counts(), (1, 1));
@@ -1705,21 +1708,21 @@ mod tests {
         );
         n.normalize(&value, true).expect_clauses();
         n.normalize(&value, true).expect_clauses();
-        let records = n.find_covering_skolem_info(&[3, 1, 2, 3]).unwrap();
+        let records = n.find_covering_synthetic_info(&[3, 1, 2, 3]).unwrap();
         assert_eq!(
             records.iter().map(|r| r.ids()).collect::<Vec<_>>(),
             vec![&[2, 3][..], &[0, 1][..]]
         );
-        assert!(n.find_skolem_info(&[1, 4]).is_err());
+        assert!(n.find_synthetic_info(&[1, 4]).is_err());
         assert_eq!(
-            n.denormalize_skolems(0).unwrap(),
-            n.denormalize_skolems(1).unwrap()
+            n.denormalize_synthetics(0).unwrap(),
+            n.denormalize_synthetics(1).unwrap()
         );
         assert_ne!(
-            n.denormalize_skolems(0).unwrap(),
-            n.denormalize_skolems(2).unwrap()
+            n.denormalize_synthetics(0).unwrap(),
+            n.denormalize_synthetics(2).unwrap()
         );
-        assert!(n.denormalize_skolems(4).is_err());
+        assert!(n.denormalize_synthetics(4).is_err());
     }
 
     #[test]
@@ -1731,7 +1734,7 @@ mod tests {
         let value = rendering.arbitrary_for_proof(crate::term::BOOL).unwrap();
         assert_eq!(value.get_head(), &Atom::Synthetic(0));
         assert_eq!(
-            rendering.denormalize_skolems(0).unwrap(),
+            rendering.denormalize_synthetics(0).unwrap(),
             AcornValue::Bool(true)
         );
         assert_eq!(n.witness_counts(), (0, 0));
@@ -1761,14 +1764,17 @@ mod tests {
 
     #[test]
     fn witness_keys_distinguish_unused_types() {
-        let bool_key = SkolemKey::new(&[], &[0], &[AcornType::Bool]).unwrap();
+        let bool_key = SyntheticKey::new(&[], &[0], &[AcornType::Bool]).unwrap();
         assert_eq!(
             bool_key,
-            SkolemKey::new(&[], &[3], &[AcornType::Bool]).unwrap()
+            SyntheticKey::new(&[], &[3], &[AcornType::Bool]).unwrap()
         );
         let predicate = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
-        assert_ne!(bool_key, SkolemKey::new(&[], &[0], &[predicate]).unwrap());
-        assert!(SkolemKey::new(&[], &[0], &[]).is_err());
+        assert_ne!(
+            bool_key,
+            SyntheticKey::new(&[], &[0], &[predicate]).unwrap()
+        );
+        assert!(SyntheticKey::new(&[], &[0], &[]).is_err());
     }
 
     #[test]
@@ -1788,11 +1794,11 @@ mod tests {
         assert_eq!(norm.witness_counts(), (1, 1));
         norm.check(&env, "goal", &["addx(s1, zero) = one"]);
         assert_eq!(norm.witness_counts(), (1, 2));
-        assert_eq!(norm.get_skolem_info(1).unwrap().ids(), &[1]);
-        assert!(norm.get_skolem_info(2).is_none());
-        assert!(norm.get_skolem_type(2).is_none());
-        assert_eq!(norm.get_skolem_type(0), norm.get_skolem_type(1));
-        assert!(norm.get_skolem_info(0).unwrap().clauses()[0].has_synthetic());
+        assert_eq!(norm.get_synthetic_info(1).unwrap().ids(), &[1]);
+        assert!(norm.get_synthetic_info(2).is_none());
+        assert!(norm.get_synthetic_type(2).is_none());
+        assert_eq!(norm.get_synthetic_type(0), norm.get_synthetic_type(1));
+        assert!(norm.get_synthetic_info(0).unwrap().clauses()[0].has_synthetic());
         assert!(!Arc::ptr_eq(
             &norm.witnesses.by_id[&0],
             &norm.witnesses.by_id[&1]
@@ -2376,7 +2382,7 @@ mod skolemization_error_tests {
     #[test]
     fn only_allocated_canonical_witnesses_of_the_right_type_round_trip() {
         let mut n = Normalizer::new();
-        let valid = n.new_skolem_value(AcornType::Bool).unwrap();
+        let valid = n.new_synthetic_value(AcornType::Bool).unwrap();
         let token = crate::token_map::TokenInfo {
             text: "s0".into(),
             entity: crate::named_entity::NamedEntity::Value(valid.clone()),
@@ -2401,7 +2407,7 @@ mod skolemization_error_tests {
             );
             assert!(n.term_from_value(&value, false).is_err(), "{raw}");
         }
-        let wrong = Normalizer::skolem_value(
+        let wrong = Normalizer::synthetic_value(
             0,
             AcornType::functional(vec![AcornType::Bool], AcornType::Bool),
         );
@@ -2420,7 +2426,7 @@ mod skolemization_error_tests {
     #[test]
     fn witness_ranges_only_include_new_allocations() {
         let mut normalizer = Normalizer::new();
-        normalizer.new_skolem_value(AcornType::Bool).unwrap();
+        normalizer.new_synthetic_value(AcornType::Bool).unwrap();
         let pair = AcornValue::Exists(
             vec![AcornType::Bool, AcornType::Bool],
             Box::new(AcornValue::Variable(0, AcornType::Bool)),
@@ -2437,7 +2443,7 @@ mod skolemization_error_tests {
     #[test]
     fn running_out_of_witness_ids_rolls_back_the_whole_quantifier() {
         let mut n = Normalizer::new();
-        n.skolem_types
+        n.synthetic_types
             .resize(usize::from(AtomId::MAX), AcornType::Bool);
         let source = AcornValue::Exists(
             vec![AcornType::Bool, AcornType::Bool],
@@ -2447,8 +2453,8 @@ mod skolemization_error_tests {
             n.skolemize(&vec![], source).unwrap_err(),
             "too many skolem constants"
         );
-        assert_eq!(n.skolem_types.len(), usize::from(AtomId::MAX));
-        let last = n.new_skolem_value(AcornType::Bool).unwrap();
+        assert_eq!(n.synthetic_types.len(), usize::from(AtomId::MAX));
+        let last = n.new_synthetic_value(AcornType::Bool).unwrap();
         assert_eq!(last.to_string(), format!("s{}", AtomId::MAX));
     }
 
@@ -2456,8 +2462,8 @@ mod skolemization_error_tests {
     fn failed_skolemization_rolls_back_allocations_after_a_valid_left_branch() {
         for operator in [BinaryOp::And, BinaryOp::Or] {
             let mut normalizer = Normalizer::new();
-            let prior = normalizer.new_skolem_value(AcornType::Bool).unwrap();
-            let before = normalizer.skolem_types.clone();
+            let prior = normalizer.new_synthetic_value(AcornType::Bool).unwrap();
+            let before = normalizer.synthetic_types.clone();
             let witness = AcornValue::Exists(
                 vec![AcornType::Bool],
                 Box::new(AcornValue::Variable(0, AcornType::Bool)),
@@ -2476,15 +2482,15 @@ mod skolemization_error_tests {
             value.validate().unwrap();
             assert_eq!(value.get_type(), AcornType::Bool);
             assert_eq!(normalizer.skolemize(&vec![], value), Err(expected_error));
-            assert_eq!(normalizer.skolem_types, before);
+            assert_eq!(normalizer.synthetic_types, before);
 
             let mut control = Normalizer::new();
-            assert_eq!(control.new_skolem_value(AcornType::Bool).unwrap(), prior);
+            assert_eq!(control.new_synthetic_value(AcornType::Bool).unwrap(), prior);
             let expected = control.skolemize(&vec![], witness.clone()).unwrap();
-            assert_eq!(control.skolem_types.len(), before.len() + 1);
+            assert_eq!(control.synthetic_types.len(), before.len() + 1);
             let actual = normalizer.skolemize(&vec![], witness).unwrap();
             assert_eq!(actual, expected);
-            assert_eq!(normalizer.skolem_types, control.skolem_types);
+            assert_eq!(normalizer.synthetic_types, control.synthetic_types);
             actual.validate().unwrap();
         }
     }
@@ -2501,7 +2507,7 @@ mod skolemization_error_tests {
             normalizer.skolemize(&vec![], concrete.clone()).unwrap(),
             concrete
         );
-        assert!(normalizer.skolem_types.is_empty());
+        assert!(normalizer.synthetic_types.is_empty());
         assert!(!normalizer
             .normalize(&concrete, false)
             .expect_clauses()

@@ -485,7 +485,7 @@ impl Checker {
         }
         let exists = AcornValue::exists(types.clone(), condition);
         if !premises
-            .has_exact_skolem_info(&exists)
+            .has_exact_synthetic_info(&exists)
             .map_err(CheckError::Normalization)?
         {
             return Err(CheckError::Unproved(
@@ -626,7 +626,7 @@ impl Checker {
             // Normalizing the goal allocates fresh witnesses. Reuse an
             // existing group only when all its clauses were premises.
             if let Some(group) = normalizer
-                .find_exact_skolem_info(&goal)
+                .find_exact_synthetic_info(&goal)
                 .map_err(CheckError::Normalization)?
             {
                 if group.clauses().iter().all(|clause| {
