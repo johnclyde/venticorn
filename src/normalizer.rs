@@ -242,6 +242,8 @@ impl Normalizer {
     fn declare_synthetic_atom(&mut self, ty: AcornType) -> Result<AtomId, String> {
         let id = AtomId::try_from(self.synthetic_types.len())
             .map_err(|_| "too many skolem constants")?;
+        check_normalized_type(&ty)?;
+        self.map.add_type(&ty);
         self.synthetic_types.push(ty);
         Ok(id)
     }
@@ -418,6 +420,12 @@ impl Normalizer {
         let checkpoint = self.synthetic_types.len();
         let mut types = Vec::new();
         let value = Self::skolemize_inner(stack, value, checkpoint, &mut types)?;
+        for ty in &types {
+            check_normalized_type(ty)?;
+        }
+        for ty in &types {
+            self.map.add_type(ty);
+        }
         self.synthetic_types.extend(types);
         Ok((value, checkpoint..self.synthetic_types.len()))
     }
@@ -1170,6 +1178,30 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn registered_signatures_include_nested_argument_and_result_types() {
+        let elem = AcornType::Data(
+            crate::acorn_type::Datatype::new(ModuleId(2), "Item".into()),
+            vec![],
+        );
+        let list = AcornType::Data(
+            crate::acorn_type::Datatype::new(ModuleId(2), "List".into()),
+            vec![elem.clone()],
+        );
+        let ty = AcornType::functional(vec![list.clone()], elem.clone());
+        let mut n = Normalizer::new();
+        let id = n.declare_synthetic_atom(ty.clone()).unwrap();
+        let tid = n.map.get_type_id(&ty).unwrap();
+        assert_eq!(
+            n.read_term(&Normalizer::synthetic_value(id, ty))
+                .unwrap()
+                .term_type,
+            tid
+        );
+        for t in [elem, list] {
+            assert_eq!(n.map.get_type(n.map.get_type_id(&t).unwrap()), &t);
+        }
+    }
     #[test]
     fn unregistered_variable_type_is_rejected_during_decoding() {
         let ty = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);

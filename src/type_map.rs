@@ -53,6 +53,22 @@ impl TypeMap {
         if !acorn_type.is_normalized() {
             panic!("Type {} is not normalized", acorn_type);
         }
+        // Keep child identities available when a binder or application
+        // refers to only one part of a registered signature.
+        match acorn_type {
+            AcornType::Function(ft) => {
+                for arg in &ft.arg_types {
+                    self.add_type(arg);
+                }
+                self.add_type(&ft.return_type);
+            }
+            AcornType::Data(_, params) => {
+                for param in params {
+                    self.add_type(param);
+                }
+            }
+            _ => {}
+        }
         self.type_id_to_type.push(acorn_type.clone());
         let id = (self.type_id_to_type.len() - 1) as TypeId;
         self.type_to_type_id.insert(acorn_type.clone(), id);
