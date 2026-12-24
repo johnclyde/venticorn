@@ -504,7 +504,7 @@ impl Normalizer {
     fn term_from_application(&mut self, application: &FunctionApplication) -> Result<Term, String> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
-        let term_type = self.map.add_type(&application_type);
+        let term_type = self.map.get_type_id(&application_type)?;
         let func_term = self.read_term(&application.function)?;
         let head = func_term.head;
         let head_type = func_term.head_type;
@@ -848,6 +848,8 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
+                // Pointwise expansion can erase partial application result types.
+                self.register_value(value, policy)?;
                 let literal = self.literal_from_value(value)?;
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
