@@ -559,11 +559,15 @@ impl Normalizer {
                 let type_id = self.map.get_type_id(var_type)?;
                 match bindings {
                     None => Ok(Term::atom(type_id, Atom::Variable(*i))),
-                    Some(stack) => stack
-                        .get(usize::from(*i))
-                        .filter(|term| term.term_type == type_id)
-                        .cloned()
-                        .ok_or_else(|| format!("unbound or mistyped variable {i}")),
+                    Some(stack) => {
+                        let t = stack.get(usize::from(*i)).ok_or_else(|| {
+                            format!("unbound variable {i} at depth {}", stack.len())
+                        })?;
+                        if t.term_type != type_id {
+                            return Err(format!("mistyped variable {i}, expected {var_type}"));
+                        }
+                        Ok(t.clone())
+                    }
                 }
             }
             AcornValue::Application(application) => {
@@ -1462,7 +1466,12 @@ mod tests {
         assert_eq!(n.try_bound_literal(&formula, Some(&[])).unwrap(), None);
         assert_eq!(
             n.try_bound_literal(&a, Some(&[])).unwrap_err(),
-            "unbound or mistyped variable 0"
+            "unbound variable 0 at depth 0"
+        );
+        let wrong = Term::atom(Term::new_true().term_type + 1, Atom::Variable(0));
+        assert_eq!(
+            n.try_bound_literal(&a, Some(&[wrong])).unwrap_err(),
+            "mistyped variable 0, expected Bool"
         );
     }
     #[test]
