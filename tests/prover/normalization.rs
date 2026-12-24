@@ -343,3 +343,28 @@ fn different_closure_bodies_do_not_share_an_assumption() {
     "#;
     assert_eq!(prove_text(source, "goal"), Outcome::Exhausted);
 }
+
+#[test]
+fn test_proof_with_unifying_closures() {
+    let text = r#"
+    type Nat: axiom
+    type ListNat: axiom
+    let range: Nat -> ListNat = axiom
+    let sum: ListNat -> Nat = axiom
+    let map: (ListNat, Nat -> Nat) -> ListNat = axiom
+    let foo: ListNat -> Bool = axiom
+
+    axiom double_sum(n: Nat, m: Nat, f: (Nat, Nat) -> Nat) {
+        foo(map(range(n), function(i: Nat) {
+            sum(map(range(m), f(i)))
+        }))
+    }
+
+    theorem goal(a: Nat, b: Nat, f: (Nat, Nat) -> Nat) {
+        foo(map(range(a), function(i: Nat) {
+            sum(map(range(b), f(i)))
+        }))
+    }
+    "#;
+    verify_succeeds(text);
+}
