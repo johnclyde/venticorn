@@ -32,25 +32,21 @@ pub enum QCF {
 
 impl QCF {
     /// Build a formula from a lowered expression in negation normal form.
+    /// All named constants must already be registered in the normalizer.
     pub fn from_value(value: &AcornValue, n: &mut Normalizer) -> Result<Self, String> {
-        Self::from_value_with_policy(value, n, NewConstantType::Disallowed)
-    }
-
-    fn from_value_with_policy(
-        value: &AcornValue,
-        n: &mut Normalizer,
-        policy: NewConstantType,
-    ) -> Result<Self, String> {
-        let visit = |v: &AcornValue, n: &mut Normalizer| Self::from_value_with_policy(v, n, policy);
         Ok(match value {
-            AcornValue::ForAll(t, v) => Self::forall(t.clone(), visit(v, n)?),
-            AcornValue::Exists(t, v) => Self::exists(t.clone(), visit(v, n)?),
-            AcornValue::Binary(BinaryOp::And, l, r) => Self::and(visit(l, n)?, visit(r, n)?),
-            AcornValue::Binary(BinaryOp::Or, l, r) => Self::or(visit(l, n)?, visit(r, n)?),
+            AcornValue::ForAll(t, v) => Self::forall(t.clone(), Self::from_value(v, n)?),
+            AcornValue::Exists(t, v) => Self::exists(t.clone(), Self::from_value(v, n)?),
+            AcornValue::Binary(BinaryOp::And, l, r) => {
+                Self::and(Self::from_value(l, n)?, Self::from_value(r, n)?)
+            }
+            AcornValue::Binary(BinaryOp::Or, l, r) => {
+                Self::or(Self::from_value(l, n)?, Self::from_value(r, n)?)
+            }
             AcornValue::Bool(true) => Self::cnf(vec![]),
             AcornValue::Bool(false) => Self::False,
             _ => {
-                let literal = n.literal_from_value(value, policy)?;
+                let literal = n.literal_from_value(value, NewConstantType::Disallowed)?;
                 if literal.is_tautology() {
                     Self::cnf(vec![])
                 } else if literal.is_impossible() {
@@ -90,9 +86,10 @@ impl QCF {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
 
     #[test]
-    fn registration_policy_reaches_nested_literals() {
+    fn nested_literals_cannot_register_their_own_constants() {
         let c = AcornValue::constant(
             crate::module::ModuleId(2),
             "flag".into(),
@@ -105,7 +102,11 @@ mod tests {
         );
         let mut n = Normalizer::new();
         assert!(QCF::from_value(&value, &mut n).is_err());
-        let first = QCF::from_value_with_policy(&value, &mut n, NewConstantType::Local).unwrap();
+        assert!(n
+            .add_constants(&value, NewConstantType::Disallowed)
+            .is_err());
+        n.add_constants(&value, NewConstantType::Local).unwrap();
+        let first = QCF::from_value(&value, &mut n).unwrap();
         assert_eq!(first, QCF::from_value(&value, &mut n).unwrap());
     }
 
@@ -118,7 +119,6 @@ mod tests {
         }
     }
 
-    use super::*;
     #[test]
     fn truth_falsehood_and_bound_leaves_remain_distinct() {
         let truth = QCF::cnf(vec![]);
