@@ -321,7 +321,42 @@ impl<'a> Conversion<'a> {
         head.apply_branches(arguments, ty)
     }
 
+    /// Name a function in argument position and constrain it at arbitrary
+    /// inputs. The definition is independent of the polarity of its use.
+    fn lambda_term(
+        &mut self,
+        value: &AcornValue,
+        params: &[AcornType],
+        body: &AcornValue,
+    ) -> Result<ExtendedTerm, String> {
+        let function = self.make_witness(&value.get_type())?;
+        let start = self.stack.len();
+        let definition = (|| -> Result<Cnf, String> {
+            self.push_universals(params)?;
+            let output = body.get_type();
+            let result = self.symbols.get().map.get_type_id(&output)?;
+            let applied = Branching::Plain(function.clone()).apply(&self.stack[start..], result);
+            if output == AcornType::Bool {
+                let positive = self.signed_cnf(body, false)?;
+                let negative = self.signed_cnf(body, true)?;
+                Ok(Cnf::define_predicate(
+                    applied.into_plain()?,
+                    positive,
+                    negative,
+                ))
+            } else {
+                Ok(applied.compare(self.branching_term(body)?, true))
+            }
+        })();
+        self.restore_scope(start);
+        self.definitions.extend(definition?.into_clauses());
+        Ok(Branching::Plain(function))
+    }
+
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
+        if let AcornValue::Lambda(params, body) = value {
+            return self.lambda_term(value, params, body);
+        }
         if let AcornValue::Application(app) = value {
             if Self::has_lambda_head(app) {
                 if let Some(term) = self.apply_lambda(app, Self::branching_term)? {
