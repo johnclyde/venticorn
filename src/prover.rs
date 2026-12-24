@@ -38,7 +38,7 @@ pub struct Processor {
     cancellation_tokens: Vec<CancellationToken>,
 }
 
-/// Clause activation and contradiction search only consume normalized inputs.
+/// Saturate normalized clauses using superposition and search for a contradiction.
 #[derive(Clone)]
 struct SearchState {
     // The "active" clauses are the ones we use for reasoning.

@@ -26,6 +26,7 @@ fn context_uses_loaded_bounds_and_rejects_stale_lines() {
     let outer =
         GoalContext::from_project_and_goal(&project, &next.goal_context().unwrap()).unwrap();
     assert!(outer.theorem_prefix_lines.is_none());
+    assert!(context.hypothesis.is_none());
     assert!(!context.counterfactual.is_empty());
     goal.last_line = u32::MAX;
     assert!(GoalContext::from_project_and_goal(&project, &goal).is_none());
