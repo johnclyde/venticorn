@@ -360,7 +360,7 @@ impl Normalizer {
         let (lowered, created) = scratch.lower_value(value)?;
         let start = created.start;
         scratch.add_constants(&lowered, NewConstantType::Local)?;
-        let clauses = scratch.normalize_cnf(lowered, NewConstantType::Disallowed)?;
+        let clauses = scratch.normalize_cnf(lowered)?;
         if &scratch.synthetic_types[start..] != types.as_slice() {
             return Ok(None);
         }
@@ -749,15 +749,14 @@ impl Normalizer {
     fn into_literal_lists(
         &mut self,
         value: &AcornValue,
-        policy: NewConstantType,
     ) -> Result<Option<Vec<Vec<Literal>>>, String> {
         match value {
             AcornValue::Binary(BinaryOp::And, left, right) => {
-                let mut left = match self.into_literal_lists(left, policy)? {
+                let mut left = match self.into_literal_lists(left)? {
                     Some(left) => left,
                     None => return Ok(None),
                 };
-                let right = match self.into_literal_lists(right, policy)? {
+                let right = match self.into_literal_lists(right)? {
                     Some(right) => right,
                     None => return Ok(None),
                 };
@@ -765,8 +764,8 @@ impl Normalizer {
                 Ok(Some(left))
             }
             AcornValue::Binary(BinaryOp::Or, left, right) => {
-                let left = self.into_literal_lists(left, policy)?;
-                let right = self.into_literal_lists(right, policy)?;
+                let left = self.into_literal_lists(left)?;
+                let right = self.into_literal_lists(right)?;
                 match (left, right) {
                     (None, None) => Ok(None),
                     (Some(result), None) | (None, Some(result)) => Ok(Some(result)),
@@ -786,7 +785,7 @@ impl Normalizer {
             AcornValue::Bool(true) => Ok(Some(vec![])),
             AcornValue::Bool(false) => Ok(None),
             _ => {
-                let literal = self.literal_from_value(&value, policy)?;
+                let literal = self.literal_from_value(value, NewConstantType::Disallowed)?;
                 if literal.is_tautology() {
                     Ok(Some(vec![]))
                 } else {
@@ -797,14 +796,10 @@ impl Normalizer {
     }
 
     // Turns a value that is already in CNF into clauses.
-    fn normalize_cnf(
-        &mut self,
-        value: AcornValue,
-        policy: NewConstantType,
-    ) -> Result<Vec<Clause>, String> {
+    fn normalize_cnf(&mut self, value: AcornValue) -> Result<Vec<Clause>, String> {
         let mut universal = vec![];
         let value = value.remove_forall(&mut universal);
-        match self.into_literal_lists(&value, policy) {
+        match self.into_literal_lists(&value) {
             Ok(Some(lists)) => Ok(self.normalize_literal_lists(lists)),
             Ok(None) => Ok(vec![Clause::impossible()]),
             Err(s) => {
@@ -897,7 +892,7 @@ impl Normalizer {
         let start = created.start;
         let result = (|| {
             self.add_constants(&value, policy)?;
-            let clauses = self.normalize_cnf(value, NewConstantType::Disallowed)?;
+            let clauses = self.normalize_cnf(value)?;
             if !created.is_empty() {
                 self.define_synthetic_atoms(created, &clauses)?;
             }
@@ -1420,7 +1415,7 @@ mod tests {
         assert_eq!(result.len(), 2);
         assert!(result[0].has_any_variable());
         assert!(!result[1].has_any_variable());
-        assert_eq!(result[1..], n.normalize_cnf(value, false.into()).unwrap());
+        assert_eq!(result[1..], n.normalize_cnf(value).unwrap());
     }
     #[test]
     fn pointwise_expansion_and_function_equality_have_distinct_uses() {
@@ -1433,7 +1428,9 @@ mod tests {
             |name: &str| AcornValue::constant(ModuleId(2), name.into(), vec![], signature.clone());
         let value = AcornValue::equals(term("f"), term("g"));
         let mut n = Normalizer::new();
-        let direct = n.normalize_cnf(value.clone(), false.into()).unwrap();
+        assert!(n.normalize_cnf(value.clone()).is_err());
+        n.add_constants(&value, NewConstantType::Global).unwrap();
+        let direct = n.normalize_cnf(value.clone()).unwrap();
         let expanded = n.convert_then_normalize(&value, false.into()).unwrap();
         assert_eq!((direct.len(), expanded.len()), (1, 1));
         assert!(!direct[0].has_any_variable());
