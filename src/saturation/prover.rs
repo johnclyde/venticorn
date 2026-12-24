@@ -779,14 +779,14 @@ impl Processor {
         Some(proof)
     }
 
-    // Returns a condensed proof, if we have a proof.
+    /// Compatibility alias for the editor's proof view.
     pub fn get_condensed_proof(&self) -> Option<Proof<'_>> {
-        self.get_uncondensed_proof(false).map(Proof::into_condensed)
+        self.get_proof()
     }
 
-    // Compatibility entry point for callers that generate or inspect proof code.
+    /// Return a proof condensed for inspection or source generation.
     pub fn get_proof(&self) -> Option<Proof> {
-        self.get_condensed_proof()
+        self.get_uncondensed_proof(false).map(Proof::into_condensed)
     }
 
     // Named assumptions reachable from the completed proof, before condensation.
