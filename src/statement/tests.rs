@@ -716,3 +716,11 @@ fn disjunctions_break_after_the_operator_only_when_needed() {
         compact
     );
 }
+
+#[test]
+fn parse_destructuring_separately_from_function_specifications() {
+    ok("let f(a) = b");
+    ok("let f(a, b) = pair");
+    fail("let f(a, b: Nat) = pair");
+    fail("let f(self) = pair");
+}

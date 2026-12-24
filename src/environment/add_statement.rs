@@ -220,6 +220,9 @@ impl Environment {
 
             StatementInfo::If(is) => self.add_if_statement(project, statement, is),
 
+            StatementInfo::Destructure(_) => {
+                Err(statement.error("destructuring requires a checked existence proof"))
+            }
             StatementInfo::VariableSatisfy(vss) => {
                 self.add_variable_satisfy_statement(project, statement, vss)
             }
