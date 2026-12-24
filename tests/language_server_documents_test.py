@@ -72,6 +72,25 @@ class DocumentLifecycleTest(unittest.TestCase):
         self.uri = saved_uri
         self.assertIn("first", self.search()["goalName"])
 
+    def test_selection_reads_the_saved_goal_without_starting_a_search(self):
+        self.open()
+
+        def select(version):
+            return self.session.request("acorn/selection", {
+                "uri": self.uri, "version": version, "selectedLine": 0, "id": 18,
+            })["result"]
+
+        result = select(1)
+        self.assertEqual(result["id"], 18)
+        self.assertEqual(result["goalName"], "first")
+        self.assertEqual(result["goalRange"]["start"]["line"], 0)
+        info = self.session.request("acorn/info", {"searchId": 18, "clauseId": 0})["result"]
+        self.assertIn("no search task", info["failure"])
+        self.change(2, "theorem second { true }\n")
+        self.assertIn("not current", select(1)["failure"])
+        self.assertTrue(select(2)["loading"])
+        self.assertIsNone(select(2)["goalName"])
+
     def test_edit_invalidates_cached_search_and_info(self):
         self.open()
         first = self.search()

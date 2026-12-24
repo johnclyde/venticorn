@@ -152,11 +152,10 @@ impl SearchManager {
         }
     }
 
-    async fn start_search(
-        &self,
+    async fn saved_snapshot(
         workspace: &Workspace,
         params: &SearchParams,
-    ) -> Result<SearchResponse, String> {
+    ) -> Result<Option<(super::project_manager::ProjectView, ModuleRef)>, String> {
         if params.uri.scheme() != "file" {
             return Err("save the document to a file before searching for a proof".into());
         }
@@ -170,26 +169,10 @@ impl SearchManager {
             return Err("requested document version is not current".into());
         }
         if params.version != doc.saved_version() {
-            return Ok(SearchResponse {
-                loading: true,
-                ..SearchResponse::new(params.clone())
-            });
+            return Ok(None);
         }
-        let version = doc.saved_version();
         let live_hash = blake3::hash(doc.text().as_bytes());
         drop(doc);
-
-        // Check if this request matches our current task, based on the selected line.
-        // This is less general than checking the full path, but we don't have the
-        // full path until we acquire a lock on the project.
-        if let Some(current_job) = self.current.read().await.as_ref() {
-            if current_job.url == params.uri
-                && current_job.version == params.version
-                && current_job.selected_line == params.selected_line
-            {
-                return Ok(current_job.response().await);
-            }
-        }
 
         let project = workspace.project.read().await;
         let path = params
@@ -207,10 +190,7 @@ impl SearchManager {
                 }
                 if params.version > project_version {
                     // The requested version is not loaded yet.
-                    return Ok(SearchResponse {
-                        loading: true,
-                        ..SearchResponse::new(params.clone())
-                    });
+                    return Ok(None);
                 }
             }
             None => {
@@ -231,6 +211,66 @@ impl SearchManager {
         let module_ref = project
             .module_ref_from_path(&path)
             .map_err(|e| format!("module_ref_from_path failed: {:?}", e))?;
+        Ok(Some((project, module_ref)))
+    }
+
+    pub(super) async fn selection(
+        workspace: &Workspace,
+        params: SelectionParams,
+    ) -> SelectionResponse {
+        let mut response = SelectionResponse {
+            uri: params.uri.clone(),
+            version: params.version,
+            id: params.id,
+            loading: false,
+            failure: None,
+            goal_name: None,
+            goal_range: None,
+        };
+        match Self::saved_snapshot(workspace, &params).await {
+            Err(error) => response.failure = Some(error),
+            Ok(None) => response.loading = true,
+            Ok(Some((project, module_ref))) => {
+                let Some(env) = project.get_env_by_ref(&module_ref) else {
+                    response.failure = Some("could not load the selected module".into());
+                    return response;
+                };
+                if let Ok(path) = env.path_for_line(params.selected_line) {
+                    let cursor = NodeCursor::from_path(env, &path);
+                    if let Ok(goal) = cursor.goal() {
+                        response.goal_range = Some(goal.range());
+                        response.goal_name = Some(goal.name.clone());
+                    }
+                }
+            }
+        }
+        response
+    }
+
+    async fn start_search(
+        &self,
+        workspace: &Workspace,
+        params: &SearchParams,
+    ) -> Result<SearchResponse, String> {
+        let Some((project, module_ref)) = Self::saved_snapshot(workspace, params).await? else {
+            return Ok(SearchResponse {
+                loading: true,
+                ..SearchResponse::new(params.clone())
+            });
+        };
+        let version = params.version;
+        // Check if this request matches our current task, based on the selected line.
+        // This is less general than checking the full path, but we don't have the
+        // full path until we acquire a lock on the project.
+        if let Some(current_job) = self.current.read().await.as_ref() {
+            if current_job.url == params.uri
+                && current_job.version == params.version
+                && current_job.selected_line == params.selected_line
+            {
+                return Ok(current_job.response().await);
+            }
+        }
+
         let Module::Ok(env) = project.get_module_by_ref(&module_ref) else {
             return Err(format!("could not load module from {:?}", module_ref));
         };

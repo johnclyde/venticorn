@@ -303,3 +303,18 @@ pub struct InfoResponse {
     pub failure: Option<String>,
     pub result: Option<InfoResult>,
 }
+
+/// Selection identifies a saved goal without creating or replacing a search.
+pub type SelectionParams = SearchParams;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionResponse {
+    pub uri: Url,
+    pub version: i32,
+    pub id: i32,
+    pub loading: bool,
+    pub failure: Option<String>,
+    pub goal_name: Option<String>,
+    pub goal_range: Option<Range>,
+}
