@@ -50,14 +50,14 @@ pub(super) fn prove_with_concrete(
     (outcome, code)
 }
 
-// Tries to prove one thing from the project.
-// If the proof is successful, try to generate the code.
-pub(super) fn prove_condensed(
-    project: &mut Project,
-    module_name: &str,
+// Render only for tests that assert the editor's generated source.
+pub(super) fn render_proof(
+    text: &str,
     goal_name: &str,
 ) -> (Outcome, Result<Vec<String>, CodeGenError>) {
-    let (env, prover, outcome) = search(project, module_name, goal_name);
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", text);
+    let (env, prover, outcome) = search(&mut project, "main", goal_name);
     let code = match prover.get_proof() {
         Some(proof) => proof.to_code(&env.bindings),
         None => Err(CodeGenError::NoProof),
@@ -65,18 +65,11 @@ pub(super) fn prove_condensed(
     (outcome, code)
 }
 
-pub(super) fn prove_as_main(
-    text: &str,
-    goal_name: &str,
-) -> (Outcome, Result<Vec<String>, CodeGenError>) {
-    let mut project = Project::new_mock();
-    project.mock("/mock/main.ac", text);
-    prove_condensed(&mut project, "main", goal_name)
-}
-
 // Does one proof on the provided text.
 pub(super) fn prove_text(text: &str, goal_name: &str) -> Outcome {
-    prove_as_main(text, goal_name).0
+    let mut project = Project::new_mock();
+    project.mock("/mock/main.ac", text);
+    search(&mut project, "main", goal_name).2
 }
 
 // Verifies all the goals in the provided text, returning any non-Success outcome.
@@ -126,7 +119,7 @@ pub(super) fn verify_fails(text: &str) {
 }
 
 pub(super) fn expect_proof(text: &str, goal_name: &str, expected: &[&str]) {
-    let (outcome, code) = prove_as_main(text, goal_name);
+    let (outcome, code) = render_proof(text, goal_name);
     assert_eq!(outcome, Outcome::Success);
     let actual = code.expect("code generation failed");
     assert_eq!(actual, expected);
@@ -134,7 +127,7 @@ pub(super) fn expect_proof(text: &str, goal_name: &str, expected: &[&str]) {
 
 // Expects the prover to find a proof that's one of the provided ones.
 pub(super) fn expect_proof_in(text: &str, goal_name: &str, expected: &[&[&str]]) {
-    let (outcome, code) = prove_as_main(text, goal_name);
+    let (outcome, code) = render_proof(text, goal_name);
     assert_eq!(outcome, Outcome::Success);
     let actual = code.expect("code generation failed");
 
