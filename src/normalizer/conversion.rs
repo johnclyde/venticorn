@@ -66,36 +66,18 @@ impl<'a> Conversion<'a> {
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
                 self.comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
             }
-            AcornValue::Binary(BinaryOp::Implies, left, right) => {
-                let a = self.signed_cnf(left, !negate)?;
+            AcornValue::Binary(op, left, right) => {
+                let a = self.signed_cnf(left, negate ^ matches!(op, BinaryOp::Implies))?;
                 let b = self.signed_cnf(right, negate)?;
-                Ok(if negate {
-                    Cnf::and(a, b)
+                Ok(if matches!(op, BinaryOp::And) ^ negate {
+                    a.and(b)
                 } else {
-                    Cnf::or(a, b)
+                    a.or(b)
                 })
             }
             AcornValue::Not(body) => self.signed_cnf(body, !negate),
-            AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
-                let start = self.stack.len();
-                if matches!(value, AcornValue::ForAll(..)) ^ negate {
-                    self.push_universals(types)?;
-                } else {
-                    self.push_witnesses(types)?;
-                }
-                let result = self.signed_cnf(body, negate);
-                self.stack.truncate(start);
-                result
-            }
-            AcornValue::Binary(op @ (BinaryOp::And | BinaryOp::Or), left, right) => {
-                let a = self.signed_cnf(left, negate)?;
-                let b = self.signed_cnf(right, negate)?;
-                if matches!(op, BinaryOp::And) ^ negate {
-                    Ok(Cnf::and(a, b))
-                } else {
-                    Ok(Cnf::or(a, b))
-                }
-            }
+            AcornValue::ForAll(types, body) => self.quantified(types, body, !negate, negate),
+            AcornValue::Exists(types, body) => self.quantified(types, body, negate, negate),
             AcornValue::Bool(b) => {
                 if *b ^ negate {
                     Ok(Cnf::true_value())
@@ -108,6 +90,24 @@ impl<'a> Conversion<'a> {
                 Ok(Cnf::signed_literal(literal, negate))
             }
         }
+    }
+
+    fn quantified(
+        &mut self,
+        types: &[AcornType],
+        body: &AcornValue,
+        universal: bool,
+        negate: bool,
+    ) -> Result<Cnf, String> {
+        let start = self.stack.len();
+        let pushed = if universal {
+            self.push_universals(types)
+        } else {
+            self.push_witnesses(types)
+        };
+        let result = pushed.and_then(|()| self.signed_cnf(body, negate));
+        self.stack.truncate(start);
+        result
     }
 
     fn comparison(
@@ -177,4 +177,16 @@ impl<'a> Conversion<'a> {
 
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn failed_quantifiers_restore_the_binding_stack() {
+    let n = Normalizer::new();
+    let mut cv = Conversion::proof(&n);
+    let invalid = AcornValue::Variable(1, AcornType::Bool);
+    assert!(cv
+        .quantified(&[AcornType::Bool], &invalid, true, false)
+        .is_err());
+    assert!(cv.stack.is_empty());
 }
