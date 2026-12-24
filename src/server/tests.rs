@@ -502,3 +502,29 @@ async fn first_save_invalidates_the_preloaded_import_graph_even_without_an_edit(
         first.build_id
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn select_a_checked_goal_immediately_after_the_first_build() {
+    let fx = Fixture::new("first_selection");
+    let text = "theorem identity { true }";
+    fs::write(fx.root.join("main.ac"), text).unwrap();
+    fx.open("main.ac", text, 1).await;
+    let result = fx.finished().await;
+    assert_eq!(result.done, 1);
+    let response = fx
+        .workspace
+        .handle_selection_request(SelectionParams {
+            uri: fx.url("main.ac"),
+            version: 1,
+            selected_line: 0,
+            id: 13,
+        })
+        .await
+        .unwrap();
+    assert_eq!(response.id, 13);
+    assert!(!response.loading);
+    assert_eq!(response.failure, None);
+    assert_eq!(response.goal_name.as_deref(), Some("identity"));
+    assert_eq!(response.goal_range.unwrap().start.line, 0);
+    assert!(response.has_cached_proof && response.steps.is_some());
+}
