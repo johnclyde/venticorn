@@ -694,3 +694,10 @@ fn attributes_accept_method_parameters() {
             }
         }"});
 }
+
+#[test]
+fn statement_width_preserves_braces_and_compact_proof_expressions() {
+    let expr = Expression::expect_value("forall(x: Bool) { x or not x }");
+    assert_eq!(expr.to_string(), "forall(x: Bool) { x or not x }");
+    ok("let valid: Bool = forall(x: Bool) {\n    x or not x\n}");
+}
