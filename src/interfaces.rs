@@ -336,6 +336,7 @@ impl Step {
         use crate::checker::StepReason;
         let witness = matches!(step.reason, StepReason::Skolemization(_));
         let (reason, location) = match step.reason {
+            StepReason::PreviousClaim => ("previous claim".into(), None),
             StepReason::Simplification => ("simplification".into(), None),
             StepReason::Witness => ("witness introduction".into(), None),
             StepReason::Specialization(source) | StepReason::Skolemization(source) => {

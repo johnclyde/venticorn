@@ -128,6 +128,7 @@ impl<'a, 'env> CertificateReplay<'a, 'env> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepReason {
     Simplification,
+    PreviousClaim,
     Specialization(crate::source::Source),
     Witness,
     Skolemization(crate::source::Source),
@@ -804,12 +805,19 @@ impl Checker {
                         other => other,
                     })?;
                 if let Some(history) = trace.as_deref_mut() {
-                    history.push(CertificateStep {
-                        statement: code.clone(),
-                        reason: graph
+                    // This is presentation only. Even repeated lines must have
+                    // passed the checker in the current phase.
+                    let reason = if history.iter().any(|s| s.statement == *code) {
+                        StepReason::PreviousClaim
+                    } else {
+                        graph
                             .last_reason
                             .take()
-                            .unwrap_or(StepReason::Simplification),
+                            .unwrap_or(StepReason::Simplification)
+                    };
+                    history.push(CertificateStep {
+                        statement: code.clone(),
+                        reason,
                     });
                 }
             }
@@ -2180,6 +2188,9 @@ fn explanations_require_the_complete_proof_and_preserve_specialization_sources()
     assert!(
         matches!(&history[0].reason,StepReason::Specialization(source) if source.range.start.line==3)
     );
+    cert.proof.as_mut().unwrap().push("p(a)".into());
+    let repeated = Checker::explain_certificate(&project, &node, &cert).unwrap();
+    assert_eq!(repeated[1].reason, StepReason::PreviousClaim);
     cert.proof.as_mut().unwrap().push("unbound".into());
     assert!(Checker::explain_certificate(&project, &node, &cert).is_err());
 }
