@@ -448,8 +448,16 @@ impl Workspace {
     }
 
     async fn hover(&self, params: HoverParams) -> jsonrpc::Result<Option<Hover>> {
+        self.checked_reference(params.text_document_position_params, Project::hover)
+            .await
+    }
+
+    async fn checked_reference<T>(
+        &self,
+        request: TextDocumentPositionParams,
+        resolve: fn(&Project, &crate::environment::Environment, u32, u32) -> Option<T>,
+    ) -> jsonrpc::Result<Option<T>> {
         let _lifecycle = self.lifecycle.lock().await;
-        let request = params.text_document_position_params;
         let uri = request.text_document.uri;
         let position = request.position;
         let Ok(path) = uri.to_file_path() else {
@@ -477,7 +485,7 @@ impl Workspace {
         };
         Ok(project
             .get_env_by_ref(&module)
-            .and_then(|env| project.hover(env, position.line, position.character)))
+            .and_then(|env| resolve(&project, env, position.line, position.character)))
     }
 
     async fn completion(
@@ -680,6 +688,7 @@ impl LanguageServer for VenticornLanguageServer {
             capabilities: ServerCapabilities {
                 text_document_sync: Some(sync_options),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
+                definition_provider: Some(OneOf::Left(true)),
                 completion_provider: Some(CompletionOptions {
                     trigger_characters: Some(vec![".".to_string()]),
                     ..CompletionOptions::default()
@@ -722,6 +731,20 @@ impl LanguageServer for VenticornLanguageServer {
 
     async fn hover(&self, params: HoverParams) -> jsonrpc::Result<Option<Hover>> {
         self.initialized_backend()?.hover(params).await
+    }
+
+    async fn goto_definition(
+        &self,
+        params: GotoDefinitionParams,
+    ) -> jsonrpc::Result<Option<GotoDefinitionResponse>> {
+        let site = self
+            .initialized_backend()?
+            .checked_reference(
+                params.text_document_position_params,
+                Project::definition_location,
+            )
+            .await?;
+        Ok(site.map(GotoDefinitionResponse::Scalar))
     }
 
     async fn completion(

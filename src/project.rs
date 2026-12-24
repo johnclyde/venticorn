@@ -1311,15 +1311,40 @@ impl Project {
         }
     }
 
+    fn definition_site(
+        &self,
+        module: ModuleId,
+        name: &LocalName,
+        bindings: &BindingMap,
+    ) -> Option<tower_lsp::lsp_types::Location> {
+        let range = *bindings.get_definition_range(name)?;
+        let uri = Url::from_file_path(self.path_from_module_id(module)?).ok()?;
+        Some(tower_lsp::lsp_types::Location { uri, range })
+    }
+
+    /// Resolve a reference to the original declaration, including through imports.
+    pub fn definition_location(
+        &self,
+        env: &Environment,
+        line: u32,
+        character: u32,
+    ) -> Option<tower_lsp::lsp_types::Location> {
+        let (scope, _, info) = env.find_token(Position::new(line, character))?;
+        let (module, name) = info.documentation_key()?;
+        let bindings = &self.declaration_env(scope, module)?.bindings;
+        self.definition_site(module, &name, bindings)
+    }
+
     fn definition_link(
         &self,
         module: ModuleId,
         name: &LocalName,
         bindings: &BindingMap,
     ) -> Option<MarkedString> {
-        let start = bindings.get_definition_range(name)?.start;
+        let site = self.definition_site(module, name, bindings)?;
+        let start = site.range.start;
         // Only checked names and local file URIs can create active Markdown.
-        let url = Url::from_file_path(self.path_from_module_id(module)?).ok()?;
+        let url = site.uri;
         let path = url.as_str().replace('(', "%28").replace(')', "%29");
         Some(MarkedString::String(format!(
             "[Go to {}]({}#{},{})",

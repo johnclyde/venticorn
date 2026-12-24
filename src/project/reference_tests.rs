@@ -354,6 +354,12 @@ fn hover_links_point_to_the_declaring_module() {
         Some("[Go to Item](file:///mock/other.ac#2,6)")
     );
     assert_eq!(destination(&p, env, 2, 10), None);
+    let site = p.definition_location(env, 1, 7).unwrap();
+    assert_eq!(site.uri.as_str(), "file:///mock/other.ac");
+    assert_eq!(site.range.start, Position::new(1, 5));
+    assert_eq!(site.range.end, Position::new(1, 9));
+    assert!(p.definition_location(env, 2, 10).is_none());
+    assert!(p.definition_location(env, 1, 11).is_none());
 }
 
 #[test]
@@ -369,6 +375,9 @@ fn theorem_link_selects_its_name_after_the_keyword() {
         destination(&p, env, 1, 12).as_deref(),
         Some("[Go to identity](file:///mock/main.ac#1,9)")
     );
+    let site = p.definition_location(env, 1, 12).unwrap();
+    assert_eq!(site.uri.as_str(), "file:///mock/main.ac");
+    assert_eq!(site.range.start, Position::new(0, 8));
 }
 
 const METHOD_CALL: &str="inductive Item {\n item\n}\nattributes Item {\n /// Test a flag.\n define check(self, flag: Bool) -> Bool { flag }\n}\nlet result = Item.item.check(true)";
