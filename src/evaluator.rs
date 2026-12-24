@@ -868,8 +868,24 @@ impl<'ctx> Evaluator<'ctx> {
         let left_value = self.evaluate_value_with_stack(stack, left, None)?;
         let right_value = self.evaluate_value_with_stack(stack, right, None)?;
 
-        // Get the partial application to the left
-        let partial = self.evaluate_instance_attribute(expression, left_value, name)?;
+        // The right operand can determine a method parameter absent from the receiver.
+        let partial = match self.bind_member(expression, left_value, name)? {
+            PotentialValue::Resolved(value) => value,
+            PotentialValue::Unresolved(method) => {
+                if !matches!(&method.generic_type, AcornType::Function(f) if f.arg_types.len() == 2)
+                {
+                    return Err(expression
+                        .error(&format!("expected a binary function for '{}' method", name)));
+                }
+                return TypeUnifier::new(self.bindings.proof_scope()).resolve_with_inference(
+                    method,
+                    vec![right_value],
+                    &[right],
+                    expected_type,
+                    expression,
+                );
+            }
+        };
         let mut fa = match partial {
             AcornValue::Application(fa) => fa,
             _ => {
