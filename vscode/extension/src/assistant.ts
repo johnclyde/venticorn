@@ -19,6 +19,7 @@ export class Assistant implements Disposable {
   private currentDocument: TextDocument | undefined;
   distPath: string;
   currentSearchId: number;
+  private availableSearch?: SelectionParams;
   requestViewColumn: number;
   wasDisplayed = false;
   private lastEditor: TextEditor | undefined;
@@ -213,7 +214,8 @@ export class Assistant implements Disposable {
       } else if (response.hasCachedProof && response.steps !== null) {
         this.panel?.webview.postMessage({ type: "selection", response });
       } else {
-        await this.sendSearchRequest(params);
+        this.availableSearch = params;
+        this.panel?.webview.postMessage({ type: "selection", response });
       }
       return;
     }
@@ -270,6 +272,14 @@ export class Assistant implements Disposable {
       if (message.command === "ready") {
         this.chooseHelp();
         await this.searchOnSelection(true);
+        return;
+      }
+      if (message.command === "searchSelection") {
+        const params = this.availableSearch;
+        if (!params || params !== this.currentParams || params.id !== message.id ||
+            !this.panel || !this.client?.isRunning() || !this.matchesEditor(params)) return;
+        this.availableSearch = undefined;
+        await this.sendSearchRequest(params);
         return;
       }
       if (message.command === "insertProof") {

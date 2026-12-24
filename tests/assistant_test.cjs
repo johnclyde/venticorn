@@ -84,7 +84,8 @@ function searchFixture({ dirty = false, scheme = "file", selection = false, send
   const { Assistant } = loadEditorModule("assistant", { vscode: api, "vscode-languageclient/node": {} });
   const view = new Assistant({ isRunning: () => true, sendRequest: async (...args) => {
     if (args[0] === "acorn/selection" && !selection) {
-      return { ...args[1], goalName: "goal", hasCachedProof: false, steps: null, loading: false };
+      // Exercise the search-only server protocol for legacy search tests.
+      throw Object.assign(new Error("Method not found"), { code: -32601 });
     }
     calls.push(args);
     return sendRequest ? sendRequest(...args) : { loading: false, status: { outcome: "Success" } };
@@ -302,4 +303,18 @@ test("a changed document rejects a delayed selection before fallback", async () 
   await pending;
   assert.equal(f.calls.length, 1);
   assert.equal(f.messages.at(-1).type, "help");
+});
+
+test("selecting a saved goal starts search only on a current, explicit request", async () => {
+  const f = searchFixture({ selection: true, sendRequest: (method, params) =>
+    method === "acorn/selection"
+      ? { ...params, goalName: "open", hasCachedProof: false, steps: null }
+      : { ...params, status: { outcome: "Success" } } });
+  await f.view.searchOnSelection(true);
+  const id = f.messages.at(-1).response.id;
+  await f.view.handleWebviewMessage({ command: "searchSelection", id: id - 1 });
+  assert.equal(f.calls.length, 1);
+  await f.view.handleWebviewMessage({ command: "searchSelection", id });
+  await f.view.handleWebviewMessage({ command: "searchSelection", id });
+  assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/search"]);
 });
