@@ -20,11 +20,11 @@ fn anonymous_goal_falls_back_to_its_source_location_for_an_unavailable_type() {
     );
     let range = Range::new(Position::new(6, 4), Position::new(6, 19));
     let claim = |value| venticorn::proposition::Proposition::anonymous(value, env.module_id, range);
-    let context = Goal::new(&env, claim(value.clone()), 7, 6, 6);
+    let context = Goal::new(&env, claim(value.clone()), 7, 6, 6).unwrap();
     assert_eq!(context.name, "claim at line 7");
     assert_eq!(context.value(), &value);
     assert_eq!(context.range(), range);
-    let printable = Goal::new(&env, claim(AcornValue::Bool(true)), 7, 6, 6);
+    let printable = Goal::new(&env, claim(AcornValue::Bool(true)), 7, 6, 6).unwrap();
     assert_eq!(printable.name, "true");
 }
 
@@ -61,4 +61,18 @@ fn formal_type_names_require_the_same_visible_bound() {
         render(&env, foreign).unwrap_err().error_type(),
         "UnnamedType"
     );
+}
+
+#[test]
+fn an_unbound_variable_cannot_be_hidden_behind_a_location_label() {
+    let env = Environment::new_test();
+    let proposition = venticorn::proposition::Proposition::anonymous(
+        AcornValue::Variable(0, AcornType::Bool),
+        env.module_id,
+        Range::default(),
+    );
+    let err = Goal::new(&env, proposition, 0, 0, 0)
+        .err()
+        .expect("unbound variable");
+    assert!(err.contains("unbound variable"), "{err}");
 }
