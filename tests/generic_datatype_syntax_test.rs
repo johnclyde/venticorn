@@ -9,7 +9,7 @@ fn generic_structure_syntax_round_trips() {
         Statement::parse_str(&formatted).unwrap().to_string(),
         formatted
     );
-    assert!(formatted.contains("Pair<T, U>"));
+    assert!(formatted.contains("Pair[T, U]"));
     for source in [
         "structure Pair<> { first: Bool }",
         "structure Pair<T,> { first: T }",
@@ -62,7 +62,7 @@ fn generic_class_syntax_round_trips() {
         Statement::parse_str(&formatted).unwrap().to_string(),
         formatted
     );
-    assert!(formatted.contains("Pair<T, U>"));
+    assert!(formatted.contains("Pair[T, U]"));
 }
 
 #[test]
@@ -73,4 +73,24 @@ fn square_type_arguments_resolve_in_declarations_and_explicit_calls() {
     env.add("theorem refl[T](x:T) { id[T](x) = x }");
     env.bad("let bad: Bool = id[Bool, Bool](true)");
     env.bad("define bad[T>(x:T) -> T { x }");
+}
+
+#[test]
+fn legacy_type_arguments_generate_unambiguous_square_specialization() {
+    let mut env = venticorn::environment::Environment::new_test();
+    env.add("let witness<T>: T = axiom");
+    let p = venticorn::project::Project::new_mock();
+    let eval = |text| {
+        env.bindings
+            .evaluate_value(
+                &venticorn::expression::Expression::expect_value(text),
+                None,
+                &p,
+            )
+            .unwrap()
+    };
+    let v = eval("witness<Bool>");
+    let code = env.bindings.value_to_code(&v).unwrap();
+    assert_eq!(code, "witness[Bool]");
+    assert_eq!(v, eval(&code));
 }

@@ -1145,7 +1145,7 @@ impl Statement {
     fn layout<'a>(&'a self, a: &'a Arena<'a>) -> Layout<'a> {
         use StatementInfo::*;
         let args = |items: &[Declaration]| Declaration::arguments(a, items);
-        let types = |items: &[TypeParamExpr]| params(a, items, "<", ">");
+        let types = |items: &[TypeParamExpr]| params(a, items, "[", "]");
         let value = |x: &'a Expression| braced(a, [x.layout(a)]);
         let body = |b: &'a Body| braced(a, b.statements.iter().map(|s| s.layout(a)));
         let proof = |b: &'a Option<Body>| match b {

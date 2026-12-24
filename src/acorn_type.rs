@@ -197,14 +197,14 @@ impl TypeParam {
     /// Display the parameters and their bounds in declaration order.
     pub fn params_to_str(params: &[TypeParam]) -> String {
         use std::fmt::Write;
-        let mut result = String::from("<");
+        let mut result = String::from("[");
         for (index, param) in params.iter().enumerate() {
             if index > 0 {
                 result.push_str(", ");
             }
             write!(result, "{}", param).expect("writing to a String cannot fail");
         }
-        result.push('>');
+        result.push(']');
         result
     }
 
@@ -681,7 +681,7 @@ impl fmt::Display for AcornType {
             AcornType::Data(Datatype { module_id: _, name }, actuals) => {
                 write!(f, "{}", name)?;
                 if !actuals.is_empty() {
-                    write!(f, "<{}>", AcornType::types_to_str(actuals))?;
+                    write!(f, "[{}]", AcornType::types_to_str(actuals))?;
                 }
                 Ok(())
             }

@@ -140,7 +140,7 @@ fn inferred_constants_preserve_annotations_and_generic_scope() {
         ("let flag: Bool = true", "let flag: Bool = true"),
         (
             "let item<T> = function(x: T) { x }",
-            "let item<T> = function(x: T) {\n    x\n}",
+            "let item[T] = function(x: T) {\n    x\n}",
         ),
     ] {
         let rendered = Statement::parse_str(input).unwrap().to_string();

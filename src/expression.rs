@@ -478,7 +478,7 @@ impl Expression {
 
     // Generates a complete ordered type-argument list.
     pub fn generate_type_arguments(exprs: Vec<Expression>) -> Expression {
-        Self::generate_delimited(exprs, TokenType::LessThan, TokenType::GreaterThan)
+        Self::generate_delimited(exprs, TokenType::LeftBracket, TokenType::RightBracket)
     }
 
     // Generates prefix notation without changing the operand's grouping.

@@ -41,14 +41,14 @@ fn test_env_inductive_parameters() {
         assert_eq!(params[0].name, "T");
     }
     env.add("let one_true: List<Bool> = List.cons(true, List.nil<Bool>)");
-    env.expect_type("one_true", "List<Bool>");
+    env.expect_type("one_true", "List[Bool]");
     assert!(!env.bindings.name_in_use("T"));
     env.bad("define foo(x: T) -> Bool { true }");
     env.add("type T: axiom");
     env.add("let empty: List<T> = List.nil<T>");
-    env.expect_type("empty", "List<T>");
+    env.expect_type("empty", "List[T]");
     env.bindings
-        .expect_good_code("List.cons(true, List.nil<Bool>)");
+        .expect_good_code("List.cons(true, List.nil[Bool])");
     env.bad("let wrong: List<Bool> = List.cons(false, List.nil<List<Bool>>)");
 }
 
@@ -123,7 +123,7 @@ fn inferred_constants_honor_the_complete_expected_type() {
     env.add(LIST);
     env.add("let single: List<Bool> = List.cons(true, List.nil<Bool>)");
     env.add("let cons: (Bool, List<Bool>) -> List<Bool> = List.cons");
-    env.expect_type("cons", "(Bool, List<Bool>) -> List<Bool>");
+    env.expect_type("cons", "(Bool, List[Bool]) -> List[Bool]");
     env.bad("let bad: (Bool, List<Bool>) -> List<List<Bool>> = List.cons");
     env.bad("theorem ambiguous { List.nil = List.nil }");
 }
@@ -159,7 +159,7 @@ fn test_env_match_on_implicit_parametrized_inductive() {
     env.add(LIST);
     env.add(ANY);
     env.get_definition("any").unwrap().validate().unwrap();
-    env.expect_type("any", "List<Bool> -> Bool");
+    env.expect_type("any", "List[Bool] -> Bool");
     env.bad("define loop(bs: List<Bool>) -> Bool { match bs { List.nil { false } List.cons(b, tail) { loop(bs) } } }");
     env.bad("define shadow(bs: List<Bool>) -> Bool { match bs { List.nil { false } List.cons(b, bs) { b } } }");
     env.bad("define missing(bs: List<Bool>) -> Bool { match bs { List.cons(b, tail) { b } } }");
