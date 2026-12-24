@@ -77,8 +77,8 @@ pub struct ProverParams {
 
 impl ProverParams {
     pub const VERIFICATION: Self = Self {
-        activation_limit: 2000,
-        seconds: 5.0,
+        activation_limit: 5000,
+        seconds: 10.0,
         shallow_only: false,
     };
     pub const PARTIAL: Self = Self {
@@ -821,9 +821,7 @@ impl Processor {
         self.search(ProverParams::PARTIAL)
     }
 
-    // Search in verification mode to see if this goal can be easily proven.
-    // The time-based limit is set high enough so that hopefully it will not apply,
-    // because we don't want the result of verification to be machine-dependent.
+    /// Allow deeper verification attempts with a separate wall-clock backstop.
     pub fn verification_search(&mut self) -> Outcome {
         self.search(ProverParams::VERIFICATION)
     }

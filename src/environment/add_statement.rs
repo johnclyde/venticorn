@@ -2101,7 +2101,33 @@ impl Environment {
                     source.error("instance implementation does not match its class signature")
                 );
             }
-            implementations.insert(GlobalName::typeclass_attribute(class, member), value);
+            // A member can be a direct reference to a specialized function.
+            // State its obligations with that function so existing generic laws
+            // can match even inside a non-unit clause. Only unfold the exact
+            // checked local definition, never a provisional class projection.
+            let mut implementation = value;
+            if let AcornType::Data(data, _) = target {
+                let local = LocalName::instance(class, member, &data.name);
+                if value.simple_constant_name()
+                    == Some(&GlobalName::new(self.module_id, local.clone()))
+                {
+                    if let Some((definition @ AcornValue::Constant(c), [])) =
+                        self.bindings.get_definition_and_params_named(&local)
+                    {
+                        if !c.params.is_empty()
+                            && !c.is_generic()
+                            && !c.has_arbitrary()
+                            && definition.get_type() == value.get_type()
+                        {
+                            implementation = definition;
+                        }
+                    }
+                }
+            }
+            implementations.insert(
+                GlobalName::typeclass_attribute(class, member),
+                implementation,
+            );
         }
         let mut conditions = Vec::with_capacity(info.conditions.len());
         for condition in info.conditions.values() {
