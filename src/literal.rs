@@ -279,13 +279,14 @@ impl Literal {
             .max(self.right.least_unused_variable())
     }
 
+    pub fn is_normalized(&self) -> bool {
+        !Self::needs_flip(&self.left, &self.right)
+    }
+
     /// Check the local invariants without constructing a second literal.
     pub fn validate(&self) {
         self.validate_type();
-        assert!(
-            !Self::needs_flip(&self.left, &self.right),
-            "reversed literal {self}"
-        );
+        assert!(self.is_normalized(), "reversed literal {self}");
     }
 
     pub fn validate_type(&self) {
