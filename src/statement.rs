@@ -326,17 +326,19 @@ impl TypeclassCondition {
     }
 }
 
+const PRINT_WIDTH: usize = 60;
+
 impl fmt::Display for TypeclassCondition {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let a = Arena::new();
-        self.layout(&a).render_fmt(1, f)
+        self.layout(&a).render_fmt(PRINT_WIDTH, f)
     }
 }
 
 impl fmt::Display for Statement {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let a = Arena::new();
-        self.layout(&a).render_fmt(1, f)
+        self.layout(&a).render_fmt(PRINT_WIDTH, f)
     }
 }
 
