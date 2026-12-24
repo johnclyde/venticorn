@@ -224,3 +224,32 @@ fn nested_set_products_use_a_finite_set_of_specializations() {
     "#;
     assert_eq!(verify(source), Outcome::Success);
 }
+
+#[test]
+fn chained_generic_maps_do_not_prove_an_arbitrary_result() {
+    let source = r#"
+    inductive List<T> {
+        nil
+        cons(T, List<T>)
+    }
+    attributes List<T> {
+        define map<U>(self, f: T -> U) -> List<U> {
+            match self {
+                List.nil {
+                    List.nil<U>
+                }
+                List.cons(head, tail) {
+                    List.cons(f(head), tail.map(f))
+                }
+            }
+        }
+    }
+    theorem goal<T, U>(items: List<T>, f: T -> U, g: U -> U, expected: List<U>) {
+        items.map(f).map(g) = expected
+    }
+    "#;
+    assert!(matches!(
+        verify(source),
+        Outcome::Constrained | Outcome::Exhausted | Outcome::Timeout
+    ));
+}
