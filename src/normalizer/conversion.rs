@@ -587,3 +587,24 @@ fn lambda_parameters_are_bound_simultaneously() {
     assert_eq!(c.stack, args);
     assert_eq!(c.universals, vec![0, 1]);
 }
+
+#[cfg(test)]
+#[test]
+fn compare_only_reachable_pairs_for_a_shared_literal_guard() {
+    let test = Literal::parse("c0");
+    let pair = |x, y| {
+        Branching::If(Box::new((
+            Guard::Literal(test.clone()),
+            Branching::Plain(Term::parse(x)),
+            Branching::Plain(Term::parse(y)),
+        )))
+    };
+    for sign in [false, true] {
+        let result = pair("c1", "c2").compare(pair("c3", "c4"), sign);
+        let lit = |x, y| Literal::new(sign, Term::parse(x), Term::parse(y));
+        assert_eq!(
+            result,
+            Cnf::literal_if(test.clone(), lit("c1", "c3"), lit("c2", "c4"))
+        );
+    }
+}
