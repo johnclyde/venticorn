@@ -509,3 +509,17 @@ fn from_import_binds_only_the_selected_names() {
     );
     p.expect_ok("alias");
 }
+
+#[test]
+fn duplicate_type_imports_are_diagnostics() {
+    for duplicate in [
+        "from foo import Foo\nfrom foo import Foo",
+        "from foo import Foo, Foo",
+    ] {
+        let mut project = Project::new_mock();
+        project.mock("/mock/foo.ac", FOO_AC);
+        project.mock("/mock/main.ac", duplicate);
+        project.expect_ok("foo");
+        project.expect_module_err("main");
+    }
+}
