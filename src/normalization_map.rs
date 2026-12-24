@@ -1,3 +1,4 @@
+// Modified for Venticorn.
 use std::collections::HashMap;
 
 use crate::acorn_type::AcornType;
@@ -60,14 +61,7 @@ impl NormalizationMap {
         self.add_constant(name, local)
     }
 
-    pub(crate) fn constant_for_policy(
-        &mut self,
-        constant: &ConstantInstance,
-        policy: NewConstantType,
-    ) -> Result<Term, String> {
-        if policy != NewConstantType::Disallowed {
-            return self.term_from_constant(constant, policy == NewConstantType::Local);
-        }
+    pub(crate) fn known_constant(&self, constant: &ConstantInstance) -> Result<Term, String> {
         let name = constant.global_name();
         let atom = self
             .constants
