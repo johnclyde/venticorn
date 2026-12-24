@@ -478,9 +478,24 @@ impl<'a> Conversion<'a> {
         Ok(())
     }
 
+    /// Allocate one witness with exactly the dependencies of the current scope.
+    fn make_witness(&mut self, ty: &AcornType) -> Result<Term, String> {
+        let (args, params) = self.witness_inputs();
+        self.witness_term(ty, &args, &params)
+    }
+
     /// Construct a whole group against the same outer scope.
     fn make_witnesses(&mut self, types: &[AcornType]) -> Result<Vec<Term>, String> {
-        let mut terms = Vec::with_capacity(types.len());
+        if let [ty] = types {
+            return self.make_witness(ty).map(|term| vec![term]);
+        }
+        let (args, params) = self.witness_inputs();
+        types
+            .iter()
+            .map(|ty| self.witness_term(ty, &args, &params))
+            .collect()
+    }
+    fn witness_inputs(&self) -> (Vec<Term>, Vec<AcornType>) {
         let args: Vec<_> = self
             .external_vars
             .iter()
@@ -491,14 +506,24 @@ impl<'a> Conversion<'a> {
             .iter()
             .map(|arg| self.symbols.get().map.get_type(arg.term_type).clone())
             .collect();
-        for ty in types {
-            let signature = AcornType::functional(params.clone(), ty.clone());
-            let atom = self.symbols.declare(signature.clone())?;
-            let head = self.symbols.get().map.get_type_id(&signature)?;
-            let result = self.symbols.get().map.get_type_id(ty)?;
-            terms.push(Term::new(result, head, Atom::Synthetic(atom), args.clone()));
-        }
-        Ok(terms)
+        (args, params)
+    }
+    fn witness_term(
+        &mut self,
+        ty: &AcornType,
+        args: &[Term],
+        params: &[AcornType],
+    ) -> Result<Term, String> {
+        let signature = AcornType::functional(params.to_vec(), ty.clone());
+        let atom = self.symbols.declare(signature.clone())?;
+        let head = self.symbols.get().map.get_type_id(&signature)?;
+        let result = self.symbols.get().map.get_type_id(ty)?;
+        Ok(Term::new(
+            result,
+            head,
+            Atom::Synthetic(atom),
+            args.to_vec(),
+        ))
     }
 }
 
