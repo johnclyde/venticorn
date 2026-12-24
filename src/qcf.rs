@@ -33,7 +33,7 @@ pub enum QCF {
 impl QCF {
     /// Build a formula from a lowered expression in negation normal form.
     /// All named constants must already be registered in the normalizer.
-    pub fn from_value(value: &AcornValue, n: &mut Normalizer) -> Result<Self, String> {
+    pub fn from_value(value: &AcornValue, n: &Normalizer) -> Result<Self, String> {
         Ok(match value {
             AcornValue::ForAll(t, v) => Self::forall(t.clone(), Self::from_value(v, n)?),
             AcornValue::Exists(t, v) => Self::exists(t.clone(), Self::from_value(v, n)?),

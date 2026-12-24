@@ -500,7 +500,7 @@ impl Normalizer {
 
     /// Constructs a new term from a function application
     /// Function applications that are nested like f(x)(y) are flattened to f(x, y)
-    fn term_from_application(&mut self, application: &FunctionApplication) -> Result<Term, String> {
+    fn term_from_application(&self, application: &FunctionApplication) -> Result<Term, String> {
         let application_type = application.get_type();
         check_normalized_type(&application_type)?;
         let term_type = self.map.get_type_id(&application_type)?;
@@ -528,7 +528,7 @@ impl Normalizer {
     }
 
     /// Decode a term using only previously registered constant identities.
-    fn read_term(&mut self, value: &AcornValue) -> Result<Term, String> {
+    fn read_term(&self, value: &AcornValue) -> Result<Term, String> {
         match value {
             AcornValue::Variable(i, var_type) => {
                 check_normalized_type(var_type)?;
@@ -552,7 +552,7 @@ impl Normalizer {
     /// At a Boolean equality boundary a negation flips the sign of
     /// the comparison. A negated term inside an application cannot be
     /// moved out this way.
-    fn comparison_term(&mut self, mut value: &AcornValue) -> Result<(Term, bool), String> {
+    fn comparison_term(&self, mut value: &AcornValue) -> Result<(Term, bool), String> {
         let mut negated = false;
         while let AcornValue::Not(inner) = value {
             negated = !negated;
@@ -568,7 +568,7 @@ impl Normalizer {
     /// Swaps left and right if needed, to sort.
     /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
     /// to do rewrite-type lookups, on the larger literal first.
-    pub(crate) fn literal_from_value(&mut self, value: &AcornValue) -> Result<Literal, String> {
+    pub(crate) fn literal_from_value(&self, value: &AcornValue) -> Result<Literal, String> {
         match value {
             AcornValue::Variable(_, _) | AcornValue::Constant(_) => {
                 Ok(Literal::positive(self.read_term(value)?))
@@ -590,7 +590,7 @@ impl Normalizer {
 
     /// Read a universally quantified disjunction without allocating new names.
     /// Preserve source order, duplicate occurrences and bound variable slots.
-    pub fn clause_from_value(&mut self, value: &AcornValue) -> Result<Clause, String> {
+    pub fn clause_from_value(&self, value: &AcornValue) -> Result<Clause, String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("a clause must be Boolean".into());
@@ -600,7 +600,7 @@ impl Normalizer {
 
     /// Split a checked conjunction into source clauses without simplifying
     /// their literal positions. Each conjunct may bind its own variables.
-    pub fn clauses_from_value(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
+    pub fn clauses_from_value(&self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         value.validate()?;
         if value.get_type() != AcornType::Bool {
             return Err("expected a Boolean proof statement".into());
@@ -610,11 +610,7 @@ impl Normalizer {
         Ok(clauses)
     }
 
-    fn read_conjunction(
-        &mut self,
-        value: &AcornValue,
-        output: &mut Vec<Clause>,
-    ) -> Result<(), String> {
+    fn read_conjunction(&self, value: &AcornValue, output: &mut Vec<Clause>) -> Result<(), String> {
         match value {
             AcornValue::Binary(BinaryOp::And, a, b) => {
                 self.read_conjunction(a, output)?;
@@ -627,7 +623,7 @@ impl Normalizer {
         Ok(())
     }
 
-    fn read_clause(&mut self, mut value: &AcornValue) -> Result<Clause, String> {
+    fn read_clause(&self, mut value: &AcornValue) -> Result<Clause, String> {
         while let AcornValue::ForAll(_, body) = value {
             value = body;
         }
@@ -636,11 +632,7 @@ impl Normalizer {
         Ok(Clause { literals })
     }
 
-    fn read_disjunction(
-        &mut self,
-        value: &AcornValue,
-        out: &mut Vec<Literal>,
-    ) -> Result<(), String> {
+    fn read_disjunction(&self, value: &AcornValue, out: &mut Vec<Literal>) -> Result<(), String> {
         if let AcornValue::Binary(BinaryOp::Or, left, right) = value {
             self.read_disjunction(left, out)?;
             self.read_disjunction(right, out)
@@ -656,10 +648,7 @@ impl Normalizer {
     /// Returns Ok(Some(cnf)) if it can be turned into CNF.
     /// Returns Ok(None) if it's an impossibility.
     /// Returns an error if we failed in some user-reportable way.
-    fn into_literal_lists(
-        &mut self,
-        value: &AcornValue,
-    ) -> Result<Option<Vec<Vec<Literal>>>, String> {
+    fn into_literal_lists(&self, value: &AcornValue) -> Result<Option<Vec<Vec<Literal>>>, String> {
         match value {
             AcornValue::Binary(BinaryOp::And, left, right) => {
                 let mut left = match self.into_literal_lists(left)? {
@@ -706,7 +695,7 @@ impl Normalizer {
     }
 
     // Turns a value that is already in CNF into clauses.
-    fn normalize_cnf(&mut self, value: AcornValue) -> Result<Vec<Clause>, String> {
+    fn normalize_cnf(&self, value: AcornValue) -> Result<Vec<Clause>, String> {
         let mut universal = vec![];
         let value = value.remove_forall(&mut universal);
         match self.into_literal_lists(&value) {
