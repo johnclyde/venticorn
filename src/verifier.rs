@@ -381,6 +381,34 @@ impl VerificationArgs {
         self.library.as_deref()
     }
 
+    /// Inspect one saved proof using the same target resolution as verification.
+    pub fn select(
+        self,
+        start: &Path,
+        target: String,
+        line: u32,
+    ) -> Result<crate::project::SelectedGoal, String> {
+        if target == "-" {
+            return Err("selection requires a module or file".into());
+        }
+        let index = crate::builder::Builder::editor_line(line)?;
+        let mut verifier = Self {
+            target: Some(target),
+            library: self.library,
+            ..Self::default()
+        }
+        .verifier();
+        verifier.config.cache_policy = CachePolicy::ReadOnly;
+        let prepared = verifier.prepare(start)?;
+        if let Some(error) = prepared.load_failure {
+            return Err(error);
+        }
+        let project = prepared.project.as_ref();
+        project
+            .select_goal(project.only_target()?, index)?
+            .ok_or_else(|| format!("no goal at line {line}"))
+    }
+
     /// Construct a read-only replay without inheriting any search flags.
     pub fn replay(self, target: Option<String>, training_dir: Option<std::path::PathBuf>) -> Self {
         Self {

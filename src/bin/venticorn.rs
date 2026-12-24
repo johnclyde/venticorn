@@ -59,6 +59,13 @@ enum Command {
         #[arg(long, conflicts_with = "certs")]
         line: Option<u32>,
     },
+    /// Inspect a saved proof at a one-based line without running search.
+    Select {
+        /// Module name or source file.
+        target: String,
+        /// Source line counting from one.
+        line: u32,
+    },
     /// Check saved proofs without running search.
     Reverify {
         /// Module name or file to replay. Omit to check the whole library.
@@ -96,6 +103,32 @@ fn main() -> ExitCode {
         Some(Command::Verify { options, line }) => {
             args.verification = options;
             args.line = line;
+        }
+        Some(Command::Select { target, line }) => {
+            let selected = std::env::current_dir()
+                .map_err(|e| e.to_string())
+                .and_then(|start| args.verification.select(&start, target, line));
+            return match selected {
+                Ok(goal) => {
+                    println!("{}", goal.name);
+                    match goal.steps {
+                        None => println!("No checked proof available."),
+                        Some(steps) if steps.is_empty() => {
+                            println!("Verified without additional proof steps.")
+                        }
+                        Some(steps) => {
+                            for (i, step) in steps.iter().enumerate() {
+                                println!("{}. {}  [{}]", i + 1, step.statement, step.reason);
+                            }
+                        }
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("{message}");
+                    ExitCode::FAILURE
+                }
+            };
         }
         Some(Command::Reverify { target, line }) => {
             args.verification = args.verification.replay(target, None);
