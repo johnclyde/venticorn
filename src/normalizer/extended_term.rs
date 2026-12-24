@@ -70,6 +70,16 @@ impl ExtendedTerm {
         self.try_map(&|head| head.apply_args(args.iter().cloned(), result))
     }
 
+    pub(super) fn predicate(self, negate: bool) -> Cnf {
+        match self {
+            Self::Plain(t) => Cnf::from_literal(Literal::from_signed_term(t, !negate)),
+            Self::If(branch) => {
+                let (guard, yes, no) = *branch;
+                guard.select(yes.predicate(negate), no.predicate(negate))
+            }
+        }
+    }
+
     pub(super) fn compare(self, other: Self, positive: bool) -> Cnf {
         match (self, other) {
             (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),

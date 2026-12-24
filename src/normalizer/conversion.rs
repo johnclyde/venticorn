@@ -129,7 +129,7 @@ impl<'a> Conversion<'a> {
         }
         if matches!(value, AcornValue::Application(_)) {
             let predicate = self.branching_term(value)?;
-            return Ok(predicate.compare(Branching::Plain(Term::new_true()), !negate));
+            return Ok(predicate.predicate(negate));
         }
         Err(format!("Cannot convert {value} to literal"))
     }
