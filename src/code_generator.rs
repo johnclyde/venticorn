@@ -268,7 +268,7 @@ impl<'a> CodeGenerator<'a> {
     ) -> Result<(), Error> {
         if !ids.is_empty() {
             let groups = normalizer
-                .find_covering_skolem_info(ids)
+                .find_covering_synthetic_info(ids)
                 .map_err(Error::Synthetic)?;
             for group in groups {
                 let first = group.ids()[0];
@@ -278,13 +278,13 @@ impl<'a> CodeGenerator<'a> {
                 let mut declarations = vec![];
                 for &id in group.ids() {
                     let ty = normalizer
-                        .get_skolem_type(id)
+                        .get_synthetic_type(id)
                         .ok_or_else(|| Error::Synthetic(format!("s{id}")))?;
                     let name = self.reserve_witness(id, ty)?;
                     declarations.push(format!("{name}: {}", self.type_to_expr(ty)?));
                 }
                 let condition = normalizer
-                    .denormalize_skolems(first)
+                    .denormalize_synthetics(first)
                     .map_err(Error::Synthetic)?;
                 let code = self.render_value(&condition)?;
                 let names = match declarations.as_slice() {

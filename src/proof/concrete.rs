@@ -1189,7 +1189,7 @@ mod tests {
             maps[0].get_mapping(1).unwrap().get_head(),
             &Atom::Synthetic(0)
         );
-        assert!(n.get_skolem_type(0).is_none());
+        assert!(n.get_synthetic_type(0).is_none());
     }
 
     #[test]
