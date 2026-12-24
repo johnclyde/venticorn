@@ -437,3 +437,34 @@ fn recursive_generic_methods_keep_unused_receiver_formals() {
     assert_eq!(calls[0].instance_type, body.get_type());
     assert_eq!(calls[0].params.len(), 3);
 }
+
+#[test]
+fn infix_methods_infer_the_result_parameter_from_the_right_operand() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive List<T> {
+            nil
+            cons(T, List<T>)
+        }
+
+        attributes List<T> {
+            define mul<U>(self, f: T -> U) -> List<U> {
+                match self {
+                    List.nil {
+                        List.nil<U>
+                    }
+                    List.cons(head, tail) {
+                        List.cons(f(head), tail.mul(f))
+                    }
+                }
+            }
+        }
+
+        define alt_mul<T, U>(items: List<T>, f: T -> U) -> List<U> {
+            items * f
+        }
+        "#,
+    );
+    env.bad("define wrong[T](items: List[T], f: T -> Bool) -> List[T] { items * f }");
+}
