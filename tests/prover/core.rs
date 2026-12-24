@@ -209,7 +209,7 @@ fn test_closure_proof() {
 }
 
 #[test]
-fn test_boolean_equality() {
+fn predicate_definition_with_conjoined_disequality_is_irreflexive() {
     let text = r#"
             type Nat: axiom
             let addx: (Nat, Nat) -> Nat = axiom
@@ -2441,4 +2441,20 @@ fn a_structure_is_determined_by_its_function_field() {
     );
 
     check_proof_and_certificate(&mut p, "main", "goal");
+}
+
+#[test]
+fn a_guarded_equality_cannot_be_used_without_its_guard() {
+    let text = r#"
+        let a: Bool = axiom
+        let b: Bool = axiom
+        let c: Bool = axiom
+        let f: Bool -> Bool = axiom
+        axiom rule { a implies (b = c) }
+        theorem goal { f(b) = f(c) }
+    "#;
+    assert!(matches!(
+        prove_text(text, "goal"),
+        Outcome::Exhausted | Outcome::Timeout
+    ));
 }
