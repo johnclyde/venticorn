@@ -652,3 +652,59 @@ fn test_proving_with_boxed_bool() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn recursive_list_method_matches_its_function_form() {
+    let text = r#"
+    inductive List<T> {
+        nil
+        cons(T, List<T>)
+    }
+
+    attributes List<T> {
+        define map<U>(self, f: T -> U) -> List<U> {
+            match self {
+                List.nil {
+                    List.nil<U>
+                }
+                List.cons(head, tail) {
+                    List.cons(f(head), tail.map(f))
+                }
+            }
+        }
+    }
+
+    define map<T, U>(items: List<T>, f: T -> U) -> List<U> {
+        match items {
+            List.nil {
+                List.nil<U>
+            }
+            List.cons(head, tail) {
+                List.cons(f(head), tail.map(f))
+            }
+        }
+    }
+
+    theorem pointwise<T, U>(items: List<T>, f: T -> U) {
+        items.map(f) = map(items, f)
+    } by {
+        match items {
+            List.nil {
+                items.map(f) = List.nil<U>
+                map(items, f) = List.nil<U>
+                items.map(f) = map(items, f)
+            }
+            List.cons(head, tail) {
+                items.map(f) = List.cons(f(head), tail.map(f))
+                map(items, f) = List.cons(f(head), tail.map(f))
+                items.map(f) = map(items, f)
+            }
+        }
+    }
+
+    theorem map_equivalence<T, U> {
+        List.map<T, U> = map<T, U>
+    }
+    "#;
+    verify_succeeds(text);
+}
