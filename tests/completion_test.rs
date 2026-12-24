@@ -94,8 +94,8 @@ fn member_and_module_completions_use_canonical_types() {
         ("Nat.s", vec!["suc"]),
         ("Renamed.s", vec!["suc"]),
         ("alias.s", vec!["suc"]),
-        ("nat.N", vec!["Nat"]),
-        ("na", vec!["nat"]),
+        ("nat.N", vec![]),
+        ("na", vec![]),
         ("(sav", vec!["saved"]),
         ("identity<Nat>(sav", vec!["saved"]),
         ("from nat import Nat, sav", vec!["saved"]),
@@ -312,7 +312,7 @@ fn after_dot_completion_lists_only_resolved_exports_or_applicable_members() {
         .unwrap();
     project.expect_ok("main");
     for (prefix, expected) in [
-        ("nat.", vec!["Nat", "saved"]),
+        ("nat.", vec![]),
         ("Nat.", vec!["induction", "suc", "zero"]),
         ("Renamed.", vec!["induction", "suc", "zero"]),
         ("alias.", vec!["suc"]),
@@ -340,4 +340,13 @@ fn untitled_completion_only_uses_loaded_imports() {
     for prefix in ["saved", "Nat.", "from missing import N"] {
         assert!(project.get_completions(None, 0, prefix).is_none());
     }
+}
+
+#[test]
+fn legacy_module_aliases_still_complete_qualified_names() {
+    let mut p = project();
+    p.update_file(Path::new("/mock/main.ac").to_path_buf(), "import nat\n", 1)
+        .unwrap();
+    p.expect_ok("main");
+    assert_eq!(labels(&p, "/mock/main.ac", 1, "nat.N"), ["Nat"]);
 }

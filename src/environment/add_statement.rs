@@ -2691,14 +2691,16 @@ impl Environment {
     ) -> compilation::Result<()> {
         self.add_other_lines(statement);
 
-        // Give a local name to the imported module
+        // Only a legacy whole-module import introduces a module alias.
         let component = is
             .components
             .last()
             .ok_or_else(|| statement.error("missing module name"))?;
         let local_name = component.text();
-        self.bindings
-            .check_unqualified_name_available(local_name, statement)?;
+        if is.names.is_empty() {
+            self.bindings
+                .check_unqualified_name_available(local_name, statement)?;
+        }
         let full_name = is.module_path();
         let module_id = match project.load_module_by_name(&full_name) {
             Ok(module_id) => module_id,
@@ -2724,15 +2726,21 @@ impl Environment {
             component,
             TokenInfo::resolved(component, NamedEntity::Module(module_id)),
         );
-        self.bindings
-            .import_named_module(local_name, full_name, owner);
-        self.bindings
-            .import_extensions(owner, local_name, statement)?;
+        if let Some(first) = is.names.first() {
+            self.bindings.import_dependency(full_name, owner);
+            self.bindings
+                .import_extensions(owner, first.text(), statement)?;
+        } else {
+            self.bindings
+                .import_named_module(local_name, full_name, owner);
+            self.bindings
+                .import_extensions(owner, local_name, statement)?;
+            self.bindings
+                .definition_ranges
+                .insert(LocalName::unqualified(local_name), statement.range());
+        }
         self.bindings.import_typeclass_signatures(owner);
         self.bindings.import_instance_members(owner);
-        self.bindings
-            .definition_ranges
-            .insert(LocalName::unqualified(local_name), statement.range());
 
         // Bring the imported names into this environment
         for name in &is.names {

@@ -141,7 +141,7 @@ class CompletionTest(unittest.TestCase):
         self.change(2, (2, 0), (2, 0), "alias.s")
         self.assertEqual(self.complete(2, 7), ["suc"])
         self.change(3, (2, 0), (2, 7), "(nat.N")
-        self.assertEqual(self.complete(2, 6), ["Nat"])
+        self.assertEqual(self.complete(2, 6), [])
         self.change(4, (2, 0), (2, 6), "// nat.N")
         self.assertEqual(self.complete(2, 8), [])
 
@@ -169,7 +169,7 @@ class CompletionTest(unittest.TestCase):
         self.open("from nat import Nat, saved\nlet alias: Nat = saved\n\n")
         previous = ""
         for version, (prefix, expected) in enumerate([
-            ("😀 nat.", ["Nat", "saved"]),
+            ("😀 nat.", []),
             ("😀 Nat.", ["induction", "suc", "zero"]),
             ("😀 alias.", ["suc"]),
             ("😀 missing.", []),
