@@ -1,7 +1,7 @@
 // Modified for Venticorn.
 use super::*;
 
-type Lists = Vec<Vec<Literal>>;
+use crate::cnf::Cnf;
 
 /// Only the fact path can reserve existential identities.
 enum Symbols<'a> {
@@ -51,31 +51,31 @@ impl<'a> Conversion<'a> {
 
     pub(super) fn clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
         Ok(self
-            .lists(value)?
+            .cnf(value)?
             .into_iter()
             .filter(|ls| !ls.iter().any(Literal::is_tautology))
             .map(Clause::new)
             .collect())
     }
 
-    pub(super) fn lists(&mut self, value: &AcornValue) -> Result<Lists, String> {
-        self.signed_lists(value, false)
+    pub(super) fn cnf(&mut self, value: &AcornValue) -> Result<Cnf, String> {
+        self.signed_cnf(value, false)
     }
-    fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
+    fn signed_cnf(&mut self, value: &AcornValue, negate: bool) -> Result<Cnf, String> {
         match value {
             AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
                 self.comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
             }
             AcornValue::Binary(BinaryOp::Implies, left, right) => {
-                let a = self.signed_lists(left, !negate)?;
-                let b = self.signed_lists(right, negate)?;
+                let a = self.signed_cnf(left, !negate)?;
+                let b = self.signed_cnf(right, negate)?;
                 Ok(if negate {
-                    Self::and(a, b)
+                    Cnf::and(a, b)
                 } else {
-                    Self::or(a, b)
+                    Cnf::or(a, b)
                 })
             }
-            AcornValue::Not(body) => self.signed_lists(body, !negate),
+            AcornValue::Not(body) => self.signed_cnf(body, !negate),
             AcornValue::ForAll(types, body) | AcornValue::Exists(types, body) => {
                 let start = self.stack.len();
                 if matches!(value, AcornValue::ForAll(..)) ^ negate {
@@ -83,29 +83,29 @@ impl<'a> Conversion<'a> {
                 } else {
                     self.push_witnesses(types)?;
                 }
-                let result = self.signed_lists(body, negate);
+                let result = self.signed_cnf(body, negate);
                 self.stack.truncate(start);
                 result
             }
             AcornValue::Binary(op @ (BinaryOp::And | BinaryOp::Or), left, right) => {
-                let a = self.signed_lists(left, negate)?;
-                let b = self.signed_lists(right, negate)?;
+                let a = self.signed_cnf(left, negate)?;
+                let b = self.signed_cnf(right, negate)?;
                 if matches!(op, BinaryOp::And) ^ negate {
-                    Ok(Self::and(a, b))
+                    Ok(Cnf::and(a, b))
                 } else {
-                    Ok(Self::or(a, b))
+                    Ok(Cnf::or(a, b))
                 }
             }
             AcornValue::Bool(b) => {
                 if *b ^ negate {
-                    Ok(vec![])
+                    Ok(Cnf::true_value())
                 } else {
-                    Ok(vec![vec![]])
+                    Ok(Cnf::false_value())
                 }
             }
             _ => {
                 let literal = self.symbols.get().bound_literal(value, Some(&self.stack))?;
-                Ok(literal.into_literal_lists(negate))
+                Ok(Cnf::signed_literal(literal, negate))
             }
         }
     }
@@ -115,12 +115,12 @@ impl<'a> Conversion<'a> {
         left: &AcornValue,
         right: &AcornValue,
         different: bool,
-    ) -> Result<Lists, String> {
+    ) -> Result<Cnf, String> {
         let n = self.symbols.get();
         if let Some((a, na)) = n.try_comparison_term(left, Some(&self.stack))? {
             if let Some((b, nb)) = n.try_comparison_term(right, Some(&self.stack))? {
                 let positive = !(different ^ na ^ nb);
-                return Ok(Literal::new(positive, a, b).into_literal_lists(false));
+                return Ok(Cnf::from_literal(Literal::new(positive, a, b)));
             }
         }
 
@@ -129,40 +129,15 @@ impl<'a> Conversion<'a> {
         }
 
         // Each occurrence gets an independent binder scope and witness set.
-        let forward = Self::or(
-            self.signed_lists(left, true)?,
-            self.signed_lists(right, different)?,
+        let forward = Cnf::or(
+            self.signed_cnf(left, true)?,
+            self.signed_cnf(right, different)?,
         );
-        let backward = Self::or(
-            self.signed_lists(left, false)?,
-            self.signed_lists(right, !different)?,
+        let backward = Cnf::or(
+            self.signed_cnf(left, false)?,
+            self.signed_cnf(right, !different)?,
         );
-        Ok(Self::and(forward, backward))
-    }
-
-    fn and(mut a: Lists, b: Lists) -> Lists {
-        a.extend(b);
-        a
-    }
-
-    fn or(mut a: Lists, mut b: Lists) -> Lists {
-        if a.is_empty() || b.is_empty() {
-            return vec![];
-        }
-        if a.len() == 1 && b.len() == 1 {
-            a[0].append(&mut b[0]);
-            return a;
-        }
-        let mut out = vec![];
-        for row in &a {
-            for other in &b {
-                let mut merged = Vec::with_capacity(row.len() + other.len());
-                merged.extend_from_slice(row);
-                merged.extend_from_slice(other);
-                out.push(merged);
-            }
-        }
-        out
+        Ok(Cnf::and(forward, backward))
     }
 
     fn push_universals(&mut self, types: &[AcornType]) -> Result<(), String> {

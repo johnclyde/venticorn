@@ -14,7 +14,10 @@ impl Cnf {
         Self(vec![vec![]])
     }
     pub fn from_literal(value: Literal) -> Self {
-        Self(value.into_literal_lists(false))
+        Self::signed_literal(value, false)
+    }
+    pub(crate) fn signed_literal(value: Literal, negate: bool) -> Self {
+        Self(value.into_literal_lists(negate))
     }
     pub fn and(mut self, other: Self) -> Self {
         self.0.extend(other.0);
@@ -58,4 +61,12 @@ fn distribution_preserves_shared_variables_and_row_order() {
             vec![Literal::parse("c1(x0)"), Literal::parse("c2(x1)")]
         ]
     );
+}
+
+impl IntoIterator for Cnf {
+    type Item = Vec<Literal>;
+    type IntoIter = std::vec::IntoIter<Self::Item>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
 }
