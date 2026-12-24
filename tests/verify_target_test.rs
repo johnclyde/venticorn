@@ -1651,3 +1651,35 @@ fn unfinished_builds_cannot_replace_the_last_complete_library() {
         1
     );
 }
+
+#[test]
+fn select_reads_checked_proofs_by_module_and_file_without_searching() {
+    let fx = Fixture::new("select");
+    let select = |target: &str, line: &str| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fx.0)
+            .env("VENTICORN_LIBRARY", fx.0.join("library"))
+            .args(["select", target, line])
+            .output()
+            .unwrap()
+    };
+    let before = select("main", "2");
+    assert!(before.status.success(), "{}", text(&before));
+    assert!(text(&before).contains("No checked proof available."));
+    assert!(!fx.0.join("library/.venticorn-cache").exists());
+    assert!(fx.run(&["--certs", "main"]).status.success());
+    for target in ["main", "library/main.ac"] {
+        let output = select(target, "2");
+        assert!(output.status.success(), "{}", text(&output));
+        let report = text(&output);
+        assert!(
+            report.contains("identity")
+                && !report.contains("No checked")
+                && !report.contains("searches performed"),
+            "{report}"
+        );
+    }
+    for (target, line) in [("main", "0"), ("missing", "1"), ("main", "99")] {
+        assert!(!select(target, line).status.success());
+    }
+}
