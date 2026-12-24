@@ -737,3 +737,31 @@ fn mapping_a_nonempty_list_reduces_to_the_recursive_method() {
     "#;
     verify_succeeds(text);
 }
+
+#[test]
+fn mapping_a_present_option_preserves_the_constructor() {
+    let text = r#"
+    inductive Option<T> {
+        none
+        some(T)
+    }
+
+    attributes Option<T> {
+        define map<U>(self, f: T -> U) -> Option<U> {
+            match self {
+                Option.none {
+                    Option.none<U>
+                }
+                Option.some(t) {
+                    Option.some(f(t))
+                }
+            }
+        }
+    }
+
+    theorem goal<T, U>(t: T, f: T -> U) {
+        Option.some(t).map(f) = Option.some(f(t))
+    }
+    "#;
+    verify_succeeds(text);
+}
