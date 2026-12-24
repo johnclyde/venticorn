@@ -1707,7 +1707,7 @@ mod tests {
         );
     }
     #[test]
-    fn a_compound_constructor_argument_does_not_publish_a_partial_definition() {
+    fn a_compound_constructor_argument_has_one_complete_definition() {
         let mut env = Environment::test();
         env.add(
             r#"
@@ -1731,13 +1731,12 @@ theorem goal {
             })
             .unwrap();
         let mut n = Normalizer::new();
-        let err = n.normalize_value(goal, true).unwrap_err();
-        assert!(
-            err.contains("Cannot convert") && err.contains("and") && err.contains("to term"),
-            "{err}"
-        );
-        assert_eq!(n.witness_counts(), (0, 0));
-        assert!(n.synthetic_types.is_empty());
+        let clauses = n.normalize_value(goal, true).unwrap();
+        assert_eq!(clauses.len(), 4);
+        assert_eq!(n.witness_counts(), (1, 1));
+        assert_eq!(n.get_synthetic_info(0).unwrap().clauses(), clauses);
+        assert!(n.proof_clauses(goal).is_err());
+        assert_eq!(n.witness_counts(), (1, 1));
     }
     #[test]
     fn definitions_can_follow_an_unrecorded_witness() {

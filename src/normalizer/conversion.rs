@@ -34,6 +34,9 @@ pub(super) struct Conversion<'a> {
     universals: Vec<usize>,
     external_vars: Vec<Term>,
     next_variable: usize,
+    // Definitions are unconditional. They must not be distributed into the
+    // surrounding formula, even when it is negated or occurs in a disjunct.
+    definitions: Vec<Clause>,
 }
 
 impl<'a> Conversion<'a> {
@@ -44,6 +47,7 @@ impl<'a> Conversion<'a> {
             universals: vec![],
             external_vars: vec![],
             next_variable: 0,
+            definitions: Vec::new(),
         }
     }
 
@@ -54,13 +58,19 @@ impl<'a> Conversion<'a> {
             universals: vec![],
             external_vars: vec![],
             next_variable: 0,
+            definitions: Vec::new(),
         }
     }
 
     /// Only facts expand function equality. Proof claims retain the
     /// original typed literal and cannot allocate new witnesses.
     pub(super) fn fact_clauses(&mut self, value: &AcornValue) -> Result<Vec<Clause>, String> {
-        self.clauses(value)
+        let mut clauses = self.clauses(value)?;
+        if self.definitions.is_empty() {
+            return Ok(clauses);
+        }
+        self.definitions.append(&mut clauses);
+        Ok(std::mem::take(&mut self.definitions))
     }
 
     /// Lower a functional comparison in its current lexical scope instead of
@@ -321,6 +331,25 @@ impl<'a> Conversion<'a> {
                 return self.branching_term(&reduced);
             }
             return self.apply_terms(app);
+        }
+        // Only fact lowering can introduce a fresh predicate. Proof claims
+        // must resolve every name from the caller's existing symbol table.
+        if matches!(self.symbols, Symbols::Facts(_))
+            && matches!(
+                value,
+                AcornValue::Binary(..)
+                    | AcornValue::Not(..)
+                    | AcornValue::Bool(false)
+                    | AcornValue::ForAll(..)
+                    | AcornValue::Exists(..)
+            )
+        {
+            let term = self.make_witness(&AcornType::Bool)?;
+            let positive = self.signed_cnf(value, false)?;
+            let negative = self.signed_cnf(value, true)?;
+            self.definitions
+                .extend(Cnf::define_predicate(term.clone(), positive, negative).into_clauses());
+            return Ok(Branching::Plain(term));
         }
         let AcornValue::IfThenElse(test, yes, no) = value else {
             return self

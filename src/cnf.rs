@@ -175,7 +175,6 @@ impl Cnf {
 
     /// Define a Boolean term using the two independently lowered polarities
     /// of its body. Each implication owns its quantified variables.
-    #[cfg(test)]
     pub(crate) fn define_predicate(
         term: crate::term::Term,
         positive: Self,
