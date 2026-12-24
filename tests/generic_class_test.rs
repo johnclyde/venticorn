@@ -369,3 +369,48 @@ fn incomplete_method_references_need_a_signature() {
     env.add("let inferred: (Bool -> Bool) -> Bool = p.map_first");
     env.bad("let wrong: Bool -> Bool = p.map_first");
 }
+
+#[test]
+fn recursive_calls_preserve_both_method_arguments_in_definition_order() {
+    use venticorn::acorn_type::AcornType;
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+    inductive List<T> {
+        nil
+        cons(T, List<T>)
+    }
+
+
+    attributes List<T> {
+        define map<U>(self, f: T -> U) -> List<U> {
+            match self {
+                List.nil {
+                    List.nil<U>
+                }
+                List.cons(head, tail) {
+                    List.cons(f(head), tail.map(f))
+                }
+            }
+        }
+    }
+    "#,
+    );
+    let (definition, params) = env.bindings.get_definition_and_params("List.map").unwrap();
+    assert_eq!(
+        params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+        ["T", "U"]
+    );
+    let mut refs = vec![];
+    definition.find_constants(&|c| c.name.local_name.to_string() == "List.map", &mut refs);
+    assert_eq!(refs.len(), 1);
+    assert_eq!(
+        refs[0].params,
+        params
+            .iter()
+            .cloned()
+            .map(AcornType::Variable)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(refs[0].instance_type, definition.get_type());
+}
