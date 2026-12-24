@@ -22,6 +22,7 @@ impl<'a> Builder<'a> {
             reverify: project.verify || self.reverify || self.training_output.is_some(),
             check_hashes: project.check_hashes
                 && self.check_hashes
+                && !self.clean_certs
                 && self.training_output.is_none(),
             builder: self,
         }
@@ -37,6 +38,13 @@ impl ProjectBuild<'_, '_, '_> {
     /// Verify the selected goal or all targets, recording status and evidence on this builder.
     pub(super) fn run(&mut self) {
         let project = self.project;
+        if self.builder.clean_certs && (!project.use_certs || self.reverify) {
+            self.builder
+                .log_global("cleaning requires certificate generation".into());
+            self.builder.status = BuildStatus::Error;
+            self.builder.finish_build(false);
+            return;
+        }
         if self.reverify && !project.use_certs {
             self.builder
                 .log_global("reverification requires certificate mode".into());
@@ -357,9 +365,14 @@ impl ProjectBuild<'_, '_, '_> {
         if self.builder.stop_if_requested(&project.build_stopped) {
             return Ok(true);
         }
-        let Some(cert) = checked else {
+        let Some(mut cert) = checked else {
             return Ok(false);
         };
+        if self.builder.clean_certs {
+            cert = crate::checker::Checker::clean_cert(project, node, cert).map_err(|error| {
+                BuildError::goal(goal, format!("certificate cleaning failed: {error}"))
+            })?;
+        }
         if let Some(writer) = self.builder.training_output.as_mut() {
             let context = crate::goal_context::GoalContext::from_project_and_goal(project, goal)
                 .ok_or_else(|| BuildError::goal(goal, "cannot render training context"))?;
@@ -433,13 +446,18 @@ impl ProjectBuild<'_, '_, '_> {
         let accepted = if let Some(proofs) = context.certificates.as_deref_mut() {
             let output = &mut proofs.output;
             let verbose = self.builder.verbose;
+            let clean = self.builder.clean_certs;
             self.builder.finish_search_with(
                 &search.processor,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
                 Some(&mut |prover| {
-                    let cert = prover.checked_certificate(project, node, Some(&mut self.replay))?;
+                    let mut cert =
+                        prover.checked_certificate(project, node, Some(&mut self.replay))?;
+                    if clean {
+                        cert = crate::checker::Checker::clean_cert(project, node, cert)?;
+                    }
                     if verbose {
                         // Check the exact exported sequence as an external certificate.
                         prover.check_cert(project, node, &cert)?;

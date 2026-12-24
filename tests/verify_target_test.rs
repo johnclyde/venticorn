@@ -1778,3 +1778,32 @@ fn strict_verification_covers_type_and_value_declarations() {
         );
     }
 }
+
+#[test]
+fn cleaning_visits_every_saved_proof_and_rejects_strict_mode() {
+    use venticorn::{persistent_cache::CachePolicy, project::Project};
+    let fixture = Fixture::new("clean_certs");
+    let lib = fixture.0.join("library");
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let build = |strict| {
+        let mut project = Project::from_library_root(lib.clone()).unwrap();
+        project.use_certs = true;
+        project.set_cache_policy(CachePolicy::ReadWrite);
+        assert!(project.add_target_by_name("main"));
+        let mut builder = project.builder(|_| {});
+        builder.clean_certs = true;
+        builder.reverify = strict;
+        project.build(&mut builder);
+        (builder.status.is_good(), builder.metrics.cached_certs)
+    };
+    assert_eq!(build(false), (true, 0));
+    let original = fs::read_to_string(&file).unwrap();
+    let mut proof: serde_json::Value = serde_json::from_str(&original).unwrap();
+    proof["proof"] = serde_json::json!(["true", "true"]);
+    let redundant = format!("{proof}\n");
+    fs::write(&file, &redundant).unwrap();
+    assert!(!build(true).0);
+    assert_eq!(fs::read_to_string(&file).unwrap(), redundant);
+    assert_eq!(build(false), (true, 1));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+}
