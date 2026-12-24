@@ -2414,3 +2414,31 @@ fn extensionality_preserves_a_fixed_partial_application() {
 
     check_proof_and_certificate(&mut p, "main", "goal");
 }
+
+#[test]
+fn a_structure_is_determined_by_its_function_field() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type Foo: axiom
+
+        structure Bar {
+            value: Foo -> Foo
+        }
+
+        let a: Bar = axiom
+        let b: Bar = axiom
+
+        axiom rule1 {
+            a.value = b.value
+        }
+
+        theorem goal {
+            a = b
+        }
+        "#,
+    );
+
+    check_proof_and_certificate(&mut p, "main", "goal");
+}
