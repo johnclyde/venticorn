@@ -91,6 +91,38 @@ impl QCF {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn substitution_preserves_nested_function_arguments() {
+        let ty = AcornType::Bool;
+        let predicate = AcornType::functional(vec![ty.clone()], ty.clone());
+        let application = AcornValue::apply(
+            AcornValue::Variable(1, predicate.clone()),
+            vec![AcornValue::Variable(2, ty.clone())],
+        );
+        let value = AcornValue::forall(
+            vec![ty.clone()],
+            AcornValue::exists(
+                vec![predicate.clone()],
+                AcornValue::forall(vec![ty.clone()], application),
+            ),
+        );
+        let mut n = Normalizer::new();
+        let q = QCF::from_value(&value, &mut n)
+            .unwrap()
+            .skolemize(&mut n)
+            .unwrap();
+        let clauses = q.into_clauses().unwrap();
+        let head = &clauses[0].literals[0].left;
+        assert_eq!(head.head, crate::atom::Atom::Synthetic(0));
+        assert_eq!(head.args.len(), 2);
+        assert_eq!(head.args[0].atomic_variable(), Some(0));
+        assert_eq!(head.args[1].atomic_variable(), Some(1));
+        assert_eq!(
+            n.get_synthetic_type(0),
+            Some(&AcornType::functional(vec![ty], predicate))
+        );
+    }
+
+    #[test]
     fn registration_policy_reaches_nested_literals() {
         let c = AcornValue::constant(
             crate::module::ModuleId(2),
