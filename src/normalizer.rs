@@ -788,8 +788,10 @@ impl Normalizer {
         // Preserve the original names and residual types even when lowering
         // drops an unused argument or expands a partial application.
         self.register_value(value, policy)?;
+        // Reduce explicit calls before comparison introduces new arguments.
+        // Conversion reduces calls introduced by pointwise comparison in scope.
+        let value = value.clone().expand_lambdas(0);
         let value = value.replace_function_equality(0);
-        let value = value.expand_lambdas(0);
         // Lower choices only once their surrounding binders are in scope.
         let start = self.synthetic_types.len();
         let result = Conversion::new(self).clauses(&value);
