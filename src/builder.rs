@@ -345,6 +345,15 @@ impl<'a> Builder<'a> {
 
     // Logs an error during the loading phase, that can be localized to a particular place.
     pub fn log_loading_error(&mut self, module_ref: &ModuleRef, error: &CompilationError) {
+        self.log_loading_error_at(module_ref, &module_ref.to_string(), error);
+    }
+
+    pub(crate) fn log_loading_error_at(
+        &mut self,
+        module_ref: &ModuleRef,
+        path: &str,
+        error: &CompilationError,
+    ) {
         let diagnostic = Diagnostic {
             range: error.range(),
             severity: Some(DiagnosticSeverity::ERROR),
@@ -352,7 +361,10 @@ impl<'a> Builder<'a> {
             ..Diagnostic::default()
         };
         let event = BuildEvent {
-            log_message: Some(format!("compilation error: {}", error)),
+            log_message: Some(format!(
+                "{path}, line {}: compilation error: {error}",
+                diagnostic.range.start.line + 1
+            )),
             module: module_ref.clone(),
             diagnostic: Some(diagnostic),
             ..self.default_event()

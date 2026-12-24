@@ -693,3 +693,24 @@ fn profile_verifier_defaults_to_certificate_replay() {
         );
     }
 }
+
+#[test]
+fn compilation_log_locates_the_failing_source_line() {
+    let directory = TestDirectory::new();
+    let library = directory.library(
+        "acornlib",
+        "let present: Bool = true\ntheorem invalid { missing }",
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_verify"))
+        .env("VENTICORN_LIBRARY", library)
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{log}");
+    assert_eq!(
+        log.matches("main.ac, line 2: compilation error:").count(),
+        1,
+        "{log}"
+    );
+    assert!(log.contains("missing"), "{log}");
+}
