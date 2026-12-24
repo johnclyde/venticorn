@@ -877,7 +877,8 @@ impl Normalizer {
             // In f(a, x) = g(b, x), neither side records the residual type of
             // f(a) or g(b). Keep the typed equality for higher-order uses.
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
-                let literal = self.bound_literal(value, None)?;
+                let literal =
+                    Literal::equals(self.bound_term(left, None)?, self.bound_term(right, None)?);
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
                 }
