@@ -1614,3 +1614,40 @@ fn empty_modules_complete_certificate_builds_and_replay() {
     assert!(replay.status.success(), "{replay:?}");
     assert_eq!(fs::read(&empty).unwrap(), b"");
 }
+
+#[test]
+fn unfinished_builds_cannot_replace_the_last_complete_library() {
+    let fx = Fixture::new("unfinished_sources");
+    fs::write(fx.0.join("library/broken.ac"), "theorem fixed { true }").unwrap();
+    let lib = fx.0.join("library");
+    let cache = lib.join(".venticorn-cache/certificates");
+    fs::write(lib.join("main.ac"), "theorem old { true }").unwrap();
+    fs::write(lib.join("other.ac"), "theorem fine { true }").unwrap();
+    assert!(fx.run(&["--certs"]).status.success());
+    let snapshot =
+        || ["manifest.json", "main.jsonl", "other.jsonl"].map(|f| fs::read(cache.join(f)).unwrap());
+    let good = snapshot();
+    fs::write(lib.join("main.ac"), "theorem renamed { true }").unwrap();
+    fs::write(
+        lib.join("other.ac"),
+        "theorem fine { true }\ntheorem broken { false }",
+    )
+    .unwrap();
+    assert!(!fx.run(&["--certs"]).status.success());
+    assert_eq!(good, snapshot());
+    assert!(!fx.run(&["--reverify", "main"]).status.success());
+    assert!(fs::read_to_string(cache.join(".partial/main.jsonl"))
+        .unwrap()
+        .contains("renamed"));
+    fs::write(lib.join("other.ac"), "theorem fine { true }").unwrap();
+    assert!(fx.run(&["--certs"]).status.success());
+    assert!(fx.run(&["--reverify"]).status.success());
+    assert!(!cache.join(".partial/main.jsonl").exists());
+    assert_eq!(
+        fs::read_to_string(cache.join("main.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        1
+    );
+}
