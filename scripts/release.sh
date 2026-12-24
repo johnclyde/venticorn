@@ -7,6 +7,7 @@ if [[ $# -eq 1 ]]; then
   case "$1" in
     --prepare)
       python3 python/version.py
+      ./scripts/check-bundled-proofs.sh
       ./scripts/crossbuild.sh
       exec ./package.sh
       ;;

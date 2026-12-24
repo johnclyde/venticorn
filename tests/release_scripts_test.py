@@ -108,7 +108,7 @@ class ReleaseEntrypoints(unittest.TestCase):
             (root / "python/version.py").write_text("print('1.2.3')\n")
             entry = root / "scripts/release.sh"
             shutil.copy2(ROOT / "scripts/release.sh", entry)
-            for script in ("scripts/crossbuild.sh", "package.sh", "scripts/upload.sh"):
+            for script in ("scripts/check-bundled-proofs.sh", "scripts/crossbuild.sh", "package.sh", "scripts/upload.sh"):
                 path = root / script
                 path.write_text('#!/bin/sh\necho "$(basename "$0") $*" >> steps\nexit "$RESULT"\n')
                 path.chmod(0o755)
@@ -124,7 +124,7 @@ class ReleaseEntrypoints(unittest.TestCase):
             self.assertEqual(run("--prepare"), 0)
             self.assertEqual(run("--create-draft", result=5), 5)
             self.assertEqual(log.read_text().splitlines(), [
-                "crossbuild.sh ", "crossbuild.sh ", "package.sh ",
+                "check-bundled-proofs.sh ", "check-bundled-proofs.sh ", "crossbuild.sh ", "package.sh ",
                 "upload.sh --create-draft",
             ])
 
