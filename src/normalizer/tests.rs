@@ -1952,3 +1952,14 @@ fn witness_keys_keep_shared_slots_and_rename_only_clause_locals() {
     assert_ne!(first, key("c1(x0, x1) or x1(s1(x0, x1))"));
     assert_ne!(first, key("c1(x0, x1) or x1(s0(x1, x0))"));
 }
+
+#[test]
+fn nested_arguments_expand_before_parameters_are_duplicated() {
+    let b = AcornType::Bool;
+    let v = |i| AcornValue::Variable(i, b.clone());
+    let id = AcornValue::lambda(vec![b.clone()], v(1));
+    let twice = AcornValue::lambda(vec![b.clone()], AcornValue::and(v(1), v(1)));
+    let input = AcornValue::apply(id, vec![v(0)]);
+    let output = AcornValue::apply(twice, vec![input]).expand_lambdas(1);
+    assert_eq!(output, AcornValue::and(v(0), v(0)));
+}
