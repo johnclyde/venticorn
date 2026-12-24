@@ -1188,6 +1188,26 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_normalizing_equals_exists() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let b: Bool = axiom
+            let f: Nat -> Bool = axiom
+
+            theorem goal {
+                b = exists(x: Nat) {
+                    f(x)
+                }
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["not b or f(s0)", "not f(x0) or b"]);
+    }
+    #[test]
     fn test_normalizing_functional_or() {
         let mut env = Environment::test();
         env.add(
