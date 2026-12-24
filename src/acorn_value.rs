@@ -1036,10 +1036,15 @@ impl AcornValue {
         match self {
             AcornValue::Application(app) => {
                 let function = app.function.expand_lambdas(stack_size);
-                if let AcornValue::Lambda(_, return_value) = function {
-                    // Expand the lambda
-                    let expanded = return_value.bind_values(stack_size, stack_size, &app.args);
-                    expanded.expand_lambdas(stack_size)
+                if let AcornValue::Lambda(mut params, return_value) = function {
+                    // Under-application leaves a lambda over the unused parameters.
+                    // Extra arguments apply to the returned function, not its binders.
+                    let mut args = app.args;
+                    let count = params.len().min(args.len());
+                    let remaining = args.split_off(count);
+                    let unused = params.split_off(count);
+                    let body = return_value.bind_values(stack_size, stack_size, &args);
+                    Self::apply(Self::lambda(unused, body), remaining).expand_lambdas(stack_size)
                 } else {
                     AcornValue::Application(FunctionApplication {
                         function: Box::new(function),

@@ -1191,6 +1191,48 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_partial_lambda_keeps_its_remaining_parameter_in_scope() {
+        let b = AcornType::Bool;
+        let v = |i| AcornValue::Variable(i, b.clone());
+        let lambda =
+            AcornValue::lambda(vec![b.clone(), b.clone()], AcornValue::implies(v(1), v(2)));
+        let partial = AcornValue::apply(lambda, vec![v(0)]).expand_lambdas(1);
+        assert_eq!(
+            partial,
+            AcornValue::lambda(vec![b.clone()], AcornValue::implies(v(0), v(1)))
+        );
+        let full = AcornValue::apply(partial, vec![AcornValue::Bool(false)]);
+        let claim = AcornValue::forall(vec![b.clone()], full);
+        let n = Normalizer::new();
+        let expected = AcornValue::forall(vec![b.clone()], AcornValue::Not(Box::new(v(0))));
+        assert_eq!(
+            n.clauses_from_value(&claim).unwrap(),
+            n.clauses_from_value(&expected).unwrap()
+        );
+    }
+    #[test]
+    fn test_lambda_normalization() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f1: (Nat, Nat) -> Nat = axiom
+            let f2: (Nat, Nat) -> Nat = axiom
+
+            theorem goal {
+                forall(a: Nat) {
+                    f1(a) = function(b: Nat) {
+                        f2(a)(b)
+                    }
+                }
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(&env, "goal", &["f2(x0, x1) = f1(x0, x1)"]);
+    }
+    #[test]
     fn test_if_then_else_with_true_branch_under_equality() {
         let mut env = Environment::test();
         env.add(
