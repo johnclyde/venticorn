@@ -1239,6 +1239,19 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn constant_visits_keep_repetitions_and_branch_order() {
+        let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], AcornType::Bool);
+        let value = AcornValue::and(flag("a"), AcornValue::or(flag("b").negate(), flag("a")));
+        let mut seen = vec![];
+        value.for_each_constant(&mut |c| seen.push(c.clone()));
+        assert_eq!(seen.len(), 3);
+        assert_eq!(seen[0], seen[2]);
+        assert_ne!(seen[1], seen[2]);
+        let mut matches = vec![];
+        value.find_constants(&|c| c == &seen[0], &mut matches);
+        assert_eq!(matches, vec![seen[0].clone(); 2]);
+    }
+    #[test]
     fn overflowing_binder_range_fails_before_substitution() {
         let value = AcornValue::exists(
             vec![AcornType::Bool],
