@@ -42,6 +42,13 @@ fn line_starts(source: &str) -> Vec<usize> {
 fn collect(body: &Body, lines: &[usize], out: &mut Vec<Range<usize>>) {
     let start = |t: &Token| lines[t.line_number as usize] + t.start as usize;
     for statement in &body.statements {
+        if matches!(
+            &statement.statement,
+            StatementInfo::ForAll(_) | StatementInfo::If(_) | StatementInfo::Match(_)
+        ) {
+            let end = &statement.last_token;
+            out.push(start(&statement.first_token)..start(end) + end.len as usize);
+        }
         match &statement.statement {
             StatementInfo::Claim(s) => {
                 let end = s.claim.last_token();
@@ -182,8 +189,18 @@ impl ModuleCleaner {
     /// Work from right to left so later edits never move earlier candidates.
     pub fn clean(&mut self) -> Result<CleanStats, String> {
         let mut stats = CleanStats::default();
-        for span in proof_ranges(&self.text)?.into_iter().rev() {
+        // Visit the containing block before its children. A failed parent
+        // leaves all child offsets valid. An accepted one consumes its children.
+        let mut spans = proof_ranges(&self.text)?;
+        spans.sort_by_key(|span| (std::cmp::Reverse(span.end), span.start));
+        let mut boundary = self.text.len();
+        for span in spans {
+            if span.end > boundary || self.text[span.clone()].contains("//") {
+                continue;
+            }
+            let start = span.start;
             if self.try_span(span)? {
+                boundary = start;
                 stats.removed += 1;
             } else {
                 stats.kept += 1;
@@ -293,4 +310,13 @@ fn remove_redundant_steps_and_keep_the_theorem() {
     assert_eq!(cleaner.clean().unwrap().removed, 0);
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn nested_proof_spans_are_contained_in_the_parent() {
+    let s = "theorem easy { true } by {\n    forall(b: Bool) {\n        b = b\n    }\n}\n";
+    let r = proof_ranges(s).unwrap();
+    assert_eq!(r.len(), 2);
+    assert!(r[0].start < r[1].start && r[1].end < r[0].end);
+    assert_eq!(&s[r[1].clone()], "b = b");
 }
