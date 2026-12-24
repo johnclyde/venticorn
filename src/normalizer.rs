@@ -359,7 +359,8 @@ impl Normalizer {
             .map_err(|error| format!("validation error: {} while normalizing: {}", error, value))?;
         let (lowered, created) = scratch.lower_value(value)?;
         let start = created.start;
-        let clauses = scratch.normalize_cnf(lowered, true.into())?;
+        scratch.add_constants(&lowered, NewConstantType::Local)?;
+        let clauses = scratch.normalize_cnf(lowered, NewConstantType::Disallowed)?;
         if &scratch.synthetic_types[start..] != types.as_slice() {
             return Ok(None);
         }
@@ -893,13 +894,13 @@ impl Normalizer {
         policy: NewConstantType,
     ) -> Result<Vec<Clause>, String> {
         let (value, created) = self.lower_value(value)?;
-        if created.is_empty() {
-            return self.normalize_cnf(value, policy);
-        }
         let start = created.start;
         let result = (|| {
-            let clauses = self.normalize_cnf(value, policy)?;
-            self.define_synthetic_atoms(created, &clauses)?;
+            self.add_constants(&value, policy)?;
+            let clauses = self.normalize_cnf(value, NewConstantType::Disallowed)?;
+            if !created.is_empty() {
+                self.define_synthetic_atoms(created, &clauses)?;
+            }
             Ok(clauses)
         })();
         if result.is_err() {
@@ -1259,6 +1260,24 @@ impl Normalizer {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lookup_failure_does_not_commit_pending_witnesses() {
+        let mut n = Normalizer::new();
+        let value = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::and(
+                AcornValue::Variable(0, AcornType::Bool),
+                AcornValue::constant(ModuleId(2), "absent".into(), vec![], AcornType::Bool),
+            ),
+        );
+        assert!(n
+            .normalize_value(&value, NewConstantType::Disallowed)
+            .is_err());
+        assert!(n.synthetic_types.is_empty());
+        assert_eq!(n.witness_counts(), (0, 0));
+        n.normalize_value(&value, NewConstantType::Local).unwrap();
+        assert_eq!(n.get_synthetic_info(0).unwrap().ids(), &[0]);
+    }
     #[test]
     fn registration_stops_at_the_first_unknown_witness() {
         let flag = |s: &str| AcornValue::constant(ModuleId(2), s.into(), vec![], AcornType::Bool);
