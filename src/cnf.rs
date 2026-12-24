@@ -70,6 +70,57 @@ impl Cnf {
             .and(Self::from_literal(test).or(no))
     }
 
+    pub fn to_bool(&self) -> Option<bool> {
+        if self.0.is_empty() {
+            Some(true)
+        } else if self.0.iter().any(Vec::is_empty) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    pub fn is_literal(&self) -> bool {
+        self.0.is_empty() || (self.0.len() == 1 && self.0[0].len() <= 1)
+    }
+
+    /// Equivalence of formulas under the same fixed assignment.
+    pub fn equals(self, other: Self) -> Self {
+        self.compare(other, false)
+    }
+
+    pub fn not_equals(self, other: Self) -> Self {
+        self.compare(other, true)
+    }
+
+    fn compare(self, other: Self, different: bool) -> Self {
+        if let Some(a) = self.to_bool() {
+            return if a ^ different { other } else { other.negate() };
+        }
+        if let Some(b) = other.to_bool() {
+            return if b ^ different { self } else { self.negate() };
+        }
+        if self.is_literal()
+            && other.is_literal()
+            && self.0[0][0].is_boolean()
+            && other.0[0][0].is_boolean()
+        {
+            let a = self.into_literal().unwrap();
+            let b = other.into_literal().unwrap();
+            return Self::from_literal(Literal::new(
+                (a.positive == b.positive) ^ different,
+                a.left,
+                b.left,
+            ));
+        }
+        let (na, nb) = (self.negate(), other.negate());
+        if different {
+            na.or(nb).and(self.or(other))
+        } else {
+            na.or(other).and(nb.or(self))
+        }
+    }
+
     /// Extract a guard without losing the distinction between true and false.
     pub fn into_literal(self) -> Option<Literal> {
         let mut rows = self.0;
@@ -238,4 +289,36 @@ fn complement_distributes_over_all_four_pairs() {
     );
     assert_eq!(Cnf::parse("true and false"), Cnf::false_value());
     assert_eq!(Cnf::parse("false or true"), Cnf::true_value());
+}
+
+#[cfg(test)]
+#[test]
+fn comparison_respects_signs_and_constant_operands() {
+    for (left, right) in [("x0", "not x1"), ("not x1", "x0")] {
+        assert_eq!(
+            Cnf::parse(left).equals(Cnf::parse(right)),
+            Cnf::parse("x0 != x1")
+        );
+        assert_eq!(
+            Cnf::parse(left).not_equals(Cnf::parse(right)),
+            Cnf::parse("x0 = x1")
+        );
+    }
+    for a in [false, true] {
+        for b in [false, true] {
+            let value = |v| {
+                if v {
+                    Cnf::true_value()
+                } else {
+                    Cnf::false_value()
+                }
+            };
+            assert_eq!(value(a).equals(value(b)).to_bool(), Some(a == b));
+            assert_eq!(value(a).not_equals(value(b)).to_bool(), Some(a != b));
+        }
+    }
+    assert_eq!(
+        Cnf::parse("x0 = x1").equals(Cnf::false_value()),
+        Cnf::parse("x0 != x1")
+    );
 }
