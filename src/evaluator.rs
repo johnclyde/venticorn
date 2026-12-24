@@ -759,8 +759,22 @@ impl<'ctx> Evaluator<'ctx> {
             Expression::Singleton(token) => token,
             _ => return Err(right.error("expected an identifier after a dot")),
         };
+        // A selective import does not reserve its basename. Allow old
+        // qualified spellings only when ordinary name resolution cannot
+        // bind the qualifier, and only on the left of a dot.
+        if let Expression::Singleton(token) = left {
+            let name = token.text();
+            if token.token_type == TokenType::Identifier
+                && stack.get(name).is_none()
+                && !self.bindings.name_in_use(name)
+            {
+                if let Some(id) = self.bindings.legacy_qualifier(name) {
+                    self.track_token(token, || NamedEntity::Module(id));
+                    return self.evaluate_name(right_token, stack, Some(NamedEntity::Module(id)));
+                }
+            }
+        }
         let left_entity = self.evaluate_entity(stack, left)?;
-
         self.evaluate_name(right_token, stack, Some(left_entity))
     }
 
