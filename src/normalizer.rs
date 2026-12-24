@@ -262,7 +262,7 @@ impl Normalizer {
     }
 
     fn skolem_value(index: AtomId, ty: AcornType) -> AcornValue {
-        let name = GlobalName::skolem(index);
+        let name = GlobalName::synthetic(index);
         AcornValue::constant_named(name, vec![], ty)
     }
 
@@ -295,7 +295,7 @@ impl Normalizer {
                 clauses: vec![],
             }),
         );
-        Ok(Term::atom(ty, Atom::Skolem(id)))
+        Ok(Term::atom(ty, Atom::Synthetic(id)))
     }
 
     /// Retrieve a term type without trusting an ID from a proof trace.
@@ -398,7 +398,7 @@ impl Normalizer {
     }
 
     pub fn is_skolem(&self, atom: &Atom) -> bool {
-        matches!(atom, Atom::Skolem(_))
+        matches!(atom, Atom::Synthetic(_))
     }
 
     /// The input should already have negations moved inwards.
@@ -561,13 +561,13 @@ impl Normalizer {
                     }
                     let index = c
                         .global_name()
-                        .skolem_id()
+                        .synthetic_id()
                         .ok_or("invalid structured skolem name")?;
                     if self.get_skolem_type(index) != Some(&c.instance_type) {
                         return Err("unknown skolem identifier or mismatched type".into());
                     }
                     let type_id = self.map.add_type(&c.instance_type);
-                    let constant_atom = Atom::Skolem(index);
+                    let constant_atom = Atom::Synthetic(index);
                     Ok(Term::new(type_id, type_id, constant_atom, vec![]))
                 } else if c.params.is_empty() {
                     self.map.constant_for_policy(c, policy)
@@ -792,7 +792,7 @@ impl Normalizer {
     /// Reserve the existential prefix in allocation order. The remaining
     /// variables are universal within their respective clauses.
     pub fn generalize_witnesses(clauses: &[Clause], ids: &[AtomId]) -> Result<Vec<Clause>, String> {
-        let symbols: Vec<_> = ids.iter().copied().map(Atom::Skolem).collect();
+        let symbols: Vec<_> = ids.iter().copied().map(Atom::Synthetic).collect();
         let prefix = crate::atom::VariablePrefix::new(&symbols)?;
         clauses
             .iter()
@@ -1077,7 +1077,7 @@ impl Normalizer {
                 }
                 AcornValue::Variable(*i, acorn_type)
             }
-            Atom::Skolem(i) => {
+            Atom::Synthetic(i) => {
                 let acorn_type = self.skolem_types[*i as usize].clone();
                 Self::skolem_value(*i, acorn_type)
             }
@@ -1135,7 +1135,7 @@ impl Normalizer {
             Atom::LocalConstant(i) => self.map.name_for_local_id(*i).to_string(),
             Atom::Monomorph(i) => self.map.get_monomorph(*i).to_string(),
             Atom::Variable(i) => format!("x{}", i),
-            Atom::Skolem(i) => format!("s{}", i),
+            Atom::Synthetic(i) => format!("s{}", i),
         }
     }
 
@@ -1683,7 +1683,7 @@ mod tests {
         let make = |id| Clause {
             literals: vec![Literal::new(
                 true,
-                Term::atom(crate::term::BOOL, Atom::Skolem(id)),
+                Term::atom(crate::term::BOOL, Atom::Synthetic(id)),
                 Term::new_true(),
             )],
         };
@@ -1729,7 +1729,7 @@ mod tests {
         assert!(rendering.arbitrary_for_proof(crate::term::EMPTY).is_err());
         assert!(rendering.arbitrary_for_proof(TypeId::MAX).is_err());
         let value = rendering.arbitrary_for_proof(crate::term::BOOL).unwrap();
-        assert_eq!(value.get_head(), &Atom::Skolem(0));
+        assert_eq!(value.get_head(), &Atom::Synthetic(0));
         assert_eq!(
             rendering.denormalize_skolems(0).unwrap(),
             AcornValue::Bool(true)
@@ -2383,7 +2383,10 @@ mod skolemization_error_tests {
         };
         assert!(token.documentation_key().is_none());
         let forged = AcornValue::constant_named(
-            GlobalName::new(crate::module::ModuleId::FIRST_NORMAL, LocalName::Skolem(0)),
+            GlobalName::new(
+                crate::module::ModuleId::FIRST_NORMAL,
+                LocalName::Synthetic(0),
+            ),
             vec![],
             AcornType::Bool,
         );
@@ -2410,7 +2413,7 @@ mod skolemization_error_tests {
         );
         assert!(n.term_from_value(&parameterized, false).is_err());
         let term = n.term_from_value(&valid, false).unwrap();
-        assert_eq!(term.head, Atom::Skolem(0));
+        assert_eq!(term.head, Atom::Synthetic(0));
         assert_eq!(n.denormalize_term(&term, &mut vec![]), valid);
     }
 

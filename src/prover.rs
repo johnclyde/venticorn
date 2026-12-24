@@ -1047,8 +1047,8 @@ mod inspiration_tests {
             )
             .unwrap();
         assert!(bindings.local_name_in_use(&crate::names::LocalName::unqualified("s0")));
-        assert!(!bindings.local_name_in_use(&crate::names::LocalName::Skolem(0)));
-        let forged = crate::names::GlobalName::new(main, crate::names::LocalName::Skolem(0));
+        assert!(!bindings.local_name_in_use(&crate::names::LocalName::Synthetic(0)));
+        let forged = crate::names::GlobalName::new(main, crate::names::LocalName::Synthetic(0));
         assert!(matches!(
             crate::code_generator::CodeGenerator::new(bindings).name_to_expr(&forged),
             Err(CodeGenError::Skolem(_))

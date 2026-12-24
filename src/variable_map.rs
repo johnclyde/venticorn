@@ -368,7 +368,7 @@ fn preserving_unmapped_slots_does_not_make_a_clause_ground() {
         .fill_unresolved(&[(1, Term::parse("x2"))].into())
         .is_err());
     assert!(map
-        .fill_unresolved(&[(1, Term::atom(9, Atom::Skolem(0)))].into())
+        .fill_unresolved(&[(1, Term::atom(9, Atom::Synthetic(0)))].into())
         .is_err());
     assert_eq!(map.get_mapping(1), Some(&Term::parse("x1")));
     map.fill_unresolved(&[(1, Term::parse("c2"))].into())
