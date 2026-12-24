@@ -14,7 +14,10 @@ enum Value {
 }
 
 fn item_type() -> AcornType {
-    AcornType::Data(Datatype::new(ModuleId(0), "Item".to_string()), vec![])
+    AcornType::Data(
+        Datatype::new(ModuleId::FIRST_NORMAL, "Item".to_string()),
+        vec![],
+    )
 }
 
 fn domain(t: &AcornType) -> Vec<Value> {
@@ -131,7 +134,7 @@ fn evaluate(value: &AcornValue, stack: &[Value]) -> Value {
 }
 
 fn constant(name: &str, t: AcornType) -> AcornValue {
-    AcornValue::new_constant(ModuleId(0), name.to_string(), vec![], t)
+    AcornValue::new_constant(ModuleId::FIRST_NORMAL, name.to_string(), vec![], t)
 }
 
 fn wrap(value: AcornValue) -> AcornValue {
@@ -385,4 +388,52 @@ fn unapplied_higher_order_match_reports_an_error() {
         .replace_match(0)
         .unwrap_err()
         .contains("higher-order"));
+}
+
+#[test]
+fn comparison_cases_preserve_payload_slots_and_negated_conclusions() {
+    use venticorn::normalizer::Normalizer;
+    let input = var(0, item_type());
+    let item = var(1, item_type());
+    let selected = match_item(input, 2, wrap(var(2, AcornType::Bool)), empty());
+    for (lhs, rhs) in [(item.clone(), selected.clone()), (selected, item)] {
+        let with_scope = |body| AcornValue::forall(vec![item_type(), item_type()], body);
+        let eq = with_scope(AcornValue::equals(lhs.clone(), rhs.clone()));
+        let ne = with_scope(AcornValue::not_equals(lhs.clone(), rhs.clone()));
+        let neg = with_scope(AcornValue::Not(Box::new(AcornValue::equals(lhs, rhs))));
+        let mut n = Normalizer::new();
+        let a = n.normalize(&eq, true).expect_clauses();
+        let b = n.normalize(&ne, true).expect_clauses();
+        assert_eq!(a.len(), 2);
+        assert_eq!(b.len(), 2);
+        assert_ne!(a, b);
+        assert_eq!(b, n.normalize(&neg, true).expect_clauses());
+        for (yes, no) in n
+            .clauses_from_value(&eq)
+            .unwrap()
+            .iter()
+            .zip(n.clauses_from_value(&ne).unwrap())
+        {
+            assert_eq!(yes.literals[0], no.literals[0]);
+            assert_eq!(yes.literals[1].negate(), no.literals[1]);
+        }
+    }
+}
+
+#[test]
+fn boolean_matches_keep_the_whole_case_conjunction_under_negation() {
+    use venticorn::normalizer::Normalizer;
+    let input = var(0, item_type());
+    let flag = var(1, AcornType::Bool);
+    let matched = payload(input, 2);
+    let types = vec![item_type(), AcornType::Bool];
+    for (lhs, rhs) in [(flag.clone(), matched.clone()), (matched, flag)] {
+        for op in [BinaryOp::Equals, BinaryOp::NotEquals] {
+            let body = AcornValue::Binary(op, Box::new(lhs.clone()), Box::new(rhs.clone()));
+            let value = AcornValue::forall(types.clone(), body);
+            let expanded = value.clone().replace_match(0).unwrap();
+            let normalize = |v: &AcornValue| Normalizer::new().normalize(v, true).expect_clauses();
+            assert_eq!(normalize(&value), normalize(&expanded));
+        }
+    }
 }

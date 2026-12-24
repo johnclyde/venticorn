@@ -1099,7 +1099,7 @@ impl AcornValue {
     /// Extract a match without crossing a binder. Each returned case result contains
     /// the surrounding expression, with its existing binders shifted past the case's
     /// newly introduced variables. Variables below stack_size remain in their scope.
-    fn extract_one_match(
+    pub(crate) fn extract_one_match(
         &self,
         stack_size: AtomId,
     ) -> Option<(AcornValue, Vec<(Vec<AcornType>, AcornValue, AcornValue)>)> {
