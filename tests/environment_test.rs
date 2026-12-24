@@ -1380,3 +1380,21 @@ fn nested_binders_reject_reused_names_but_siblings_can_share_one() {
     env.add("let p: Bool = exists(a: Bool) { a } or exists(a: Bool) { not a }");
     env.bad("forall(a: Bool) {\n forall(a: Bool) {\n a = a\n }\n}");
 }
+
+#[test]
+fn a_lambda_cannot_hide_a_theorem_argument() {
+    let mut env = Environment::test();
+    let goal =
+        |arg: &str| format!("theorem goal(a: Bool) {{ function({arg}: Bool) {{ {arg} = a }}(a) }}");
+    let error = env
+        .add_tokens(
+            &mut Project::new_mock(),
+            venticorn::token::Token::scan(&goal("a")),
+        )
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("already bound") || error.to_string().contains("already in use"),
+        "{error}"
+    );
+    Environment::test().add(&goal("b"));
+}
