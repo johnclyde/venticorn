@@ -217,22 +217,13 @@ impl<'a> Proof<'a> {
     }
 
     /// Creates a new proof, with just one node for the negated goal.
-    pub fn new<'b>(
+    pub fn new(
         normalizer: &'a Normalizer,
         negated_goal: &AcornValue,
         difficulty: Difficulty,
     ) -> Proof<'a> {
-        let mut proof = Proof {
-            normalizer,
-            all_steps: vec![],
-            positions: HashMap::new(),
-            nodes: vec![],
-            condensed: false,
-            id_map: HashMap::new(),
-            difficulty,
-        };
-
-        let negated_goal = ProofNode {
+        let mut proof = Self::derivation(normalizer, difficulty);
+        proof.nodes.push(ProofNode {
             value: NodeValue::NegatedGoal(negated_goal.clone()),
             negated: false,
             premises: vec![],
@@ -240,14 +231,31 @@ impl<'a> Proof<'a> {
             sources: vec![],
             depth: 0,
             printable: false,
-        };
-        proof.nodes.push(negated_goal);
-
+        });
         proof
+    }
+
+    // Certificates and source advice only need the ordered steps. An empty
+    // node vector marks a derivation with no editor presentation graph.
+    pub(super) fn derivation(normalizer: &'a Normalizer, difficulty: Difficulty) -> Self {
+        Proof {
+            normalizer,
+            all_steps: vec![],
+            positions: HashMap::new(),
+            nodes: vec![],
+            condensed: false,
+            id_map: HashMap::new(),
+            difficulty,
+        }
     }
 
     /// Add a new step, which becomes a node in the graph.
     pub fn add_step(&mut self, id: ProofStepId, step: &'a ProofStep) {
+        if self.nodes.is_empty() {
+            self.positions.insert(id, self.all_steps.len());
+            self.all_steps.push((id, step));
+            return;
+        }
         let value = match id {
             ProofStepId::Final => NodeValue::Contradiction,
             ProofStepId::Active(_) | ProofStepId::Passive(_) => NodeValue::Clause(&step.clause),
