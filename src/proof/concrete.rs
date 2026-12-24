@@ -924,6 +924,17 @@ impl Proof<'_> {
             .as_deref()
             .ok_or_else(|| CodeGenError::internal("missing rendering scope"))?;
         let aliases = self.goal_aliases();
+        // Congruence checks the rewritten disequality, but the checker only
+        // derives the differing arguments when that literal is inserted.
+        // Keep rewrites feeding injectivity explicit in the refutation.
+        let injectivity_inputs: HashSet<_> = self
+            .all_steps
+            .iter()
+            .filter_map(|(_, step)| match &step.rule {
+                Rule::Injectivity(info) => Some(ProofStepId::Active(info.id)),
+                _ => None,
+            })
+            .collect();
         let mut renderer = ProofRenderer::new(bindings, rendering);
         let mut lines = Vec::new();
         for instance in steps {
@@ -934,13 +945,10 @@ impl Proof<'_> {
             let step = self
                 .proof_step(id)
                 .ok_or_else(|| CodeGenError::internal("missing refutation step"))?;
-            // Congruence already accounts for rewriting equal terms and for
-            // a function disequality with just one differing argument.
-            if matches!(
-                step.rule,
-                Rule::Rewrite(_) | Rule::Injectivity(_) | Rule::Extensionality(_)
-            ) {
-                continue;
+            match step.rule {
+                Rule::Rewrite(_) if !injectivity_inputs.contains(&id) => continue,
+                Rule::Injectivity(_) | Rule::Extensionality(_) => continue,
+                _ => {}
             }
             let implicit = ConcreteStepId::assumption(id, step) == Some(instance.id)
                 && step
