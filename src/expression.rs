@@ -136,6 +136,15 @@ impl Expression {
                     " "
                 })
                 .append(sub.layout_for(a, mode)),
+            Self::Binary(left, token, right)
+                if token.token_type == TokenType::Or && !matches!(mode, ExpressionLayout::Flat) =>
+            {
+                left.layout_for(a, mode)
+                    .append(" or")
+                    .append(a.line())
+                    .append(right.layout_for(a, mode))
+                    .group()
+            }
             Self::Binary(left, token, right) => left
                 .layout_for(a, mode)
                 .append(if token.token_type.left_space() {
@@ -895,7 +904,10 @@ fn parse_partial_expressions(
                     return Err(token.error("unexpected token in type"));
                 }
             }
-            if matches!(token.token_type, TokenType::Equals | TokenType::NotEquals) {
+            if matches!(
+                token.token_type,
+                TokenType::Equals | TokenType::NotEquals | TokenType::Or
+            ) {
                 tokens.skip_newlines();
             }
             partials.push_back(PartialExpression::Binary(token));
@@ -1451,6 +1463,8 @@ fn proof_expression_requires_one_complete_value() {
     for input in [
         "",
         "true\nfalse",
+        "true or\n",
+        "true or\nfalse\ntrue",
         "x =",
         "let x: Bool = axiom",
         "true\naxiom { false }",

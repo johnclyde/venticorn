@@ -701,3 +701,17 @@ fn statement_width_preserves_braces_and_compact_proof_expressions() {
     assert_eq!(expr.to_string(), "forall(x: Bool) { x or not x }");
     ok("let valid: Bool = forall(x: Bool) {\n    x or not x\n}");
 }
+
+#[test]
+fn disjunctions_break_after_the_operator_only_when_needed() {
+    ok("theorem short_or {\n    a or b or c\n}");
+    ok("theorem long_or_chain {\n    some_long_variable_name or another_long_variable_name or\n    yet_another_long_name or\n    final_variable\n}");
+    ok("theorem long_names {\n    extremely_long_variable_name_that_is_very_verbose or\n    another_extremely_long_variable_name_that_exceeds_width\n}");
+    let compact = "one_long_name or another_long_name or a_third_long_name or the_last_name";
+    let expr = Expression::expect_value(compact);
+    assert_eq!(expr.to_string(), compact);
+    assert_eq!(
+        Expression::expect_value(&expr.format_with_width(24)).to_string(),
+        compact
+    );
+}
