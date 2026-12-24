@@ -1646,6 +1646,32 @@ theorem goal {
         assert_eq!(n.get_synthetic_info(1).unwrap().ids(), [1]);
     }
     #[test]
+    fn test_normalizing_pre_expanded_exists_inside_lambda() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: (Nat, Nat) -> Bool = axiom
+            let g: Nat -> Bool = axiom
+
+            theorem goal(a: Nat) {
+                g(a) = function(x: Nat) {
+                            exists(y: Nat) {
+                                f(x, y)
+                            }
+                        }(a)
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &["not g(x0) or f(x0, s0(x0))", "not f(x0, x1) or g(x0)"],
+        );
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],
