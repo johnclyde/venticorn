@@ -69,6 +69,9 @@ impl Symbols<'_> {
 pub(super) struct Conversion<'a> {
     symbols: Symbols<'a>,
     stack: Vec<Term>,
+    // An argument can itself be a variable. Only universal binders supply
+    // new parameters for a witness, never aliases passed to a lambda.
+    universals: Vec<usize>,
     next_variable: usize,
 }
 
@@ -77,6 +80,7 @@ impl<'a> Conversion<'a> {
         Self {
             symbols: Symbols::Facts(symbols),
             stack: vec![],
+            universals: vec![],
             next_variable: 0,
         }
     }
@@ -85,6 +89,7 @@ impl<'a> Conversion<'a> {
         Self {
             symbols: Symbols::Proof(symbols),
             stack: vec![],
+            universals: vec![],
             next_variable: 0,
         }
     }
@@ -195,6 +200,11 @@ impl<'a> Conversion<'a> {
             .max()
             .map_or(0, |i| usize::from(i) + 1);
         self.stack = stack.to_vec();
+        self.universals = stack
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.is_variable().then_some(i))
+            .collect();
         self.branching_term(value)
     }
 
@@ -265,10 +275,17 @@ impl<'a> Conversion<'a> {
                 let guard = self.signed_cnf(&test, true)?;
                 Ok::<_, String>(guard.or(self.signed_cnf(&result, negate)?))
             });
-            self.stack.truncate(start);
+            self.restore_scope(start);
             answer = answer.and(row?);
         }
         Ok(answer)
+    }
+
+    fn restore_scope(&mut self, start: usize) {
+        self.stack.truncate(start);
+        while self.universals.last().is_some_and(|i| *i >= start) {
+            self.universals.pop();
+        }
     }
 
     fn quantified(
@@ -285,7 +302,7 @@ impl<'a> Conversion<'a> {
             self.push_witnesses(types)
         };
         let result = pushed.and_then(|()| self.signed_cnf(body, negate));
-        self.stack.truncate(start);
+        self.restore_scope(start);
         result
     }
 
@@ -338,6 +355,7 @@ impl<'a> Conversion<'a> {
             let id =
                 AtomId::try_from(self.next_variable).map_err(|_| "too many bound variables")?;
             self.next_variable += 1;
+            self.universals.push(self.stack.len());
             self.stack.push(Term::atom(
                 self.symbols.get().map.get_type_id(ty)?,
                 Atom::Variable(id),
@@ -350,10 +368,9 @@ impl<'a> Conversion<'a> {
     fn push_witnesses(&mut self, types: &[AcornType]) -> Result<(), String> {
         // A witness depends only on the universal variables in scope.
         let args: Vec<_> = self
-            .stack
+            .universals
             .iter()
-            .filter(|t| t.is_variable())
-            .cloned()
+            .map(|&i| self.stack[i].clone())
             .collect();
         let params: Vec<_> = args
             .iter()
@@ -382,6 +399,7 @@ fn failed_quantifiers_restore_the_binding_stack() {
         .quantified(&[AcornType::Bool], &invalid, true, false)
         .is_err());
     assert!(cv.stack.is_empty());
+    assert!(cv.universals.is_empty());
 }
 
 #[cfg(test)]
@@ -464,4 +482,19 @@ fn curried_application_reduces_before_term_assembly() {
         .term_with_bindings(&app, std::slice::from_ref(&x))
         .unwrap();
     assert_eq!(term, Branching::Plain(x));
+}
+
+#[cfg(test)]
+#[test]
+fn witness_dependencies_exclude_an_alias_of_a_universal() {
+    let mut n = Normalizer::new();
+    let mut c = Conversion::new(&mut n);
+    c.push_universals(&[AcornType::Bool]).unwrap();
+    c.stack.push(c.stack[0].clone());
+    c.push_witnesses(&[AcornType::Bool]).unwrap();
+    assert_eq!(c.stack[2].args, c.stack[..1]);
+    c.restore_scope(1);
+    assert_eq!(c.universals, [0]);
+    c.restore_scope(0);
+    assert!(c.universals.is_empty());
 }
