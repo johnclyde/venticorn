@@ -154,6 +154,7 @@ impl Environment {
         if !matches!(
             statement.statement,
             StatementInfo::Structure(_)
+                | StatementInfo::Destructure(_)
                 | StatementInfo::Inductive(_)
                 | StatementInfo::Attributes(_)
                 | StatementInfo::Instance(_)
@@ -220,9 +221,7 @@ impl Environment {
 
             StatementInfo::If(is) => self.add_if_statement(project, statement, is),
 
-            StatementInfo::Destructure(_) => {
-                Err(statement.error("destructuring requires a checked existence proof"))
-            }
+            StatementInfo::Destructure(ds) => self.add_destructuring(project, statement, ds),
             StatementInfo::VariableSatisfy(vss) => {
                 self.add_variable_satisfy_statement(project, statement, vss)
             }
@@ -2061,6 +2060,83 @@ impl Environment {
         self.bindings = staged.bindings;
         self.nodes.extend(staged.nodes);
         self.add_other_lines(statement);
+        Ok(())
+    }
+
+    fn add_destructuring(
+        &mut self,
+        project: &mut Project,
+        statement: &Statement,
+        ds: &crate::statement::DestructuringStatement,
+    ) -> compilation::Result<()> {
+        let function = self.evaluator(project).evaluate_value(&ds.function, None)?;
+        let AcornType::Function(signature) = function.get_type() else {
+            return Err(ds
+                .function
+                .error("a destructuring pattern needs a function"));
+        };
+        let types = signature.arg_types;
+        if types.len() != ds.args.len() {
+            return Err(statement.error("pattern arity does not match the function"));
+        }
+        let mut fresh = std::collections::HashSet::new();
+        let mut vars = Vec::with_capacity(types.len());
+        for (token, ty) in ds.args.iter().zip(&types) {
+            token.check_not_reserved()?;
+            self.bindings
+                .check_unqualified_name_available(token.text(), token)?;
+            if !fresh.insert(token.text()) {
+                return Err(token.error("duplicate witness name"));
+            }
+            let index =
+                AtomId::try_from(vars.len()).map_err(|_| token.error("too many witnesses"))?;
+            vars.push(AcornValue::Variable(index, ty.clone()));
+        }
+        // Evaluate both sides before introducing any witnesses. Pattern names
+        // must be unavailable to the right-hand side and to the proof itself.
+        let value = self
+            .evaluator(project)
+            .evaluate_value(&ds.value, Some(&signature.return_type))?;
+        let count =
+            AtomId::try_from(vars.len()).map_err(|_| statement.error("too many witnesses"))?;
+        let equality = AcornValue::equals(
+            AcornValue::apply(function.insert_stack(0, count), vars),
+            value.insert_stack(0, count),
+        );
+        let exists = AcornValue::Exists(types.clone(), Box::new(equality.clone()));
+        let source = || Source::anonymous(self.module_id, statement.range(), self.depth);
+        let proof = Proposition::monomorphic(exists, source()).map_err(|e| statement.error(&e))?;
+        let claim = Node::claim(project, self, proof);
+        let index = self.push_node(claim);
+        self.add_node_lines(index, &statement.range());
+
+        let mut witnesses = Vec::with_capacity(types.len());
+        for (token, ty) in ds.args.iter().zip(types) {
+            let name = LocalName::unqualified(token.text());
+            self.bindings
+                .definition_targets
+                .insert(name.clone(), token.range());
+            self.bindings
+                .definition_ranges
+                .insert(name.clone(), statement.range());
+            self.bindings
+                .record_declaration(name, statement.to_string());
+            self.bindings.bind_parameter(token.text(), ty.clone());
+            witnesses.push(AcornValue::constant(
+                self.module_id,
+                token.text().to_owned(),
+                vec![],
+                ty,
+            ));
+        }
+        let fact = equality.bind_values(0, 0, &witnesses);
+        let mut proposition = Proposition::monomorphic(
+            fact,
+            Source::anonymous(self.module_id, statement.range(), self.depth),
+        )
+        .map_err(|e| statement.error(&e))?;
+        proposition.source.importable = true;
+        self.push_node(Node::structural(project, self, proposition));
         Ok(())
     }
 
