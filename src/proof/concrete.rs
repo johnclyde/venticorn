@@ -819,7 +819,7 @@ fn classify(steps: &[GroundStep], is_goal: &[bool]) -> (Vec<(usize, bool)>, Vec<
             // its instance at a specific witness gives a useful positive
             // statement, distinct from restating the existential itself.
             let witness_instance =
-                is_goal[p] && steps[p].clause.has_skolem() && steps[p].clause.len() == 1;
+                is_goal[p] && steps[p].clause.has_synthetic() && steps[p].clause.len() == 1;
             if missing.next().is_none() && known[p].is_none() && (!is_goal[p] || witness_instance) {
                 known[p] = Some(false);
                 direct.push((p, false));
@@ -1167,7 +1167,7 @@ mod tests {
         };
         let result = ProofRenderer::new(&env.bindings, &n).append_step(&step, true, &mut lines);
         assert!(lines.is_empty());
-        assert!(matches!(result, Err(CodeGenError::Skolem(_))));
+        assert!(matches!(result, Err(CodeGenError::Synthetic(_))));
     }
 
     #[test]

@@ -1051,7 +1051,7 @@ mod inspiration_tests {
         let forged = crate::names::GlobalName::new(main, crate::names::LocalName::Synthetic(0));
         assert!(matches!(
             crate::code_generator::CodeGenerator::new(bindings).name_to_expr(&forged),
-            Err(CodeGenError::Skolem(_))
+            Err(CodeGenError::Synthetic(_))
         ));
         let mut prover = Prover::new(&project, false);
         let clauses = prover
@@ -1060,7 +1060,7 @@ mod inspiration_tests {
             .expect_clauses();
         assert_eq!(clauses.len(), 1);
         assert!(matches!(prover.try_clause_to_code(bindings, &clauses[0]),
-            Err(CodeGenError::Skolem(name)) if name == "s0"));
+            Err(CodeGenError::Synthetic(name)) if name == "s0"));
         assert!(
             Prover::to_clause_info(prover.normalizer(), bindings, None, &clauses[0])
                 .text

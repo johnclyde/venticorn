@@ -1792,7 +1792,7 @@ mod tests {
         assert!(norm.get_skolem_info(2).is_none());
         assert!(norm.get_skolem_type(2).is_none());
         assert_eq!(norm.get_skolem_type(0), norm.get_skolem_type(1));
-        assert!(norm.get_skolem_info(0).unwrap().clauses()[0].has_skolem());
+        assert!(norm.get_skolem_info(0).unwrap().clauses()[0].has_synthetic());
         assert!(!Arc::ptr_eq(
             &norm.witnesses.by_id[&0],
             &norm.witnesses.by_id[&1]
