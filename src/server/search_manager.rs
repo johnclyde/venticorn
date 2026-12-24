@@ -235,7 +235,18 @@ impl SearchManager {
             Ok(None) => response.loading = true,
             Ok(Some((project, module_ref))) => {
                 match project.select_goal(&module_ref, params.selected_line) {
-                    Err(e) => response.failure = Some(e),
+                    Err(e) => {
+                        super::log_with_doc(
+                            &params.uri,
+                            params.version,
+                            &format!(
+                                "selection at line {} failed: {}",
+                                params.selected_line.saturating_add(1),
+                                e
+                            ),
+                        );
+                        response.failure = Some(e);
+                    }
                     Ok(None) => {}
                     Ok(Some(goal)) => {
                         response.goal_name = Some(goal.name);
