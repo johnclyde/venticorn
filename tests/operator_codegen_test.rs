@@ -128,6 +128,12 @@ fn set_operators_preserve_the_receiver_and_ordinary_fields() {
         value.validate().unwrap();
         assert_eq!(value, eval(method), "{expr}");
         let code = env.bindings.value_to_code(&value).unwrap();
+        if expr.contains("∋") {
+            assert_eq!(code, "true ∈ a");
+        }
+        if expr.contains("∌") {
+            assert_eq!(code, "false ∉ b");
+        }
         assert_eq!(value, eval(&code), "{code}");
     }
 }
