@@ -533,7 +533,7 @@ impl Checker {
         project: &Project,
         bindings: &BindingMap,
         premises: &crate::normalizer::Normalizer,
-    ) -> Result<(Vec<(String, AcornType)>, Option<crate::atom::AtomId>), CheckError> {
+    ) -> Result<(Vec<(String, AcornType)>, Option<Vec<crate::atom::AtomId>>), CheckError> {
         let evaluator = crate::evaluator::Evaluator::for_scope(project, bindings, None);
         let mut stack = crate::stack::Stack::new();
         let (names, types) = evaluator.bind_args(&mut stack, &declaration.declarations, None)?;
@@ -563,7 +563,7 @@ impl Checker {
             .ok_or_else(|| CheckError::Unproved("no matching existential premise".into()))?;
         Ok((
             names.into_iter().zip(types).collect(),
-            group.ids().first().copied(),
+            Some(group.ids().to_vec()),
         ))
     }
 
@@ -604,22 +604,50 @@ impl Checker {
                     }
                     other => other,
                 })?;
-                for (name, ty) in names {
-                    let witness = AcornValue::constant_named(
-                        crate::names::GlobalName::unqualified(bindings.module_id(), name.clone()),
-                        vec![],
-                        ty.clone(),
-                    );
-                    symbols
-                        .term_from_value(&witness, crate::normalizer::NewConstantType::Local)
-                        .map_err(CheckError::Normalization)?;
-                    bindings.to_mut().add_unqualified_constant(
-                        &name,
-                        vec![],
-                        ty,
-                        None,
-                        code.to_owned(),
-                    );
+                if let Some(ids) = &witness {
+                    // The query matches all typed slots, including unused binders.
+                    // Reuse the existing symbols so later lines refer to the same
+                    // objects as every other clause in the existential premise.
+                    if ids.len() != names.len()
+                        || ids
+                            .iter()
+                            .zip(&names)
+                            .any(|(id, (_, ty))| symbols.get_synthetic_type(*id) != Some(ty))
+                    {
+                        return Err(CheckError::Normalization(
+                            "inconsistent witness group".into(),
+                        ));
+                    }
+                    for ((name, ty), &id) in names.into_iter().zip(ids) {
+                        let canonical = crate::names::GlobalName::synthetic(id);
+                        let value = AcornValue::constant_named(canonical.clone(), vec![], ty);
+                        bindings.to_mut().add_alias_named(
+                            &crate::names::LocalName::Unqualified(name),
+                            canonical,
+                            crate::potential_value::PotentialValue::Resolved(value),
+                        );
+                    }
+                } else {
+                    for (name, ty) in names {
+                        let witness = AcornValue::constant_named(
+                            crate::names::GlobalName::unqualified(
+                                bindings.module_id(),
+                                name.clone(),
+                            ),
+                            vec![],
+                            ty.clone(),
+                        );
+                        symbols
+                            .term_from_value(&witness, crate::normalizer::NewConstantType::Local)
+                            .map_err(CheckError::Normalization)?;
+                        bindings.to_mut().add_unqualified_constant(
+                            &name,
+                            vec![],
+                            ty,
+                            None,
+                            code.to_owned(),
+                        );
+                    }
                 }
                 // Only premises in this phase may authorize a witness.
                 // Scratch symbols from earlier queries are never evidence.
@@ -632,7 +660,7 @@ impl Checker {
                 }
                 self.last_reason = Some(
                     witness
-                        .and_then(|id| self.witness_sources.get(&id).cloned())
+                        .and_then(|ids| self.witness_sources.get(ids.first()?).cloned())
                         .map(StepReason::Skolemization)
                         .unwrap_or(StepReason::Witness),
                 );
@@ -1493,7 +1521,7 @@ mod tests {
         assert_eq!(c.next, 0);
     }
     #[test]
-    fn declaration_conditions_resolve_to_local_constants() {
+    fn declaration_conditions_reuse_the_original_witness_in_local_scope() {
         let mut c = Checker::new();
         let p = Project::new_mock();
         let b = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
@@ -1518,7 +1546,7 @@ mod tests {
         let expr = crate::expression::Expression::parse_value_string("picked").unwrap();
         assert!(matches!(
             Checker::evaluate_claim(&expr, &p, &scope),
-            Ok(AcornValue::Constant(_))
+            Ok(AcornValue::Constant(c)) if c.global_name().synthetic_id()==Some(0)
         ));
         assert!(Checker::evaluate_claim(&expr, &p, &b).is_err());
         let input = n.clone();
@@ -1528,6 +1556,54 @@ mod tests {
             .check_code("not picked", &p, &mut scope, &input, &mut n)
             .is_err());
     }
+    #[test]
+    fn a_witness_group_keeps_the_declared_order_across_claims() {
+        let mut checker = Checker::new();
+        let project = Project::new_mock();
+        let bindings = BindingMap::new(crate::module::ModuleId::FIRST_NORMAL);
+        let mut symbols = crate::normalizer::Normalizer::new();
+        let b = AcornType::Bool;
+        let condition = AcornValue::and(
+            AcornValue::Variable(0, b.clone()),
+            AcornValue::Variable(1, b.clone()).negate(),
+        );
+        symbols
+            .normalize_value(&AcornValue::exists(vec![b.clone(), b], condition), true)
+            .unwrap();
+        let premises = symbols.clone();
+        let mut scope = Cow::Borrowed(&bindings);
+        checker
+            .check_code(
+                "let (first: Bool, second: Bool) satisfy { first and not second }",
+                &project,
+                &mut scope,
+                &premises,
+                &mut symbols,
+            )
+            .unwrap();
+        for (name, id) in [("first", 0), ("second", 1)] {
+            let expr = crate::expression::Expression::parse_value_string(name).unwrap();
+            let value = Checker::evaluate_claim(&expr, &project, &scope).unwrap();
+            assert_eq!(
+                value.simple_constant_name().unwrap().synthetic_id(),
+                Some(id)
+            );
+            assert!(!bindings.name_in_use(name));
+        }
+        checker
+            .check_code(
+                "first and not second",
+                &project,
+                &mut scope,
+                &premises,
+                &mut symbols,
+            )
+            .unwrap();
+        assert!(checker
+            .check_code("second", &project, &mut scope, &premises, &mut symbols)
+            .is_err());
+    }
+
     #[test]
     fn only_a_fresh_typed_choice_changes_the_private_scope() {
         let mut c = Checker::new();

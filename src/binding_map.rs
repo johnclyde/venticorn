@@ -1638,7 +1638,7 @@ impl BindingMap {
             panic!("cannot alias name {} because it is already bound", spelling);
         }
         self.record_constant_name(alias, &spelling);
-        if canonical.declaring_module() != self.module_id {
+        if !canonical.is_internal() && canonical.declaring_module() != self.module_id {
             // Prefer this alias locally to using the qualified, canonical name
             self.constant_to_alias.entry(canonical).or_insert(spelling);
         }
