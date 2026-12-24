@@ -63,10 +63,8 @@ impl<'a> Conversion<'a> {
     }
     fn signed_lists(&mut self, value: &AcornValue, negate: bool) -> Result<Lists, String> {
         match value {
-            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right)
-                if left.is_bool_type() =>
-            {
-                self.boolean_comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
+            AcornValue::Binary(op @ (BinaryOp::Equals | BinaryOp::NotEquals), left, right) => {
+                self.comparison(left, right, negate ^ matches!(op, BinaryOp::NotEquals))
             }
             AcornValue::Binary(BinaryOp::Implies, left, right) => {
                 let a = self.signed_lists(left, !negate)?;
@@ -112,7 +110,7 @@ impl<'a> Conversion<'a> {
         }
     }
 
-    fn boolean_comparison(
+    fn comparison(
         &mut self,
         left: &AcornValue,
         right: &AcornValue,
@@ -124,6 +122,10 @@ impl<'a> Conversion<'a> {
                 let positive = !(different ^ na ^ nb);
                 return Ok(Literal::new(positive, a, b).into_literal_lists(false));
             }
+        }
+
+        if !left.is_bool_type() || !right.is_bool_type() {
+            return Err("expected terms in a non-Boolean comparison".into());
         }
 
         // Each occurrence gets an independent binder scope and witness set.
