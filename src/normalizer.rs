@@ -270,11 +270,17 @@ impl Normalizer {
         AcornValue::constant_named(name, vec![], ty)
     }
 
-    fn new_synthetic_value(&mut self, acorn_type: AcornType) -> Result<AcornValue, String> {
-        let index = AtomId::try_from(self.synthetic_types.len())
-            .map_err(|_| "too many skolem constants".to_owned())?;
-        self.synthetic_types.push(acorn_type.clone());
-        Ok(Self::synthetic_value(index, acorn_type))
+    /// Reserve the typed identity before its defining clauses are available.
+    fn declare_synthetic_atom(&mut self, ty: AcornType) -> Result<AtomId, String> {
+        let id = AtomId::try_from(self.synthetic_types.len())
+            .map_err(|_| "too many skolem constants")?;
+        self.synthetic_types.push(ty);
+        Ok(id)
+    }
+
+    fn new_synthetic_value(&mut self, ty: AcornType) -> Result<AcornValue, String> {
+        let id = self.declare_synthetic_atom(ty.clone())?;
+        Ok(Self::synthetic_value(id, ty))
     }
 
     /// Number of distinct normalized shapes and recorded witness identities.
@@ -290,8 +296,7 @@ impl Normalizer {
         if matches!(signature, AcornType::Empty) {
             return Err("cannot introduce an arbitrary value of the empty type".into());
         }
-        let id = AtomId::try_from(self.synthetic_types.len()).map_err(|_| "too many witnesses")?;
-        self.synthetic_types.push(signature);
+        let id = self.declare_synthetic_atom(signature)?;
         self.witnesses.by_id.insert(
             id,
             Arc::new(SyntheticDefinition {
