@@ -104,6 +104,15 @@ impl Cnf {
         self.0.is_empty() || (self.0.len() == 1 && self.0[0].len() <= 1)
     }
 
+    /// A single signed predicate, excluding constants and binary equations.
+    pub(crate) fn as_signed_term(&self) -> Option<(&crate::term::Term, bool)> {
+        let [row] = self.0.as_slice() else {
+            return None;
+        };
+        let [lit] = row.as_slice() else { return None };
+        lit.is_boolean().then_some((&lit.left, lit.positive))
+    }
+
     /// Equivalence of formulas under the same fixed assignment.
     pub fn equals(self, other: Self) -> Self {
         self.compare(other, false)
@@ -120,18 +129,10 @@ impl Cnf {
         if let Some(b) = other.to_bool() {
             return if b ^ different { self } else { self.negate() };
         }
-        if self.is_literal()
-            && other.is_literal()
-            && self.0[0][0].is_boolean()
-            && other.0[0][0].is_boolean()
-        {
-            let a = self.into_literal().unwrap();
-            let b = other.into_literal().unwrap();
-            return Self::from_literal(Literal::new(
-                (a.positive == b.positive) ^ different,
-                a.left,
-                b.left,
-            ));
+        if let (Some((_, a)), Some((_, b))) = (self.as_signed_term(), other.as_signed_term()) {
+            let left = self.into_literal().unwrap().left;
+            let right = other.into_literal().unwrap().left;
+            return Self::from_literal(Literal::new((a == b) ^ different, left, right));
         }
         let (na, nb) = (self.negate(), other.negate());
         if different {
@@ -358,5 +359,26 @@ fn comparisons_of_equations_keep_both_sides() {
     );
     for s in ["true", "false", "not x0 or x1 and x2"] {
         assert_eq!(Cnf::parse(s).to_string(), s);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn signed_predicates_require_exactly_one_boolean_literal() {
+    for (text, sign) in [("x0", true), ("not x0", false)] {
+        let cnf = Cnf::parse(text);
+        let (term, positive) = cnf.as_signed_term().unwrap();
+        assert_eq!(term.to_string(), "x0");
+        assert_eq!(positive, sign);
+    }
+    for text in [
+        "true",
+        "false",
+        "x0 = x1",
+        "x0 != x1",
+        "x0 or x1",
+        "x0 and x1",
+    ] {
+        assert_eq!(Cnf::parse(text).as_signed_term(), None);
     }
 }
