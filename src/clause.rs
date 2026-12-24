@@ -296,6 +296,17 @@ impl Clause {
         clause
     }
 
+    /// Check a normalized clause, not an intermediate proof row.
+    pub fn validate(&self) {
+        for literal in &self.literals {
+            literal.validate();
+        }
+        assert!(
+            self.literals.windows(2).all(|p| p[0] <= p[1]),
+            "unsorted clause {self}"
+        );
+    }
+
     fn clean_literals(&mut self) {
         self.literals.retain(|l| !l.is_impossible());
         self.literals.sort();
