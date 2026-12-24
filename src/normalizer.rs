@@ -1108,6 +1108,29 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn compound_boolean_comparisons_cover_both_directions() {
+        let n = Normalizer::new();
+        for a in [true, false] {
+            for b in [true, false] {
+                for c in [true, false] {
+                    let left = AcornValue::and(AcornValue::Bool(a), AcornValue::Bool(b));
+                    let right = AcornValue::Bool(c);
+                    for (v, expected) in [
+                        (
+                            AcornValue::equals(left.clone(), right.clone()),
+                            (a && b) == c,
+                        ),
+                        (AcornValue::not_equals(left, right), (a && b) != c),
+                    ] {
+                        let clauses = n.proof_condition(&v).unwrap();
+                        assert_eq!(clauses.is_empty(), expected, "{v}");
+                        assert!(clauses.iter().all(Clause::is_impossible));
+                    }
+                }
+            }
+        }
+    }
+    #[test]
     fn compound_comparisons_are_distinct_from_failed_lookups() {
         let n = Normalizer::new();
         let flag = AcornValue::constant(ModuleId(2), "unknown".into(), vec![], AcornType::Bool);
