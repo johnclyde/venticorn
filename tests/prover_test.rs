@@ -6,8 +6,11 @@ use self::proof::*;
 use venticorn::project::Project;
 use venticorn::prover::Outcome;
 
-// Keep both groups in one integration target so they share the same proof fixtures.
+// Keep the proof suites in one integration target so they share the same proof fixtures.
 #[path = "prover/core.rs"]
 mod core;
 #[path = "prover/language.rs"]
 mod language;
+
+#[path = "prover/normalization.rs"]
+mod normalization;
