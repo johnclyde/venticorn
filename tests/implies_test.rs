@@ -31,6 +31,9 @@ fn implies_matches_arrow_precedence_associativity_and_codegen() {
         ("a -> b and c", "a implies b and c"),
         ("a or b -> c", "a or b implies c"),
         ("a -> b -> c", "a implies b implies c"),
+        ("a -> b implies c", "a implies b implies c"),
+        ("a implies b -> c", "a implies b implies c"),
+        ("(a -> b) -> c", "a implies b implies c"),
         ("a -> (b -> c)", "a implies (b implies c)"),
         ("a -> (b implies c)", "a implies (b implies c)"),
     ] {

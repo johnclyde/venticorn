@@ -404,6 +404,12 @@ impl ProjectBuild<'_, '_, '_> {
         } else {
             (Rc::unwrap_or_clone(prover), guided.map(Rc::unwrap_or_clone))
         };
+        if self.builder.verbose {
+            self.builder.log_global(format!(
+                "Goal {} — {}",
+                goal_context.name, goal_context.proposition.value
+            ));
+        }
         let prover = prover.with_goal(&goal_context)?;
         let guided = guided.map(|p| p.with_goal(&goal_context)).transpose()?;
         let previous_fallbacks = self.builder.hint_fallbacks;

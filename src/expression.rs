@@ -906,7 +906,14 @@ fn parse_partial_expressions(
             }
             if matches!(
                 token.token_type,
-                TokenType::Equals | TokenType::NotEquals | TokenType::Or
+                TokenType::Equals
+                    | TokenType::NotEquals
+                    | TokenType::Or
+                    | TokenType::And
+                    | TokenType::Plus
+                    | TokenType::Minus
+                    | TokenType::Asterisk
+                    | TokenType::Slash
             ) {
                 tokens.skip_newlines();
             }
@@ -1040,7 +1047,10 @@ fn parse_partial_expressions(
 
 // Find the index of the operator that should operate last. (Ie, the root of the tree.)
 // If there are no operators, return None.
-fn find_last_operator(partials: &VecDeque<PartialExpression>) -> Result<Option<usize>> {
+fn find_last_operator(
+    partials: &VecDeque<PartialExpression>,
+    expected_type: ExpressionType,
+) -> Result<Option<usize>> {
     let operators = partials.iter().enumerate().filter_map(|(i, partial)| {
         match partial {
             PartialExpression::Unary(token) => {
@@ -1065,14 +1075,12 @@ fn find_last_operator(partials: &VecDeque<PartialExpression>) -> Result<Option<u
         }
     });
 
-    // At equal precedence the first arrow is the root of the result
-    // chain. Other operators, including application, still group left.
+    // Only function types associate to the right. In propositions, both
+    // spellings of implication group left, matching the pretty-printer.
     let root = operators.reduce(|left, right| {
-        if left.0 > right.0
-            || (left.0 == right.0
-                && matches!(&partials[left.1],
-            PartialExpression::Binary(token) if token.token_type == TokenType::RightArrow))
-        {
+        let type_arrow = expected_type == ExpressionType::Type
+            && matches!(&partials[left.1], PartialExpression::Binary(t) if t.token_type == TokenType::RightArrow);
+        if left.0 > right.0 || (left.0 == right.0 && type_arrow) {
             left
         } else {
             right
@@ -1129,7 +1137,7 @@ fn combine_partial_expressions(
 
     // If there are operators, find the operator that should operate last,
     // and recurse on each of the two sides.
-    if let Some(index) = find_last_operator(&partials)? {
+    if let Some(index) = find_last_operator(&partials, expected_type)? {
         if index == 0 {
             let partial = partials.pop_front().unwrap();
             if let PartialExpression::Unary(token) = partial {
@@ -1262,6 +1270,15 @@ mod tests {
 
     fn check_not_type(input: &str) {
         expect_error(input, ExpressionType::Type);
+    }
+
+    #[test]
+    fn continue_after_infix_operators() {
+        for op in ["or", "and", "+", "-", "*", "/", "=", "!="] {
+            let multiline = Expression::expect_value(&format!("a {op}\n b"));
+            assert_eq!(multiline.to_string(), format!("a {op} b"));
+        }
+        check_not_value("a +");
     }
 
     #[test]
