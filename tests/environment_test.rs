@@ -1398,3 +1398,32 @@ fn a_lambda_cannot_hide_a_theorem_argument() {
     );
     Environment::test().add(&goal("b"));
 }
+
+#[test]
+fn test_line_continuation_with_equals() {
+    let mut env = Environment::new_test();
+    env.add("let inferred =\n true");
+    env.add(
+        r#"
+        let x: Bool =
+            true
+        "#,
+    );
+    env.add(
+        r#"
+        type Nat: axiom
+        theorem foo(a: Nat, b: Nat) {
+            a = b or a != b
+        } by {
+            if not a != b {
+                a =
+                    b
+            }
+            if not a = b {
+                a !=
+                    b
+            }
+        }
+        "#,
+    );
+}

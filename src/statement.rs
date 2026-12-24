@@ -539,6 +539,8 @@ fn parse_let_statement(keyword: Token, tokens: &mut TokenIter) -> Result<Stateme
 
         Some(type_expr)
     };
+    // Both inferred and annotated bindings have consumed the equals sign.
+    tokens.skip_newlines();
     let (value, last_token) = Expression::parse_value(tokens, Terminator::Is(TokenType::NewLine))?;
     let ls = LetStatement {
         name_token,
