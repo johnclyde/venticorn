@@ -2104,9 +2104,24 @@ impl Environment {
             value.insert_stack(0, count),
         );
         let exists = AcornValue::Exists(types.clone(), Box::new(equality.clone()));
-        let source = || Source::anonymous(self.module_id, statement.range(), self.depth);
-        let proof = Proposition::monomorphic(exists, source()).map_err(|e| statement.error(&e))?;
-        let claim = Node::claim(project, self, proof);
+        let claim = if let Some(body) = &ds.body {
+            let block = Block::new(
+                project,
+                self,
+                vec![],
+                vec![],
+                BlockParams::Constraint(exists, ds.value.range()),
+                &statement.first_token,
+                &statement.last_token,
+                Some(body),
+            )?;
+            Node::new_block(project, self, block, None)
+        } else {
+            let source = Source::anonymous(self.module_id, statement.range(), self.depth);
+            let proof =
+                Proposition::monomorphic(exists, source).map_err(|e| statement.error(&e))?;
+            Node::claim(project, self, proof)
+        };
         let index = self.push_node(claim);
         self.add_node_lines(index, &statement.range());
 
