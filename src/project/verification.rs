@@ -406,15 +406,19 @@ impl ProjectBuild<'_, '_, '_> {
         }
         let accepted = if let Some(proofs) = context.certificates.as_deref_mut() {
             let output = &mut proofs.output;
+            let verbose = self.builder.verbose;
             self.builder.finish_search_with(
                 &search.processor,
                 &goal_context,
                 search.outcome,
                 search.elapsed,
                 Some(&mut |prover| {
-                    output
-                        .certs
-                        .push(prover.checked_certificate(project, node)?);
+                    let cert = prover.checked_certificate(project, node)?;
+                    if verbose {
+                        // Check the exact exported sequence as an external certificate.
+                        prover.check_cert(project, node, &cert)?;
+                    }
+                    output.certs.push(cert);
                     Ok(())
                 }),
             )
