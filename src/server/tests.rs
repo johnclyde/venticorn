@@ -528,3 +528,30 @@ async fn select_a_checked_goal_immediately_after_the_first_build() {
     assert_eq!(response.goal_range.unwrap().start.line, 0);
     assert!(response.has_cached_proof && response.steps.is_some());
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn selection_checks_imported_premises_in_the_goal_environment() {
+    let fx = Fixture::new("goal_scope");
+    let text = "from base import T, f, g, h\ntheorem chain(x: T) { f(x) implies h(x) }";
+    fs::write(fx.root.join("base.ac"), "type T: axiom\nlet f: T -> Bool = axiom\nlet g: T -> Bool = axiom\nlet h: T -> Bool = axiom\naxiom first(x: T) { f(x) implies g(x) }\naxiom second(x: T) { g(x) implies h(x) }").unwrap();
+    fs::write(fx.root.join("main.ac"), text).unwrap();
+    fx.open("main.ac", text, 1).await;
+    assert!(fx.finished().await.done > 0);
+    let result = fx
+        .workspace
+        .handle_selection_request(SelectionParams {
+            uri: fx.url("main.ac"),
+            version: 1,
+            selected_line: 1,
+            id: 71,
+        })
+        .await
+        .unwrap();
+    assert!(result.has_cached_proof);
+    let steps = result.steps.unwrap();
+    assert!(!steps.is_empty());
+    assert!(steps
+        .iter()
+        .filter_map(|s| s.location.as_ref())
+        .any(|loc| loc.uri == fx.url("base.ac")));
+}
