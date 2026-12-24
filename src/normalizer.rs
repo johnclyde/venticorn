@@ -1929,6 +1929,22 @@ theorem goal {
         norm.check(&env, "goal", &["g(a, b)"]);
     }
     #[test]
+    fn redefining_a_witness_group_does_not_replace_its_evidence() {
+        let mut n = Normalizer::new();
+        let v = AcornValue::exists(
+            vec![AcornType::Bool],
+            AcornValue::Variable(0, AcornType::Bool),
+        );
+        let clauses = n.normalize_value(&v, false).unwrap();
+        assert!(n
+            .define_synthetic_atoms(0..1, &[])
+            .unwrap_err()
+            .contains("already defined"));
+        assert_eq!(n.get_synthetic_info(0).unwrap().clauses, clauses);
+        assert!(n.has_synthetic_definition(&v).unwrap());
+        assert_eq!(n.witness_counts(), (1, 1));
+    }
+    #[test]
     fn quantified_guard_uses_opposite_scopes_for_the_two_implications() {
         let test = AcornValue::Exists(
             vec![AcornType::Bool],

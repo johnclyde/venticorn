@@ -1,4 +1,5 @@
 // Modified for Venticorn.
+use crate::clause::Clause;
 use crate::literal::Literal;
 
 /// A conjunction of disjunctions with shared variable IDs. Rows are not
@@ -170,6 +171,14 @@ impl Cnf {
             1 => row.pop(),
             _ => None,
         }
+    }
+
+    /// Finish a formula only after all rows have been combined.
+    pub(crate) fn into_clauses(self) -> Vec<Clause> {
+        self.into_iter()
+            .filter(|ls| !ls.iter().any(Literal::is_tautology))
+            .map(Clause::new)
+            .collect()
     }
 
     pub fn and_all(forms: impl IntoIterator<Item = Self>) -> Self {
