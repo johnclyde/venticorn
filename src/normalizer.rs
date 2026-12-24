@@ -363,6 +363,10 @@ impl Normalizer {
         let mut scratch = Self {
             map: self.map.clone(),
             synthetic_types: self.synthetic_types.clone(),
+            // The renderer expands existing function symbols in conditions.
+            // Reuse their identities without supplying any witness evidence.
+            closed_lambdas: self.closed_lambdas.clone(),
+            lifted_lambdas: self.lifted_lambdas.clone(),
             ..Self::new()
         };
         // This existential is Boolean by construction. Lower it once without

@@ -1516,6 +1516,57 @@ fn witness_keys_preserve_slots_across_conjuncts() {
     assert!(!n.has_synthetic_definition(&query(0)).unwrap());
 }
 #[test]
+fn witness_conditions_reuse_known_functions_without_creating_evidence() {
+    use crate::{expression::Expression, project::Project};
+
+    let mut env = Environment::test();
+    env.add(
+        "type Item: axiom\nlet p: (Item -> Item) -> Bool = axiom\nlet q: (Item, Item -> Item) -> Bool = axiom",
+    );
+    let project = Project::new_mock();
+    let eval = |s: &str| {
+        env.bindings
+            .evaluate_value(&Expression::expect_value(s), None, &project)
+            .unwrap()
+    };
+    let mut n = Normalizer::new();
+    let known = eval("p(function(i: Item) { i })");
+    let witness = eval("exists(x: Item) { q(x, function(i: Item) { i }) }");
+    let different = eval("exists(x: Item) { q(x, function(i: Item) { x }) }");
+    n.normalize_value(&known, true).unwrap();
+    assert!(!n.has_synthetic_definition(&witness).unwrap());
+    n.normalize_value(&witness, true).unwrap();
+    let before = n.witness_counts();
+    assert!(n.has_synthetic_definition(&witness).unwrap());
+    assert!(!n.has_synthetic_definition(&different).unwrap());
+    assert_eq!(n.witness_counts(), before);
+}
+
+#[test]
+fn witness_conditions_preserve_the_captured_variable() {
+    use crate::{expression::Expression, project::Project};
+
+    let mut env = Environment::test();
+    env.add("type Item: axiom\nlet p: (Item -> Item) -> Bool = axiom\nlet q: (Item, Item -> Item) -> Bool = axiom");
+    let project = Project::new_mock();
+    let eval = |s: &str| {
+        env.bindings
+            .evaluate_value(&Expression::expect_value(s), None, &project)
+            .unwrap()
+    };
+    let mut n = Normalizer::new();
+    let known = eval("forall(a: Item) { p(function(i: Item) { a }) }");
+    let witness = eval("exists(x: Item) { q(x, function(i: Item) { x }) }");
+    let different = eval("exists(x: Item) { q(x, function(i: Item) { i }) }");
+    n.normalize_value(&known, true).unwrap();
+    n.normalize_value(&witness, true).unwrap();
+    let before = n.witness_counts();
+    assert!(n.has_synthetic_definition(&witness).unwrap());
+    assert!(!n.has_synthetic_definition(&different).unwrap());
+    assert_eq!(n.witness_counts(), before);
+}
+
+#[test]
 fn exact_witness_lookup_cannot_register_its_own_query() {
     let mut n = Normalizer::new();
     let ty = AcornType::Bool;
