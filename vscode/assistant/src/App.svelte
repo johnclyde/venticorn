@@ -11,6 +11,7 @@
   import ProofStep from "./ProofStep.svelte";
 
   // These are updated to reflect the last valid responses from the extension.
+  let selection: SelectionResponse | null = null;
   let searchResponse: SearchResponse | null = null;
   let infoResult: InfoResult | null = null;
   let help: AssistantHelp = { state: "inactive" };
@@ -60,12 +61,20 @@
   onMount(() => {
     const handleMessage = (event: MessageEvent) => {
       if (event.data.type === "help") {
+        selection = null;
         help = event.data.help;
         searchResponse = null;
         infoResult = null;
         return;
       }
+      if (event.data.type === "selection") {
+        selection = event.data.response;
+        searchResponse = null;
+        infoResult = null;
+        return;
+      }
       if (event.data.type === "search") {
+        selection = null;
         handleSearchResponse(event.data.response);
         return;
       }
@@ -132,7 +141,10 @@
 </script>
 
 <main>
-  {#if searchResponse === null || searchResponse.goalName === null}
+  {#if selection !== null && selection.steps !== null}
+    <h1 class="header">{selection.goalName}</h1>
+    <p>Saved proof checked.</p>
+  {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
     <Goal {searchResponse} {showLocation} />
