@@ -114,7 +114,7 @@ pub struct AssumptionInfo {
     pub defined_atom: Option<Atom>,
 
     // Allocated only if a unit simplifies this assumption before activation.
-    pub(crate) original: Option<Box<(Clause, Vec<LiteralTrace>)>>,
+    pub(crate) original: Option<Box<(Clause, ClauseTrace)>>,
 }
 
 /// A single active premise, independent of any later simplification.
@@ -328,12 +328,7 @@ impl ProofStep {
         }
         if let Rule::Assumption(info) = &mut self.rule {
             info.original.get_or_insert_with(|| {
-                let positions = (0..self.clause.len())
-                    .map(|index| LiteralTrace::Output {
-                        index,
-                        flipped: false,
-                    })
-                    .collect();
+                let positions = ClauseTrace::identity(self.clause.len());
                 Box::new((self.clause.clone(), positions))
             });
         }
@@ -348,8 +343,8 @@ impl ProofStep {
     ) -> (Clause, Option<Vec<LiteralTrace>>) {
         if let Rule::Assumption(info) = &mut self.rule {
             if let Some(original) = &mut info.original {
-                ClauseTrace::compose_entries(&mut original.1, changes);
-                return (Clause::update_trace(output, &mut original.1), None);
+                original.1.advance(changes);
+                return (Clause::apply_trace(output, &mut original.1), None);
             }
         }
         Clause::new_composing_traces(output, self.trace.take(), changes)

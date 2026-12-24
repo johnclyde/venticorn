@@ -337,7 +337,7 @@ mod tests {
             unreachable!()
         };
         assert_eq!(
-            info.original.unwrap().1,
+            info.original.unwrap().1.into_inner(),
             [
                 LiteralTrace::Eliminated {
                     step: 7,
