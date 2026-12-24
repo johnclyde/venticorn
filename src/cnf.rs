@@ -74,6 +74,24 @@ impl Cnf {
         }
     }
 
+    pub fn and_all(forms: impl IntoIterator<Item = Self>) -> Self {
+        forms.into_iter().fold(Self::true_value(), Self::and)
+    }
+
+    pub fn or_all(forms: impl IntoIterator<Item = Self>) -> Self {
+        forms.into_iter().fold(Self::false_value(), Self::or)
+    }
+
+    /// Propositional complement under a fixed assignment. Source formulas
+    /// with binders require signed conversion before witnesses are allocated.
+    pub fn negate(&self) -> Self {
+        Self::or_all(
+            self.0
+                .iter()
+                .map(|row| Self::and_all(row.iter().map(|lit| Self::from_literal(lit.negate())))),
+        )
+    }
+
     pub fn and(mut self, other: Self) -> Self {
         self.0.extend(other.0);
         self
@@ -184,4 +202,13 @@ fn validation_distinguishes_ordered_clauses_from_raw_rows() {
     let mut lit = Literal::parse("c0 = c1");
     lit.flip();
     assert!(std::panic::catch_unwind(|| lit.validate()).is_err());
+}
+
+#[cfg(test)]
+#[test]
+fn empty_connectives_are_dual_under_negation() {
+    assert_eq!(Cnf::and_all([]).negate(), Cnf::false_value());
+    assert_eq!(Cnf::or_all([]).negate(), Cnf::true_value());
+    let lit = Cnf::from_literal(Literal::parse("not c1"));
+    assert_eq!(lit.negate().negate(), lit);
 }
