@@ -139,6 +139,7 @@ pub(crate) struct ModuleRecord {
     pub module_hash: Option<ModuleHash>,
     /// Raw source bytes only. Never sufficient for accepting a proof.
     pub content_hash: Option<blake3::Hash>,
+    pub source: Option<String>,
 }
 
 impl ModuleRecord {
@@ -148,6 +149,7 @@ impl ModuleRecord {
             state: Module::None,
             module_hash: None,
             content_hash: None,
+            source: None,
         }
     }
 
@@ -157,16 +159,18 @@ impl ModuleRecord {
             state: Module::Loading,
             module_hash: None,
             content_hash: None,
+            source: None,
         }
     }
 
-    pub fn finish_loading(&mut self, state: Module, hash: Option<ModuleHash>, text: &str) {
+    pub fn finish_loading(&mut self, state: Module, hash: Option<ModuleHash>, text: String) {
         self.content_hash = matches!(state, Module::Ok(_)).then(|| blake3::hash(text.as_bytes()));
         self.module_hash = if matches!(state, Module::Ok(_)) {
             hash
         } else {
             None
         };
+        self.source = self.content_hash.map(|_| text);
         self.state = state;
     }
 }

@@ -1163,6 +1163,11 @@ impl Project {
         Some(self.get_module_hash(module_id)?.fingerprint())
     }
 
+    /// Source snapshot used for parsing, including unsaved editor changes.
+    pub fn module_source(&self, id: ModuleId) -> Option<&str> {
+        self.modules.get(id.index())?.source.as_deref()
+    }
+
     /// Digest of the loaded source before normalization, excluding imports.
     pub fn get_module_content_hash(&self, module_id: ModuleId) -> Option<blake3::Hash> {
         self.modules.get(module_id.index())?.content_hash
@@ -1584,7 +1589,7 @@ impl Project {
         } else {
             None
         };
-        self.modules[module_id.index()].finish_loading(module, fingerprint, &text);
+        self.modules[module_id.index()].finish_loading(module, fingerprint, text);
 
         Ok(module_id)
     }
