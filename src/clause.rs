@@ -28,6 +28,38 @@ impl fmt::Display for Clause {
 }
 
 impl Clause {
+    /// Replace one Boolean comparison by one of its two consequences. Keep
+    /// the original variable IDs and order until the inference trace is built.
+    pub(crate) fn boolean_reduction(
+        &self,
+        index: usize,
+        left_positive: bool,
+    ) -> Option<Vec<Literal>> {
+        let pivot = self.literals.get(index)?;
+        if pivot.left.term_type != crate::term::BOOL
+            || pivot.right.term_type != crate::term::BOOL
+            || pivot.left.is_true()
+            || pivot.right.is_true()
+            || pivot.left == pivot.right
+        {
+            return None;
+        }
+        let mut out = Vec::with_capacity(self.len() + 1);
+        out.extend_from_slice(&self.literals[..index]);
+        out.push(Literal::new(
+            left_positive,
+            pivot.left.clone(),
+            crate::term::Term::new_true(),
+        ));
+        out.push(Literal::new(
+            left_positive ^ pivot.positive,
+            pivot.right.clone(),
+            crate::term::Term::new_true(),
+        ));
+        out.extend_from_slice(&self.literals[index + 1..]);
+        Some(out)
+    }
+
     /// Strip a shared suffix of independent universal inputs from a
     /// positive unit. At least one head must supply the residual type.
     pub(crate) fn extensionality(&self) -> Option<Literal> {
@@ -500,6 +532,45 @@ pub enum LiteralTrace {
 
 #[cfg(test)]
 mod trace_tests {
+    #[test]
+    fn boolean_reduction_preserves_truth_and_bystanders() {
+        use crate::term::{Term, BOOL};
+        let var = |i| Term::atom(BOOL, Atom::Variable(i));
+        let guard = Literal::positive(var(2));
+        for equal in [true, false] {
+            let pivot = Literal::new(equal, var(0), var(1));
+            let c = Clause {
+                literals: vec![guard.clone(), pivot.clone(), guard.clone()],
+            };
+            let rows = [
+                c.boolean_reduction(1, true).unwrap(),
+                c.boolean_reduction(1, false).unwrap(),
+            ];
+            for row in &rows {
+                assert_eq!(row.len(), 4);
+                assert_eq!(row[0], guard);
+                assert_eq!(row[3], guard);
+                assert!(row[1].right.is_true() && row[2].right.is_true());
+                assert_eq!(row[1].left, pivot.left);
+                assert_eq!(row[2].left, pivot.right);
+            }
+            for a in [false, true] {
+                for b in [false, true] {
+                    for g in [false, true] {
+                        let actual = rows
+                            .iter()
+                            .all(|row| g || row[1].positive == a || row[2].positive == b);
+                        assert_eq!(actual, g || ((a == b) == equal));
+                    }
+                }
+            }
+            assert!(c.boolean_reduction(0, false).is_none());
+            assert!(c.boolean_reduction(3, false).is_none());
+        }
+        assert!(Clause::parse("c0 = c1")
+            .boolean_reduction(0, true)
+            .is_none());
+    }
     #[test]
     fn ordinary_clauses_compact_variables_after_cleaning() {
         let input = ["c1(x3)", "c1(x3)", "x3 != x3"]
