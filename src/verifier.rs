@@ -60,6 +60,7 @@ pub struct Verifier {
     config: ProjectConfig,
     target: Option<String>,
     named_module: bool,
+    library: Option<std::path::PathBuf>,
     append_to: Option<std::path::PathBuf>,
     options: RunOptions,
 }
@@ -87,6 +88,7 @@ impl Verifier {
             config,
             target,
             named_module: false,
+            library: None,
             append_to: None,
             options: RunOptions {
                 dataset,
@@ -196,7 +198,7 @@ impl Verifier {
             self.config
         };
         let filtered = config.uses_hints_only();
-        let mut project = Project::local_with_config(start, config)
+        let mut project = Project::with_library(start, self.library.as_deref(), config)
             .map_err(|error| format!("error loading library: {}", error))?;
         let targeted = self.target.is_some();
         let mut load_failure = None;
@@ -322,6 +324,10 @@ impl PreparedVerification<'_> {
 
 #[derive(clap::Args)]
 pub struct VerificationArgs {
+    /// Select the library root or source directory, overriding VENTICORN_LIBRARY.
+    #[clap(long = "lib", value_name = "DIR")]
+    library: Option<std::path::PathBuf>,
+
     /// Verify a module, an .ac file or piped source (-). Omit to verify the library.
     /// Piped source is verified without caching.
     target: Option<String>,
@@ -390,6 +396,7 @@ impl VerificationArgs {
         let named_module = self.module.is_some();
         let mut verifier = Verifier::with_config(config, self.module.or(self.target), false);
         verifier.named_module = named_module;
+        verifier.library = self.library;
         verifier.append_to = self.append_to;
         verifier
     }
