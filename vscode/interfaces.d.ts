@@ -14,6 +14,31 @@ interface ProgressResponse {
   docs: { [url: string]: DocumentProgress };
 }
 
+interface SelectionParams {
+  uri: string;
+  version: number;
+  selectedLine: number;
+  id: number;
+}
+
+interface Step {
+  statement: string;
+  reason: string;
+  location: Location | null;
+}
+
+interface SelectionResponse {
+  uri: string;
+  version: number;
+  failure: string | null;
+  loading: boolean;
+  goalName: string | null;
+  goalRange: Range | null;
+  hasCachedProof: boolean;
+  steps: Array<Step> | null;
+  id: number;
+}
+
 interface SearchParams {
   uri: string;
   version: number;
