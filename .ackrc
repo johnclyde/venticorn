@@ -3,6 +3,9 @@
 --ignore-dir=dist
 --ignore-file=match:/[.]svg$
 --ignore-dir=target
+--ignore-dir=vscode/extension/build
+--ignore-dir=vscode/extension/acornlib/build
+--ignore-dir=.venticorn-cache
 --ignore-dir=.venv
 --ignore-file=match:/[.]ipynb$
 --ignore-file=match:profile.json$
