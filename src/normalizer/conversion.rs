@@ -560,3 +560,30 @@ fn a_signed_lambda_result_cannot_be_used_as_an_unsigned_argument() {
     assert!(c.branching_term(&inner).is_err());
     assert!(c.stack.is_empty());
 }
+
+#[cfg(test)]
+#[test]
+fn lambda_parameters_are_bound_simultaneously() {
+    let n = Normalizer::new();
+    let b = AcornType::Bool;
+    let v = |i| AcornValue::Variable(i, b.clone());
+    let body = AcornValue::IfThenElse(Box::new(v(2)), Box::new(v(3)), Box::new(v(2)));
+    let app = AcornValue::apply(
+        AcornValue::lambda(vec![b.clone(), b.clone()], body),
+        vec![v(1), v(0)],
+    );
+    let x = |i| Term::atom(Term::new_true().term_type, Atom::Variable(i));
+    let mut c = Conversion::proof(&n);
+    let args = [x(4), x(3)];
+    let tree = c.term_with_bindings(&app, &args).unwrap();
+    assert_eq!(
+        tree,
+        Branching::If(Box::new((
+            Guard::Literal(Literal::positive(x(3))),
+            Branching::Plain(x(4)),
+            Branching::Plain(x(3))
+        )))
+    );
+    assert_eq!(c.stack, args);
+    assert_eq!(c.universals, vec![0, 1]);
+}
