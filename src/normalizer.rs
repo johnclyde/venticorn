@@ -1215,6 +1215,33 @@ impl Normalizer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn test_normalizing_forall_inside_lambda() {
+        let mut env = Environment::test();
+        env.add(
+            r#"
+            type Nat: axiom
+
+            let f: (Nat, Nat) -> Bool = axiom
+            let g: Nat -> Bool = axiom
+
+            theorem goal {
+                g = function(x: Nat) {
+                        forall(y: Nat) {
+                            f(x, y)
+                        }
+                    }
+            }
+        "#,
+        );
+        let mut norm = Normalizer::new();
+        norm.check(
+            &env,
+            "goal",
+            &["not g(x0) or f(x0, x1)", "not f(x0, s0(x0)) or g(x0)"],
+        );
+    }
+
+    #[test]
     fn test_normalizing_not_or_exists() {
         let mut env = Environment::test();
         env.add(
