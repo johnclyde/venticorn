@@ -529,14 +529,10 @@ impl Normalizer {
     ) -> Result<Term, String> {
         let policy = policy.into();
         self.register_value(value, policy)?;
-        self.read_term(value)
-    }
-
-    /// Decode a term using only previously registered constant identities.
-    fn read_term(&self, value: &AcornValue) -> Result<Term, String> {
         self.bound_term(value, None)
     }
 
+    /// Decode a term using only previously registered constant identities.
     fn bound_term(&self, value: &AcornValue, bindings: Option<&[Term]>) -> Result<Term, String> {
         match value {
             AcornValue::Variable(i, var_type) => {
@@ -740,17 +736,14 @@ impl Normalizer {
         policy: NewConstantType,
     ) -> Result<Vec<Clause>, String> {
         let (clauses, created) = self.lower_value(value, policy)?;
-        let start = created.start;
-        let result = (|| {
-            if !created.is_empty() {
-                self.define_synthetic_atoms(created, &clauses)?;
+        if !created.is_empty() {
+            let start = created.start;
+            if let Err(error) = self.define_synthetic_atoms(created, &clauses) {
+                self.synthetic_types.truncate(start);
+                return Err(error);
             }
-            Ok(clauses)
-        })();
-        if result.is_err() {
-            self.synthetic_types.truncate(start);
         }
-        result
+        Ok(clauses)
     }
 
     // Compatibility facade for callers inspecting normalized values directly.
@@ -935,7 +928,7 @@ impl Normalizer {
         let defined = match &proposition.source().source_type {
             _ if clauses.iter().all(Clause::is_impossible) => None,
             SourceType::ConstantDefinition(value, _) => {
-                Some(self.read_term(value)?.get_head().clone())
+                Some(self.bound_term(value, None)?.get_head().clone())
             }
             _ => None,
         };
@@ -1189,14 +1182,14 @@ mod tests {
         let v = |t| AcornValue::constant(ModuleId(2), "flag".into(), vec![t], AcornType::Bool);
         let (a, b) = (v(AcornType::Bool), v(AcornType::Empty));
         let mut n = Normalizer::new();
-        assert!(n.read_term(&b).is_err());
+        assert!(n.bound_term(&b, None).is_err());
         n.register_value(
             &AcornValue::and(a.clone(), b.clone()),
             NewConstantType::Global,
         )
         .unwrap();
-        assert_eq!(n.read_term(&b).unwrap().head, Atom::Monomorph(1));
-        assert_eq!(n.read_term(&a).unwrap().head, Atom::Monomorph(0));
+        assert_eq!(n.bound_term(&b, None).unwrap().head, Atom::Monomorph(1));
+        assert_eq!(n.bound_term(&a, None).unwrap().head, Atom::Monomorph(0));
     }
     #[test]
     fn registered_signatures_include_nested_argument_and_result_types() {
@@ -1213,7 +1206,7 @@ mod tests {
         let id = n.declare_synthetic_atom(ty.clone()).unwrap();
         let tid = n.map.get_type_id(&ty).unwrap();
         assert_eq!(
-            n.read_term(&Normalizer::synthetic_value(id, ty))
+            n.bound_term(&Normalizer::synthetic_value(id, ty), None)
                 .unwrap()
                 .term_type,
             tid
@@ -1227,11 +1220,11 @@ mod tests {
         let ty = AcornType::functional(vec![AcornType::Bool], AcornType::Bool);
         let var = AcornValue::Variable(0, ty.clone());
         let mut n = Normalizer::new();
-        assert!(n.read_term(&var).is_err());
+        assert!(n.bound_term(&var, None).is_err());
         assert!(n.map.get_type_id(&ty).is_err());
         n.register_value(&var, NewConstantType::Local).unwrap();
         assert_eq!(
-            n.read_term(&var).unwrap().term_type,
+            n.bound_term(&var, None).unwrap().term_type,
             n.map.get_type_id(&ty).unwrap()
         );
     }
