@@ -189,8 +189,16 @@ impl ModuleCleaner {
                 stats.kept += 1;
             }
         }
+        self.finish()?;
         self.save().map_err(|e| e.to_string())?;
         Ok(stats)
+    }
+
+    fn finish(&self) -> Result<(), String> {
+        if !self.verifies(&self.text)? {
+            return Err("cleaned source failed final verification".into());
+        }
+        Ok(())
     }
 
     fn save(&mut self) -> std::io::Result<()> {
@@ -247,4 +255,25 @@ fn failed_candidate_stops_early_but_full_build_keeps_reporting() {
         assert!(!b.status.is_good());
         assert_eq!(b.metrics.goals_done, count);
     }
+}
+
+#[test]
+fn refuse_to_save_a_candidate_that_lost_a_dependency() {
+    let dir = std::env::temp_dir().join(format!("venticorn-clean-dep-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("demo.ac");
+    let dep = dir.join("base.ac");
+    let source = "import base\ntheorem easy { base.flag } by {\n    true\n}\n";
+    std::fs::write(&dep, "let flag: Bool = true").unwrap();
+    std::fs::write(&path, source).unwrap();
+    let mut cleaner = ModuleCleaner::open(&dir, Some(&dir), "demo").unwrap();
+    assert!(cleaner
+        .try_delete(proof_ranges(source).unwrap().remove(0))
+        .unwrap());
+    std::fs::write(&dep, "let flag: Bool = false").unwrap();
+    assert!(cleaner.clean().is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(dep).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
