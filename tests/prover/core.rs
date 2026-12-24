@@ -839,7 +839,7 @@ fn generated_direct_conclusion_replays_as_a_valid_proof() {
             }
             theorem goal { threeven(zero) }
         "#;
-    let (outcome, generated) = prove_as_main(text, "goal");
+    let (outcome, generated) = render_proof(text, "goal");
     assert_eq!(outcome, Outcome::Success);
     let generated = generated.expect("proof generation failed");
     // Different scorers can choose either valid route to this conclusion.
