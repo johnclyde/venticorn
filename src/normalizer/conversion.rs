@@ -3,50 +3,6 @@ use super::*;
 
 use crate::cnf::Cnf;
 
-/// A quantified guard must be converted in both polarities before
-/// distribution. Complementing a witness would change its meaning.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Guard {
-    Literal(Literal),
-    Formula { positive: Cnf, negative: Cnf },
-}
-
-impl Guard {
-    fn select(self, yes: Cnf, no: Cnf) -> Cnf {
-        match self {
-            Self::Literal(test) => Cnf::cnf_if(test, yes, no),
-            Self::Formula { positive, negative } => negative.or(yes).and(positive.or(no)),
-        }
-    }
-}
-
-impl ExtendedTerm {
-    fn apply(self, args: &[Term], result: TypeId) -> Result<Self, String> {
-        self.try_map(&|head| head.apply_args(args.iter().cloned(), result))
-    }
-
-    fn compare(self, other: Self, positive: bool) -> Cnf {
-        match (self, other) {
-            (Self::Plain(a), Self::Plain(b)) => Cnf::from_literal(Literal::new(positive, a, b)),
-            (Self::If(branch), other) | (other, Self::If(branch)) => {
-                let (test, a, b) = *branch;
-                match (test, a, b, other) {
-                    (Guard::Literal(test), Self::Plain(a), Self::Plain(b), Self::Plain(t)) => {
-                        Cnf::literal_if(
-                            test,
-                            Literal::new(positive, a, t.clone()),
-                            Literal::new(positive, b, t),
-                        )
-                    }
-                    (test, a, b, t) => {
-                        test.select(a.compare(t.clone(), positive), b.compare(t, positive))
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Only the fact path can reserve existential identities.
 enum Symbols<'a> {
     Facts(&'a mut Normalizer),

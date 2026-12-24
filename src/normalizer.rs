@@ -25,49 +25,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use crate::normalization_map::NewConstantType;
-/// A conditional can occur in either argument of another application.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Branching<T> {
-    Plain(T),
-    If(Box<(conversion::Guard, Self, Self)>),
-}
-/// A term with its outstanding choices. The same tree holds partially
-/// assembled application spines while their arguments are converted.
-type ExtendedTerm = Branching<Term>;
 
-impl<T> Branching<T> {
-    fn try_map<U>(self, f: &impl Fn(T) -> Result<U, String>) -> Result<Branching<U>, String> {
-        Ok(match self {
-            Self::Plain(x) => Branching::Plain(f(x)?),
-            Self::If(branch) => {
-                let (test, a, b) = *branch;
-                Branching::If(Box::new((test, a.try_map(f)?, b.try_map(f)?)))
-            }
-        })
-    }
-}
-impl<T: Clone> Branching<Vec<T>> {
-    fn append(self, arg: Branching<T>) -> Self {
-        match (self, arg) {
-            (Self::Plain(mut row), Branching::Plain(x)) => {
-                row.push(x);
-                Self::Plain(row)
-            }
-            (Self::Plain(row), Branching::If(branch)) => {
-                let (test, a, b) = *branch;
-                Self::If(Box::new((
-                    test,
-                    Self::Plain(row.clone()).append(a),
-                    Self::Plain(row).append(b),
-                )))
-            }
-            (Self::If(branch), arg) => {
-                let (test, a, b) = *branch;
-                Self::If(Box::new((test, a.append(arg.clone()), b.append(arg))))
-            }
-        }
-    }
-}
+mod extended_term;
+use extended_term::{Branching, ExtendedTerm, Guard};
+
 /// Negation belongs to the result of the whole predicate. In particular,
 /// a negative argument cannot be turned into a negative application.
 #[derive(Debug, PartialEq, Eq)]
@@ -636,7 +597,7 @@ impl Normalizer {
             return Ok(None);
         };
         match *branch {
-            (conversion::Guard::Literal(test), Branching::Plain(a), Branching::Plain(b)) => {
+            (Guard::Literal(test), Branching::Plain(a), Branching::Plain(b)) => {
                 Ok(Some((test, a, b)))
             }
             _ => Err("expected two plain branches".into()),
