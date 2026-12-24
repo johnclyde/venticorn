@@ -66,13 +66,14 @@ pub struct BuildInfo {
     done: i32,
     total: i32,
     finished: bool,
+    building: bool,
     docs: HashMap<Url, DocumentBuildInfo>,
     live_versions: HashMap<Url, i32>,
 }
 
 impl BuildInfo {
     pub fn is_building(&self) -> bool {
-        self.id.is_some() && !self.finished
+        self.building
     }
 
     pub fn generation(&self) -> u64 {
@@ -90,6 +91,7 @@ impl BuildInfo {
         self.done = 0;
         self.total = 0;
         self.finished = false;
+        self.building = false;
         let mut urls: Vec<_> = self
             .docs
             .keys()
@@ -117,6 +119,7 @@ impl BuildInfo {
         live_versions: HashMap<Url, i32>,
     ) -> Vec<DiagnosticUpdate> {
         let updates = self.invalidate(live_versions);
+        self.building = true;
         for (url, version) in project_versions {
             let publish = self.live_versions.get(&url) == Some(&version);
             self.docs.insert(
@@ -144,8 +147,16 @@ impl BuildInfo {
         if generation != self.generation || self.id != Some(build_id) {
             return false;
         }
+        self.building = false;
         self.finished = true;
         true
+    }
+
+    // A cancelled or empty producer may close without allocating a build ID.
+    pub(crate) fn finish_empty(&mut self, generation: u64) {
+        if self.generation == generation && self.id.is_none() {
+            self.building = false;
+        }
     }
 
     pub fn handle_event(
@@ -305,6 +316,23 @@ mod tests {
         info.invalidate(versions(8));
         assert!(!info.progress().finished);
         assert!(!info.finish(current, 2));
+    }
+
+    #[test]
+    fn building_spans_the_interval_before_the_first_event() {
+        let mut info = BuildInfo::default();
+        assert!(!info.is_building());
+        info.reset([], HashMap::new());
+        assert!(info.is_building());
+        let old = info.generation();
+        info.reset([], HashMap::new());
+        info.finish_empty(old);
+        assert!(info.is_building());
+        info.finish_empty(info.generation());
+        assert!(!info.is_building());
+        info.reset([], HashMap::new());
+        info.invalidate(HashMap::new());
+        assert!(!info.is_building());
     }
 
     #[test]

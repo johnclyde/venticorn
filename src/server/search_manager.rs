@@ -223,14 +223,16 @@ impl SearchManager {
             version: params.version,
             id: params.id,
             loading: false,
-            building: workspace.build.read().await.is_building(),
+            building: false,
             failure: None,
             goal_name: None,
             goal_range: None,
             has_cached_proof: false,
             steps: None,
         };
-        match Self::saved_snapshot(workspace, &params).await {
+        let snapshot = Self::saved_snapshot(workspace, &params).await;
+        response.building = workspace.build.read().await.is_building();
+        match snapshot {
             Err(error) => response.failure = Some(error),
             Ok(None) => response.loading = true,
             Ok(Some((project, module_ref))) => {
