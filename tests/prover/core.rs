@@ -2204,6 +2204,48 @@ fn test_concrete_proof_boolean_equality() {
 }
 
 #[test]
+fn refutation_preserves_rewritten_disequality_for_argument_elimination() {
+    use venticorn::checker::{CheckError, Checker};
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        type T: axiom
+        let power: T -> T = axiom
+        let minus: (T, T) -> T = axiom
+        let plus: (T, T) -> T = axiom
+        let product: (T, T) -> T = axiom
+        let lt: (T, T) -> Bool = axiom
+        let le: (T, T) -> Bool = axiom
+        let gt: (T, T) -> Bool = axiom
+        axiom combine(x: T, y: T) { product(power(x), power(y)) = power(plus(x, y)) }
+        axiom cancel(x: T, y: T) { le(y, x) implies plus(minus(x, y), y) = x }
+        axiom reverse(x: T, y: T) { gt(x, y) = lt(y, x) }
+        axiom weaken(x: T, y: T) { lt(x, y) implies le(x, y) }
+        theorem goal(x: T, y: T) { gt(x, y) implies power(x) = product(power(minus(x, y)), power(y)) }
+        "#,
+    );
+    let module = p.expect_ok("main");
+    let node = p.get_env_by_id(module).unwrap().get_node_by_name("goal");
+    let mut prover = p.prover_for_node(&node, false);
+    prover.set_goal(&node.goal_context().unwrap());
+    assert_eq!(prover.verification_search(), Outcome::Success);
+    let lines = prover.check_concrete(&p, &node).unwrap();
+    Checker::check_refutation(&p, &node, &lines).unwrap();
+
+    // The conditional equality alone does not justify rejecting its guard.
+    let incomplete = [
+        "product(power(minus(x, y)), power(y)) = power(plus(minus(x, y), y))".into(),
+        "not le(y, x) or plus(minus(x, y), y) = x".into(),
+        "not le(y, x)".into(),
+    ];
+    assert!(matches!(
+        Checker::check_refutation(&p, &node, &incomplete),
+        Err(CheckError::Unproved(reason)) if reason.contains("indirect line 3")
+    ));
+}
+
+#[test]
 fn generated_refutation_ends_at_the_first_checked_contradiction() {
     use venticorn::checker::{CheckError, Checker};
     let mut p = Project::new_mock();
