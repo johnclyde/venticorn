@@ -1040,7 +1040,13 @@ impl AcornValue {
                 if let AcornValue::Lambda(mut params, return_value) = function {
                     // Under-application leaves a lambda over the unused parameters.
                     // Extra arguments apply to the returned function, not its binders.
-                    let mut args = app.args;
+                    // Reduce each supplied expression in the caller's scope
+                    // before substitution can duplicate it under a new binder.
+                    let mut args: Vec<_> = app
+                        .args
+                        .into_iter()
+                        .map(|arg| arg.expand_lambdas(stack_size))
+                        .collect();
                     let count = params.len().min(args.len());
                     let remaining = args.split_off(count);
                     let unused = params.split_off(count);
