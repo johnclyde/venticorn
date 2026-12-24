@@ -586,13 +586,7 @@ impl Normalizer {
         }
     }
 
-    /// Returns an error if the value cannot be converted to a literal.
-    /// Swaps left and right if needed, to sort.
-    /// Normalizes literals to <larger> = <smaller>, because that's the logical direction
-    /// to do rewrite-type lookups, on the larger literal first.
-    fn literal_from_value(&self, value: &AcornValue) -> Result<Literal, String> {
-        self.bound_literal(value, None)
-    }
+    /// Produce an oriented literal with explicit binder resolution.
     fn bound_literal(
         &self,
         value: &AcornValue,
@@ -793,7 +787,7 @@ impl Normalizer {
             if left.get_type().is_functional() && left.is_term() && right.is_term() {
                 // Pointwise expansion can erase partial application result types.
                 self.register_value(value, policy)?;
-                let literal = self.literal_from_value(value)?;
+                let literal = self.bound_literal(value, None)?;
                 if !literal.is_tautology() {
                     clauses.push(Clause::new(vec![literal]));
                 }
@@ -1636,7 +1630,7 @@ mod tests {
                     };
                     let value = AcornValue::Binary(op.clone(), Box::new(a), Box::new(b));
                     n.register_value(&value, NewConstantType::Local).unwrap();
-                    let lit = n.literal_from_value(&value).unwrap();
+                    let lit = n.bound_literal(&value, None).unwrap();
                     assert_eq!(lit.positive, (op == BinaryOp::Equals) ^ left ^ right);
                     assert!(lit.right.is_true());
                 }
@@ -2604,7 +2598,7 @@ mod prepared_instance_normalization_tests {
         normalizer
             .register_value(&body, NewConstantType::Local)
             .unwrap();
-        let literal = normalizer.literal_from_value(&body).unwrap();
+        let literal = normalizer.bound_literal(&body, None).unwrap();
         assert!(literal.is_tautology());
         let clause = Clause::new(vec![literal]);
         assert_eq!(
@@ -2622,7 +2616,7 @@ mod prepared_instance_normalization_tests {
         let mut roundtrip_quantifiers = vec![];
         let roundtrip_body = denormalized.remove_forall(&mut roundtrip_quantifiers);
         assert_eq!(roundtrip_quantifiers, quantifiers);
-        let roundtrip = normalizer.literal_from_value(&roundtrip_body).unwrap();
+        let roundtrip = normalizer.bound_literal(&roundtrip_body, None).unwrap();
         assert_eq!(Clause::new(vec![roundtrip]), clause);
         assert!(normalizer
             .normalize(value, true)
