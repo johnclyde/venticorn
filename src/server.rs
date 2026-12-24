@@ -9,7 +9,7 @@ use crate::block::NodeCursor;
 use crate::build_info::BuildInfo;
 use crate::interfaces::{
     InfoParams, InfoResponse, ProgressParams, ProgressResponse, SearchParams, SearchResponse,
-    SearchStatus,
+    SearchStatus, SelectionParams, SelectionResponse,
 };
 pub mod live_document;
 use self::live_document::LiveDocument;
@@ -283,6 +283,14 @@ impl Workspace {
             Err(error) => log(&format!("update failed: {:?}", error)),
         }
         self.spawn_build().await;
+    }
+
+    async fn handle_selection_request(
+        &self,
+        params: SelectionParams,
+    ) -> jsonrpc::Result<SelectionResponse> {
+        let _lifecycle = self.lifecycle.lock().await;
+        Ok(SearchManager::selection(self, params).await)
     }
 
     async fn handle_progress_request(
@@ -599,6 +607,15 @@ impl VenticornLanguageServer {
             .await
     }
 
+    async fn handle_selection_request(
+        &self,
+        params: SelectionParams,
+    ) -> jsonrpc::Result<SelectionResponse> {
+        self.initialized_backend()?
+            .handle_selection_request(params)
+            .await
+    }
+
     async fn handle_search_request(&self, params: SearchParams) -> jsonrpc::Result<SearchResponse> {
         self.initialized_backend()?
             .handle_search_request(params)
@@ -727,6 +744,10 @@ pub async fn run_server(args: ServerArgs) -> std::process::ExitCode {
 
     let (service, socket) =
         LspService::build(move |client| VenticornLanguageServer::new(client, args.clone()))
+            .custom_method(
+                "acorn/selection",
+                VenticornLanguageServer::handle_selection_request,
+            )
             .custom_method("acorn/info", VenticornLanguageServer::handle_info_request)
             .custom_method(
                 "acorn/progress",
