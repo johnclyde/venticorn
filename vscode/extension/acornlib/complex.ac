@@ -315,7 +315,8 @@ theorem conj_conj(a: Complex) {
 theorem abs_squared_conj(a: Complex) {
     a * a.conj = Complex.new(a.abs_squared, Real.0)
 } by {
-    a * a.conj = Complex.new(a.re, a.im) * Complex.new(a.re, -a.im)
+    a.conj.re = a.re
+    a.conj.im = -a.im
     a * a.conj = Complex.new(a.re * a.re - a.im * (-a.im), a.re * (-a.im) + a.im * a.re)
     a * a.conj = Complex.new(a.re * a.re + a.im * a.im, a.re * (-a.im) + a.im * a.re)
     a.re * (-a.im) = -(a.re * a.im)
