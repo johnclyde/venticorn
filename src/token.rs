@@ -69,6 +69,7 @@ pub enum TokenType {
     SupersetEq,
     Subset,
     Superset,
+    QuestionMark,
     Numeral,
     Numerals,
     From,
@@ -414,6 +415,7 @@ impl TokenType {
             TokenType::SupersetEq => "⊇",
             TokenType::Subset => "⊂",
             TokenType::Superset => "⊃",
+            TokenType::QuestionMark => "?",
             TokenType::Numeral => "<numeral>",
             TokenType::Numerals => "numerals",
             TokenType::From => "from",
@@ -594,7 +596,8 @@ impl Token {
             | TokenType::SubsetEq
             | TokenType::SupersetEq
             | TokenType::Subset
-            | TokenType::Superset => Some(SemanticTokenType::OPERATOR),
+            | TokenType::Superset
+            | TokenType::QuestionMark => Some(SemanticTokenType::OPERATOR),
 
             TokenType::Let
             | TokenType::Axiom
@@ -712,6 +715,7 @@ impl Token {
                     '⊇' => TokenType::SupersetEq,
                     '⊂' => TokenType::Subset,
                     '⊃' => TokenType::Superset,
+                    '?' => TokenType::QuestionMark,
                     '+' => TokenType::Plus,
                     '*' => TokenType::Asterisk,
                     '%' => TokenType::Percent,
@@ -1014,6 +1018,15 @@ mod tests {
         assert_eq!(tokens[0].token_type, TokenType::Match);
         assert_eq!(tokens[1].token_type, TokenType::Identifier);
         assert_eq!(tokens[2].token_type, TokenType::Identifier);
+    }
+
+    #[test]
+    fn question_mark_is_a_distinct_operator() {
+        let tokens = Token::scan("foo?.bar");
+        assert_eq!(tokens[1].token_type, TokenType::QuestionMark);
+        assert_eq!(tokens[1].lsp_type(), Some(SemanticTokenType::OPERATOR));
+        assert_eq!(tokens[1].text(), "?");
+        assert_eq!(tokens[2].token_type, TokenType::Dot);
     }
 
     #[test]
