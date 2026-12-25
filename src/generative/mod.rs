@@ -4,3 +4,6 @@ pub mod training_data_writer;
 
 #[cfg(feature = "onnx")]
 pub mod tactics_model;
+
+#[cfg(feature = "onnx")]
+pub mod token_model;
