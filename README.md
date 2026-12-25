@@ -175,7 +175,7 @@ Prefer explicit imports such as `from algebra.groups import Group` in new proofs
 
 Use `venticorn select hello 2` to inspect the goal on line 2 of a module or `venticorn select path/to/hello.ac 2` for a file. Selection rechecks saved proof steps without starting search or writing cache files. A successful selection can still report that no checked proof is available. Use `reverify` to require a proof.
 
-Use dotted module names for subdirectories, such as `algebra.groups`, or a relative or absolute `.ac` file path. The `--module hello` form remains supported. A file outside the library can import from the selected library. `verify` exits unsuccessfully when loading or verification fails. `search` prints its outcome and is intended for interactive investigation. Release builds are recommended for larger libraries. The `fastdev` profile uses release optimization while keeping debug symbols for local debugging and profiling; ordinary release builds omit those symbols. For example, run `cargo build --locked --profile fastdev --bin profile_prover`.
+Use dotted module names for subdirectories, such as `algebra.groups`, or a relative or absolute `.ac` file path. The `--module hello` form remains supported. A file outside the library can import from the selected library. `verify` exits unsuccessfully when loading or verification fails. `search` prints its outcome and is intended for interactive investigation. Release builds are recommended for larger libraries. The `fastdev` profile uses release optimization while keeping debug symbols for local debugging and profiling; ordinary release builds omit those symbols. For example, run `cargo build --locked --profile fastdev --bin profile_saturation`.
 
 Run `venticorn --doc-root DIR` to generate Markdown reference pages for the selected library. Create the directory and its `_category_.json` file first. Generation loads and type-checks the source without running proof search. Repeat the command to replace unchanged generated pages and remove obsolete ones. An edited or handwritten file at a requested path stops the update.
 
@@ -239,3 +239,7 @@ The editor and release tools use the `venticorn` executable. The `venticornserve
 For a new language feature, start with a small example in [the environment tests](tests/environment_test.rs) to exercise parsing and type checking. Add a proof and a nearby false claim in [the prover language tests](tests/prover/language.rs). Run `cargo test --locked --test environment_test --test prover_test` to check both.
 
 Follow a command from [the CLI](src/bin/venticorn.rs) through [project preparation](src/verifier.rs) to [goal verification](src/project/verification.rs). Editor requests enter through [the language server](src/server.rs).
+
+### Profiling local generation
+
+Run `cargo run --release --bin profile_generation -- MODEL_DIR MODULE --goal 0` to measure candidate lines on the first obligation in a loaded module. The goal index starts at zero. Supply a directory containing `config.json`, `tokenizer.json` and `model.onnx`. The report counts checked and rejected suggestions independently of whether the chosen obligation closed. This command leaves the library cache alone.
