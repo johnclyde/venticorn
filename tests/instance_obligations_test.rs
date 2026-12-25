@@ -126,7 +126,7 @@ fn implicit_laws_and_explicit_proofs_create_real_scoped_obligations() {
 }
 
 #[test]
-fn optional_law_free_proofs_are_checked_and_multiple_laws_share_one_goal() {
+fn optional_law_free_proofs_are_checked_and_multiple_laws_have_distinct_goals() {
     let prefix = format!("{UNIT}\ntypeclass T: Marked {{\n flag: Bool\n}}\ninstance Unit: Marked {{\n let flag: Bool = true\n}}");
     let mut env = Environment::new_test();
     env.add(&prefix);
@@ -149,7 +149,13 @@ fn optional_law_free_proofs_are_checked_and_multiple_laws_share_one_goal() {
     let source = format!("{UNIT}\ntypeclass T: Marked {{\n flag: Bool\n enabled {{ T.flag }}\n reflexive(x: T) {{ x = x }}\n}}\ninstance Unit: Marked {{\n let flag: Bool = true\n}}");
     let mut env = Environment::new_test();
     env.add(&source);
-    assert_eq!(env.iter_goals().count(), 1);
+    let names: Vec<_> = env.iter_goals().map(|n| n.goal().unwrap().name).collect();
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    assert_eq!(
+        outcomes(&source, true),
+        [Outcome::Success, Outcome::Success]
+    );
     assert_success(&source);
     assert_rejected_goal(&source.replace("let flag: Bool = true", "let flag: Bool = false"));
     // No required member does not mean no law obligation.

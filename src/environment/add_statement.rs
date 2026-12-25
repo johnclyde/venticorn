@@ -2551,11 +2551,11 @@ impl Environment {
             ),
         );
         if !conditions.is_empty() || instance.proof.is_some() {
-            let goal = if conditions.is_empty() {
-                // An optional law-free proof body is still checked in full.
-                AcornValue::Bool(true)
+            // A written proof with no laws still has to check every body statement.
+            let goals = if conditions.is_empty() {
+                vec![AcornValue::Bool(true)]
             } else {
-                AcornValue::reduce(BinaryOp::And, conditions)
+                conditions
             };
             let mut proof_env = self.child(statement.first_line(), instance.proof.is_none());
             // This denied-scope overlay stages the same declaration; Block creates the lexical child.
@@ -2581,7 +2581,7 @@ impl Environment {
                 &proof_env,
                 vec![],
                 vec![],
-                BlockParams::Instance(goal, range),
+                BlockParams::Instance(goals, range),
                 &statement.first_token,
                 &statement.last_token,
                 instance.proof.as_ref(),

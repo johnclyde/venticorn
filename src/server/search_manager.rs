@@ -304,6 +304,9 @@ impl SearchManager {
             }
         }
         let cursor = NodeCursor::from_path(env, &path);
+        if cursor.node().terminal_count() > 1 {
+            return Err("multiple proof obligations at this line".into());
+        }
         let goal_context = cursor.goal()?;
         let superseded = CancellationToken::new();
         let prover = project
