@@ -82,14 +82,38 @@ class DocumentLifecycleTest(unittest.TestCase):
 
         result = select(1)
         self.assertEqual(result["id"], 18)
-        self.assertEqual(result["goalName"], "first")
+        self.assertEqual([goal["goalName"] for goal in result["goals"]], ["first"])
         self.assertEqual(result["goalRange"]["start"]["line"], 0)
         info = self.session.request("acorn/info", {"searchId": 18, "clauseId": 0})["result"]
         self.assertIn("no search task", info["failure"])
         self.change(2, "theorem second { true }\n")
         self.assertIn("not current", select(1)["failure"])
         self.assertTrue(select(2)["loading"])
-        self.assertIsNone(select(2)["goalName"])
+        self.assertEqual(select(2)["goals"], [])
+
+    def test_selection_includes_all_laws_without_starting_search(self):
+        self.open("""inductive Unit {
+    only
+}
+typeclass T: Marked {
+    flag: Bool
+    enabled { T.flag }
+    reflexive(x: T) { x = x }
+}
+instance Unit: Marked {
+    let flag: Bool = true
+}
+""")
+        result = self.session.request("acorn/selection", {
+            "uri": self.uri, "version": 1, "selectedLine": 8, "id": 19,
+        })["result"]
+        self.assertIsNone(result["failure"])
+        self.assertEqual(result["goalRange"]["start"]["line"], 8)
+        self.assertEqual([goal["goalName"] for goal in result["goals"]], [
+            "Unit.Marked.flag", "forall(x0: Unit) { x0 = x0 }",
+        ])
+        info = self.session.request("acorn/info", {"searchId": 19, "clauseId": 0})["result"]
+        self.assertIn("no search task", info["failure"])
 
     def test_edit_invalidates_cached_search_and_info(self):
         self.open()
