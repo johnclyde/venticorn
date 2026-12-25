@@ -345,7 +345,7 @@ impl Step {
             StepReason::Assumption(source) | StepReason::Skolemization(source) => {
                 let location = project
                     .path_from_module_id(source.module_id())
-                    .and_then(|p| Url::from_file_path(p).ok())
+                    .and_then(|path| project.document_url(&path))
                     .map(|uri| Location {
                         uri,
                         range: source.range,

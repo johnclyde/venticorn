@@ -8,8 +8,6 @@ pub use crate::prover::Outcome;
 use std::collections::{BTreeSet, HashSet};
 use tokio_util::sync::CancellationToken;
 
-use tower_lsp::lsp_types::Url;
-
 use super::active_set::ActiveSet;
 use super::passive_set::PassiveSet;
 use super::proof::{Difficulty, Proof};
@@ -921,7 +919,7 @@ impl Processor {
             Rule::Assumption(info) => {
                 let location = project
                     .path_from_module_id(info.source.module_id())
-                    .and_then(|path| Url::from_file_path(path).ok())
+                    .and_then(|path| project.document_url(&path))
                     .map(|uri| Location {
                         uri,
                         range: info.source.range,
