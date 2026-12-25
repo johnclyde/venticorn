@@ -18,7 +18,7 @@ export class Assistant implements Disposable {
   currentParams: SelectionParams;
   private currentDocument: TextDocument | undefined;
   distPath: string;
-  currentSearchId: number;
+  currentSelectionId: number;
   private availableSearch?: SelectionParams;
   requestViewColumn: number;
   wasDisplayed = false;
@@ -27,7 +27,7 @@ export class Assistant implements Disposable {
   constructor(private readonly client: LanguageClient, distPath: string) {
     this.distPath = distPath;
     this.lastEditor = window.activeTextEditor;
-    this.currentSearchId = 0;
+    this.currentSelectionId = 0;
     this.disposables = [
       commands.registerTextEditorCommand("acorn.showAssistant", (editor) =>
         this.display(editor)
@@ -58,13 +58,13 @@ export class Assistant implements Disposable {
           e.kind === TextEditorSelectionChangeKind.Keyboard
         ) {
           // We only want to trigger on explicit user actions.
-          await this.searchOnSelection(false);
+          await this.handleSelection(false);
         }
       }),
       workspace.onDidSaveTextDocument(async (document) => {
         if (document !== this.selectedEditor()?.document) return;
         this.chooseHelp();
-        await this.searchOnSelection(true);
+        await this.handleSelection(true);
       }),
       window.onDidChangeActiveTextEditor((editor) => {
         if (editor) this.lastEditor = editor;
@@ -98,7 +98,7 @@ export class Assistant implements Disposable {
   }
 
   sendHelp(help: AssistantHelp) {
-    this.currentSearchId++;
+    this.currentSelectionId++;
     this.currentParams = null;
     this.currentDocument = undefined;
     this.panel?.webview.postMessage({ type: "help", help });
@@ -128,7 +128,7 @@ export class Assistant implements Disposable {
   // Runs a new search based on the current selection.
   // If 'force' is true, we always do it.
   // Otherwise, we only do it if the selection has changed.
-  async searchOnSelection(force: Boolean) {
+  async handleSelection(force: boolean) {
     if (!this.client?.isRunning()) {
       return;
     }
@@ -162,7 +162,7 @@ export class Assistant implements Disposable {
       }
 
       this.chooseHelp();
-      let id = this.currentSearchId + 1;
+      let id = this.currentSelectionId + 1;
       const params: SelectionParams = { uri, selectedLine, version, id };
 
       // This view column is probably the one the user is actively writing in.
@@ -185,10 +185,10 @@ export class Assistant implements Disposable {
   // A checked saved proof needs no interactive search. Poll only while the
   // server is loading this version, and discard replies after an edit or move.
   private async requestSelection(params: SelectionParams) {
-    this.currentSearchId = params.id;
+    this.currentSelectionId = params.id;
     this.currentParams = params;
     this.currentDocument = this.selectedEditor()?.document;
-    const current = () => this.panel && this.currentSearchId === params.id &&
+    const current = () => this.panel && this.currentSelectionId === params.id &&
       this.client?.isRunning() && this.matchesEditor(params);
     while (current()) {
       let response: SelectionResponse;
@@ -230,7 +230,7 @@ export class Assistant implements Disposable {
     console.log(
       `search request ${params.id}: ${params.uri} v${params.version} line ${params.selectedLine}`
     );
-    this.currentSearchId = params.id;
+    this.currentSelectionId = params.id;
     this.currentParams = params;
     this.currentDocument = this.selectedEditor()?.document;
 
@@ -243,7 +243,7 @@ export class Assistant implements Disposable {
         params
       );
 
-      if (!this.panel || params.id != this.currentSearchId || !this.matchesEditor(params)) {
+      if (!this.panel || params.id != this.currentSelectionId || !this.matchesEditor(params)) {
         // The request is no longer relevant
         return;
       }
@@ -264,7 +264,7 @@ export class Assistant implements Disposable {
       // The search is not complete. Send another request after waiting a bit.
       let ms = 50;
       await new Promise((resolve) => setTimeout(resolve, ms));
-      if (!this.panel || params.id != this.currentSearchId || !this.matchesEditor(params)) {
+      if (!this.panel || params.id != this.currentSelectionId || !this.matchesEditor(params)) {
         return;
       }
     }
@@ -275,7 +275,7 @@ export class Assistant implements Disposable {
     try {
       if (message.command === "ready") {
         this.chooseHelp();
-        await this.searchOnSelection(true);
+        await this.handleSelection(true);
         return;
       }
       if (message.command === "searchSelection") {
@@ -305,7 +305,7 @@ export class Assistant implements Disposable {
       if (message.command === "infoRequest") {
         const params = this.currentParams;
         if (!this.client?.isRunning() || !params || !this.matchesEditor(params) ||
-            message.params.searchId !== this.currentSearchId) {
+            message.params.searchId !== this.currentSelectionId) {
           return;
         }
         console.log(`info request for clause ${message.params.clauseId}`);
@@ -314,7 +314,7 @@ export class Assistant implements Disposable {
           message.params
         );
         if (!this.panel || this.currentParams !== params || !this.matchesEditor(params) ||
-            response.searchId !== this.currentSearchId) return;
+            response.searchId !== this.currentSelectionId) return;
         if (!response.result) {
           console.log(`info request failed: ${response.failure}`);
           return;
@@ -536,7 +536,7 @@ export class Assistant implements Disposable {
       this.listener.dispose();
       this.listener = null;
       this.panel = null;
-      this.currentSearchId++;
+      this.currentSelectionId++;
       this.currentParams = null;
       this.currentDocument = undefined;
     });
@@ -562,7 +562,7 @@ export class Assistant implements Disposable {
 
     // Always reissue the search request on panel open.
     this.chooseHelp();
-    this.searchOnSelection(true);
+    this.handleSelection(true);
   }
 
   toggle(editor: TextEditor) {
