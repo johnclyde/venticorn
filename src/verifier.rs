@@ -431,7 +431,7 @@ impl VerificationArgs {
         start: &Path,
         target: String,
         line: u32,
-    ) -> Result<crate::project::SelectedGoal, String> {
+    ) -> Result<Vec<crate::project::SelectedGoal>, String> {
         if target == "-" {
             return Err("selection requires a module or file".into());
         }
@@ -448,9 +448,11 @@ impl VerificationArgs {
             return Err(error);
         }
         let project = prepared.project.as_ref();
-        project
-            .select_goal(project.only_target()?, index)?
-            .ok_or_else(|| format!("no goal at line {line}"))
+        let goals = project.select_goals(project.only_target()?, index)?;
+        if goals.is_empty() {
+            return Err(format!("no goal at line {line}"));
+        }
+        Ok(goals)
     }
 
     /// Force proof discovery and checking with no saved evidence or cache writes.

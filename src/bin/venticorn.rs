@@ -142,16 +142,22 @@ fn main() -> ExitCode {
                 .map_err(|e| e.to_string())
                 .and_then(|start| args.verification.select(&start, target, line));
             return match selected {
-                Ok(goal) => {
-                    println!("{}", goal.name);
-                    match goal.steps {
-                        None => println!("No checked proof available."),
-                        Some(steps) if steps.is_empty() => {
-                            println!("Verified without additional proof steps.")
+                Ok(goals) => {
+                    let multiple = goals.len() > 1;
+                    for (index, goal) in goals.into_iter().enumerate() {
+                        if multiple {
+                            print!("Goal {}: ", index + 1);
                         }
-                        Some(steps) => {
-                            for (i, step) in steps.iter().enumerate() {
-                                println!("{}. {}  [{}]", i + 1, step.statement, step.reason);
+                        println!("{}", goal.name);
+                        match goal.steps {
+                            None => println!("No checked proof available."),
+                            Some(steps) if steps.is_empty() => {
+                                println!("Verified without additional proof steps.")
+                            }
+                            Some(steps) => {
+                                for (i, step) in steps.iter().enumerate() {
+                                    println!("{}. {}  [{}]", i + 1, step.statement, step.reason);
+                                }
                             }
                         }
                     }

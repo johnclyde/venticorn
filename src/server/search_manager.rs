@@ -234,7 +234,7 @@ impl SearchManager {
             Err(error) => response.failure = Some(error),
             Ok(None) => response.loading = true,
             Ok(Some((project, module_ref))) => {
-                match project.select_goal(&module_ref, params.selected_line) {
+                match project.select_goals(&module_ref, params.selected_line) {
                     Err(e) => {
                         super::log_with_doc(
                             &params.uri,
@@ -247,14 +247,15 @@ impl SearchManager {
                         );
                         response.failure = Some(e);
                     }
-                    Ok(None) => {}
-                    Ok(Some(goal)) => {
-                        response.goal_range = Some(goal.range);
-                        response.goals.push(crate::interfaces::GoalInfo {
-                            goal_name: goal.name,
-                            has_cached_proof: goal.steps.is_some(),
-                            steps: goal.steps,
-                        });
+                    Ok(goals) => {
+                        response.goal_range = goals.first().map(|goal| goal.range);
+                        for goal in goals {
+                            response.goals.push(crate::interfaces::GoalInfo {
+                                goal_name: goal.name,
+                                has_cached_proof: goal.steps.is_some(),
+                                steps: goal.steps,
+                            });
+                        }
                     }
                 }
             }
