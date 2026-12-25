@@ -2,10 +2,7 @@
 use clap::Parser;
 use std::{path::PathBuf, time::Instant};
 use venticorn::{
-    generative::{
-        generative_prover::{Limits, Rollout},
-        token_model::TokenModel,
-    },
+    generative::generative_prover::{GenerativeProver, Limits},
     goal_context::GenerationGoal,
     project::Project,
 };
@@ -42,12 +39,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(args.goal)
         .ok_or("goal unavailable")?;
     let goal = GenerationGoal::new(&project, &node)?;
-    let model = TokenModel::load(&args.model)?;
-    let start = Instant::now();
-    let mut trial = Rollout::new(goal)?;
-    trial.search(
-        &model,
-        &Limits {
+    let prover = GenerativeProver::load(
+        &args.model,
+        Limits {
             steps: args.steps,
             rollouts: args.rollouts,
             tokens: args.tokens,
@@ -55,6 +49,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             time: std::time::Duration::from_millis(args.milliseconds),
         },
     )?;
+    let start = Instant::now();
+    let trial = prover.search(goal)?;
     println!("{} rollouts", trial.stats.rollouts);
     let time = start.elapsed().as_secs_f64();
     let count = trial.stats.accepted + trial.stats.rejected;
