@@ -216,6 +216,9 @@ impl ProjectBuild<'_, '_, '_> {
             format!("no proposition for line {} in {target}: {error}", line + 1)
         })?;
         let node = NodeCursor::from_path(env, &path);
+        if node.node().terminal_count() > 1 {
+            return Err("multiple proof obligations at this line".into());
+        }
         let mut goal = node.goal()?;
         if !project.use_certs {
             goal.cache_modules = Some(project.cache_modules.clone());

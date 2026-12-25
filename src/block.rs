@@ -83,7 +83,7 @@ pub enum BlockParams<'a> {
     // caller has already denied the instance's own membership in the parent
     // environment, before this block and any of its children are constructed.
     // The goal itself is never introduced as a premise or identity definition.
-    Instance(AcornValue, Range),
+    Instance(Vec<AcornValue>, Range),
 
     // No special params needed
     ForAll,
@@ -159,6 +159,7 @@ impl Block {
         } else {
             env.depth
         };
+        let mut requirements = Vec::new();
         let mut goal = match params {
             BlockParams::Conditional(condition, range) => {
                 subenv.push_node(Node::structural(
@@ -248,8 +249,19 @@ impl Block {
                 ));
                 None
             }
-            BlockParams::Constraint(constraint, range)
-            | BlockParams::Instance(constraint, range) => {
+            BlockParams::Instance(conditions, range) => {
+                requirements = conditions
+                    .into_iter()
+                    .map(|constraint| {
+                        Proposition::new(
+                            constraint,
+                            Source::anonymous(env.module_id, range, goal_depth),
+                        )
+                    })
+                    .collect();
+                None
+            }
+            BlockParams::Constraint(constraint, range) => {
                 // The condition is a goal only, never an assumed theorem.
                 Some(Proposition::new(
                     constraint,
@@ -285,9 +297,11 @@ impl Block {
             }
         };
         // Capture the scope and inconsistency policy only after processing the body.
-        let goal = goal
+        let goals = goal
+            .into_iter()
+            .chain(requirements)
             .map(|g| Goal::block(&subenv, g))
-            .transpose()
+            .collect::<Result<Box<[_]>, _>>()
             .map_err(|message| first_token.error(&message))?;
         Ok(Block {
             advisory_name: None,
@@ -295,7 +309,7 @@ impl Block {
             type_params: type_params.into_iter().map(|p| p.name).collect(),
             args,
             env: subenv,
-            goals: goal.into_iter().collect(),
+            goals,
         })
     }
 
