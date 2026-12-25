@@ -131,6 +131,17 @@ impl GenerativeModel {
         self.config.context_length
     }
     pub fn start(&self, prompt: &str) -> Result<Generation<'_>> {
+        self.start_with_reserve(prompt, 0, || false)?
+            .ok_or_else(|| "generation interrupted".into())
+    }
+
+    /// Retain the most recent prompt tokens and at least one seed token.
+    pub(super) fn start_with_reserve(
+        &self,
+        prompt: &str,
+        reserve: usize,
+        mut stop: impl FnMut() -> bool,
+    ) -> Result<Option<Generation<'_>>> {
         let ids = self.encode(prompt)?;
         if ids.is_empty() {
             return Err("empty model prompt".into());
@@ -140,10 +151,14 @@ impl GenerativeModel {
             ids: Vec::new(),
             cache: None,
         };
-        for &id in &ids[ids.len().saturating_sub(self.context_length())..] {
+        let keep = self.context_length().saturating_sub(reserve).max(1);
+        for &id in &ids[ids.len().saturating_sub(keep)..] {
+            if stop() {
+                return Ok(None);
+            }
             state.advance(id)?;
         }
-        Ok(state)
+        Ok(Some(state))
     }
 }
 

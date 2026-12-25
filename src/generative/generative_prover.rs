@@ -113,7 +113,10 @@ impl<'a, 'env> Rollout<'a, 'env> {
         if expired() {
             return Ok(());
         }
-        let initial = model.start(&self.goal.prompt()?)?;
+        let prompt = self.goal.prompt()?;
+        let Some(initial) = model.start_with_reserve(&prompt, limits.tokens, expired)? else {
+            return Ok(());
+        };
         for index in 0..limits.rollouts {
             if expired() {
                 break;
@@ -122,6 +125,7 @@ impl<'a, 'env> Rollout<'a, 'env> {
                 self.restart()?;
             }
             let mut state = initial.clone();
+            let mut context = prompt.clone();
             for _ in 0..limits.steps {
                 if self.closed || expired() {
                     return Ok(());
@@ -131,8 +135,17 @@ impl<'a, 'env> Rollout<'a, 'env> {
                 if expired() {
                     return Ok(());
                 }
-                if self.offer(next?) {
-                    state = branch;
+                let line = next?;
+                if self.offer(line) && !self.closed {
+                    // A token may span a newline. Carry only the checked prefix
+                    // into the next step, including the actual line separator.
+                    context.push_str(self.lines.last().unwrap());
+                    context.push('\n');
+                    let Some(next) = model.start_with_reserve(&context, limits.tokens, expired)?
+                    else {
+                        return Ok(());
+                    };
+                    state = next;
                 }
             }
             if self.closed {
