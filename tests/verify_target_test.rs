@@ -1835,3 +1835,41 @@ fn reprove_checks_fresh_evidence_without_touching_saved_proofs() {
     assert!(!run(&["--line", "2"]).status.success());
     assert_eq!(fs::read_to_string(saved).unwrap(), "invalid proof");
 }
+
+#[test]
+fn select_and_replay_all_laws_at_the_same_declaration() {
+    let fx = Fixture::new("many_laws");
+    let lib = fx.0.join("library");
+    fs::write(lib.join("main.ac"), "inductive Unit {\n only\n}\ntypeclass T: Marked {\n flag: Bool\n enabled { T.flag }\n reflexive(x:T) { x = x }\n}\ninstance Unit: Marked {\n let flag: Bool = true\n}").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&fx.0)
+            .env("VENTICORN_LIBRARY", &lib)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let select = || run(&["select", "main", "9"]);
+    assert_eq!(text(&select()).matches("No checked proof").count(), 2);
+    let saved = fx.run(&["--certs", "main"]);
+    assert!(saved.status.success(), "{}", text(&saved));
+    let report = text(&select());
+    assert!(
+        report.contains("Goal 1:")
+            && report.contains("Goal 2:")
+            && !report.contains("No checked proof"),
+        "{report}"
+    );
+    let verify = || run(&["--verify", "main", "--line", "9"]);
+    let ok = verify();
+    assert!(
+        ok.status.success() && text(&ok).contains("2/2 OK"),
+        "{}",
+        text(&ok)
+    );
+    let file = lib.join(".venticorn-cache/certificates/main.jsonl");
+    let data = fs::read_to_string(&file).unwrap();
+    assert_eq!(data.lines().count(), 2);
+    fs::write(file, format!("{}\n", data.lines().next().unwrap())).unwrap();
+    assert_eq!(verify().status.code(), Some(1));
+}

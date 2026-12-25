@@ -216,18 +216,40 @@ impl ProjectBuild<'_, '_, '_> {
             format!("no proposition for line {} in {target}: {error}", line + 1)
         })?;
         let node = NodeCursor::from_path(env, &path);
-        if node.node().terminal_count() > 1 {
-            return Err("multiple proof obligations at this line".into());
+        let count = node.node().terminal_count();
+        if count == 0 {
+            return Err(format!("no proof obligation for line {}", line + 1));
         }
-        let mut goal = node.goal()?;
-        if !project.use_certs {
-            goal.cache_modules = Some(project.cache_modules.clone());
-        }
-        self.builder.goals_total = 1;
+        self.builder.goals_total =
+            i32::try_from(count).map_err(|_| "too many obligations on one line")?;
         self.builder.loading_phase_complete();
-        if self.builder.stop_if_requested(&project.build_stopped) {
-            return Ok(());
+        for (index, cursor) in node.terminal_goals().enumerate() {
+            if self.builder.stop_if_requested(&project.build_stopped) {
+                break;
+            }
+            let mut goal = cursor.goal()?;
+            if !project.use_certs {
+                goal.cache_modules = Some(project.cache_modules.clone());
+            }
+            self.build_line_obligation(target, line, cursor, goal, index)?;
+            if self.builder.status.is_error()
+                || (self.builder.exit_on_warning && !self.builder.status.is_good())
+            {
+                break;
+            }
         }
+        Ok(())
+    }
+
+    fn build_line_obligation(
+        &mut self,
+        target: &ModuleRef,
+        line: u32,
+        node: NodeCursor,
+        goal: Goal,
+        index: usize,
+    ) -> Result<(), String> {
+        let project = self.project;
         #[cfg(feature = "onnx")]
         if self.builder.generator.is_some() {
             self.builder.module_proving_started(target);
@@ -246,10 +268,18 @@ impl ProjectBuild<'_, '_, '_> {
                 let pending = &mut proofs.candidates;
                 // Repeated display names are ordered by the same postorder traversal
                 // as a full build. Skip earlier entries without checking unrelated goals.
+                let env = project
+                    .get_env_by_ref(target)
+                    .ok_or_else(|| format!("cannot load {target}"))?;
+                let path = node.path();
                 let mut occurrence = 0;
+                let mut siblings = 0;
                 for earlier in env.iter_goals() {
                     if earlier.path() == path {
-                        break;
+                        if siblings == index {
+                            break;
+                        }
+                        siblings += 1;
                     }
                     if earlier.goal()?.name == goal.name {
                         occurrence += 1;
