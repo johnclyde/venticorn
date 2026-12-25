@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import HelpView from "./Help.svelte";
   import Goal from "./Goal.svelte";
+  import Selection from "./Selection.svelte";
   import ProofStatus from "./ProofStatus.svelte";
   import ProofStep from "./ProofStep.svelte";
 
@@ -141,42 +142,8 @@
 </script>
 
 <main>
-  {#if selection !== null && selection.steps !== null}
-    <Goal goal={selection} {showLocation} />
-    {#if selection.steps.length === 0}
-      <p>Verified without additional proof steps.</p>
-    {:else}
-      <table>
-        <caption>Checked proof with {pluralize(selection.steps.length, "step")}</caption>
-        <thead><tr><th scope="col">Statement</th><th scope="col">Reason</th></tr></thead>
-        <tbody>
-          {#each selection.steps as step}
-            <tr>
-              <td>{step.statement}</td>
-              <td>
-                {#if step.location !== null}
-                  <button type="button" on:click={() => {
-                    if (step.location) showLocation(step.location.uri, step.location.range);
-                  }}>{step.reason}</button>
-                {:else}
-                  {step.reason}
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-  {:else if selection !== null}
-    <Goal goal={selection} {showLocation} />
-    {#if selection.building}
-      <p role="status">Checking proof…</p>
-    {:else}
-    <p>No checked proof is available.</p>
-    <button type="button" on:click={() => {
-      if (selection) vscode.postMessage({ command: "searchSelection", id: selection.id });
-    }}>Search for a proof</button>
-    {/if}
+  {#if selection !== null}
+    <Selection {selection} {showLocation} search={(id) => vscode.postMessage({ command: "searchSelection", id })} />
   {:else if searchResponse === null || searchResponse.goalName === null}
     <HelpView {help} />
   {:else}
@@ -239,22 +206,3 @@
     </div>
   {/if}
 </main>
-
-<style>
-  table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-  caption, th, td { padding: 0.5em 0.4em; }
-  td:first-child { white-space: pre-wrap; font-family: var(--vscode-editor-font-family, monospace); }
-  th:first-child { width: 66%; }
-  tr { border-bottom: 1px solid var(--vscode-panel-border); }
-  th, td, caption { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  td button {
-    padding: 0;
-    border: none;
-    background: none;
-    color: var(--vscode-textLink-foreground);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  td button:hover, td button:focus-visible { text-decoration: underline; }
-</style>
