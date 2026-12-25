@@ -3010,7 +3010,7 @@ impl BindingMap {
                     self.find_unknown_local_constants(result, answer)?;
                 }
             }
-            AcornValue::Not(value) => {
+            AcornValue::Not(value) | AcornValue::Try(value, _) => {
                 self.find_unknown_local_constants(value, answer)?;
             }
         }

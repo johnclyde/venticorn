@@ -96,6 +96,7 @@ fn evaluate(value: &AcornValue, stack: &[Value]) -> Value {
                 BinaryOp::Implies => !boolean(left) || boolean(right),
             })
         }
+        AcornValue::Try(..) => panic!("postfix extraction is outside this match oracle"),
         AcornValue::Not(value) => Value::Bool(!boolean(evaluate(value, stack))),
         AcornValue::ForAll(vars, body) | AcornValue::Exists(vars, body) => {
             let results = assignments(vars).into_iter().map(|values| {

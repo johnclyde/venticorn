@@ -184,6 +184,7 @@ impl<'a> Conversion<'a> {
                 let b = self.signed_cnf(no, negate)?;
                 Ok(guard.select(a, b))
             }
+            AcornValue::Try(..) => Err("postfix ? is unsupported in proofs".into()),
             AcornValue::Not(body) => self.signed_cnf(body, !negate),
             AcornValue::ForAll(types, body) => self.quantified(types, body, !negate, negate),
             AcornValue::Exists(types, body) => self.quantified(types, body, negate, negate),
@@ -529,6 +530,9 @@ impl<'a> Conversion<'a> {
     }
 
     fn branching_term(&mut self, value: &AcornValue) -> Result<ExtendedTerm, String> {
+        if matches!(value, AcornValue::Try(..)) {
+            return Err("postfix ? is unsupported in proofs".into());
+        }
         if let AcornValue::Lambda(params, body) = value {
             return self.lambda_term(value, params, body);
         }
@@ -1158,7 +1162,9 @@ fn visit_variables(value: &mut AcornValue, f: &mut impl FnMut(&mut AtomId)) {
                 visit_variables(arg, f);
             }
         }
-        Lambda(_, body) | ForAll(_, body) | Exists(_, body) | Not(body) => visit_variables(body, f),
+        Lambda(_, body) | ForAll(_, body) | Exists(_, body) | Not(body) | Try(body, _) => {
+            visit_variables(body, f)
+        }
         Binary(_, a, b) => {
             visit_variables(a, f);
             visit_variables(b, f);
