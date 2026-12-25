@@ -199,14 +199,14 @@ impl ReplayContext<'_, '_> {
         proof: Replay<'_>,
         trace: Option<&mut Vec<CertificateStep>>,
     ) -> Result<Progress, CheckError> {
-        // A nested assumption can conflict with a claim proved outside
-        // the branch. Reiteration needs no inference from the conflict.
+        // A nested assumption can conflict with an enclosing fact.
+        // Check direct evidence independently of the inconsistent graph.
         // Never let a submitted proof hide extra lines behind this rule.
         if !self.explicit_false
             && self.checker.has_contradiction()
             && (proof.generated
                 || (proof.indirect.is_empty() && proof.direct.is_none_or(|lines| lines.is_empty())))
-            && self.node.repeats_enclosing_claim()
+            && self.node.has_enclosing_evidence()
         {
             return Ok(Progress::Closed(0));
         }
