@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::Path;
 
-const VERSION: u32 = 1;
+// Covers the arrangement of saved proof obligations as well as the file inventory.
+const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -75,11 +76,14 @@ impl Manifest {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> io::Result<Self> {
-        let value: Self = serde_json::from_slice(bytes)?;
-        if value.version != VERSION {
+        let mut value: Self = serde_json::from_slice(bytes)?;
+        if !(1..=VERSION).contains(&value.version) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("unsupported manifest version {}", value.version),
+                format!(
+                    "unsupported manifest version {} (supported versions 1 through {VERSION})",
+                    value.version
+                ),
             ));
         }
         for (name, hash) in &value.modules {
@@ -87,6 +91,9 @@ impl Manifest {
             blake3::Hash::from_hex(hash)
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid source hash"))?;
         }
+        // Older inventories still describe source files. Every certificate
+        // must independently match and replay against the current goals.
+        value.version = VERSION;
         Ok(value)
     }
 
@@ -163,7 +170,19 @@ fn loading_an_absent_inventory_does_not_create_build_products() {
 #[cfg(test)]
 #[test]
 fn a_future_inventory_cannot_be_accepted_as_a_current_one() {
-    let err = Manifest::from_bytes(br#"{"version":2,"modules":{}}"#).unwrap_err();
+    let err = Manifest::from_bytes(br#"{"version":3,"modules":{}}"#).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-    assert!(err.to_string().contains("version 2"));
+    assert!(err.to_string().contains("version 3"));
+}
+
+#[cfg(test)]
+#[test]
+fn upgrade_only_known_inventory_formats() {
+    assert!(Manifest::from_bytes(br#"{"version":0,"modules":{}}"#).is_err());
+    let old = Manifest::from_bytes(br#"{"version":1,"modules":{}}"#).unwrap();
+    assert_eq!(old, Manifest::new());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&old.to_bytes().unwrap()).unwrap()["version"],
+        2
+    );
 }
