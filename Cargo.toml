@@ -10,9 +10,10 @@ description = "An automated theorem prover and mathematical programming language
 
 [features]
 default = ["onnx"]
-onnx = ["dep:ort", "dep:rand"]
+onnx = ["dep:ort", "dep:rand", "dep:tokenizers"]
 
 [dependencies]
+tokenizers = { version = "0.20", default-features = false, features = ["onig"], optional = true }
 blake3 = "1.5"
 chrono = "0.4.31"
 clap = { version = "4.5.17", features = ["derive"] }

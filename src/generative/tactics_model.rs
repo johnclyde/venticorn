@@ -75,7 +75,7 @@ impl TacticsModel {
         let mut rng = rand::thread_rng();
         for _ in 0..count {
             let logits = self.infer(&bytes)?;
-            bytes.push(sample(&logits, temperature, &mut rng)?);
+            bytes.push(sample(&logits, temperature, &mut rng)? as u8);
         }
         Ok(bytes.split_off(prompt.len()))
     }
@@ -93,18 +93,18 @@ fn window(prompt: &[u8], length: usize) -> Result<(Vec<i64>, usize), Box<dyn Err
     Ok((tokens, recent.len() - 1))
 }
 
-fn sample(
+pub(super) fn sample(
     logits: &[f32],
     temperature: f32,
     rng: &mut impl rand::Rng,
-) -> Result<u8, Box<dyn Error>> {
+) -> Result<usize, Box<dyn Error>> {
     use rand::distributions::{Distribution, WeightedIndex};
-    if logits.len() != 256
+    if logits.is_empty()
         || logits.iter().any(|x| !x.is_finite())
         || !temperature.is_finite()
         || temperature < 0.0
     {
-        return Err("expected finite byte scores and a nonnegative temperature".into());
+        return Err("expected finite token scores and a nonnegative temperature".into());
     }
     let (best, &peak) = logits
         .iter()
@@ -112,12 +112,12 @@ fn sample(
         .max_by(|a, b| a.1.total_cmp(b.1))
         .unwrap();
     if temperature == 0.0 {
-        return Ok(best as u8);
+        return Ok(best);
     }
     let weights = logits
         .iter()
         .map(|&x| ((x as f64 - peak as f64) / temperature as f64).exp());
-    Ok(WeightedIndex::new(weights)?.sample(rng) as u8)
+    Ok(WeightedIndex::new(weights)?.sample(rng))
 }
 
 #[test]
@@ -131,6 +131,10 @@ fn sample_the_newest_bytes_and_reject_invalid_scores() {
     assert_eq!(sample(&scores, 0.0, &mut rng).unwrap(), 137);
     assert_eq!(sample(&scores, 1.0, &mut rng).unwrap(), 137);
     assert!(sample(&scores, -1.0, &mut rng).is_err());
+    let mut large = vec![0.0; 1200];
+    large[999] = 9.0;
+    assert_eq!(sample(&large, 0.0, &mut rng).unwrap(), 999);
+    assert!(sample(&[], 1.0, &mut rng).is_err());
     scores[1] = f32::NAN;
     assert!(sample(&scores, 1.0, &mut rng).is_err());
 }
