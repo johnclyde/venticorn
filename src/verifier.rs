@@ -424,6 +424,15 @@ impl VerificationArgs {
             .ok_or_else(|| format!("no goal at line {line}"))
     }
 
+    /// Force proof discovery and checking with no saved evidence or cache writes.
+    pub fn reprove(self, target: Option<String>) -> Verifier {
+        let mut config = ProjectConfig::fresh();
+        config.use_certs = true;
+        let mut verifier = Verifier::with_config(config, target, false);
+        verifier.library = self.library;
+        verifier
+    }
+
     /// Construct a read-only replay without inheriting any search flags.
     pub fn replay(self, target: Option<String>, training_dir: Option<std::path::PathBuf>) -> Self {
         Self {

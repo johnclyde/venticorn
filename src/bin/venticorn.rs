@@ -68,6 +68,12 @@ enum Command {
         /// Source line counting from one.
         line: u32,
     },
+    /// Search again and check fresh certificates without reading or writing caches.
+    Reprove {
+        target: Option<String>,
+        #[arg(long, requires = "target")]
+        line: Option<u32>,
+    },
     /// Check saved proofs without running search.
     Reverify {
         /// Module name or file to replay. Omit to check the whole library.
@@ -151,6 +157,13 @@ fn main() -> ExitCode {
                     eprintln!("{message}");
                     ExitCode::FAILURE
                 }
+            };
+        }
+        Some(Command::Reprove { target, line }) => {
+            let verifier = args.verification.reprove(target);
+            return match line {
+                Some(line) => verifier.with_line(line).with_verbose(true).run(),
+                None => verifier.run(),
             };
         }
         Some(Command::Reverify { target, line }) => {
