@@ -591,3 +591,28 @@ fn mock_files_follow_the_project_source_root() {
     project.mock("/mocked/foo.ac", FOO_AC);
     assert!(project.has_version(&PathBuf::from("/mocked/foo.ac"), 0));
 }
+
+#[test]
+fn external_mock_and_nested_module_keep_distinct_versions_and_urls() {
+    let mut project = Project::new_mock();
+    project.mock("/mock/nested/main.ac", FOO_AC);
+    project.mock("/outside/main.ac", FOO_AC);
+    let outside = PathBuf::from("/outside/main.ac");
+    project.add_target_by_path(&outside).unwrap();
+    let nested = ModuleRef::named("nested.main");
+    let path = project.path_from_module_ref(&nested).unwrap();
+    project
+        .update_file(path.clone(), &format!("// edit\n{FOO_AC}"), 1)
+        .unwrap();
+    assert!(project.has_version(&path, 1));
+    assert!(project.has_version(&outside, 0));
+    let urls: Vec<_> = project.open_urls().collect();
+    let a = project.url_from_module_ref(&nested).unwrap();
+    let b = project
+        .url_from_module_ref(&ModuleRef::File(outside))
+        .unwrap();
+    assert_ne!(a, b);
+    assert!(urls.contains(&(a, 1)));
+    assert!(urls.contains(&(b, 0)));
+    project.expect_build_ok();
+}
