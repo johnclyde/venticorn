@@ -93,6 +93,20 @@ impl TokenModel {
         Ok(logits.slice(ndarray::s![0, recent.len() - 1, ..]).to_vec())
     }
     pub fn generate(&self, prompt: &str, count: usize, temperature: f32) -> Result<String> {
+        self.continue_text(prompt, count, temperature, false)
+    }
+
+    /// Return at most one line, even when a token straddles the delimiter.
+    pub fn generate_line(&self, prompt: &str, count: usize, temperature: f32) -> Result<String> {
+        self.continue_text(prompt, count, temperature, true)
+    }
+    fn continue_text(
+        &self,
+        prompt: &str,
+        count: usize,
+        temperature: f32,
+        line: bool,
+    ) -> Result<String> {
         let mut ids = self.encode(prompt)?;
         let start = ids.len();
         let mut rng = rand::thread_rng();
@@ -103,6 +117,12 @@ impl TokenModel {
                 return Err("unknown token id".into());
             }
             ids.push(id);
+            if line {
+                let text = self.decode(&ids[start..])?;
+                if let Some((first, _)) = text.split_once('\n') {
+                    return Ok(first.trim_end_matches('\r').to_owned());
+                }
+            }
         }
         self.decode(&ids[start..])
     }

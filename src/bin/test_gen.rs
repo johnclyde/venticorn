@@ -6,6 +6,9 @@ use venticorn::generative::tactics_model::TacticsModel;
 #[derive(Parser)]
 struct Args {
     model: PathBuf,
+    /// Stop at the first line break in a token model.
+    #[clap(long)]
+    line: bool,
     #[clap(default_value = "theorem ")]
     prompt: String,
     /// Number of new tokens for a model directory, or bytes for a legacy file.
@@ -22,9 +25,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let model = venticorn::generative::token_model::TokenModel::load(args.model)?;
         print!(
             "{}",
-            model.generate(&args.prompt, args.bytes, args.temperature)?
+            if args.line {
+                model.generate_line(&args.prompt, args.bytes, args.temperature)?
+            } else {
+                model.generate(&args.prompt, args.bytes, args.temperature)?
+            }
         );
         return Ok(());
+    }
+    if args.line {
+        return Err("--line requires a token model directory".into());
     }
     let model = TacticsModel::load(args.model)?;
     let next = model.generate(args.prompt.as_bytes(), args.bytes, args.temperature)?;
