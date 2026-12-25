@@ -261,6 +261,48 @@ mod tests {
     }
 
     #[test]
+    fn a_conflict_only_allows_reiterating_an_enclosing_claim() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/main.ac",
+            r#"let flag: Bool = axiom
+let other: Bool = axiom
+if not flag {
+    not flag
+    if flag {
+        not flag
+        other
+        flag
+    }
+}
+if not flag {
+    if flag {
+        not flag
+    }
+}"#,
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        let goal = |line| {
+            env.iter_goals()
+                .find(|n| n.node().first_line() == line)
+                .unwrap()
+        };
+        let mut cache = ReplayCache::new(&p);
+        assert!(compare(&mut cache, &p, &goal(3), &[]));
+        let repeated = goal(5);
+        assert!(compare(&mut cache, &p, &repeated, &[]));
+        for lines in [&["unbound"][..], &["false"], &["not flag", "other"]] {
+            assert!(!compare(&mut cache, &p, &repeated, lines));
+        }
+        // An unrelated statement, a branch assumption, and a claim
+        // from a sibling scope cannot bypass the inconsistency check.
+        for line in [6, 7, 12] {
+            assert!(!compare(&mut cache, &p, &goal(line), &[]));
+        }
+    }
+
+    #[test]
     fn cached_and_fresh_decisions_agree_across_sibling_branches() {
         let mut p = Project::new_mock();
         p.mock(

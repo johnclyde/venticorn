@@ -369,6 +369,24 @@ impl<'a> NodeCursor<'a> {
         }
     }
 
+    /// Only a preceding plain claim in an enclosing proof can be reiterated
+    /// here. Branch assumptions, sibling blocks and the current goal are not
+    /// evidence, even when their printed text matches.
+    pub(crate) fn repeats_enclosing_claim(&self) -> bool {
+        let NodeKind::Claim(goal) = &self.node().kind else {
+            return false;
+        };
+        let enclosing = &self.annotated_path[..self.annotated_path.len() - 1];
+        enclosing.iter().rev().any(|(env, index)| {
+            !env.top_level
+                && env.nodes[..*index].iter().rev().any(|prior| {
+                    matches!(&prior.kind, NodeKind::Claim(claim)
+                    if prior.proof_scope == self.node().proof_scope
+                        && claim.value == goal.value)
+                })
+        })
+    }
+
     pub fn env(&self) -> &'a Environment {
         self.annotated_path.last().unwrap().0
     }
