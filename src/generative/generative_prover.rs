@@ -142,6 +142,19 @@ impl<'a, 'env> Rollout<'a, 'env> {
         Ok(())
     }
 
+    /// Export only a completed attempt and recheck the precise submitted lines.
+    pub fn certificate(&self) -> Result<Option<crate::certificate::Certificate>, CheckError> {
+        if !self.closed {
+            return Ok(None);
+        }
+        let cert = crate::certificate::Certificate::new(
+            self.goal.name().to_owned(),
+            Some(self.lines.clone()),
+        );
+        Checker::check_cert(self.goal.project, self.goal.node(), &cert)?;
+        Ok(Some(cert))
+    }
+
     pub fn closed(&self) -> bool {
         self.closed
     }
@@ -194,7 +207,12 @@ mod tests {
         assert_eq!(r.lines(), ["p(a)"]);
         assert_eq!(r.stats.rejected, 5);
         Checker::check_refutation(&p, &node, r.lines()).unwrap();
+        let cert = r.certificate().unwrap().unwrap();
+        assert_eq!(cert.goal, "target");
+        let json = serde_json::to_vec(&cert).unwrap();
+        Checker::check_cert(&p, &node, &serde_json::from_slice(&json).unwrap()).unwrap();
         r.restart().unwrap();
+        assert!(r.certificate().unwrap().is_none());
         assert!(!r.closed() && r.lines().is_empty());
         assert_eq!(r.stats.rollouts, 2);
         assert_eq!(r.stats.accepted, 1);
@@ -214,6 +232,7 @@ mod tests {
         assert!(r.offer("true".into()));
         assert!(!r.closed());
         assert!(Checker::check_refutation(&p, &node, r.lines()).is_err());
+        assert!(r.certificate().unwrap().is_none());
         assert!(!r.offer("flag".into()));
     }
 }
