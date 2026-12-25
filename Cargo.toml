@@ -57,6 +57,15 @@ name = "venticornserver"
 test = false
 
 [[bin]]
+name = "profile_generation"
+test = false
+required-features = ["onnx"]
+
+[[bin]]
+name = "profile_saturation"
+test = false
+
+[[bin]]
 name = "profile_prover"
 test = false
 
