@@ -30,6 +30,12 @@ The companion module `nat_addition.ac` proves the single-digit sums separately s
 
 The release script never commits, pushes a branch, creates a tag or publishes a draft. The Windows build supplies an artifact just like the other platforms.
 
+## Recover from a failed release check
+
+Stop before distribution and compare the reviewed commit, version and tag with the staged artifacts. Inspect any draft and its uploaded assets before retrying. A failed upload can leave a partial draft.
+
+For a packaging failure, rebuild from the reviewed commit, run the local checks again and verify every staged binary before resuming. For a source fix, land the correction through review and prepare a new version. Keep published tags immutable.
+
 ## Release versions
 
 The server and extension share one `major.minor.patch` version, recorded in the root `VERSION` file. Check that `VERSION`, the Rust and extension manifests, and their lockfiles agree, or update them together, using the dependency-free Python tool:
