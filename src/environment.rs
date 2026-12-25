@@ -3,7 +3,8 @@
 use crate::acorn_type::{AcornType, TypeParam};
 use crate::acorn_value::AcornValue;
 use crate::binding_map::BindingMap;
-use crate::block::{Block, Node, NodeCursor};
+use crate::block::Block;
+use crate::node::{Node, NodeCursor};
 
 use crate::fact::{DefinitionFact, Fact};
 use crate::module::ModuleId;
