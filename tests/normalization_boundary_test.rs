@@ -61,3 +61,34 @@ fn structured_skolem_names_keep_their_exact_rejection_diagnostic() {
         .unwrap_err();
     assert_eq!(error, "invalid structured skolem name");
 }
+
+#[test]
+fn a_disjunction_of_conjunctions_preserves_both_alternatives() {
+    use AcornValue as V;
+    let atom = |s: &str| {
+        V::new_constant(
+            venticorn::module::FIRST_NORMAL,
+            s.into(),
+            vec![],
+            AcornType::Bool,
+        )
+    };
+    let [a, b, c, d] = ["a", "b", "c", "d"].map(atom);
+    let claim = V::or(V::and(a.clone(), b.clone()), V::and(c.clone(), d.clone()));
+    let mut normalizer = Normalizer::new();
+    let mut clauses = |value: &V| normalizer.normalize_value(value, false).unwrap();
+    let positive = clauses(&claim);
+    let negative = clauses(&claim.negate());
+    assert_eq!(positive.len(), 4);
+    assert_eq!(negative.len(), 2);
+    for (left, right) in [(&a, &c), (&b, &c), (&a, &d), (&b, &d)] {
+        let expected = clauses(&V::or(left.clone(), right.clone()));
+        assert_eq!(expected.len(), 1);
+        assert!(positive.contains(&expected[0]));
+    }
+    for (left, right) in [(a, b), (c, d)] {
+        let expected = clauses(&V::or(left.negate(), right.negate()));
+        assert_eq!(expected.len(), 1);
+        assert!(negative.contains(&expected[0]));
+    }
+}
