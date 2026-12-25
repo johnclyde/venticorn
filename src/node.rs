@@ -369,22 +369,69 @@ impl<'a> NodeCursor<'a> {
         }
     }
 
-    /// Only a preceding plain claim in an enclosing proof can be reiterated
-    /// here. Branch assumptions, sibling blocks and the current goal are not
-    /// evidence, even when their printed text matches.
-    pub(crate) fn repeats_enclosing_claim(&self) -> bool {
+    /// A claim established before entering this branch remains available.
+    /// A branch equality can also rewrite an enclosing claim or assumption.
+    /// This check never consults the graph containing the conflict.
+    pub(crate) fn has_enclosing_evidence(&self) -> bool {
+        use crate::acorn_value::BinaryOp;
+        use crate::source::SourceType;
         let NodeKind::Claim(goal) = &self.node().kind else {
             return false;
         };
-        let enclosing = &self.annotated_path[..self.annotated_path.len() - 1];
-        enclosing.iter().rev().any(|(env, index)| {
-            !env.top_level
-                && env.nodes[..*index].iter().rev().any(|prior| {
-                    matches!(&prior.kind, NodeKind::Claim(claim)
-                    if prior.proof_scope == self.node().proof_scope
-                        && claim.value == goal.value)
-                })
-        })
+        let Some(((env, index), enclosing)) = self.annotated_path.split_last() else {
+            return false;
+        };
+        let scope = self.node().proof_scope();
+        let equality = env.nodes[..*index].iter().find_map(|node| {
+            let prop = node.proposition()?;
+            if node.proof_scope() != scope
+                || !matches!(prop.source.source_type, SourceType::Premise)
+            {
+                return None;
+            }
+            let AcornValue::Binary(BinaryOp::Equals, left, right) = &prop.value else {
+                return None;
+            };
+            match (&**left, &**right) {
+                (AcornValue::Constant(a), AcornValue::Constant(b)) if a != b => Some((a, b)),
+                _ => None,
+            }
+        });
+        for (env, index) in enclosing.iter().rev() {
+            if env.top_level {
+                break;
+            }
+            for prior in env.nodes[..*index].iter().rev() {
+                if prior.proof_scope() != scope {
+                    continue;
+                }
+                let Some(prop) = prior.proposition() else {
+                    continue;
+                };
+                let claim = matches!(prior.kind, NodeKind::Claim(_));
+                if prop.value == goal.value {
+                    if claim {
+                        return true;
+                    }
+                    continue;
+                }
+                let Some((a, b)) = equality else { continue };
+                if !claim && !matches!(prop.source.source_type, SourceType::Premise) {
+                    continue;
+                }
+                // Only closed constants are substituted, so this cannot
+                // capture bound variables or introduce a new witness.
+                for (from, to) in [(a, b), (b, a)] {
+                    let rewritten = prop.value.replace_constants(0, &|c, _| {
+                        (c == from).then(|| AcornValue::Constant(to.clone()))
+                    });
+                    if rewritten == goal.value {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 
     pub fn env(&self) -> &'a Environment {

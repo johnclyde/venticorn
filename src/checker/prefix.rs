@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conflict_only_allows_reiterating_an_enclosing_claim() {
+    fn a_conflict_requires_evidence_from_the_enclosing_proof() {
         let mut p = Project::new_mock();
         p.mock(
             "/mock/main.ac",
@@ -298,6 +298,55 @@ if not flag {
         // An unrelated statement, a branch assumption, and a claim
         // from a sibling scope cannot bypass the inconsistency check.
         for line in [6, 7, 12] {
+            assert!(!compare(&mut cache, &p, &goal(line), &[]));
+        }
+    }
+
+    #[test]
+    fn an_equality_rewrites_only_the_matching_enclosing_fact() {
+        let mut p = Project::new_mock();
+        p.mock(
+            "/mock/main.ac",
+            r#"type T: axiom
+let x: T = axiom
+let y: T = axiom
+let z: T = axiom
+let p: T -> Bool = axiom
+let q: T -> Bool = axiom
+if p(x) {
+    if not p(y) {
+        if x = y {
+            p(y)
+            q(y)
+            p(z)
+        }
+        if y = x {
+            p(y)
+        }
+    }
+}
+if q(x) {
+    if not q(y) {
+        if x = y {
+            p(y)
+        }
+    }
+}"#,
+        );
+        let id = p.expect_ok("main");
+        let env = p.get_env_by_id(id).unwrap();
+        let goal = |line| {
+            env.iter_goals()
+                .find(|n| n.node().first_line() == line)
+                .unwrap()
+        };
+        let mut cache = ReplayCache::new(&p);
+        for line in [9, 14] {
+            let node = goal(line);
+            assert!(compare(&mut cache, &p, &node, &[]));
+            assert!(!compare(&mut cache, &p, &node, &["unbound"]));
+        }
+        for line in [10, 11, 21] {
             assert!(!compare(&mut cache, &p, &goal(line), &[]));
         }
     }
