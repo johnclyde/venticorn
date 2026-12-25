@@ -9,6 +9,7 @@ pub struct Attempts {
     pub rollouts: usize,
 }
 
+#[derive(Clone, Debug)]
 pub struct Limits {
     pub steps: usize,
     pub rollouts: usize,
@@ -25,6 +26,36 @@ impl Default for Limits {
             temperature: 0.8,
             time: std::time::Duration::from_secs(5),
         }
+    }
+}
+
+/// Share a loaded model across goal processors, never a goal's mutable state.
+#[cfg(feature = "onnx")]
+#[derive(Clone)]
+pub struct GenerativeProver {
+    model: std::sync::Arc<super::token_model::TokenModel>,
+    pub limits: Limits,
+}
+
+#[cfg(feature = "onnx")]
+impl GenerativeProver {
+    pub fn load(
+        path: impl AsRef<std::path::Path>,
+        limits: Limits,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        Ok(Self {
+            model: std::sync::Arc::new(super::token_model::TokenModel::load(path)?),
+            limits,
+        })
+    }
+
+    pub fn search<'a, 'env>(
+        &self,
+        goal: GenerationGoal<'a, 'env>,
+    ) -> Result<Rollout<'a, 'env>, Box<dyn std::error::Error>> {
+        let mut trial = Rollout::new(goal)?;
+        trial.search(&self.model, &self.limits)?;
+        Ok(trial)
     }
 }
 
