@@ -600,6 +600,11 @@ impl<F: Fn(ModuleId) -> Option<ModuleRef>> PolicyHasher<'_, F> {
                 self.value(left)?;
                 self.value(right)?;
             }
+            AcornValue::Try(x, t) => {
+                self.tag(11);
+                self.ty(t)?;
+                self.value(x)?;
+            }
             AcornValue::Not(value) => {
                 self.tag(6);
                 self.value(value)?;

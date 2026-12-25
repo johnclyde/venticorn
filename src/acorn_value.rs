@@ -217,6 +217,9 @@ pub enum AcornValue {
 
     Not(Box<AcornValue>),
 
+    /// A postfix extraction and the specialized constructor payload type.
+    Try(Box<AcornValue>, AcornType),
+
     /// Quantifiers that introduce variables onto the stack.
     ForAll(Vec<AcornType>, Box<AcornValue>),
     Exists(Vec<AcornType>, Box<AcornValue>),
@@ -268,6 +271,7 @@ impl fmt::Display for Subvalue<'_> {
                     Subvalue::new(right, self.stack_size)
                 )
             }
+            AcornValue::Try(value, _) => write!(f, "{}?", Subvalue::new(value, self.stack_size)),
             AcornValue::Not(a) => {
                 write!(f, "not {}", Subvalue::new(a, self.stack_size))
             }
@@ -369,6 +373,7 @@ impl AcornValue {
     /// Compare the result type of a checked value without copying stored types.
     pub fn is_type(&self, expected: &AcornType) -> bool {
         match self {
+            Self::Try(_, ty) => ty == expected,
             Self::Variable(_, ty) => ty == expected,
             Self::Constant(c) => &c.instance_type == expected,
             Self::IfThenElse(_, yes, _) => yes.is_type(expected),
@@ -408,6 +413,7 @@ impl AcornValue {
                 AcornType::functional(args.clone(), return_value.get_type())
             }
             AcornValue::Binary(_, _, _) => AcornType::Bool,
+            AcornValue::Try(_, ty) => ty.clone(),
             AcornValue::Not(_) => AcornType::Bool,
             AcornValue::ForAll(_, _) => AcornType::Bool,
             AcornValue::Exists(_, _) => AcornType::Bool,
@@ -679,6 +685,7 @@ impl AcornValue {
             }
             AcornValue::Lambda(_, _) => false,
             AcornValue::Binary(_, _, _) => false,
+            AcornValue::Try(..) => false,
             AcornValue::Not(_) => false,
             AcornValue::ForAll(_, _) => false,
             AcornValue::Exists(_, _) => false,
@@ -793,6 +800,10 @@ impl AcornValue {
                 Box::new(left.bind_values(first_binding_index, stack_size, values)),
                 Box::new(right.bind_values(first_binding_index, stack_size, values)),
             ),
+            AcornValue::Try(x, t) => AcornValue::Try(
+                Box::new(x.bind_values(first_binding_index, stack_size, values)),
+                t,
+            ),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.bind_values(
                 first_binding_index,
                 stack_size,
@@ -870,6 +881,7 @@ impl AcornValue {
                 Box::new(left.insert_stack(index, increment)),
                 Box::new(right.insert_stack(index, increment)),
             ),
+            AcornValue::Try(x, t) => AcornValue::Try(Box::new(x.insert_stack(index, increment)), t),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.insert_stack(index, increment))),
             AcornValue::ForAll(quants, value) => {
                 AcornValue::ForAll(quants, Box::new(value.insert_stack(index, increment)))
@@ -978,6 +990,9 @@ impl AcornValue {
                 Box::new(left.replace_function_equality(stack_size)),
                 Box::new(right.replace_function_equality(stack_size)),
             ),
+            AcornValue::Try(x, t) => {
+                AcornValue::Try(Box::new(x.replace_function_equality(stack_size)), t.clone())
+            }
             AcornValue::Not(x) => {
                 AcornValue::Not(Box::new(x.replace_function_equality(stack_size)))
             }
@@ -1068,6 +1083,7 @@ impl AcornValue {
                 Box::new(left.expand_lambdas(stack_size)),
                 Box::new(right.expand_lambdas(stack_size)),
             ),
+            AcornValue::Try(x, t) => AcornValue::Try(Box::new(x.expand_lambdas(stack_size)), t),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.expand_lambdas(stack_size))),
             AcornValue::ForAll(quants, value) => {
                 let new_stack_size = stack_size + quants.len() as AtomId;
@@ -1209,6 +1225,11 @@ impl AcornValue {
                 }
                 None
             }
+            AcornValue::Try(value, t) => value.extract_one_match(stack_size).map(|extracted| {
+                in_context(extracted, |result, _| {
+                    AcornValue::Try(Box::new(result), t.clone())
+                })
+            }),
             AcornValue::Not(value) => value.extract_one_match(stack_size).map(|extracted| {
                 in_context(extracted, |result, _| AcornValue::Not(Box::new(result)))
             }),
@@ -1242,6 +1263,10 @@ impl AcornValue {
                     Box::new(right.replace_match(stack_size)?),
                 ))
             }
+            AcornValue::Try(value, ty) => Ok(AcornValue::Try(
+                Box::new(value.replace_match(stack_size)?),
+                ty,
+            )),
             AcornValue::Not(value) => {
                 Ok(AcornValue::Not(Box::new(value.replace_match(stack_size)?)))
             }
@@ -1322,6 +1347,10 @@ impl AcornValue {
                 let new_right = right.replace_constants(stack_size, replacer);
                 AcornValue::Binary(*op, Box::new(new_left), Box::new(new_right))
             }
+            AcornValue::Try(x, t) => AcornValue::Try(
+                Box::new(x.replace_constants(stack_size, replacer)),
+                t.clone(),
+            ),
             AcornValue::Not(x) => {
                 AcornValue::Not(Box::new(x.replace_constants(stack_size, replacer)))
             }
@@ -1440,7 +1469,7 @@ impl AcornValue {
                 }
                 Ok(())
             }
-            AcornValue::Not(x) => x.validate_against_stack(stack),
+            AcornValue::Not(x) | AcornValue::Try(x, _) => x.validate_against_stack(stack),
             AcornValue::Constant(_) | AcornValue::Bool(_) => Ok(()),
         }
     }
@@ -1461,7 +1490,8 @@ impl AcornValue {
             Self::Lambda(_, body)
             | Self::ForAll(_, body)
             | Self::Exists(_, body)
-            | Self::Not(body) => body.contains_value(test),
+            | Self::Not(body)
+            | Self::Try(body, _) => body.contains_value(test),
             Self::Binary(_, left, right) => left.contains_value(test) || right.contains_value(test),
             Self::IfThenElse(c, a, b) => {
                 c.contains_value(test) || a.contains_value(test) || b.contains_value(test)
@@ -1492,6 +1522,7 @@ impl AcornValue {
                 types.iter().all(predicate) && body.all_types(predicate)
             }
             Self::Binary(_, left, right) => left.all_types(predicate) && right.all_types(predicate),
+            Self::Try(body, t) => predicate(t) && body.all_types(predicate),
             Self::Not(body) => body.all_types(predicate),
             Self::IfThenElse(condition, yes, no) => {
                 condition.all_types(predicate)
@@ -1586,6 +1617,9 @@ impl AcornValue {
                     .collect();
                 AcornValue::Match(Box::new(new_scrutinee), new_cases)
             }
+            AcornValue::Try(x, t) => {
+                AcornValue::Try(Box::new(x.instantiate(params)), t.instantiate(params))
+            }
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.instantiate(params))),
             AcornValue::Constant(c) => AcornValue::Constant(c.instantiate(params)),
             AcornValue::Bool(_) => self.clone(),
@@ -1652,6 +1686,10 @@ impl AcornValue {
                     .collect();
                 AcornValue::Match(Box::new(new_scrutinee), new_cases)
             }
+            AcornValue::Try(x, t) => AcornValue::Try(
+                Box::new(x.parametrize(module, type_names)),
+                t.parametrize(module, type_names),
+            ),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.parametrize(module, type_names))),
             AcornValue::Constant(c) => {
                 AcornValue::Constant(c.map_types(|t| t.parametrize(module, type_names)))
@@ -1676,6 +1714,7 @@ impl AcornValue {
             AcornValue::IfThenElse(cond, if_value, else_value) => {
                 cond.is_generic() || if_value.is_generic() || else_value.is_generic()
             }
+            AcornValue::Try(x, t) => t.is_generic() || x.is_generic(),
             AcornValue::Not(x) => x.is_generic(),
             AcornValue::Constant(c) => c.is_generic(),
             AcornValue::Bool(_) => false,
@@ -1706,6 +1745,7 @@ impl AcornValue {
             AcornValue::IfThenElse(cond, if_value, else_value) => {
                 cond.has_arbitrary() || if_value.has_arbitrary() || else_value.has_arbitrary()
             }
+            AcornValue::Try(x, t) => t.has_arbitrary() || x.has_arbitrary(),
             AcornValue::Not(x) => x.has_arbitrary(),
             AcornValue::Constant(c) => c.has_arbitrary(),
             AcornValue::Bool(_) => false,
@@ -1768,6 +1808,10 @@ impl AcornValue {
                     result.for_each_type(f);
                 }
             }
+            AcornValue::Try(x, t) => {
+                f(t);
+                x.for_each_type(f)
+            }
             AcornValue::Not(x) => x.for_each_type(f),
             AcornValue::Constant(c) => {
                 f(&c.instance_type);
@@ -1808,7 +1852,7 @@ impl AcornValue {
                     result.for_each_constant(f);
                 }
             }
-            AcornValue::Not(x) => x.for_each_constant(f),
+            AcornValue::Not(x) | AcornValue::Try(x, _) => x.for_each_constant(f),
             AcornValue::Constant(c) => f(c),
         }
     }
@@ -1870,6 +1914,7 @@ impl AcornValue {
                     .collect();
                 AcornValue::Match(Box::new(new_scrutinee), new_cases)
             }
+            AcornValue::Try(x, t) => AcornValue::Try(Box::new(x.to_arbitrary()), t.to_arbitrary()),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.to_arbitrary())),
             AcornValue::Constant(c) => AcornValue::Constant(c.map_types(AcornType::to_arbitrary)),
             AcornValue::Bool(_) => self.clone(),
@@ -1938,6 +1983,10 @@ impl AcornValue {
                     .collect();
                 AcornValue::Match(Box::new(new_scrutinee), new_cases)
             }
+            AcornValue::Try(x, t) => AcornValue::Try(
+                Box::new(x.genericize_selected(params)),
+                t.genericize_selected(params),
+            ),
             AcornValue::Not(x) => AcornValue::Not(Box::new(x.genericize_selected(params))),
             AcornValue::Constant(c) => AcornValue::Constant(c.genericize_selected(params)),
             AcornValue::Bool(_) => self.clone(),

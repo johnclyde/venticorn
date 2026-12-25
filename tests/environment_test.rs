@@ -1143,3 +1143,19 @@ fn pattern_witnesses_remain_out_of_scope_during_their_proof() {
     env.bad("let id(a) = true by {\n a\n}");
     assert!(!env.bindings.has_constant_name("a"));
 }
+
+#[test]
+fn postfix_requires_a_unary_constructor_and_the_right_payload() {
+    let mut env = Environment::new_test();
+    env.bad("let bad: Bool = true?");
+    env.add("inductive PairChoice {\n none\n some(Bool, Bool)\n}\nlet pair: PairChoice = PairChoice.none");
+    env.bad("let bad: Bool = pair?");
+    env.add("inductive Switch {\n none\n some(Bool)\n}\nlet switch: Switch = Switch.some(true)");
+    env.bad("let bad: Switch = switch?");
+    env.add("let flag: Bool = switch?");
+    env.bindings.expect_good_code("switch?");
+    let extracted = env.bindings.get_definition("flag").unwrap();
+    let mut normalizer = venticorn::normalizer::Normalizer::new();
+    let err = normalizer.normalize_value(extracted, false).unwrap_err();
+    assert!(err.contains("postfix"), "{err}");
+}

@@ -1020,6 +1020,30 @@ impl<'ctx> Evaluator<'ctx> {
                 ))),
             },
             Expression::Unary(token, expr) => match token.token_type {
+                TokenType::QuestionMark => {
+                    let inner = self.evaluate_value_with_stack(stack, expr, None)?;
+                    let ty = inner.get_type();
+                    let AcornType::Data(data, params) = &ty else {
+                        return Err(token
+                            .error("postfix ? expects a datatype with a unary some constructor"));
+                    };
+                    let some = self
+                        .direct_datatype_attribute(data, "some")
+                        .ok_or_else(|| token.error("missing some constructor"))?
+                        .resolve_constant(token, params.clone(), self.bindings.proof_scope())?;
+                    self.expect_constructor(&ty, &some, token)?;
+                    let AcornType::Function(signature) = some.get_type() else {
+                        return Err(token.error("some must take one argument"));
+                    };
+                    if signature.arg_types.len() != 1 || *signature.return_type != ty {
+                        return Err(
+                            token.error("expected a unary some constructor for the operand type")
+                        );
+                    }
+                    let payload = &signature.arg_types[0];
+                    payload.check_eq(expected_type, token)?;
+                    Ok(AcornValue::Try(Box::new(inner), payload.clone()))
+                }
                 TokenType::Not => {
                     AcornType::Bool.check_eq(expected_type, expression)?;
                     let value =

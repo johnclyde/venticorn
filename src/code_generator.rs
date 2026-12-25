@@ -710,6 +710,10 @@ impl<'a> CodeGenerator<'a> {
                 let right = self.value_to_expr(right)?;
                 Ok(Expression::generate_binary(left, op.token_type(), right))
             }
+            AcornValue::Try(x, _) => Ok(Expression::generate_unary(
+                TokenType::QuestionMark,
+                self.value_to_expr(x)?,
+            )),
             AcornValue::Not(x) => {
                 let x = self.value_to_expr(x)?;
                 Ok(Expression::generate_unary(TokenType::Not, x))

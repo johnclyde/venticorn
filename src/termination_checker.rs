@@ -58,7 +58,7 @@ impl TerminationChecker {
                 self.traverse(body);
                 self.substructure_map.truncate(size);
             }
-            AcornValue::Not(value) => self.traverse(value),
+            AcornValue::Not(value) | AcornValue::Try(value, _) => self.traverse(value),
             AcornValue::Binary(_, left, right) => {
                 self.traverse(left);
                 self.traverse(right);
