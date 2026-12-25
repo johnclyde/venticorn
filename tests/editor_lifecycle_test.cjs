@@ -117,7 +117,7 @@ function loadExtension({ failInitialization = false, serverPath = "/server", pla
     async sendRequest(method, params) {
       state.requests++;
       state.requestCalls.push({ method, params });
-      if (method === "acorn/selection") return { ...params, goalName: "goal", hasCachedProof: false, steps: null, loading: false };
+      if (method === "acorn/selection") return { ...params, goals: [{ goalName: "goal", hasCachedProof: false, steps: null }], loading: false };
       if (method === "acorn/search") return { loading: false, status: { outcome: "Success" } };
       return undefined;
     }

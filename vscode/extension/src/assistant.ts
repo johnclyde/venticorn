@@ -209,16 +209,16 @@ export class Assistant implements Disposable {
         await new Promise(resolve => setTimeout(resolve, 50));
         continue;
       }
-      if (response.goalName === null) {
+      if (response.goals.length === 0) {
         this.chooseHelp();
-      } else if (response.hasCachedProof && response.steps !== null) {
+      } else if (response.goals.every(goal => goal.hasCachedProof && goal.steps !== null)) {
         this.panel?.webview.postMessage({ type: "selection", response });
       } else if (response.building) {
         this.panel?.webview.postMessage({ type: "selection", response });
         await new Promise(resolve => setTimeout(resolve, 1000));
         continue;
       } else {
-        this.availableSearch = params;
+        if (response.goals.length === 1) this.availableSearch = params;
         this.panel?.webview.postMessage({ type: "selection", response });
       }
       return;

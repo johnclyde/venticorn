@@ -225,10 +225,8 @@ impl SearchManager {
             loading: false,
             building: false,
             failure: None,
-            goal_name: None,
             goal_range: None,
-            has_cached_proof: false,
-            steps: None,
+            goals: Vec::new(),
         };
         let snapshot = Self::saved_snapshot(workspace, &params).await;
         response.building = workspace.build.read().await.is_building();
@@ -251,10 +249,12 @@ impl SearchManager {
                     }
                     Ok(None) => {}
                     Ok(Some(goal)) => {
-                        response.goal_name = Some(goal.name);
                         response.goal_range = Some(goal.range);
-                        response.has_cached_proof = goal.steps.is_some();
-                        response.steps = goal.steps;
+                        response.goals.push(crate::interfaces::GoalInfo {
+                            goal_name: goal.name,
+                            has_cached_proof: goal.steps.is_some(),
+                            steps: goal.steps,
+                        });
                     }
                 }
             }
