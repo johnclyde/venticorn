@@ -577,3 +577,17 @@ fn legacy_qualifiers_require_one_direct_import_and_yield_to_local_names() {
     );
     p.expect_ok("explicit");
 }
+
+#[test]
+fn mock_files_follow_the_project_source_root() {
+    let mut project = Project::new_mock();
+    project.src_dir = PathBuf::from("/workspace/lib");
+    project.mock("/mock/nested/foo.ac", FOO_AC);
+    let path = project.src_dir.join("nested").join("foo.ac");
+    let id = project.load_module_by_name("nested.foo").unwrap();
+    assert_eq!(project.path_from_module_id(id), Some(path.clone()));
+    project.mock("/mock/nested/foo.ac", FOO_AC);
+    assert_eq!(project.get_version(&path), Some(1));
+    project.mock("/mocked/foo.ac", FOO_AC);
+    assert!(project.has_version(&PathBuf::from("/mocked/foo.ac"), 0));
+}
