@@ -105,7 +105,7 @@ fn explicit_equality_and_language_alias_replay_nonempty_proof_at_original_positi
     assert!(!code.join("\n").contains("future_alias"));
     let lines = source.lines().collect::<Vec<_>>();
     let insertion = node.proof_insertion_line().unwrap() as usize;
-    assert!(goal.insert_block);
+    assert!(node.goal_env().unwrap().implicit);
     assert_eq!(lines[insertion], "theorem goal { marked(alias.chosen) }");
     let suffix = lines[insertion + 1..].join("\n");
     assert!(suffix.starts_with("let future_alias"));

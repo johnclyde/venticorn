@@ -243,7 +243,7 @@ fn generic_method_witness_emits_nonempty_code_at_the_original_goal_position() {
     assert!(!code.join("\n").contains("future_chosen"));
     let lines = source.lines().collect::<Vec<_>>();
     let insertion = node.proof_insertion_line().unwrap() as usize;
-    assert!(goal.insert_block);
+    assert!(node.goal_env().unwrap().implicit);
     assert_eq!(lines[insertion], "theorem goal { marked(chosen) }");
     let suffix = lines[insertion + 1..].join("\n");
     assert!(suffix.starts_with("let future_chosen"));

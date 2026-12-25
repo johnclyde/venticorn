@@ -461,7 +461,7 @@ fn typeclass_theorems_combine_through_a_checked_instance() {
         // the separate generic-method witness test requires nonempty output.
         let lines = text.lines().collect::<Vec<_>>();
         let insertion = node.proof_insertion_line().unwrap() as usize;
-        assert!(goal.insert_block);
+        assert!(node.goal_env().unwrap().implicit);
         assert_eq!(lines[insertion].trim(), "}");
         let suffix = lines[insertion + 1..].join("\n");
         for (body, count, expected_first) in [
