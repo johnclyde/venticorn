@@ -1807,3 +1807,31 @@ fn cleaning_visits_every_saved_proof_and_rejects_strict_mode() {
     assert_eq!(build(false), (true, 1));
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
 }
+
+#[test]
+fn reprove_checks_fresh_evidence_without_touching_saved_proofs() {
+    let f = Fixture::new("reprove");
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_venticorn"))
+            .current_dir(&f.0)
+            .env("VENTICORN_LIBRARY", f.0.join("library"))
+            .arg("reprove")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let cache = f.0.join("library/.venticorn-cache");
+    let out = run(&["main"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("1 searches performed"));
+    assert!(!cache.exists());
+    let saved = cache.join("certificates/main.jsonl");
+    fs::create_dir_all(saved.parent().unwrap()).unwrap();
+    fs::write(&saved, "invalid proof").unwrap();
+    let one = run(&["main", "--line", "2"]);
+    assert!(one.status.success(), "{}", text(&one));
+    assert!(text(&one).contains("1/1 OK"));
+    assert!(!run(&["broken"]).status.success());
+    assert!(!run(&["--line", "2"]).status.success());
+    assert_eq!(fs::read_to_string(saved).unwrap(), "invalid proof");
+}
