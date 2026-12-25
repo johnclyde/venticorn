@@ -509,3 +509,30 @@ fn instance_law_follows_a_chain_of_concrete_generic_definitions() {
         [Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout]
     ));
 }
+
+#[test]
+fn instance_law_follows_both_generic_calls_in_a_definition() {
+    let source = r#"
+        typeclass F: Reflexive {
+            op: (F, F) -> Bool
+            self_true(x: F) { x.op(x) }
+        }
+        define same<T>(x: T, y: T) -> Bool { x = y }
+        define flipped<T>(x: T, y: T) -> Bool { y = x }
+        inductive Color {
+            red
+            blue
+        }
+        define compare(x: Color, y: Color) -> Bool { same(x, y) and flipped(x, y) }
+        instance Color: Reflexive {
+            define op(self, y: Color) -> Bool { compare(self, y) }
+        } by {
+        }
+    "#;
+    assert_eq!(outcomes(source, false), [Outcome::Success]);
+    let wrong = source.replace("x = y", "x != y");
+    assert!(matches!(
+        outcomes(&wrong, true).as_slice(),
+        [Outcome::Exhausted | Outcome::Constrained | Outcome::Timeout]
+    ));
+}

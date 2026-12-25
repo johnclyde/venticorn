@@ -95,7 +95,7 @@ struct GenericPropInfo {
 #[derive(Clone, Default)]
 struct GenericConstantInfo {
     instantiations: Vec<(ConstantParams, u8)>,
-    occurrences: Vec<(usize, ConstantParams)>,
+    occurrences: Arc<Vec<(usize, ConstantParams)>>,
 }
 
 /// A helper structure to determine which monomorphs are necessary.
@@ -115,7 +115,7 @@ pub struct Monomorphizer {
     constant_info: HashMap<GlobalName, GenericConstantInfo>,
     /// Concrete definitions can hide generic calls. Follow them only when the
     /// defined constant occurs in a requested expression.
-    dependencies: HashMap<GlobalName, Vec<ConstantInstance>>,
+    dependencies: Arc<HashMap<GlobalName, Vec<ConstantInstance>>>,
     expanded_at: HashMap<GlobalName, u8>,
 }
 
@@ -134,7 +134,7 @@ impl Monomorphizer {
             prop_info: vec![],
             output: vec![],
             constant_info: HashMap::new(),
-            dependencies: HashMap::new(),
+            dependencies: Arc::default(),
             expanded_at: HashMap::new(),
         }
     }
@@ -202,7 +202,10 @@ impl Monomorphizer {
             &mut uses,
         );
         if !uses.is_empty() {
-            self.dependencies.entry(c.key()).or_default().extend(uses);
+            Arc::make_mut(&mut self.dependencies)
+                .entry(c.key())
+                .or_default()
+                .extend(uses);
         }
     }
 
@@ -228,7 +231,9 @@ impl Monomorphizer {
         }
         rhs.for_each_constant(&mut |c| {
             if c.params.is_empty() && !c.is_generic() {
-                let demands = self.dependencies.entry(c.key()).or_default();
+                let demands = Arc::make_mut(&mut self.dependencies)
+                    .entry(c.key())
+                    .or_default();
                 if !demands.contains(member) {
                     demands.push(member.clone())
                 }
@@ -269,11 +274,8 @@ impl Monomorphizer {
         for c in &instances {
             let constant_key = c.key();
             let params = ConstantParams::new(c.type_arguments().cloned().collect());
-            self.constant_info
-                .entry(constant_key)
-                .or_default()
-                .occurrences
-                .push((i, params));
+            let info = self.constant_info.entry(constant_key).or_default();
+            Arc::make_mut(&mut info.occurrences).push((i, params));
         }
 
         // Check how this new generic fact should be monomorphized
@@ -349,9 +351,10 @@ impl Monomorphizer {
                 .push((monomorph_params.clone(), generation));
         }
 
-        // Clone only this constant's occurrences before recursive demand updates.
-        for (prop_id, instance_params) in info.occurrences.clone() {
-            self.try_to_monomorphize_prop(prop_id, &instance_params, monomorph_params, generation);
+        // Recursion changes demand state, never the stored occurrences.
+        let occurrences = Arc::clone(&info.occurrences);
+        for (prop_id, instance_params) in occurrences.iter() {
+            self.try_to_monomorphize_prop(*prop_id, instance_params, monomorph_params, generation);
         }
     }
 
@@ -428,7 +431,7 @@ impl Monomorphizer {
 
     fn demand_constant(&mut self, c: &ConstantInstance, generation: u8) {
         if c.params.is_empty() {
-            if let Some(uses) = self.dependencies.get(c.global_name()) {
+            if self.dependencies.contains_key(c.global_name()) {
                 if self
                     .expanded_at
                     .get(c.global_name())
@@ -437,8 +440,9 @@ impl Monomorphizer {
                     return;
                 }
                 self.expanded_at.insert(c.key(), generation);
-                for dep in uses.clone() {
-                    self.demand_constant(&dep, generation);
+                let dependencies = Arc::clone(&self.dependencies);
+                for dep in &dependencies[c.global_name()] {
+                    self.demand_constant(dep, generation);
                 }
             }
         } else if !c.is_generic() {
