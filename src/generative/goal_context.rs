@@ -92,3 +92,45 @@ impl GoalContext {
         })
     }
 }
+
+/// A source goal tied to the project that owns its lexical environment.
+/// Saturation does not need to materialize prompt text.
+pub struct GenerationGoal<'a, 'env> {
+    pub(crate) project: &'a Project,
+    pub(crate) node: &'a crate::block::NodeCursor<'env>,
+    pub(crate) goal: Goal,
+}
+impl<'a, 'env> GenerationGoal<'a, 'env> {
+    pub fn new(
+        project: &'a Project,
+        node: &'a crate::block::NodeCursor<'env>,
+    ) -> Result<Self, String> {
+        let (env, _) = node.module_position();
+        if !project
+            .get_env_by_id(env.module_id)
+            .is_some_and(|e| std::ptr::eq(e, env))
+        {
+            return Err("goal belongs to a different project".into());
+        }
+        let goal = node.goal()?;
+        Ok(Self {
+            project,
+            node,
+            goal,
+        })
+    }
+    pub fn prompt(&self) -> Result<String, String> {
+        let context = GoalContext::from_project_and_goal(self.project, &self.goal)
+            .ok_or("cannot render generation context")?;
+        let mut text = Vec::new();
+        context.write_to(&mut text).map_err(|e| e.to_string())?;
+        text.extend_from_slice(b"@P\n");
+        String::from_utf8(text).map_err(|e| e.to_string())
+    }
+    pub fn name(&self) -> &str {
+        &self.goal.name
+    }
+    pub fn node(&self) -> &crate::block::NodeCursor<'env> {
+        self.node
+    }
+}
