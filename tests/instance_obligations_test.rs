@@ -310,7 +310,7 @@ fn generated_existential_obligation_proof_replays_at_its_original_position() {
     );
     assert!(!code.join("\n").contains("future_chosen"));
     let lines = source.lines().collect::<Vec<_>>();
-    let insertion = goal.proof_insertion_line as usize;
+    let insertion = node.proof_insertion_line().unwrap() as usize;
     assert_eq!(lines[insertion], "}");
     let suffix = lines[insertion + 1..].join("\n");
     assert!(suffix.starts_with("let future_chosen"));

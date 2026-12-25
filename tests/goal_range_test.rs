@@ -15,7 +15,7 @@ fn ranges(source: &str) -> Vec<(u32, u32, u32)> {
             (
                 context.first_line,
                 context.last_line,
-                context.proof_insertion_line,
+                node.proof_insertion_line().unwrap(),
             )
         })
         .collect()

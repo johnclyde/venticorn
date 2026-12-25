@@ -324,7 +324,7 @@ impl SearchManager {
             goal_range: goal_context.range(),
             status: RwLock::new(status),
             superseded,
-            proof_insertion_line: goal_context.proof_insertion_line,
+            proof_insertion_line: cursor.proof_insertion_line()?,
             insert_block: goal_context.insert_block,
             id: params.id,
         });

@@ -20,10 +20,6 @@ pub struct Goal {
     // The goal itself.
     pub proposition: Proposition,
 
-    // The zero-based line where we would insert a proof for this goal.
-    // The last line of a proof block, or the first line of a blockless claim.
-    pub proof_insertion_line: u32,
-
     // Whether we need to insert a block, if we do insert a proof.
     pub insert_block: bool,
 
@@ -57,25 +53,13 @@ impl Goal {
         scope: &crate::proof_scope::ProofScope,
     ) -> Result<Self, String> {
         let range = prop.source.range;
-        let mut context = Self::new(
-            env,
-            prop.clone(),
-            range.start.line,
-            range.start.line,
-            range.end.line,
-        )?;
+        let mut context = Self::new(env, prop.clone(), range.start.line, range.end.line)?;
         context.proof_scope = scope.clone();
         Ok(context)
     }
     /// A block proof is inserted immediately before its closing line.
     pub fn block(env: &Environment, goal: Proposition) -> Result<Self, String> {
-        Self::new(
-            env,
-            goal,
-            env.last_line(),
-            env.first_line(),
-            env.last_line(),
-        )
+        Self::new(env, goal, env.first_line(), env.last_line())
     }
     pub(crate) fn canonical_cache_policy(&self) -> Option<[u8; 32]> {
         let modules = self.cache_modules.as_ref()?;
@@ -92,7 +76,6 @@ impl Goal {
     pub fn new(
         env: &Environment,
         proposition: Proposition,
-        proof_insertion_line: u32,
         first_line: u32,
         last_line: u32,
     ) -> Result<Goal, String> {
@@ -115,7 +98,6 @@ impl Goal {
             module_id: env.module_id,
             name,
             proposition,
-            proof_insertion_line,
             insert_block: env.implicit,
             inconsistency_okay: env.includes_explicit_false,
             first_line,

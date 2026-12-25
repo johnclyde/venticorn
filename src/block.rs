@@ -937,6 +937,23 @@ impl<'a> NodeCursor<'a> {
         }
     }
 
+    /// Insert before the closing line of a block, or above a standalone claim.
+    pub fn proof_insertion_line(&self) -> Result<u32, String> {
+        let env = self.goal_env()?;
+        if self.node().get_block().is_some() {
+            Ok(env.last_line())
+        } else {
+            Ok(self
+                .node()
+                .proposition()
+                .ok_or("missing proof claim")?
+                .source
+                .range
+                .start
+                .line)
+        }
+    }
+
     /// Compatibility accessor for the current proof obligation.
     pub fn goal_context(&self) -> Result<Goal, String> {
         self.goal()

@@ -205,11 +205,11 @@ fn generated_nonempty_proof_replays_at_its_original_position_with_future_names_i
         .unwrap();
     let node = env
         .iter_goals()
-        .find(|node| node.goal_context().unwrap().proof_insertion_line == 2)
+        .find(|node| node.proof_insertion_line().unwrap() == 2)
         .unwrap();
     let goal = node.goal_context().unwrap();
     assert!(!goal.insert_block);
-    assert_eq!(goal.proof_insertion_line, 2);
+    assert_eq!(node.proof_insertion_line().unwrap(), 2);
     let mut prover = p.prover_for_node(&node, false);
     prover.set_goal(&goal);
     assert_eq!(prover.quick_search(), Outcome::Success);
