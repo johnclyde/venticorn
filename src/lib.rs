@@ -42,6 +42,7 @@ pub mod module_cache_set;
 pub mod monomorphizer;
 pub(crate) mod named_entity;
 pub mod names;
+pub mod node;
 pub mod normalization_map;
 pub mod normalizer;
 #[cfg(feature = "onnx")]
