@@ -129,6 +129,7 @@ fn failed_generic_declarations_do_not_leak_temporary_bindings() {
 fn recursive_constructor_types_must_be_direct_fields() {
     for text in [
         "inductive Bad {\n node(Bad -> Bool)\n}",
+        "inductive Bad {\n zero\n node(Bad -> Bool)\n}",
         "inductive Bad {\n zero\n node(Bool -> Bad)\n}",
         "inductive Bad {\n zero\n node((Bad -> Bool) -> Bool)\n}",
     ] {
@@ -325,4 +326,25 @@ fn explicit_recursive_actuals_preserve_declaration_order() {
     }
     assert!(!env.bindings.has_type_name("T"));
     assert!(!env.bindings.has_type_name("U"));
+}
+
+fn reject_hidden_recursion(wrapper: &str, field: &str) {
+    let mut env = Environment::new_test();
+    env.add(wrapper);
+    let text = format!("inductive Bad {{\n base\n rec({field})\n}}");
+    let statement = Statement::parse_str(&text).unwrap();
+    let error = env
+        .add_statement(&mut Project::new_mock(), &statement)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("recursive constructor fields"),
+        "{error}"
+    );
+    assert!(!env.bindings.has_type_name("Bad"));
+    env.add("inductive Bad {\n base\n next(Bad)\n}");
+}
+
+#[test]
+fn recursive_arguments_cannot_hide_in_predicate_structures() {
+    reject_hidden_recursion("structure Set[T] {\n contains: T -> Bool\n}", "Set[Bad]");
 }
