@@ -90,7 +90,7 @@ fn checked_instance_alias_finishes_as_an_assumption_and_replays_at_its_goal() {
         .to_code(&node.bindings_for_codegen())
         .unwrap();
     let lines = text.lines().collect::<Vec<_>>();
-    let insertion = goal.proof_insertion_line as usize;
+    let insertion = node.proof_insertion_line().unwrap() as usize;
     assert!(goal.insert_block);
     assert_eq!(lines[insertion].trim(), "}");
     let suffix = lines[insertion + 1..].join("\n");

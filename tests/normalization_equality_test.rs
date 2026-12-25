@@ -104,7 +104,7 @@ fn explicit_equality_and_language_alias_replay_nonempty_proof_at_original_positi
     assert!(!code.is_empty(), "the witness must emit a real proof body");
     assert!(!code.join("\n").contains("future_alias"));
     let lines = source.lines().collect::<Vec<_>>();
-    let insertion = goal.proof_insertion_line as usize;
+    let insertion = node.proof_insertion_line().unwrap() as usize;
     assert!(goal.insert_block);
     assert_eq!(lines[insertion], "theorem goal { marked(alias.chosen) }");
     let suffix = lines[insertion + 1..].join("\n");

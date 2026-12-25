@@ -579,7 +579,6 @@ mod membership_fact_tests {
                     goal.clone(),
                     0,
                     0,
-                    0,
                 )
                 .unwrap();
                 context.proof_scope = scope.clone();

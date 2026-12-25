@@ -460,7 +460,7 @@ fn typeclass_theorems_combine_through_a_checked_instance() {
         // This automatic proof can emit an empty body. Replay its actual output;
         // the separate generic-method witness test requires nonempty output.
         let lines = text.lines().collect::<Vec<_>>();
-        let insertion = goal.proof_insertion_line as usize;
+        let insertion = node.proof_insertion_line().unwrap() as usize;
         assert!(goal.insert_block);
         assert_eq!(lines[insertion].trim(), "}");
         let suffix = lines[insertion + 1..].join("\n");

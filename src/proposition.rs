@@ -570,7 +570,6 @@ mod explicit_parameters_tests {
                 Proposition::new(predicate(actual.clone()), Source::mock()),
                 0,
                 0,
-                0,
             )
             .unwrap();
             context.proof_scope = scope.clone();
@@ -624,7 +623,7 @@ mod explicit_parameters_tests {
             .unwrap();
         let project = Project::new_mock();
         for (prop, valid) in [(original, false), (fixed, true)] {
-            let mut context = Goal::new(&Environment::new(ModuleId(8)), prop, 0, 0, 0).unwrap();
+            let mut context = Goal::new(&Environment::new(ModuleId(8)), prop, 0, 0).unwrap();
             context.proof_scope = allowed.clone();
             assert_eq!(context.has_generic(), !valid);
             let mut prover = Prover::with_scope(&project, false, allowed.clone());
