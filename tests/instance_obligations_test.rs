@@ -295,7 +295,7 @@ fn generated_existential_obligation_proof_replays_at_its_original_position() {
     let env = project.get_env_by_id(module).unwrap();
     let node = env.iter_goals().find(|node| matches!(&node.current().source().unwrap().source_type, SourceType::Instance(name, class) if name == "State" && class == "Witness")).unwrap();
     let goal = node.goal_context().unwrap();
-    assert!(goal.insert_block);
+    assert!(node.goal_env().unwrap().implicit);
     let mut prover = project.prover_for_node(&node, false);
     prover.set_goal(&goal);
     assert_eq!(prover.quick_search(), Outcome::Success);

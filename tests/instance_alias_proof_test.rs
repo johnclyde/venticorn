@@ -91,7 +91,7 @@ fn checked_instance_alias_finishes_as_an_assumption_and_replays_at_its_goal() {
         .unwrap();
     let lines = text.lines().collect::<Vec<_>>();
     let insertion = node.proof_insertion_line().unwrap() as usize;
-    assert!(goal.insert_block);
+    assert!(node.goal_env().unwrap().implicit);
     assert_eq!(lines[insertion].trim(), "}");
     let suffix = lines[insertion + 1..].join("\n");
     for (body, valid) in [(code.join("\n"), true), ("false".into(), false)] {
