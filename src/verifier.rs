@@ -49,6 +49,8 @@ impl VerifierOutput {
 
 #[derive(Clone, Default)]
 struct RunOptions {
+    #[cfg(feature = "onnx")]
+    generation: Option<std::path::PathBuf>,
     strict: bool,
     training_dir: Option<std::path::PathBuf>,
     line: Option<u32>,
@@ -97,6 +99,13 @@ impl Verifier {
                 ..Default::default()
             },
         }
+    }
+
+    /// Select model-guided proof generation with fresh certificate checks.
+    #[cfg(feature = "onnx")]
+    pub fn with_generation(mut self, dir: std::path::PathBuf) -> Self {
+        self.options.generation = Some(dir);
+        self
     }
 
     /// Reject explicit axioms throughout the selected dependency closure.
@@ -185,6 +194,16 @@ impl Verifier {
 
     /// Validate input policy before discovery or any reads from standard input.
     fn prepare(&self, start: &Path) -> Result<PreparedVerification<'static>, String> {
+        #[cfg(feature = "onnx")]
+        if self.options.generation.is_some()
+            && (self.config.cache_policy != CachePolicy::Disabled
+                || !self.config.use_certs
+                || self.config.verify
+                || self.options.dataset
+                || self.options.training_dir.is_some())
+        {
+            return Err("generation requires fresh certificate search".into());
+        }
         let from_stdin = !self.named_module && self.target.as_deref() == Some("-");
         if let Some(line) = self.options.line {
             crate::builder::Builder::editor_line(line)?;
@@ -296,6 +315,16 @@ impl PreparedVerification<'_> {
         let project = self.project.as_ref();
         let mut builder =
             crate::builder::Builder::for_project(project, |event| handler(project, event));
+        #[cfg(feature = "onnx")]
+        if let Some(dir) = self.options.generation.as_ref() {
+            builder.generator = Some(
+                crate::generative::generative_prover::GenerativeProver::load(
+                    dir,
+                    Default::default(),
+                )
+                .map_err(|e| format!("cannot load generation model: {e}"))?,
+            );
+        }
         builder.include_declarations = !print_stats;
         builder.log_when_slow = self.filtered;
         builder.verbose = self.options.verbose;
