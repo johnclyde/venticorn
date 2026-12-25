@@ -121,3 +121,21 @@ fn postfix_requires_a_unary_constructor_and_the_right_payload() {
     let err = normalizer.normalize_value(extracted, false).unwrap_err();
     assert!(err.contains("postfix"), "{err}");
 }
+
+#[test]
+fn specialized_option_exposes_the_payload_type() {
+    let mut env = Environment::new_test();
+    env.add(
+        r#"
+        inductive Option[T] {
+            none
+            some(T)
+        }
+        let foo: Option[Bool] = Option.some(true)
+        let bar: Bool = foo?
+    "#,
+    );
+    env.expect_type("bar", "Bool");
+    env.bindings.expect_good_code("foo?");
+    env.bad("let bad: Option[Bool] = foo?");
+}
