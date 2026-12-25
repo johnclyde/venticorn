@@ -330,7 +330,7 @@ test("untitled documents open the Assistant once without proof requests", async 
   for (const handler of extension.state.open) await handler(untitled.document);
   for (const handler of extension.state.activeEditorChanges) handler(untitled);
   const assistant = extension.context.subscriptions.find((value) => typeof value.autoDisplay === "function");
-  await assistant.searchOnSelection(true);
+  await assistant.handleSelection(true);
   assert.equal(extension.state.requests, 0);
   assert.equal(extension.state.panels.length, 1);
   const saved = acornEditor();

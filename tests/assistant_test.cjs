@@ -97,7 +97,7 @@ function searchFixture({ dirty = false, scheme = "file", selection = false, send
 test("dirty and untitled documents never start proof searches", async () => {
   for (const options of [{ dirty: true }, { scheme: "untitled" }]) {
     const f = searchFixture(options);
-    await f.view.searchOnSelection(true);
+    await f.view.handleSelection(true);
     assert.equal(f.calls.length, 0);
   }
 });
@@ -105,7 +105,7 @@ test("dirty and untitled documents never start proof searches", async () => {
 test("a proof response cannot be displayed after its document is edited", async () => {
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise((resolve) => { finish = resolve; }) });
-  const pending = f.view.searchOnSelection(true);
+  const pending = f.view.handleSelection(true);
   await new Promise(setImmediate);
   f.document.isDirty = true;
   finish({ loading: false, status: { outcome: "Success" } });
@@ -115,16 +115,16 @@ test("a proof response cannot be displayed after its document is edited", async 
 
 test("saved document versions are part of selection identity", async () => {
   const f = searchFixture();
-  await f.view.searchOnSelection(false);
+  await f.view.handleSelection(false);
   f.document.version++;
-  await f.view.searchOnSelection(false);
+  await f.view.handleSelection(false);
   assert.equal(f.calls.length, 2);
 });
 
 test("a pending proof remains valid when focus moves into the Assistant", async () => {
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise(resolve => { finish = resolve; }) });
-  const pending = f.view.searchOnSelection(true);
+  const pending = f.view.handleSelection(true);
   await new Promise(setImmediate);
   f.api.window.activeTextEditor = undefined;
   finish({ loading: false, status: { outcome: "Success" } });
@@ -135,10 +135,10 @@ test("a pending proof remains valid when focus moves into the Assistant", async 
 test("a pending proof follows another split editor of the same document", async () => {
   let finish;
   const f = searchFixture({ sendRequest: () => new Promise(resolve => { finish = resolve; }) });
-  const pending = f.view.searchOnSelection(true);
+  const pending = f.view.handleSelection(true);
   await new Promise(setImmediate);
   f.api.window.activeTextEditor = { ...f.editor };
-  await f.view.searchOnSelection(false);
+  await f.view.handleSelection(false);
   finish({ loading: false, status: { outcome: "Success" } });
   await pending;
   assert.equal(f.calls.length, 1);
@@ -147,7 +147,7 @@ test("a pending proof follows another split editor of the same document", async 
 
 test("document edits and editor switches clear proof context immediately", async () => {
   const f = searchFixture();
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   assert.ok(f.view.currentParams);
   f.document.isDirty = true;
   f.events.change({ document: f.document });
@@ -168,8 +168,8 @@ test("late clause information cannot repopulate an inactive Assistant", async ()
   const f = searchFixture({ sendRequest: (method, params) => method === "acorn/info"
     ? new Promise((resolve) => { finish = resolve; })
     : { id: params.id, loading: false, status: { outcome: "Success" } } });
-  await f.view.searchOnSelection(true);
-  const searchId = f.view.currentSearchId;
+  await f.view.handleSelection(true);
+  const searchId = f.view.currentSelectionId;
   const pending = f.view.handleWebviewMessage({ command: "infoRequest", params: { searchId, clauseId: 0 } });
   f.api.window.activeTextEditor = { document: { languageId: "plaintext" } };
   f.events.active(f.api.window.activeTextEditor);
@@ -188,10 +188,10 @@ test("webview readiness resends appropriate unsaved guidance without a search", 
 
 test("queued proof insertion is discarded when its editor context is invalidated", async () => {
   const f = searchFixture();
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   let inserted = 0;
   f.view.insertProof = async () => inserted++;
-  const message = { command: "insertProof", searchId: f.view.currentSearchId, uri: f.document.uri.toString(), version: 1 };
+  const message = { command: "insertProof", searchId: f.view.currentSelectionId, uri: f.document.uri.toString(), version: 1 };
   f.document.isDirty = true;
   await f.view.handleWebviewMessage(message);
   f.events.change({ document: f.document });
@@ -204,7 +204,7 @@ test("focusing the Assistant retains its open source and permits proof actions",
   const f = searchFixture({ sendRequest: (method, params) => method === "acorn/info"
     ? { searchId: params.searchId, result: { clause: {} } }
     : { id: params.id, loading: false, status: { outcome: "Success" } } });
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   const params = f.view.currentParams;
   f.api.window.activeTextEditor = undefined;
   f.events.active(undefined);
@@ -226,10 +226,10 @@ test("focusing the Assistant retains its open source and permits proof actions",
 
 test("queued insertion from another goal in the same file is rejected", async () => {
   const f = searchFixture();
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   const old = f.view.currentParams;
   f.editor.selection.start.line = 1;
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   let inserted = 0;
   f.view.insertProof = async () => inserted++;
   await f.view.handleWebviewMessage({ command: "insertProof", searchId: old.id, uri: old.uri, version: old.version });
@@ -239,7 +239,7 @@ test("queued insertion from another goal in the same file is rejected", async ()
 
 test("insertion revalidates document lifetime after awaiting editor focus", async () => {
   const f = searchFixture();
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   const params = f.view.currentParams;
   let focus;
   f.view.focusEditor = () => new Promise(resolve => { focus = resolve; });
@@ -276,10 +276,10 @@ test("new-proof guidance remains for blank, comment-only, and import-only files"
 
 test("a failed selection clears its identity so selecting again can retry", async () => {
   const f = searchFixture({ sendRequest: () => ({ failure: "no goal at this line" }) });
-  await f.view.searchOnSelection(false);
+  await f.view.handleSelection(false);
   assert.equal(f.view.currentParams, null);
   assert.equal(f.messages.at(-1).help.state, "noSelection");
-  await f.view.searchOnSelection(false);
+  await f.view.handleSelection(false);
   assert.equal(f.calls.length, 2);
 });
 
@@ -288,7 +288,7 @@ test("a checked selection stops polling and never starts search", async () => {
   const f = searchFixture({ selection: true, sendRequest: (method, params) => ({
     ...params, goalName: "goal", loading: ++polls === 1, hasCachedProof: true, steps: [],
   }) });
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
   assert.equal(f.messages.at(-1).type, "selection");
 });
@@ -297,7 +297,7 @@ test("a changed document rejects a delayed selection before fallback", async () 
   let finish;
   const f = searchFixture({ selection: true, sendRequest: (method, params) =>
     new Promise(resolve => { finish = () => resolve({ ...params, goalName: "old", steps: null }); }) });
-  const pending = f.view.searchOnSelection(true);
+  const pending = f.view.handleSelection(true);
   f.document.version++;
   finish();
   await pending;
@@ -310,7 +310,7 @@ test("selecting a saved goal starts search only on a current, explicit request",
     method === "acorn/selection"
       ? { ...params, goalName: "open", hasCachedProof: false, steps: null }
       : { ...params, status: { outcome: "Success" } } });
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   const id = f.messages.at(-1).response.id;
   await f.view.handleWebviewMessage({ command: "searchSelection", id: id - 1 });
   assert.equal(f.calls.length, 1);
@@ -325,7 +325,7 @@ test("a pending goal refreshes until checked even while other goals are building
     ...params, goalName: "goal", building: true, hasCachedProof: ++polls > 1,
     steps: polls === 1 ? null : [],
   }) });
-  await f.view.searchOnSelection(true);
+  await f.view.handleSelection(true);
   assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
   assert.deepEqual(f.messages.at(-1).response.steps, []);
 });
