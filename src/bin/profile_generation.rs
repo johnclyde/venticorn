@@ -2,7 +2,10 @@
 use clap::Parser;
 use std::{path::PathBuf, time::Instant};
 use venticorn::{
-    generative::{generative_prover::Rollout, token_model::TokenModel},
+    generative::{
+        generative_prover::{Limits, Rollout},
+        token_model::TokenModel,
+    },
     goal_context::GenerationGoal,
     project::Project,
 };
@@ -16,6 +19,10 @@ struct Args {
     goal: usize,
     #[arg(long, default_value_t = 10)]
     steps: usize,
+    #[arg(long, default_value_t = 1)]
+    rollouts: usize,
+    #[arg(long, default_value_t = 5000)]
+    milliseconds: u64,
     #[arg(long, default_value_t = 100)]
     tokens: usize,
     #[arg(long, default_value_t = 0.8)]
@@ -37,18 +44,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let goal = GenerationGoal::new(&project, &node)?;
     let model = TokenModel::load(&args.model)?;
     let start = Instant::now();
-    let mut state = model.start(&goal.prompt()?)?;
     let mut trial = Rollout::new(goal)?;
-    for _ in 0..args.steps {
-        if trial.closed() {
-            break;
-        }
-        let mut branch = state.clone();
-        let line = branch.generate(args.tokens, args.temperature, true, || false)?;
-        if trial.offer(line) {
-            state = branch;
-        }
-    }
+    trial.search(
+        &model,
+        &Limits {
+            steps: args.steps,
+            rollouts: args.rollouts,
+            tokens: args.tokens,
+            temperature: args.temperature,
+            time: std::time::Duration::from_millis(args.milliseconds),
+        },
+    )?;
+    println!("{} rollouts", trial.stats.rollouts);
     let time = start.elapsed().as_secs_f64();
     let count = trial.stats.accepted + trial.stats.rejected;
     let rate = if time > 0.0 { count as f64 / time } else { 0.0 };
