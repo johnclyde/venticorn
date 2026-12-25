@@ -348,3 +348,8 @@ fn reject_hidden_recursion(wrapper: &str, field: &str) {
 fn recursive_arguments_cannot_hide_in_predicate_structures() {
     reject_hidden_recursion("structure Set[T] {\n contains: T -> Bool\n}", "Set[Bad]");
 }
+
+#[test]
+fn recursive_function_inputs_cannot_hide_inside_plain_wrappers() {
+    reject_hidden_recursion("structure Box[T] {\n item: T\n}", "Box[Bad -> Bool]");
+}
