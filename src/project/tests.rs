@@ -616,3 +616,48 @@ fn external_mock_and_nested_module_keep_distinct_versions_and_urls() {
     assert!(urls.contains(&(b, 0)));
     project.expect_build_ok();
 }
+
+#[test]
+fn specialize_imported_set_in_the_declaring_module() {
+    let mut p = Project::new_mock();
+    p.mock(
+        "/mock/base.ac",
+        r#"
+        structure Set[T] {
+            contains: T -> Bool
+        }
+
+        inductive Real {
+            zero
+            one
+        }
+
+        attributes Real {
+            define lte(self, other: Real) -> Bool {
+                self != Real.one or other != Real.zero
+            }
+        }
+        "#,
+    );
+    p.mock(
+        "/mock/main.ac",
+        r#"
+        from base import Set, Real
+
+        attributes Set[Real] {
+            define is_upper_bound(self, b: Real) -> Bool {
+                forall(x: Real) {
+                    self.contains(x) implies x <= b
+                }
+            }
+
+            define has_upper_bound(self) -> Bool {
+                exists(b: Real) {
+                    self.is_upper_bound(b)
+                }
+            }
+        }
+        "#,
+    );
+    p.expect_ok("main");
+}
