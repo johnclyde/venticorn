@@ -128,6 +128,9 @@ impl Expression {
                     .append("}")
             }
             Self::Singleton(token) => a.text(token.text()),
+            Self::Unary(token, sub) if token.token_type.is_postfix() => {
+                sub.layout_for(a, mode).append(token.text())
+            }
             Self::Unary(token, sub) => a
                 .text(token.text())
                 .append(if token.token_type == TokenType::Minus {
@@ -397,6 +400,7 @@ impl Expression {
     pub fn first_token(&self) -> &Token {
         match self {
             Expression::Singleton(token) => token,
+            Expression::Unary(token, sub) if token.token_type.is_postfix() => sub.first_token(),
             Expression::Unary(token, _) => token,
             Expression::Binary(left, _, _) => left.first_token(),
             Expression::Apply(left, _) => left.first_token(),
@@ -410,6 +414,7 @@ impl Expression {
     pub fn last_token(&self) -> &Token {
         match self {
             Expression::Singleton(token) => token,
+            Expression::Unary(token, _) if token.token_type.is_postfix() => token,
             Expression::Unary(_, subexpression) => subexpression.last_token(),
             Expression::Binary(_, _, right) => right.last_token(),
             Expression::Apply(_, right) => right.last_token(),
@@ -537,7 +542,7 @@ impl Expression {
         Self::generate_delimited(exprs, TokenType::LeftBracket, TokenType::RightBracket)
     }
 
-    // Generates prefix notation without changing the operand's grouping.
+    // Generates unary notation without changing the operand's grouping.
     pub fn generate_unary(op: TokenType, mut operand: Expression) -> Expression {
         if operand.top_level_precedence() < op.unary_precedence() {
             operand = Expression::generate_grouping(vec![operand]);
@@ -765,6 +770,7 @@ enum PartialExpression {
 
     // Tokens that are only part of an expression
     Unary(Token),
+    Postfix(Token),
     Binary(Token),
 
     // An implicit apply, like "f(x)". It's located between the f and the (x).
@@ -775,7 +781,9 @@ impl fmt::Display for PartialExpression {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             PartialExpression::Expression(e) => write!(f, "{}", e),
-            PartialExpression::Unary(token) | PartialExpression::Binary(token) => {
+            PartialExpression::Unary(token)
+            | PartialExpression::Postfix(token)
+            | PartialExpression::Binary(token) => {
                 write!(f, "{}", token)
             }
             PartialExpression::ImplicitApply(_) => write!(f, "<apply>"),
@@ -788,6 +796,7 @@ impl ErrorSource for PartialExpression {
         match &self {
             PartialExpression::Expression(e) => e.error(message),
             PartialExpression::Unary(t)
+            | PartialExpression::Postfix(t)
             | PartialExpression::Binary(t)
             | PartialExpression::ImplicitApply(t) => t.error(message),
         }
@@ -905,10 +914,25 @@ fn parse_partial_expressions(
                 continue;
             }
         }
+        if token.token_type.is_postfix() {
+            if expected_type != ExpressionType::Value
+                || !matches!(
+                    partials.back(),
+                    Some(PartialExpression::Expression(_) | PartialExpression::Postfix(_))
+                )
+            {
+                return Err(token.error("expected a value before the postfix operator"));
+            }
+            partials.push_back(PartialExpression::Postfix(token));
+            continue;
+        }
         if token.token_type.is_binary() {
             if expected_type == ExpressionType::Value
                 && token.token_type.is_unary()
-                && !matches!(partials.back(), Some(PartialExpression::Expression(_)))
+                && !matches!(
+                    partials.back(),
+                    Some(PartialExpression::Expression(_) | PartialExpression::Postfix(_))
+                )
             {
                 partials.push_back(PartialExpression::Unary(token));
                 continue;
@@ -958,7 +982,10 @@ fn parse_partial_expressions(
                 )?;
 
                 // A group that has no operator before it gets an implicit apply.
-                if matches!(partials.back(), Some(PartialExpression::Expression(_))) {
+                if matches!(
+                    partials.back(),
+                    Some(PartialExpression::Expression(_) | PartialExpression::Postfix(_))
+                ) {
                     partials.push_back(PartialExpression::ImplicitApply(token.clone()));
                 }
 
@@ -1086,6 +1113,9 @@ fn find_last_operator(
                     None
                 }
             }
+            PartialExpression::Postfix(token) if i + 1 == partials.len() => {
+                Some((-token.unary_precedence(), i))
+            }
             PartialExpression::Binary(token) => Some((-token.binary_precedence(), i)),
             PartialExpression::ImplicitApply(_) => {
                 // Application has the same precedence as dot, so it goes left to right.
@@ -1178,6 +1208,12 @@ fn combine_partial_expressions(
             return Err(partial.error("expected unary operator"));
         }
 
+        if matches!(partials[index], PartialExpression::Postfix(_)) {
+            if let Some(PartialExpression::Postfix(token)) = partials.pop_back() {
+                let operand = combine_partial_expressions(partials, expected_type, source)?;
+                return Ok(Expression::Unary(token, Box::new(operand)));
+            }
+        }
         let mut right_partials = partials.split_off(index);
         let partial = right_partials.pop_front().unwrap();
 
@@ -1450,6 +1486,25 @@ mod tests {
         check_value("(foo).bar");
         check_value("(a + b).c");
         check_value("a.b.c = Foo.bar(baz).qux");
+    }
+
+    #[test]
+    fn postfix_applies_in_member_and_call_order() {
+        for text in [
+            "a? + b?", "foo?.bar", "foo.bar?", "f(x)?", "foo?(x)", "foo??", "a? - b", "(a + b)?",
+        ] {
+            check_value(text);
+        }
+        let value = Expression::expect_value("f(x)?");
+        assert_eq!(value.first_token().text(), "f");
+        assert_eq!(value.last_token().text(), "?");
+        assert!(
+            matches!(value, Expression::Unary(_, operand) if matches!(*operand, Expression::Apply(..)))
+        );
+        for text in ["?", "?x", "x + ?"] {
+            expect_error(text, ExpressionType::Value);
+        }
+        expect_error("Bool?", ExpressionType::Type);
     }
 
     #[test]
