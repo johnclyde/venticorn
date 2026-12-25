@@ -9,6 +9,25 @@ pub struct Attempts {
     pub rollouts: usize,
 }
 
+pub struct Limits {
+    pub steps: usize,
+    pub rollouts: usize,
+    pub tokens: usize,
+    pub temperature: f32,
+    pub time: std::time::Duration,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            steps: 10,
+            rollouts: 32,
+            tokens: 100,
+            temperature: 0.8,
+            time: std::time::Duration::from_secs(5),
+        }
+    }
+}
+
 /// An attempt can retain a prefix only after the checker accepts every line.
 pub struct Rollout<'a, 'env> {
     goal: GenerationGoal<'a, 'env>,
@@ -29,6 +48,69 @@ impl<'a, 'env> Rollout<'a, 'env> {
             },
         })
     }
+    /// Retry from the original goal. Only the counters survive.
+    pub fn restart(&mut self) -> Result<(), CheckError> {
+        self.closed = Checker::check_prefix(self.goal.project, self.goal.node(), &[])?;
+        self.lines.clear();
+        self.stats.rollouts += 1;
+        Ok(())
+    }
+
+    #[cfg(feature = "onnx")]
+    pub fn search(
+        &mut self,
+        model: &super::token_model::TokenModel,
+        limits: &Limits,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if limits.rollouts == 0
+            || limits.steps == 0
+            || limits.tokens == 0
+            || !limits.temperature.is_finite()
+            || limits.temperature < 0.0
+        {
+            return Err("invalid generation limits".into());
+        }
+        if self.closed {
+            return Ok(());
+        }
+        if !self.lines.is_empty() {
+            return Err("search requires a fresh rollout".into());
+        }
+        let start = std::time::Instant::now();
+        let stop = self.goal.project.build_stopped.clone();
+        let expired = || stop.is_cancelled() || start.elapsed() >= limits.time;
+        if expired() {
+            return Ok(());
+        }
+        let initial = model.start(&self.goal.prompt()?)?;
+        for index in 0..limits.rollouts {
+            if expired() {
+                break;
+            }
+            if index > 0 {
+                self.restart()?;
+            }
+            let mut state = initial.clone();
+            for _ in 0..limits.steps {
+                if self.closed || expired() {
+                    return Ok(());
+                }
+                let mut branch = state.clone();
+                let next = branch.generate(limits.tokens, limits.temperature, true, expired);
+                if expired() {
+                    return Ok(());
+                }
+                if self.offer(next?) {
+                    state = branch;
+                }
+            }
+            if self.closed {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     pub fn closed(&self) -> bool {
         self.closed
     }
@@ -81,6 +163,11 @@ mod tests {
         assert_eq!(r.lines(), ["p(a)"]);
         assert_eq!(r.stats.rejected, 5);
         Checker::check_refutation(&p, &node, r.lines()).unwrap();
+        r.restart().unwrap();
+        assert!(!r.closed() && r.lines().is_empty());
+        assert_eq!(r.stats.rollouts, 2);
+        assert_eq!(r.stats.accepted, 1);
+        assert!(!r.offer("false".into()));
     }
 
     #[test]
