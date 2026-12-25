@@ -36,7 +36,7 @@ fn constrained_structures_create_an_earlier_scoped_existence_obligation() {
     assert!(!env.nodes[0].is_structural());
     let block = env.nodes[0].block().unwrap();
     assert!(
-        matches!(block.goal.as_ref().unwrap().value(), AcornValue::Exists(fields, _) if fields.len() == 2)
+        matches!(block.goals.first().unwrap().value(), AcornValue::Exists(fields, _) if fields.len() == 2)
     );
     assert!(!block.env.bindings.has_type_name("Pair"));
     assert!(!block.env.bindings.has_identifier("Pair.new"));
@@ -137,7 +137,7 @@ fn proof_outcomes(source: &str) -> Vec<venticorn::prover::Outcome> {
                 proposition.value.validate().unwrap();
             }
             if let Some(block) = node.get_block() {
-                if let Some(goal) = &block.goal {
+                for goal in &block.goals {
                     goal.value().validate().unwrap();
                 }
                 validate_nodes(&block.env);

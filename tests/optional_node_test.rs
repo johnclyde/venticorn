@@ -19,7 +19,7 @@ fn claimless_block_keeps_its_unsolved_child_out_of_the_cache() {
     assert!(node.proposition().is_none());
     assert!(node.get_fact().is_none());
     assert!(!node.has_goal());
-    assert!(node.block().unwrap().goal.is_none());
+    assert!(node.block().unwrap().goals.is_empty());
     let goals = env.iter_goals().collect::<Vec<_>>();
     assert_eq!(goals.len(), 2);
     assert!(goals
@@ -71,7 +71,7 @@ fn a_named_equality_exports_its_fact_and_checks_its_proof_goal() {
     assert!(node.proposition().is_some());
     assert!(node.get_fact().is_some());
     assert!(node.has_goal());
-    assert!(node.block().unwrap().goal.is_some());
+    assert!(!node.block().unwrap().goals.is_empty());
     let goals = env.iter_goals().collect::<Vec<_>>();
     assert_eq!(goals.len(), 1);
     assert!(!goals[0].goal_context().unwrap().has_generic());

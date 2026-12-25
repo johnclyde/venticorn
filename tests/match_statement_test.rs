@@ -80,7 +80,7 @@ fn nullary_match_case_blocks_assume_the_constructor_equality() {
         None,
     )
     .unwrap();
-    assert!(block.goal.is_none());
+    assert!(block.goals.is_empty());
     assert_eq!(block.env.nodes.len(), 1);
     assert!(block.env.nodes[0].is_structural());
     assert_eq!(

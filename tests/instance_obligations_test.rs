@@ -91,7 +91,7 @@ fn implicit_laws_and_explicit_proofs_create_real_scoped_obligations() {
                 .proof_scope
                 .has_membership(id, "Unit", class));
         }
-        let goal = block.goal.as_ref().unwrap().value();
+        let goal = block.goals.first().unwrap().value();
         assert!(!goal.is_generic());
         assert!(!goal.has_arbitrary());
         let mut generic_members = vec![];

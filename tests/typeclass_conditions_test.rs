@@ -262,7 +262,7 @@ fn law_bearing_instances_create_a_real_obligation_before_membership_is_usable() 
         Range::new(Position::new(start, 0), Position::new(start + 2, 1))
     );
     assert!(source.importable);
-    assert!(!block.goal.as_ref().unwrap().value().is_generic());
+    assert!(!block.goals.first().unwrap().value().is_generic());
     // A law-free declaration still adds no obligation of its own.
     env.add("typeclass T: Pointed {\n value: T\n}\ninstance State: Pointed {\n let value: State = State.clean\n}");
     assert_eq!(env.iter_goals().count(), 1);
@@ -321,7 +321,7 @@ fn imported_same_named_classes_keep_distinct_canonical_law_metadata() {
             .proof_scope()
             .has_membership(id, "State", class));
         let mut references = vec![];
-        block.goal.as_ref().unwrap().value().find_constants(
+        block.goals.first().unwrap().value().find_constants(
             &|constant| {
                 constant.name.module_id == class.module_id
                     && constant.name.local_name.to_string() == "Singleton.value"
