@@ -351,11 +351,18 @@ fn hover_links_point_to_the_declaring_module() {
     let env = p.get_env_by_id(id).unwrap();
     assert_eq!(
         destination(&p, env, 1, 7).as_deref(),
-        Some("[Go to Item](file:///mock/other.ac#2,6)")
+        Some(if cfg!(windows) {
+            "[Go to Item](file:///C:/mock/other.ac#2,6)"
+        } else {
+            "[Go to Item](file:///mock/other.ac#2,6)"
+        })
     );
     assert_eq!(destination(&p, env, 2, 10), None);
     let site = p.definition_location(env, 1, 7).unwrap();
-    assert_eq!(site.uri.as_str(), "file:///mock/other.ac");
+    assert_eq!(
+        site.uri,
+        p.url_from_module_ref(&ModuleRef::named("other")).unwrap()
+    );
     assert_eq!(site.range.start, Position::new(1, 5));
     assert_eq!(site.range.end, Position::new(1, 9));
     assert!(p.definition_location(env, 2, 10).is_none());
@@ -373,10 +380,17 @@ fn theorem_link_selects_its_name_after_the_keyword() {
     let env = p.get_env_by_id(id).unwrap();
     assert_eq!(
         destination(&p, env, 1, 12).as_deref(),
-        Some("[Go to identity](file:///mock/main.ac#1,9)")
+        Some(if cfg!(windows) {
+            "[Go to identity](file:///C:/mock/main.ac#1,9)"
+        } else {
+            "[Go to identity](file:///mock/main.ac#1,9)"
+        })
     );
     let site = p.definition_location(env, 1, 12).unwrap();
-    assert_eq!(site.uri.as_str(), "file:///mock/main.ac");
+    assert_eq!(
+        site.uri,
+        p.url_from_module_ref(&ModuleRef::named("main")).unwrap()
+    );
     assert_eq!(site.range.start, Position::new(0, 8));
 }
 

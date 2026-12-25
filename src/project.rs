@@ -1324,7 +1324,7 @@ impl Project {
         bindings: &BindingMap,
     ) -> Option<tower_lsp::lsp_types::Location> {
         let range = *bindings.get_definition_range(name)?;
-        let uri = Url::from_file_path(self.path_from_module_id(module)?).ok()?;
+        let uri = self.document_url(&self.path_from_module_id(module)?)?;
         Some(tower_lsp::lsp_types::Location { uri, range })
     }
 
@@ -1582,14 +1582,24 @@ impl Project {
         self.resolve_module_path(module_ref).ok()
     }
 
+    // Mock paths are lexical keys, so keep the drive out of lookup and
+    // add it only when the file URL format requires an absolute path.
+    pub(crate) fn document_url(&self, path: &Path) -> Option<Url> {
+        #[cfg(windows)]
+        if !self.use_filesystem && path.has_root() && !path.is_absolute() {
+            return Url::from_file_path(Path::new(r"C:\").join(path)).ok();
+        }
+        Url::from_file_path(path).ok()
+    }
+
     pub fn url_from_module_ref(&self, module_ref: &ModuleRef) -> Option<Url> {
-        Url::from_file_path(self.path_from_module_ref(module_ref)?).ok()
+        self.document_url(&self.path_from_module_ref(module_ref)?)
     }
 
     pub fn open_urls(&self) -> impl Iterator<Item = (Url, i32)> + '_ {
-        self.open_files.iter().filter_map(|(path, (_, version))| {
-            Url::from_file_path(path).ok().map(|url| (url, *version))
-        })
+        self.open_files
+            .iter()
+            .filter_map(|(path, (_, version))| self.document_url(path).map(|url| (url, *version)))
     }
 
     /// Only a checkout of the bundled library has a known public source tree.
