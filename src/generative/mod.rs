@@ -6,6 +6,6 @@ pub mod training_data_writer;
 pub mod tactics_model;
 
 #[cfg(feature = "onnx")]
-pub mod token_model;
+pub mod generative_model;
 
 pub mod generative_prover;

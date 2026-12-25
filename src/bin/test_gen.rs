@@ -22,7 +22,7 @@ struct Args {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     if args.model.is_dir() {
-        let model = venticorn::generative::token_model::TokenModel::load(args.model)?;
+        let model = venticorn::generative::generative_model::GenerativeModel::load(args.model)?;
         print!(
             "{}",
             if args.line {
