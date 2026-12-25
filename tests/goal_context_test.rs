@@ -59,3 +59,20 @@ fn flat_records_preserve_indentation_and_optional_sections() {
     assert_eq!(out, b"@P\n");
     assert!(context.write_to(&mut [0u8; 2][..]).is_err());
 }
+
+#[test]
+fn generation_rejects_a_cursor_from_a_different_loaded_project() {
+    use venticorn::goal_context::GenerationGoal;
+    let mut a = Project::new_mock();
+    let mut b = Project::new_mock();
+    for p in [&mut a, &mut b] {
+        p.mock("/mock/main.ac", "theorem ok { true }");
+        p.expect_ok("main");
+    }
+    let env = a.get_env_by_ref(&ModuleRef::Name("main".into())).unwrap();
+    let node = env.get_node_by_name("ok");
+    let g = GenerationGoal::new(&a, &node).unwrap();
+    assert_eq!(g.name(), "ok");
+    assert!(g.prompt().unwrap().ends_with("@P\n"));
+    assert!(GenerationGoal::new(&b, &node).is_err());
+}
