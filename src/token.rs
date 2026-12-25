@@ -173,6 +173,10 @@ impl TokenType {
             _ => None,
         }
     }
+    pub fn is_postfix(&self) -> bool {
+        matches!(self, Self::QuestionMark)
+    }
+
     pub fn is_unary(&self) -> bool {
         match self {
             TokenType::Not | TokenType::Minus => true,
@@ -260,6 +264,7 @@ impl TokenType {
         match self {
             TokenType::Not => 6,
             TokenType::Minus => 12,
+            TokenType::QuestionMark => TokenType::Dot.binary_precedence(),
             _ => 0,
         }
     }
