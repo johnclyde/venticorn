@@ -7,3 +7,5 @@ pub mod tactics_model;
 
 #[cfg(feature = "onnx")]
 pub mod token_model;
+
+pub mod generative_prover;

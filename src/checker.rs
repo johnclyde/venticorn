@@ -169,6 +169,20 @@ struct ReplayContext<'a, 'env> {
     explicit_false: bool,
 }
 
+enum Progress {
+    Open,
+    Closed(usize),
+}
+impl Progress {
+    fn require_closed(self) -> Result<usize, CheckError> {
+        match self {
+            Self::Closed(n) => Ok(n),
+            Self::Open => Err(CheckError::Unproved(
+                "no contradiction found under the negated goal".into(),
+            )),
+        }
+    }
+}
 impl ReplayContext<'_, '_> {
     fn check(
         self,
@@ -176,6 +190,15 @@ impl ReplayContext<'_, '_> {
         proof: Replay<'_>,
         trace: Option<&mut Vec<CertificateStep>>,
     ) -> Result<usize, CheckError> {
+        self.check_prefix(project, proof, trace)?.require_closed()
+    }
+
+    fn check_prefix(
+        self,
+        project: &Project,
+        proof: Replay<'_>,
+        trace: Option<&mut Vec<CertificateStep>>,
+    ) -> Result<Progress, CheckError> {
         self.checker.replay(
             proof,
             project,
@@ -384,6 +407,29 @@ impl Checker {
         }
         Err(CheckError::Unproved(
             "no clause of the negated goal was refuted".into(),
+        ))
+    }
+
+    /// Check a speculative prefix with the same lexical restrictions as a
+    /// submitted refutation. An open branch is never a completed proof.
+    pub(crate) fn check_prefix(
+        project: &Project,
+        node: &NodeCursor<'_>,
+        lines: &[String],
+    ) -> Result<bool, CheckError> {
+        let goal = node.goal().map_err(CheckError::Unsupported)?;
+        let prepared = Self::prepare_replay(project, node, goal, false, None)?;
+        Ok(matches!(
+            prepared.check_prefix(
+                project,
+                Replay {
+                    direct: None,
+                    indirect: lines,
+                    generated: false
+                },
+                None
+            )?,
+            Progress::Closed(_)
         ))
     }
 
@@ -614,6 +660,7 @@ impl Checker {
                 false,
                 None,
             )
+            .and_then(Progress::require_closed)
             .map(|_| ())
     }
 
@@ -791,7 +838,7 @@ impl Checker {
         negated: &AcornValue,
         explicit_false: bool,
         mut trace: Option<&mut Vec<CertificateStep>>,
-    ) -> Result<usize, CheckError> {
+    ) -> Result<Progress, CheckError> {
         // A branch that ends in explicit false can already be closed
         // at an intermediate claim. Use the same lexical rule as search.
         // Still check every submitted line, even in a closed branch.
@@ -888,14 +935,14 @@ impl Checker {
         if proof.direct.is_some() && proof.indirect.is_empty() {
             let goal = negated.clone().pretty_negate();
             if original {
-                return Ok(0);
+                return Ok(Progress::Closed(0));
             }
             let clauses = symbols
                 .clone()
                 .normalize_value(&goal, true)
                 .map_err(CheckError::Normalization)?;
             if graph.check_line(&clauses).is_ok() {
-                return Ok(0);
+                return Ok(Progress::Closed(0));
             }
         }
         // This invocation owns the graph and symbols. Nothing learned after
@@ -909,13 +956,11 @@ impl Checker {
         // Only the premise and counterexample lowering above can allocate
         // synthetic definitions. Checking a line uses read-only proof lowering.
         let used = replay_lines(&mut graph, &mut symbols, None, proof.indirect, "indirect")?;
-        if graph.has_contradiction() {
-            Ok(used)
+        Ok(if graph.has_contradiction() {
+            Progress::Closed(used)
         } else {
-            Err(CheckError::Unproved(
-                "no contradiction found under the negated goal".into(),
-            ))
-        }
+            Progress::Open
+        })
     }
 
     /// Construct an isolated branch. Its assumptions must never become
