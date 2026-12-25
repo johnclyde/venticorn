@@ -33,7 +33,7 @@ impl Default for Limits {
 #[cfg(feature = "onnx")]
 #[derive(Clone)]
 pub struct GenerativeProver {
-    model: std::sync::Arc<super::token_model::TokenModel>,
+    model: std::sync::Arc<super::generative_model::GenerativeModel>,
     pub limits: Limits,
 }
 
@@ -44,7 +44,7 @@ impl GenerativeProver {
         limits: Limits,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         Ok(Self {
-            model: std::sync::Arc::new(super::token_model::TokenModel::load(path)?),
+            model: std::sync::Arc::new(super::generative_model::GenerativeModel::load(path)?),
             limits,
         })
     }
@@ -90,7 +90,7 @@ impl<'a, 'env> Rollout<'a, 'env> {
     #[cfg(feature = "onnx")]
     pub fn search(
         &mut self,
-        model: &super::token_model::TokenModel,
+        model: &super::generative_model::GenerativeModel,
         limits: &Limits,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if limits.rollouts == 0

@@ -18,14 +18,14 @@ struct Config {
     head_dim: usize,
 }
 
-pub struct TokenModel {
+pub struct GenerativeModel {
     session: Session,
     tokenizer: Tokenizer,
     config: Config,
     cache_names: Vec<(String, String)>,
 }
 
-impl TokenModel {
+impl GenerativeModel {
     pub fn load(dir: impl AsRef<Path>) -> Result<Self> {
         let dir = dir.as_ref();
         let config: Config = serde_json::from_slice(&fs::read(dir.join("config.json"))?)?;
@@ -223,7 +223,7 @@ struct Cache {
 /// A branch owns its history. Sibling attempts share immutable runtime tensors.
 #[derive(Clone)]
 pub struct Generation<'a> {
-    model: &'a TokenModel,
+    model: &'a GenerativeModel,
     ids: Vec<u32>,
     cache: Option<Arc<Cache>>,
 }
