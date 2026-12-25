@@ -313,8 +313,14 @@ pub struct SelectionResponse {
     #[serde(default)]
     pub building: bool,
     pub failure: Option<String>,
-    pub goal_name: Option<String>,
     pub goal_range: Option<Range>,
+    pub goals: Vec<GoalInfo>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalInfo {
+    pub goal_name: String,
     pub has_cached_proof: bool,
     pub steps: Option<Vec<Step>>,
 }

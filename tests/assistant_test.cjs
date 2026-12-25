@@ -286,7 +286,7 @@ test("a failed selection clears its identity so selecting again can retry", asyn
 test("a checked selection stops polling and never starts search", async () => {
   let polls = 0;
   const f = searchFixture({ selection: true, sendRequest: (method, params) => ({
-    ...params, goalName: "goal", loading: ++polls === 1, hasCachedProof: true, steps: [],
+    ...params, loading: ++polls === 1, goals: [{ goalName: "goal", hasCachedProof: true, steps: [] }],
   }) });
   await f.view.handleSelection(true);
   assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
@@ -296,7 +296,7 @@ test("a checked selection stops polling and never starts search", async () => {
 test("a changed document rejects a delayed selection before fallback", async () => {
   let finish;
   const f = searchFixture({ selection: true, sendRequest: (method, params) =>
-    new Promise(resolve => { finish = () => resolve({ ...params, goalName: "old", steps: null }); }) });
+    new Promise(resolve => { finish = () => resolve({ ...params, goals: [{ goalName: "old", steps: null }] }); }) });
   const pending = f.view.handleSelection(true);
   f.document.version++;
   finish();
@@ -308,7 +308,7 @@ test("a changed document rejects a delayed selection before fallback", async () 
 test("selecting a saved goal starts search only on a current, explicit request", async () => {
   const f = searchFixture({ selection: true, sendRequest: (method, params) =>
     method === "acorn/selection"
-      ? { ...params, goalName: "open", hasCachedProof: false, steps: null }
+      ? { ...params, goals: [{ goalName: "open", hasCachedProof: false, steps: null }] }
       : { ...params, status: { outcome: "Success" } } });
   await f.view.handleSelection(true);
   const id = f.messages.at(-1).response.id;
@@ -322,10 +322,12 @@ test("selecting a saved goal starts search only on a current, explicit request",
 test("a pending goal refreshes until checked even while other goals are building", async () => {
   let polls = 0;
   const f = searchFixture({ selection: true, sendRequest: (method, params) => ({
-    ...params, goalName: "goal", building: true, hasCachedProof: ++polls > 1,
-    steps: polls === 1 ? null : [],
+    ...params, building: true, goals: [
+      { goalName: "ready", hasCachedProof: true, steps: [] },
+      { goalName: "goal", hasCachedProof: ++polls > 1, steps: polls === 1 ? null : [] },
+    ],
   }) });
   await f.view.handleSelection(true);
   assert.deepEqual(f.calls.map(([method]) => method), ["acorn/selection", "acorn/selection"]);
-  assert.deepEqual(f.messages.at(-1).response.steps, []);
+  assert.deepEqual(f.messages.at(-1).response.goals[1].steps, []);
 });

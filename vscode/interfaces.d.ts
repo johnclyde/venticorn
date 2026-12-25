@@ -33,11 +33,15 @@ interface SelectionResponse {
   failure: string | null;
   loading: boolean;
   building?: boolean;
-  goalName: string | null;
   goalRange: Range | null;
+  goals: Array<GoalInfo>;
+  id: number;
+}
+
+interface GoalInfo {
+  goalName: string;
   hasCachedProof: boolean;
   steps: Array<Step> | null;
-  id: number;
 }
 
 type SearchParams = SelectionParams;

@@ -6,16 +6,17 @@
   export let search: (id: number) => void;
 </script>
 
-  <Goal goal={selection} {showLocation} />
-  {#if selection.steps !== null}
-    {#if selection.steps.length === 0}
+{#each selection.goals as goal}
+  <Goal goal={{ goalName: goal.goalName, uri: selection.uri, goalRange: selection.goalRange }} {showLocation} />
+  {#if goal.steps !== null}
+    {#if goal.steps.length === 0}
       <p>Verified without additional proof steps.</p>
     {:else}
       <table>
-        <caption>Checked proof with {selection.steps.length} {selection.steps.length === 1 ? "step" : "steps"}</caption>
+        <caption>Checked proof with {goal.steps.length} {goal.steps.length === 1 ? "step" : "steps"}</caption>
         <thead><tr><th scope="col">Statement</th><th scope="col">Reason</th></tr></thead>
         <tbody>
-          {#each selection.steps as step}
+          {#each goal.steps as step}
             <tr>
               <td>{step.statement}</td>
               <td>
@@ -36,12 +37,13 @@
     {#if selection.building}
       <p role="status">Checking proof…</p>
     {:else}
-    <p>No checked proof is available.</p>
-    <button type="button" on:click={() => {
-      search(selection.id);
-    }}>Search for a proof</button>
+      <p>No checked proof is available.</p>
+      {#if selection.goals.length === 1}
+        <button type="button" on:click={() => search(selection.id)}>Search for a proof</button>
+      {/if}
     {/if}
   {/if}
+{/each}
 
 <style>
   table { width: 100%; table-layout: fixed; border-collapse: collapse; }

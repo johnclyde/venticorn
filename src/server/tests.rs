@@ -207,19 +207,19 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
             selected_line: 0,
         })
     };
-    assert!(select().await.unwrap().has_cached_proof);
+    assert!(select().await.unwrap().goals[0].has_cached_proof);
     let mut edited = proofs;
     let original = edited.certs[0].clone();
     edited.certs[0].proof = Some(vec!["unknown".into()]);
     edited.save(&file).unwrap();
     let rejected = select().await.unwrap();
-    assert!(!rejected.has_cached_proof);
-    assert!(rejected.steps.is_none());
+    assert!(!rejected.goals[0].has_cached_proof);
+    assert!(rejected.goals[0].steps.is_none());
     let mut checked = original.clone();
     checked.proof = Some(vec!["true".into()]);
     edited.certs.push(checked);
     edited.save(&file).unwrap();
-    let history = select().await.unwrap().steps.unwrap();
+    let history = select().await.unwrap().goals.remove(0).steps.unwrap();
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].statement, "true");
     assert_eq!(history[0].reason, "simplification");
@@ -227,7 +227,7 @@ async fn workspace_cache_persists_only_the_source_on_disk() {
     edited.certs.pop();
     edited.certs.push(original.clone());
     edited.save(&file).unwrap();
-    assert!(select().await.unwrap().has_cached_proof);
+    assert!(select().await.unwrap().goals[0].has_cached_proof);
     edited.certs = vec![original];
     edited.save(&file).unwrap();
     let mut fresh = Project::from_library_root(fx.root.clone()).unwrap();
@@ -525,9 +525,10 @@ async fn select_a_checked_goal_immediately_after_the_first_build() {
     assert!(!response.building);
     assert!(!response.loading);
     assert_eq!(response.failure, None);
-    assert_eq!(response.goal_name.as_deref(), Some("identity"));
+    assert_eq!(response.goals.len(), 1);
+    assert_eq!(response.goals[0].goal_name, "identity");
     assert_eq!(response.goal_range.unwrap().start.line, 0);
-    assert!(response.has_cached_proof && response.steps.is_some());
+    assert!(response.goals[0].has_cached_proof && response.goals[0].steps.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -548,8 +549,8 @@ async fn selection_checks_imported_premises_in_the_goal_environment() {
         })
         .await
         .unwrap();
-    assert!(result.has_cached_proof);
-    let steps = result.steps.unwrap();
+    assert!(result.goals[0].has_cached_proof);
+    let steps = result.goals.into_iter().next().unwrap().steps.unwrap();
     assert!(!steps.is_empty());
     assert!(steps
         .iter()
@@ -574,8 +575,8 @@ async fn select_a_checked_step_inside_an_unfinished_proof() {
         })
     };
     let step = select(4).await.unwrap();
-    assert!(step.has_cached_proof && step.steps.is_some());
-    assert!(!select(1).await.unwrap().has_cached_proof);
+    assert!(step.goals[0].has_cached_proof && step.goals[0].steps.is_some());
+    assert!(!select(1).await.unwrap().goals[0].has_cached_proof);
     let cache = fx.root.join(".venticorn-cache/certificates");
     assert!(!cache.join("manifest.json").exists());
     assert!(!cache.join("main.jsonl").exists());
