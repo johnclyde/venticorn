@@ -491,7 +491,7 @@ impl Environment {
                 }
                 Some(LineType::Opening) | Some(LineType::Closing) => match block {
                     Some(block) => {
-                        if block.goal.is_none() {
+                        if block.goals.is_empty() {
                             return Err(format!("no claim for block at line {}", line + 1));
                         }
                         return Ok(path);
@@ -529,7 +529,7 @@ impl Environment {
                                 // Sliding into the end of our block is okay
                                 match block {
                                     Some(block) => {
-                                        if block.goal.is_none() {
+                                        if block.goals.is_empty() {
                                             return Err("slide to end but no claim".to_string());
                                         }
                                         return Ok(path);

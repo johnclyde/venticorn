@@ -1166,13 +1166,19 @@ impl Project {
             node.ascend();
         }
 
-        if node.node().has_goal() {
-            let goal_context = self.cache_goal_context(&node);
+        let mut goals = node.terminal_goals().peekable();
+        while let Some(cursor) = goals.next() {
+            let goal_context = self.cache_goal_context(&cursor);
             if prover.proof_scope() != &goal_context.proof_scope {
-                prover = self.prover_at_scope(node, &goal_context.proof_scope, filter, true);
+                prover = self.prover_at_scope(&cursor, &goal_context.proof_scope, filter, true);
             }
-            prover.set_goal(&goal_context);
-            if !callback(prover, goal_context) {
+            if goals.peek().is_none() {
+                prover.set_goal(&goal_context);
+                return callback(prover, goal_context);
+            }
+            let mut attempt = prover.clone();
+            attempt.set_goal(&goal_context);
+            if !callback(attempt, goal_context) {
                 return false;
             }
         }

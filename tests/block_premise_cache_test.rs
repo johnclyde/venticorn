@@ -82,8 +82,8 @@ fn constraint_blocks_keep_existence_obligations_and_use_named_advice() {
     let block = node.block().unwrap();
     let context = env.iter_goals().next().unwrap().goal_context().unwrap();
     assert_eq!((context.first_line, context.last_line), (4, 6));
-    assert_eq!(block.goal.as_ref().unwrap().range().start.line, 6);
-    assert_eq!(block.goal.as_ref().unwrap().range().end.line, 6);
+    assert_eq!(block.goals.first().unwrap().range().start.line, 6);
+    assert_eq!(block.goals.first().unwrap().range().end.line, 6);
     let exported = env
         .nodes
         .iter()
@@ -98,7 +98,7 @@ fn constraint_blocks_keep_existence_obligations_and_use_named_advice() {
         AcornValue::ForAll(_, _)
     ));
     assert!(
-        matches!(block.goal.as_ref().unwrap().value(), AcornValue::Exists(types, _) if types.len() == 1)
+        matches!(block.goals.first().unwrap().value(), AcornValue::Exists(types, _) if types.len() == 1)
     );
     assert!(!block.env.bindings.has_type_name("Checked"));
     assert!(!block.env.bindings.has_identifier("Checked.new"));

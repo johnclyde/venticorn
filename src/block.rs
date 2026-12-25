@@ -40,11 +40,9 @@ pub struct Block {
     // Externally, these arguments are variables.
     args: Vec<(String, AcornType)>,
 
-    // A block can have an explicit goal that must be proved.
-    // The goal for a block is relative to its internal environment.
-    // Everything in the block can be used to achieve this goal.
-    // Without an explicit goal, the block still exports the conclusion determined by its code.
-    pub goal: Option<Goal>,
+    /// Terminal obligations follow every body statement. They share its final
+    /// lexical scope but cannot supply premises to themselves or each other.
+    pub goals: Box<[Goal]>,
 
     // The environment created inside the block.
     pub env: Environment,
@@ -297,7 +295,7 @@ impl Block {
             type_params: type_params.into_iter().map(|p| p.name).collect(),
             args,
             env: subenv,
-            goal,
+            goals: goal.into_iter().collect(),
         })
     }
 
@@ -687,7 +685,7 @@ impl Node {
 
     // Goal traversal is postorder, so every subtree occupies a contiguous slice.
     pub(crate) fn num_goals(&self) -> usize {
-        usize::from(self.has_goal())
+        self.terminal_count()
             + self.get_block().map_or(0, |block| {
                 block
                     .proof_nodes()
@@ -697,15 +695,15 @@ impl Node {
             })
     }
 
-    // Whether this node corresponds to a goal that needs to be proved.
     pub fn has_goal(&self) -> bool {
+        self.terminal_count() != 0
+    }
+
+    pub fn terminal_count(&self) -> usize {
         if self.is_structural() {
-            return false;
+            return 0;
         }
-        match self.get_block() {
-            Some(b) => b.goal.is_some(),
-            None => true,
-        }
+        self.get_block().map_or(1, |block| block.goals.len())
     }
 }
 
@@ -716,6 +714,7 @@ pub struct NodeCursor<'a> {
     // (env, index) pairs tell you that the node env.nodes[index] to get to
     // the next environment.
     annotated_path: Vec<(&'a Environment, usize)>,
+    terminal_index: usize,
 }
 
 impl fmt::Display for NodeCursor<'_> {
@@ -728,6 +727,7 @@ impl fmt::Debug for NodeCursor<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NodeCursor")
             .field("path", &self.path())
+            .field("obligation", &self.terminal_index)
             .field("has_goal", &self.node().has_goal())
             .field("children", &self.num_children())
             .finish()
@@ -751,6 +751,7 @@ impl<'a> NodeCursor<'a> {
         assert!(env.nodes.len() > index);
         NodeCursor {
             annotated_path: vec![(env, index)],
+            terminal_index: 0,
         }
     }
 
@@ -807,6 +808,7 @@ impl<'a> NodeCursor<'a> {
         };
         assert!(child_index < self.num_children());
         self.annotated_path.push((new_env, child_index));
+        self.terminal_index = 0;
     }
 
     // Whether we can advance to the next sibling, keeping environment the same.
@@ -820,6 +822,7 @@ impl<'a> NodeCursor<'a> {
         let (env, index) = self.annotated_path.last_mut().unwrap();
         assert!(*index + 1 < env.nodes.len());
         *index += 1;
+        self.terminal_index = 0;
     }
 
     pub fn can_ascend(&self) -> bool {
@@ -829,6 +832,7 @@ impl<'a> NodeCursor<'a> {
     pub fn ascend(&mut self) {
         assert!(self.can_ascend());
         self.annotated_path.pop();
+        self.terminal_index = 0;
     }
 
     // The fact at the current node.
@@ -926,7 +930,7 @@ impl<'a> NodeCursor<'a> {
             return Err("a structural node has no proof goal".into());
         }
         if let Some(block) = self.node().get_block() {
-            if block.goal.is_none() {
+            if block.goals.is_empty() {
                 return Err("block has no proof goal".into());
             }
             Ok(&block.env)
@@ -971,8 +975,9 @@ impl<'a> NodeCursor<'a> {
 
         let mut context = if let Some(block) = node.get_block() {
             let mut goal = block
-                .goal
-                .clone()
+                .goals
+                .get(self.terminal_index)
+                .cloned()
                 .ok_or_else(|| format!("block at {} has no goal", self))?;
             // Policy is live even when the source, name and proposition have not changed.
             // A previously verified cache entry must never acquire a new scope.
@@ -993,6 +998,15 @@ impl<'a> NodeCursor<'a> {
         Ok(context)
     }
 
+    /// Select each obligation at this path after its children. The index is
+    /// local to the declaration, distinct from its position in the module.
+    pub fn terminal_goals(&self) -> impl Iterator<Item = Self> + '_ {
+        (0..self.node().terminal_count()).map(move |terminal_index| Self {
+            annotated_path: self.annotated_path.clone(),
+            terminal_index,
+        })
+    }
+
     // Does a postorder traversal of everything with a goal, at and below this node
     pub fn find_goals(&mut self, output: &mut Vec<NodeCursor<'a>>) {
         for i in 0..self.num_children() {
@@ -1000,8 +1014,6 @@ impl<'a> NodeCursor<'a> {
             self.find_goals(output);
             self.ascend();
         }
-        if self.node().has_goal() {
-            output.push(self.clone());
-        }
+        output.extend(self.terminal_goals());
     }
 }

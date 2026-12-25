@@ -689,7 +689,9 @@ impl ProjectBuild<'_, '_, '_> {
             }
             node.ascend();
         }
-        if node.node().has_goal() {
+        let mut goals = node.terminal_goals().peekable();
+        while let Some(cursor) = goals.next() {
+            let node = &cursor;
             // A child completion callback can cancel before its parent is reached.
             if self.builder.stop_if_requested(&project.build_stopped) {
                 return Ok(false);
@@ -710,7 +712,10 @@ impl ProjectBuild<'_, '_, '_> {
                 project.retain_theorem_premises(context.target, theorem.as_deref(), self.builder);
                 self.builder.cached_goal_finished(&goal);
             } else {
-                if !self.prove(prover, guided, node, goal, context)? {
+                if goals.peek().is_none() {
+                    return self.prove(prover, guided, node, goal, context);
+                }
+                if !self.prove(Rc::clone(&prover), guided.clone(), node, goal, context)? {
                     return Ok(false);
                 }
             }
