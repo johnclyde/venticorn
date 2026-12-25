@@ -10,12 +10,19 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 struct Config {
     context_length: usize,
     vocab_size: usize,
+    #[serde(default)]
+    n_layers: usize,
+    #[serde(default)]
+    n_heads: usize,
+    #[serde(default)]
+    head_dim: usize,
 }
 
 pub struct TokenModel {
     session: Session,
     tokenizer: Tokenizer,
     config: Config,
+    cache_names: Vec<(String, String)>,
 }
 
 impl TokenModel {
@@ -40,6 +47,15 @@ impl TokenModel {
         let session = Session::builder()?
             .with_intra_threads(1)?
             .commit_from_file(dir.join("model.onnx"))?;
+        if session.inputs.len() > 1 {
+            let names = cache_layout(&config, &session)?;
+            return Ok(Self {
+                session,
+                tokenizer,
+                config,
+                cache_names: names,
+            });
+        }
         let ([input], [output]) = (session.inputs.as_slice(), session.outputs.as_slice()) else {
             return Err("expected token and logits tensors".into());
         };
@@ -55,6 +71,7 @@ impl TokenModel {
             session,
             tokenizer,
             config,
+            cache_names: vec![],
         })
     }
     pub fn encode(&self, text: &str) -> Result<Vec<u32>> {
@@ -107,23 +124,209 @@ impl TokenModel {
         temperature: f32,
         line: bool,
     ) -> Result<String> {
-        let mut ids = self.encode(prompt)?;
-        let start = ids.len();
+        self.start(prompt)?
+            .generate(count, temperature, line, || false)
+    }
+    pub fn context_length(&self) -> usize {
+        self.config.context_length
+    }
+    pub fn start(&self, prompt: &str) -> Result<Generation<'_>> {
+        let ids = self.encode(prompt)?;
+        if ids.is_empty() {
+            return Err("empty model prompt".into());
+        }
+        let mut state = Generation {
+            model: self,
+            ids: Vec::new(),
+            cache: None,
+        };
+        for &id in &ids[ids.len().saturating_sub(self.context_length())..] {
+            state.advance(id)?;
+        }
+        Ok(state)
+    }
+}
+
+use ort::{
+    session::input::SessionInputValue,
+    value::{DynValue, Value},
+};
+use std::sync::Arc;
+
+fn cache_layout(config: &Config, session: &Session) -> Result<Vec<(String, String)>> {
+    let count = config
+        .n_layers
+        .checked_mul(2)
+        .ok_or("invalid layer count")?;
+    if count == 0
+        || count != session.inputs.len() - 1
+        || count != session.outputs.len().saturating_sub(1)
+        || config.n_heads == 0
+        || config.head_dim == 0
+    {
+        return Err("incompatible key/value cache configuration".into());
+    }
+    let input = session
+        .inputs
+        .iter()
+        .find(|x| x.name == "input_ids")
+        .ok_or("missing input_ids")?;
+    let output = session
+        .outputs
+        .iter()
+        .find(|x| x.name == "logits")
+        .ok_or("missing logits")?;
+    if input.input_type.tensor_type() != Some(TensorElementType::Int64)
+        || output.output_type.tensor_type() != Some(TensorElementType::Float32)
+    {
+        return Err("invalid cached token or logit type".into());
+    }
+    let mut names = Vec::with_capacity(count);
+    for i in 0..config.n_layers {
+        for field in ["key", "value"] {
+            let past = format!("past_key_values.{i}.{field}");
+            let present = format!("present_key_values.{i}.{field}");
+            let a = &session
+                .inputs
+                .iter()
+                .find(|x| x.name == past)
+                .ok_or("missing past tensor")?
+                .input_type;
+            let b = &session
+                .outputs
+                .iter()
+                .find(|x| x.name == present)
+                .ok_or("missing present tensor")?
+                .output_type;
+            for ty in [a, b] {
+                let dims = ty.tensor_dimensions().ok_or("missing cache shape")?;
+                if ty.tensor_type() != Some(TensorElementType::Float32)
+                    || dims.len() != 4
+                    || !matches!(dims[0], 1 | -1)
+                    || dims[1] != config.n_heads as i64
+                    || dims[3] != config.head_dim as i64
+                {
+                    return Err("invalid cache tensor shape or type".into());
+                }
+            }
+            names.push((past, present));
+        }
+    }
+    Ok(names)
+}
+
+struct Cache {
+    tensors: Vec<DynValue>,
+    scores: Vec<f32>,
+}
+
+/// A branch owns its history. Sibling attempts share immutable runtime tensors.
+#[derive(Clone)]
+pub struct Generation<'a> {
+    model: &'a TokenModel,
+    ids: Vec<u32>,
+    cache: Option<Arc<Cache>>,
+}
+
+impl Generation<'_> {
+    fn advance(&mut self, id: u32) -> Result<()> {
+        let m = self.model;
+        let config = &m.config;
+        if id as usize >= config.vocab_size {
+            return Err("out of range token".into());
+        }
+        if self.ids.len() == config.context_length {
+            if m.cache_names.is_empty() {
+                self.ids.remove(0);
+            } else {
+                // Rebuild positional state when the oldest token falls out.
+                let old = std::mem::take(&mut self.ids);
+                self.cache = None;
+                for &prior in &old[1..] {
+                    self.advance(prior)?;
+                }
+            }
+        }
+        if !m.cache_names.is_empty() {
+            let mut inputs: Vec<(&str, SessionInputValue)> =
+                Vec::with_capacity(1 + m.cache_names.len());
+            inputs.push((
+                "input_ids",
+                Value::from_array(ndarray::arr2(&[[i64::from(id)]]))?.into(),
+            ));
+            for (i, (past, _)) in m.cache_names.iter().enumerate() {
+                let tensor = if let Some(cache) = &self.cache {
+                    cache.tensors[i].view().into()
+                } else {
+                    Value::from_array(ndarray::Array4::<f32>::zeros((
+                        1,
+                        config.n_heads,
+                        0,
+                        config.head_dim,
+                    )))?
+                    .into()
+                };
+                inputs.push((past, tensor));
+            }
+            let mut out = m.session.run(inputs)?;
+            let logits = out
+                .get("logits")
+                .ok_or("missing logits")?
+                .try_extract_tensor::<f32>()?;
+            if logits.shape() != [1, 1, config.vocab_size]
+                && logits.shape() != [1, config.vocab_size]
+            {
+                return Err("invalid next-token logits".into());
+            }
+            let scores = logits.iter().copied().collect();
+            let mut tensors = Vec::with_capacity(m.cache_names.len());
+            for (_, present) in &m.cache_names {
+                let tensor = out.remove(present).ok_or("missing updated cache")?;
+                if tensor.try_extract_tensor::<f32>()?.shape()
+                    != [1, config.n_heads, self.ids.len() + 1, config.head_dim]
+                {
+                    return Err("incorrect cache length".into());
+                }
+                tensors.push(tensor);
+            }
+            self.cache = Some(Arc::new(Cache { tensors, scores }));
+        }
+        self.ids.push(id);
+        Ok(())
+    }
+    pub fn generate(
+        &mut self,
+        count: usize,
+        temperature: f32,
+        line: bool,
+        mut stop: impl FnMut() -> bool,
+    ) -> Result<String> {
+        let mut ids = Vec::new();
         let mut rng = rand::thread_rng();
         for _ in 0..count {
-            let scores = self.infer(&ids)?;
-            let id = sample(&scores, temperature, &mut rng)? as u32;
-            if self.tokenizer.id_to_token(id).is_none() {
+            if stop() {
+                return Err("generation interrupted".into());
+            }
+            let full;
+            let scores = if let Some(c) = &self.cache {
+                &c.scores
+            } else {
+                full = self.model.infer(&self.ids)?;
+                &full
+            };
+            let id = sample(scores, temperature, &mut rng)? as u32;
+            if self.model.tokenizer.id_to_token(id).is_none() {
                 return Err("unknown token id".into());
             }
+            self.advance(id)?;
             ids.push(id);
             if line {
-                let text = self.decode(&ids[start..])?;
+                let text = self.model.decode(&ids)?;
                 if let Some((first, _)) = text.split_once('\n') {
                     return Ok(first.trim_end_matches('\r').to_owned());
                 }
             }
         }
-        self.decode(&ids[start..])
+        self.model.decode(&ids)
     }
 }
