@@ -69,6 +69,8 @@ pub struct Builder<'a> {
     pub reverify: bool,
     /// Minimize saved and new proofs during certificate generation.
     pub clean_certs: bool,
+    #[cfg(feature = "onnx")]
+    pub(crate) generator: Option<crate::generative::generative_prover::GenerativeProver>,
     /// Stop a speculative build when a proof fails. Never publish partial results.
     pub(crate) exit_on_warning: bool,
 
@@ -242,6 +244,8 @@ impl<'a> Builder<'a> {
             verbose: false,
             reverify: false,
             clean_certs: false,
+            #[cfg(feature = "onnx")]
+            generator: None,
             exit_on_warning: false,
             check_hashes: true,
             single_goal: None,
@@ -498,6 +502,21 @@ impl<'a> Builder<'a> {
     pub(crate) fn certificate_finished(&mut self, goal: &Goal) {
         self.metrics.cached_certs += 1;
         self.cached_goal_finished(goal);
+    }
+
+    #[cfg(feature = "onnx")]
+    pub(crate) fn generation_finished(&mut self, goal: &Goal, elapsed: Duration, success: bool) {
+        self.metrics.goals_done += 1;
+        self.metrics.searches_total += 1;
+        self.metrics.search_time += elapsed.as_secs_f64();
+        if success {
+            self.metrics.num_success += 1;
+            self.metrics.certs_created += 1;
+            self.record_verified_goal(goal);
+            self.log_verified(goal.first_line, goal.last_line);
+        } else {
+            self.log_goal_warning(goal, "could not be verified by generation");
+        }
     }
 
     fn record_verified_goal(&mut self, goal: &Goal) {

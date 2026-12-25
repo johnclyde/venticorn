@@ -172,6 +172,41 @@ impl ProjectBuild<'_, '_, '_> {
 
     /// Resolve the selected source line on this build. Earlier and later goals
     /// are not visited, so the result cannot stand in for a completed module.
+    #[cfg(feature = "onnx")]
+    fn generate(
+        &mut self,
+        node: &NodeCursor,
+        goal: &Goal,
+        output: &mut CertificateStore,
+    ) -> Result<(), BuildError> {
+        let start = std::time::Instant::now();
+        let request = crate::goal_context::GenerationGoal::new(self.project, node)
+            .map_err(|e| BuildError::goal(goal, e))?;
+        let generator = self
+            .builder
+            .generator
+            .as_ref()
+            .ok_or_else(|| BuildError::goal(goal, "missing generator"))?;
+        let attempt = generator
+            .search(request)
+            .map_err(|e| BuildError::goal(goal, e.to_string()))?;
+        if self.builder.stop_if_requested(&self.project.build_stopped) {
+            return Ok(());
+        }
+        let cert = attempt
+            .certificate()
+            .map_err(|e| BuildError::goal(goal, e.to_string()))?;
+        self.builder
+            .generation_finished(goal, start.elapsed(), cert.is_some());
+        if let Some(cert) = cert {
+            if self.builder.verbose {
+                self.builder.log_certificate(&cert);
+            }
+            output.certs.push(cert);
+        }
+        Ok(())
+    }
+
     fn build_selected_goal(&mut self, target: &ModuleRef, line: u32) -> Result<(), String> {
         let project = self.project;
         let env = project
@@ -188,6 +223,15 @@ impl ProjectBuild<'_, '_, '_> {
         self.builder.goals_total = 1;
         self.builder.loading_phase_complete();
         if self.builder.stop_if_requested(&project.build_stopped) {
+            return Ok(());
+        }
+        #[cfg(feature = "onnx")]
+        if self.builder.generator.is_some() {
+            self.builder.module_proving_started(target);
+            if let Err(e) = self.generate(&node, &goal, &mut CertificateStore::default()) {
+                self.builder.log_build_error(e);
+            }
+            self.builder.module_proving_complete(target);
             return Ok(());
         }
         let mut certificates = project.use_certs.then(|| ModuleCertificates {
@@ -707,6 +751,24 @@ impl ProjectBuild<'_, '_, '_> {
         );
         if self.builder.stop_if_requested(&project.build_stopped) {
             self.builder.module_proving_complete(target);
+            return Ok(());
+        }
+        #[cfg(feature = "onnx")]
+        if self.builder.generator.is_some() {
+            let mut output = CertificateStore::default();
+            for (node, goal) in env.iter_goals().zip(&goals) {
+                if self.builder.stop_if_requested(&project.build_stopped) {
+                    break;
+                }
+                self.generate(&node, goal, &mut output)?;
+                if self.builder.status.is_error()
+                    || (self.builder.exit_on_warning && !self.builder.status.is_good())
+                {
+                    break;
+                }
+            }
+            self.builder.module_proving_complete(target);
+            self.builder.finish_certificates(target, output);
             return Ok(());
         }
         let saved = project.saved_certificates(target);

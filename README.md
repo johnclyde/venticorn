@@ -243,3 +243,7 @@ Follow a command from [the CLI](src/bin/venticorn.rs) through [project preparati
 ### Profiling local generation
 
 Run `cargo run --release --bin profile_generation -- MODEL_DIR MODULE --goal 0` to measure candidate lines on the first obligation in a loaded module. The goal index starts at zero. Supply a directory containing `config.json`, `tokenizer.json` and `model.onnx`. The report counts checked and rejected suggestions independently of whether the chosen obligation closed. This command leaves the library cache alone.
+
+### Reproving from scratch
+
+Use `venticorn reprove [TARGET]` to search and check fresh certificates without reading or updating the proof cache. Add `--line N` for a single source line. In builds with ONNX, `venticorn reprove MODULE --generative MODEL_DIR` selects the local generative prover. Every proposed line is checked in the goal's scope. A completed proof must replay before it counts as verified. A model error or a search that runs out of time cannot verify a goal.
